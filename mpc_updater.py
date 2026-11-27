@@ -12,6 +12,7 @@ itself there. update_mpc.sh installs this app like every other .py file, so it
 updates itself; after a successful run it also refreshes pull_mpc.sh at its
 configured path with the version that was just pulled.
 """
+import glob
 import os
 import shutil
 import subprocess
@@ -69,10 +70,13 @@ class Updater(hass.Hass):
     def _refresh_script(self):
         """Ververs pull_mpc.sh op de vaste plek met de zojuist gepulde versie."""
         try:
-            verse = "/tmp/mpc-pull/pull_mpc.sh"
-            if os.path.isfile(verse):
+            # bij een git-clone ligt hij direct in /tmp/mpc-pull, bij een zipball in een submap
+            kandidaten = [p for p in glob.glob("/tmp/mpc-pull/pull_mpc.sh")
+                          + glob.glob("/tmp/mpc-pull/*/pull_mpc.sh") if os.path.isfile(p)]
+            if kandidaten:
+                verse = max(kandidaten, key=os.path.getmtime)
                 shutil.copy2(verse, self.cfg["script"])
                 os.chmod(self.cfg["script"], 0o755)
-                self.log("pull_mpc.sh op de vaste plek ververst")
+                self.log(f"pull_mpc.sh op de vaste plek ververst (uit {verse})")
         except Exception as e:  # noqa: BLE001
             self.log("pull_mpc.sh verversen mislukt: " + str(e), level="WARNING")
