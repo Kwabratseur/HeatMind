@@ -1,0 +1,25 @@
+verdiepingen:
+- id: begane_grond
+  naam: begane grond
+  niveau: 0
+kamers:
+- id: woonkamer
+  naam: Woonkamer
+  verdieping: begane_grond
+  rol: controlled
+  climate: climate.woonkamer
+  temperatuur: sensor.woonkamer_temp
+  klep: switch.radiator_woonkamer
+  oppervlak_m2: 30
+  buren:
+  - slaapkamer
+- id: slaapkamer
+  naam: Slaapkamer
+  verdieping: begane_grond
+  rol: controlled
+  climate: climate.slaapkamer
+  temperatuur: sensor.slaapkamer_temp
+  klep: switch.radiator_slaapkamer
+  oppervlak_m2: 12
+  buren:
+  - woonkamer
