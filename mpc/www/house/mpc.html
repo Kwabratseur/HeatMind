@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regelstrategie</title>
+<style>
+  :root {
+    --bg: #1C2630; --panel: #22303B; --line: #33434F; --grid: #2B3944; --mute: #8FA5B4; --txt: #EAF0F4;
+    --meas: #EAF0F4; --plan: #FF8A3D; --base: #8FA5B4; --pred: #B79CE0; --sp: #CFAE57; --price: #8CCB9B;
+    --pv: #CFAE57; --bad: #E2675A; --water: #4FB3D9; --air: #8CCB9B;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  header #toggle { display: none; }   /* Slim regelen staat in de gedeelde bedieningsbalk (huis_bediening.js) */
+  html, body { margin: 0; background: var(--bg); color: var(--txt);
+    font: 13px/1.4 Verdana, "DejaVu Sans", sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 14px 16px 24px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0; }
+  .status { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 14px;
+    background: var(--panel); font-size: 12px; color: var(--mute); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--base); }
+  .status[data-mode=active] .dot { background: var(--plan); }
+  .status[data-mode=fallback] .dot { background: var(--bad); }
+  .switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; user-select: none; margin-left: auto;
+    background: none; border: 0; color: var(--txt); font: inherit; padding: 4px 0; }
+  .switch .track { width: 42px; height: 24px; border-radius: 12px; background: #3B4955; position: relative; transition: background .2s; }
+  .switch .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--txt); transition: transform .2s; }
+  .switch[aria-checked=true] .track { background: var(--plan); }
+  .switch[aria-checked=true] .track::after { transform: translateX(18px); }
+  .switch:focus-visible { outline: 2px solid var(--water); outline-offset: 3px; border-radius: 6px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 4px; }
+  .chip { border: 1px solid var(--line); background: none; color: var(--mute); font: inherit; font-size: 12px;
+    padding: 5px 11px; border-radius: 14px; cursor: pointer; }
+  .chip.unc { border-style: dashed; }
+  .chip[aria-pressed=true] { background: var(--txt); color: var(--bg); border-color: var(--txt); }
+  .chip:focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
+  .sep { width: 1px; background: var(--line); margin: 2px 6px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1px; background: var(--line);
+    border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 12px 0 6px; }
+  .kpi { background: var(--panel); padding: 10px 12px; }
+  .kpi b { display: block; font-size: 18px; font-weight: 600; }
+  .kpi span { color: var(--mute); font-size: 12px; }
+  .good { color: var(--price); } .warn { color: var(--bad); }
+  section { margin-top: 16px; }
+  section h2 { font-size: 13px; font-weight: 600; margin: 0 0 2px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--mute); font-size: 11.5px; font-weight: 400; }
+  .legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+  .chart { position: relative; }
+  svg.c { display: block; width: 100%; touch-action: pan-y; }
+  .ax { fill: var(--mute); font-size: 10.5px; }
+  .tip { position: absolute; pointer-events: none; background: #11191F; border: 1px solid var(--line); border-radius: 6px;
+    padding: 6px 9px; font-size: 11.5px; white-space: nowrap; display: none; z-index: 2; }
+  .tip div { display: flex; justify-content: space-between; gap: 14px; }
+  .tip em { font-style: normal; color: var(--mute); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 4px; }
+  .card { background: var(--panel); border: 1px solid transparent; border-radius: 8px; padding: 10px 12px 6px; }
+  .card[role=button] { cursor: pointer; }
+  .card[role=button]:hover, .card:focus-visible { border-color: var(--line); outline: none; }
+  .card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card h3 { font-size: 12.5px; font-weight: 600; margin: 0; color: var(--mute); }
+  .card .val { font-size: 22px; font-weight: 600; margin-top: 2px; }
+  .card .val small { font-size: 12px; font-weight: 400; color: var(--mute); margin-left: 6px; }
+  .card .sub { font-size: 11.5px; color: var(--mute); min-height: 1.5em; }
+  .card .chart { margin: 4px -4px 0; }
+  .card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 6px 0 4px; font-size: 12px; }
+  .card dt { color: var(--mute); } .card dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
+  .tag { font-size: 10.5px; padding: 2px 8px; border-radius: 10px; background: #2C3B47; color: var(--mute); white-space: nowrap; }
+  .tag.mpc { background: var(--plan); color: #1C2630; }
+  .tag.hand { background: var(--sp); color: #1C2630; }
+  .tag.bad { background: var(--bad); color: #1C2630; }
+  #netwrap { position: relative; overflow: hidden; border-radius: 8px; background: var(--bg); }
+  #netwrap svg { width: 100%; display: block; touch-action: none; cursor: grab; }
+  .zoombar { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; z-index: 2; }
+  .zoombar button { width: 34px; height: 34px; border-radius: 17px; border: 1px solid var(--line); background: var(--panel);
+    color: var(--txt); font: inherit; font-size: 16px; cursor: pointer; }
+  .zoombar button.fit { width: auto; padding: 0 12px; font-size: 12px; }
+  .rnode { cursor: pointer; }
+  .rnode rect.box { fill: var(--panel); stroke: var(--line); }
+  .rnode.sel rect.box { stroke: var(--txt); }
+  .rnode:focus-visible rect.box { stroke: var(--water); stroke-width: 2; }
+  .flow { fill: none; stroke-linecap: round; stroke-dasharray: 3 9; animation: run 1.6s linear infinite; }
+  @keyframes run { to { stroke-dashoffset: -24; } }
+  @media (prefers-reduced-motion: reduce) { .flow { animation: none; } }
+  .ladder { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 12px 0 4px; }
+  .step { background: var(--panel); border-radius: 6px; padding: 8px 10px; font-size: 11.5px; border-top: 3px solid #3B4955; }
+  .step.on { border-top-color: var(--price); }
+  .step.next { border-top-color: var(--sp); }
+  .step b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .step span { color: var(--mute); }
+  .checks li { align-items: flex-start; }
+  .checks .st { width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; flex: none; }
+  .checks .st.ok { background: var(--price); } .checks .st.info { background: var(--water); }
+  .checks .st.warn { background: var(--sp); } .checks .st.fail { background: var(--bad); }
+  .checks div { min-width: 0; } .checks small { display: block; color: var(--mute); }
+  .checks em { display: block; font-style: normal; color: var(--txt); opacity: .8; margin-top: 2px; }
+  @media (max-width: 700px) { .ladder { grid-template-columns: 1fr 1fr; } }
+  .perfgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 10px; margin-top: 8px; }
+  .pf { background: var(--panel); border-radius: 6px; padding: 8px 12px 6px; }
+  .pf h3 { font-size: 12.5px; font-weight: 600; margin: 0; display: flex; justify-content: space-between; gap: 8px; }
+  .pf h3 span { color: var(--mute); font-weight: 400; }
+  .pf p { margin: 2px 0 0; font-size: 11px; color: var(--mute); }
+  @media (max-width: 700px) { .perfgrid { grid-template-columns: 1fr; } }
+  .phist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 6px; }
+  .ph { background: var(--panel); border-radius: 6px; padding: 6px 8px 2px; font-size: 11.5px; }
+  .ph b { display: block; font-size: 14px; }
+  .ph span { color: var(--mute); }
+  .cols h2 { font-size: 13px; font-weight: 600; margin: 0; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+  .list { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; }
+  .list li { padding: 5px 0; border-top: 1px solid var(--grid); display: flex; gap: 10px; }
+  .list time { color: var(--mute); min-width: 92px; }
+  .list span { min-width: 0; overflow-wrap: anywhere; }
+  .cols > div { min-width: 0; }
+  .note { color: var(--mute); font-size: 12px; max-width: 72ch; }
+  .err { color: var(--bad); padding: 30px 0; }
+  .ctl { background: var(--panel); border-radius: 8px; padding: 10px 12px 8px; margin-top: 12px; }
+  .ctlrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+  .chip.act { color: var(--txt); border-color: var(--mute); }
+  .chip.act:hover { border-color: var(--txt); }
+  .chip.act.stop { border-color: var(--plan); color: var(--plan); }
+  .goalrow { display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; align-items: center; margin: 10px 0; }
+  .goalrow > span { color: var(--mute); font-size: 12px; }
+  .goalrow .bar { margin: 0; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+  .tbl th { text-align: right; font-weight: 400; color: var(--mute); padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .tbl th:first-child, .tbl td:first-child { text-align: left; }
+  .tbl td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tbl tr.act td { background: #2C3B47; font-weight: 600; }
+  .tbl tr[data-p] { cursor: pointer; }
+  .tbl tr[data-p]:hover td { background: #27353F; }
+  .tblwrap { overflow-x: auto; }
+  .terms { display: grid; grid-template-columns: 110px 1fr 70px; gap: 6px 10px; align-items: center; font-size: 12px; margin-top: 8px; }
+  .terms .tb { position: relative; height: 16px; }
+  .terms .tb i { position: absolute; left: 0; height: 7px; border-radius: 2px; }
+  .terms .tb i.p { top: 0; background: var(--plan); } .terms .tb i.b { top: 9px; background: var(--base); opacity: .7; }
+  .terms b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .act-sw { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 8px 0; }
+  .hctl { display: grid; grid-template-columns: minmax(150px, 220px) 1fr 90px; gap: 4px 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--grid); }
+  .hctl label { font-size: 12px; }
+  .hctl small { grid-column: 1 / -1; color: var(--mute); font-size: 11px; margin-top: -2px; }
+  .hctl b { text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  .hctl input[type=range] { width: 100%; accent-color: var(--plan); }
+  .hctl input[type=time] { justify-self: start; width: 120px; background: var(--bg); color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; color-scheme: dark; }
+  .hbox { background: var(--panel); border-radius: 8px; padding: 6px 12px 8px; margin: 6px 0 10px; }
+  .hbox h3 { font-size: 12.5px; margin: 4px 0 2px; font-weight: 600; }
+  .warnline { color: var(--sp); font-size: 11.5px; margin: 2px 0 4px; }
+  @media (max-width: 700px) { .hctl { grid-template-columns: 1fr auto; } .hctl input[type=range] { grid-column: 1 / -1; grid-row: 2; } .hctl small { grid-row: 3; } }
+  .act-sw .switch { margin-left: 0; }
+  @media (max-width: 700px) { .goalrow { grid-template-columns: 1fr; gap: 4px; } }
+  @media (max-width: 700px) {
+    .wrap { padding: 10px 12px 20px; }
+    .switch { margin-left: 0; }
+    .cols { grid-template-columns: 1fr; }
+    .kpi b { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Regelstrategie</h1>
+    <span class="status" id="status" data-mode="shadow"><span class="dot"></span><span id="statusText">laden…</span></span>
+    <button class="switch" id="toggle" role="switch" aria-checked="false" aria-label="MPC stuurt de verwarming">
+      <span class="track"></span><span>MPC stuurt</span>
+    </button>
+  </header>
+  <div id="ctl" aria-label="Bediening"></div>
+  <div class="bar" id="views" aria-label="Weergave"></div>
+  <div class="kpis" id="kpis"></div>
+  <div id="overview" class="grid"></div>
+  <div id="goals" hidden>
+    <p class="note">MPC zoekt elk kwartier het plan met de laagste totale kosten. Alles telt in euro's: energie volgens de prijs,
+      en comfort, luchtkwaliteit en rustig draaien met het gewicht dat bij je profiel hoort. Je setpoints blijven je voorkeur;
+      het profiel bepaalt hoeveel ruimte MPC eromheen krijgt.</p>
+    <div id="goalset"></div>
+    <section><h2>Wat elk profiel nu zou doen <span class="legend">komende 36 u · klik op een rij om dat profiel te kiezen</span></h2>
+      <div class="tblwrap"><table class="tbl" id="pareto"></table></div><p class="note" id="paretonote"></p></section>
+    <div class="cols" style="margin-top:12px">
+      <div><h2>Opbouw van de kosten <span class="legend"><span><i style="border-top-color:var(--plan)"></i>plan</span><span><i style="border-top-color:var(--base)"></i>normaal</span></span></h2>
+        <div class="terms" id="terms"></div></div>
+      <div><h2>Comfortband en lucht</h2><ul class="list" id="bandinfo"></ul></div>
+    </div>
+  </div>
+  <div id="outlook" hidden>
+    <p class="note">De eerste uren volgen het MPC-plan, daarna het normale schema van vorige week. De band (p10–p90) komt uit
+      40 varianten met onzekere buitentemperatuur, zon, interne warmte en modelfout. Elke dag wordt de voorspelling naast het
+      gemeten verbruik gelegt; staan de echte fouten vaker buiten de band, dan wordt hij voor die vooruitkijktijd breder.</p>
+    <p class="note" id="snapnote" hidden></p>
+    <section><h2>Elektriciteit warmtepomp per dag <span class="legend"><span><i style="border-top-color:var(--plan)"></i>MPC-plan</span><span><i style="border-top-color:var(--base)"></i>normaal schema</span><span>streep = p10–p90, deel = tapwater</span></span></h2>
+      <div id="odaily"></div></section>
+    <div id="ocharts"></div>
+    <div id="oplan"></div>
+    <div class="cols" style="margin-top:8px">
+      <div><h2>Hoe betrouwbaar is de band?</h2><ul class="list" id="ocal"></ul></div>
+      <div><h2>Voorspeld en gemeten</h2><ul class="list" id="ohist"></ul></div>
+    </div>
+  </div>
+  <div id="health" hidden>
+    <div id="ladder" class="ladder"></div>
+    <section class="ctl"><h2>Bediening</h2>
+      <div class="ctlrow">
+        <button class="chip act" id="cmdRefit">Fit nu</button>
+        <button class="chip act" id="cmdRestore">Vorig model terugzetten</button>
+        <button class="chip act" id="cmdScan" title="Loopt de ruimtes en entiteiten in Home Assistant langs en werkt huis.yaml bij (bestaande kamers blijven zoals ze zijn)">Huis scannen</button>
+        <span class="sep"></span>
+        <span class="note" style="margin:0">Leermodus</span>
+        <span id="learnDays"></span>
+        <button class="chip act" id="cmdLearn">Start</button>
+      </div>
+      <p class="note" id="ctlStatus"></p>
+      <div id="panelHelpers"></div>
+      <div class="cols" style="margin-top:4px">
+        <div><h2>Geleerd uit de data</h2><ul class="list" id="learned"></ul></div>
+        <div><h2>Leermodus &amp; autoleermodus</h2><ul class="list" id="learnlist"></ul></div>
+      </div>
+    </section>
+    <div class="cols">
+      <div><h2>Controles</h2><ul class="list checks" id="checks"></ul></div>
+      <div><h2>Entiteiten</h2><ul class="list" id="ents"></ul>
+        <p class="note">Wil je hulp bij de configuratie? Kopieer het rapport en plak het in een AI-assistent of op een forum:
+          het bevat de gemeten feiten, zodat er niet gegokt hoeft te worden.</p>
+        <button class="chip" id="copyReport">Kopieer diagnoserapport</button> <span class="note" id="copied"></span></div>
+    </div>
+  </div>
+  <div id="network" hidden>
+    <p class="note" id="netnote"></p>
+    <div class="chart" id="netwrap"></div>
+    <div class="cols" style="margin-top:8px">
+      <div><h2 id="selTitle">Klik op een knoop</h2><ul class="list" id="selList"></ul></div>
+      <div><h2>Verloop gefitte parameters</h2><div id="phist" class="phist"></div></div>
+    </div>
+    <section><h2>Prestatie: waar staat dit huis?</h2>
+      <p class="note">Gekleurde banden zijn referenties (bouwperiode, glassoort, indicatieve klassen). Ruit = huidig model,
+        streepjes = eerdere fits, open rondje = opgegeven waarde (label/blad). Een energielabel zegt weinig over de schil
+        omdat de installatie meetelt; de schilbanden volgen daarom de Rc-eisen per bouwperiode.</p>
+      <div id="perf" class="perfgrid"></div></section>
+  </div>
+  <div id="detail">
+    <div class="bar" id="zones" aria-label="Zone"></div>
+    <div class="bar" id="ranges" aria-label="Tijdvenster"></div>
+    <div id="charts"></div>
+  </div>
+  <div class="cols">
+    <div><h2>Gebeurtenissen</h2><ul class="list" id="events"></ul></div>
+    <div><h2>Model</h2><ul class="list" id="model"></ul>
+      <p class="note">Het model wordt elke nacht opnieuw gefit op de laatste dagen en alleen overgenomen als het de laatste
+        2 dagen beter voorspelt. Kleine afwijkingen vangt het Kalman-filter op als warmtestoring per zone.</p></div>
+  </div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const css = getComputedStyle(document.documentElement);
+const C = k => css.getPropertyValue("--" + k).trim();
+const ui = { view: "overview", zone: 0, node: 0, range: innerWidth < 700 ? 12 : 48 };
+let D = null;
+
+function hass() { try { return parent.document.querySelector("home-assistant").hass; } catch (e) { return null; } }
+
+function el(tag, a, p) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
+const fmtT = ms => new Date(ms).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+const fmtD = ms => new Date(ms).toLocaleDateString("nl-NL", { weekday: "short", day: "numeric" });
+const num = (v, d = 1) => v == null ? "–" : v.toFixed(d).replace(".", ",");
+
+// ---------- data shaping: one time axis, past then future
+function axis() {
+  const n = D.n_past + D.n_future, t = [];
+  for (let i = 0; i < n; i++) t.push((D.t_past0 + i * D.step_s) * 1000);
+  return t;
+}
+const cat = (past, fut) => (past || Array(D.n_past).fill(null)).concat(fut || Array(D.n_future).fill(null));
+const pastOnly = a => cat(a, null);
+const futOnly = a => cat(null, a);
+
+// ---------- chart
+function chart(spec) {
+  if (spec.compact) return compactChart(spec);
+  const box = document.createElement("section");
+  const h = document.createElement("h2");
+  h.textContent = spec.title;
+  const lg = document.createElement("span");
+  lg.className = "legend";
+  for (const s of spec.series.filter(s => s.legend !== false)) {
+    const it = document.createElement("span");
+    const sw = document.createElement("i");
+    sw.style.borderTopColor = s.color;
+    if (s.dash) sw.style.borderTopStyle = s.dash === "dot" ? "dotted" : "dashed";
+    if (s.area || s.band) { sw.style.borderTop = "0"; sw.style.height = "8px"; sw.style.background = s.color; sw.style.opacity = .5; }
+    it.append(sw, s.name);
+    lg.append(it);
+  }
+  h.append(lg);
+  box.append(h);
+  const wrap = document.createElement("div");
+  wrap.className = "chart";
+  box.append(wrap);
+  (spec.into || $("#charts")).append(box);
+
+  const W = wrap.clientWidth || 600, H = spec.height || (innerWidth < 700 ? 150 : 180);
+  const m = { l: 34, r: 8, t: spec.modeBand ? 14 : 8, b: 20 };
+  const svg = el("svg", { class: "c", viewBox: `0 0 ${W} ${H}`, height: H }, wrap);
+  const T = spec.t, i0 = spec.i0, i1 = spec.i1;
+  const x = i => m.l + (i - i0) / (i1 - i0) * (W - m.l - m.r);
+  let lo = Infinity, hi = -Infinity;
+  for (const s of spec.series) for (const arr of s.band ? s.band : [s.data]) for (let i = i0; i <= i1; i++) { const v = arr[i]; if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+  if (spec.zero) lo = Math.min(lo, 0);
+  if (!isFinite(lo)) { lo = 0; hi = 1; }
+  const pad = (hi - lo) * .08 || 1; lo -= spec.zero ? 0 : pad; hi += pad;
+  const y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  // grid + y labels
+  const ticks = 4;
+  for (let k = 0; k <= ticks; k++) {
+    const v = lo + (hi - lo) * k / ticks;
+    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: C("grid") }, svg);
+    el("text", { x: m.l - 5, y: y(v) + 3.5, "text-anchor": "end", class: "ax" }, svg).textContent = spec.fmt ? spec.fmt(v) : num(v, hi - lo < 5 ? 1 : 0);
+  }
+  // future shading, day boundaries, now line
+  const iNow = spec.iNow ?? D.n_past;
+  el("rect", { x: x(iNow), y: m.t, width: Math.max(0, x(i1) - x(iNow)), height: H - m.t - m.b, fill: "#ffffff", "fill-opacity": .025 }, svg);
+  const hourStep = spec.tickHours || ((i1 - i0) / 4 > 30 ? 12 : 6);
+  for (const [im, lab] of spec.marks || []) {
+    el("line", { x1: x(im), x2: x(im), y1: m.t, y2: H - m.b, stroke: C("plan"), "stroke-opacity": .6, "stroke-dasharray": "4 3" }, svg);
+    el("text", { x: x(im) + 4, y: m.t + 9, class: "ax", fill: C("plan") }, svg).textContent = lab;
+  }
+  for (let i = i0; i <= i1; i++) {
+    const d = new Date(T[i]);
+    if (d.getMinutes() === 0 && d.getHours() % hourStep === 0) {
+      el("line", { x1: x(i), x2: x(i), y1: m.t, y2: H - m.b, stroke: C("grid"), "stroke-dasharray": d.getHours() === 0 ? "" : "2 4" }, svg);
+      el("text", { x: x(i), y: H - 6, "text-anchor": "middle", class: "ax" }, svg).textContent = d.getHours() === 0 ? fmtD(T[i]) : fmtT(T[i]);
+    }
+  }
+  // mode band (which past steps were really executed)
+  if (spec.modeBand) {
+    for (let i = Math.max(i0, 0); i < Math.min(iNow, i1); i++) {
+      const md = D.past.mode[i];
+      if (!md || md === "history") continue;
+      el("rect", { x: x(i), y: 2, width: x(i + 1) - x(i) + .5, height: 4,
+                   fill: md === "active" ? C("plan") : md === "fallback" ? C("bad") : C("base"), "fill-opacity": md === "shadow" ? .45 : 1 }, svg);
+    }
+  }
+  // series
+  for (const s of spec.series) {
+    if (s.band) {
+      const [L, U] = s.band; let a = "", run = [];
+      const flush = () => { if (run.length > 1) a += "M" + run.map(i => `${x(i)},${y(U[i])}`).join("L") + "L" + run.slice().reverse().map(i => `${x(i)},${y(L[i])}`).join("L") + "Z"; run = []; };
+      for (let i = i0; i <= i1; i++) { if (L[i] == null || U[i] == null) flush(); else run.push(i); }
+      flush();
+      if (a) el("path", { d: a, fill: s.color, "fill-opacity": s.opacity || .22, stroke: "none" }, svg);
+      continue;
+    }
+    if (s.hidden) continue;
+    let d = "", pen = false;
+    const pts = [];
+    for (let i = i0; i <= i1; i++) {
+      const v = s.data[i];
+      if (v == null) { pen = false; continue; }
+      if (s.step) {
+        d += pen ? `L${x(i)},${y(v)}` : `M${x(i)},${y(v)}`;
+        d += `L${x(Math.min(i + 1, i1))},${y(v)}`;
+      } else d += (pen ? "L" : "M") + x(i) + "," + y(v);
+      pts.push(i);
+      pen = true;
+    }
+    if (!d) continue;
+    if (s.area) {
+      // close each run to the zero line
+      const base = y(Math.max(lo, 0));
+      let a = "", run = [];
+      const flush = () => { if (run.length) { a += `M${x(run[0])},${base}` + run.map(i => `L${x(i)},${y(s.data[i])}`).join("") + `L${x(run[run.length - 1])},${base}Z`; run = []; } };
+      for (let i = i0; i <= i1; i++) { if (s.data[i] == null) flush(); else run.push(i); }
+      flush();
+      el("path", { d: a, fill: s.color, "fill-opacity": s.opacity || .35 }, svg);
+      continue;
+    }
+    el("path", { d, fill: "none", stroke: s.color, "stroke-width": s.width || 1.8, "stroke-opacity": s.opacity || 1,
+                 "stroke-dasharray": s.dash === "dot" ? "1.5 3" : s.dash ? "5 4" : "", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
+  }
+  el("line", { x1: x(iNow), x2: x(iNow), y1: m.t - 6, y2: H - m.b, stroke: C("txt"), "stroke-width": 1, "stroke-opacity": .7 }, svg);
+  el("text", { x: x(iNow) + 4, y: m.t + 9, class: "ax", fill: C("txt") }, svg).textContent = "nu";
+  // crosshair + tooltip
+  const cross = el("line", { y1: m.t, y2: H - m.b, stroke: C("txt"), "stroke-opacity": .35, visibility: "hidden" }, svg);
+  const tip = document.createElement("div");
+  tip.className = "tip";
+  wrap.append(tip);
+  const show = ev => {
+    const r = svg.getBoundingClientRect();
+    const px = (ev.clientX - r.left) / r.width * W;
+    const i = Math.round(i0 + (px - m.l) / (W - m.l - m.r) * (i1 - i0));
+    if (i < i0 || i > i1) return hide();
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `<div><em>${fmtD(T[i])} ${fmtT(T[i])}</em><em>${spec.tipLabel ? spec.tipLabel(i) : i < iNow ? "verleden" : "plan"}</em></div>` +
+      spec.series.filter(s => s.data && s.data[i] != null && s.tip !== false)
+        .map(s => `<div><span style="color:${s.color}">${s.name}</span><b>${s.tipFmt ? s.tipFmt(i) : (spec.fmt ? spec.fmt(s.data[i]) : num(s.data[i])) + (spec.unit || "")}</b></div>`).join("");
+    tip.style.display = "block";
+    const left = ev.clientX - r.left;
+    tip.style.left = Math.min(Math.max(0, left + 12), r.width - tip.offsetWidth) + "px";
+    tip.style.top = "4px";
+    if (left + 12 + tip.offsetWidth > r.width) tip.style.left = Math.max(0, left - tip.offsetWidth - 12) + "px";
+  };
+  const hide = () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", show);
+  svg.addEventListener("pointerdown", show);
+  svg.addEventListener("pointerleave", hide);
+}
+
+
+function compactChart(spec) {
+  const wrap = document.createElement("div");
+  wrap.className = "chart";
+  spec.target.append(wrap);
+  const W = wrap.clientWidth || 280, H = spec.height || 78;
+  const m = { l: 30, r: 4, t: 5, b: 5 };
+  const svg = el("svg", { class: "c", viewBox: `0 0 ${W} ${H}`, height: H }, wrap);
+  const { t: T, i0, i1 } = spec;
+  const x = i => m.l + (i - i0) / (i1 - i0) * (W - m.l - m.r);
+  let lo = Infinity, hi = -Infinity;
+  for (const s of spec.series) for (let i = i0; i <= i1; i++) { const v = s.data[i]; if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+  if (spec.zero) lo = Math.min(lo, 0);
+  if (!isFinite(lo)) { el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "ax" }, svg).textContent = "geen data"; return; }
+  const pad = (hi - lo) * .1 || .5; if (!spec.zero) lo -= pad; hi += pad;
+  const y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  for (const v of [lo + pad * (spec.zero ? 0 : 1), hi - pad]) {
+    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: C("grid") }, svg);
+    el("text", { x: m.l - 4, y: y(v) + 3.5, "text-anchor": "end", class: "ax" }, svg).textContent = spec.fmt ? spec.fmt(v) : num(v, hi - lo < 4 ? 1 : 0);
+  }
+  const iNow = D.n_past;
+  el("rect", { x: x(iNow), y: m.t, width: Math.max(0, x(i1) - x(iNow)), height: H - m.t - m.b, fill: "#ffffff", "fill-opacity": .03 }, svg);
+  for (let i = i0; i <= i1; i++) {
+    const d = new Date(T[i]);
+    if (d.getMinutes() === 0 && d.getHours() === 0)
+      el("line", { x1: x(i), x2: x(i), y1: m.t, y2: H - m.b, stroke: C("grid") }, svg);
+  }
+  for (const s of spec.series) {
+    if (s.area) {
+      const base = y(Math.max(lo, 0)); let a = "", run = [];
+      const flush = () => { if (run.length) { a += `M${x(run[0])},${base}` + run.map(i => `L${x(i)},${y(s.data[i])}`).join("") + `L${x(run[run.length - 1])},${base}Z`; run = []; } };
+      for (let i = i0; i <= i1; i++) { if (s.data[i] == null) flush(); else run.push(i); }
+      flush();
+      if (a) el("path", { d: a, fill: s.color, "fill-opacity": s.opacity || .3 }, svg);
+      continue;
+    }
+    let d = "", pen = false;
+    for (let i = i0; i <= i1; i++) {
+      const v = s.data[i];
+      if (v == null) { pen = false; continue; }
+      d += (pen ? "L" : "M") + x(i) + "," + y(v);
+      if (s.step) d += `L${x(Math.min(i + 1, i1))},${y(v)}`;
+      pen = true;
+    }
+    if (d) el("path", { d, fill: "none", stroke: s.color, "stroke-width": s.width || 1.6, "stroke-opacity": s.opacity || 1,
+                        "stroke-dasharray": s.dash === "dot" ? "1.5 3" : s.dash ? "4 3" : "", "stroke-linejoin": "round" }, svg);
+  }
+  el("line", { x1: x(iNow), x2: x(iNow), y1: m.t, y2: H - m.b, stroke: C("txt"), "stroke-opacity": .6 }, svg);
+}
+
+// ---------- overview: every control loop on one page
+function card(o) {
+  const c = document.createElement("div");
+  c.className = "card";
+  if (o.open) {
+    c.setAttribute("role", "button"); c.tabIndex = 0;
+    c.onclick = o.open; c.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); o.open(); } };
+  }
+  c.innerHTML = `<div class="top"><h3>${o.title}</h3>${o.tag ? `<span class="tag ${o.tag[1] || ""}">${o.tag[0]}</span>` : ""}</div>` +
+    (o.value != null ? `<div class="val">${o.value}${o.unit ? `<small>${o.unit}</small>` : ""}</div>` : "") +
+    `<div class="sub">${o.sub || ""}</div>` + (o.html || "");
+  $("#overview").append(c);
+  if (o.series) chart({ ...o.common, compact: true, target: c, series: o.series, zero: o.zero, fmt: o.fmt, height: o.height });
+  return c;
+}
+const last = a => { for (let i = (a || []).length - 1; i >= 0; i--) if (a[i] != null) return a[i]; return null; };
+
+// fifth KPI: compressor starts (cycling) — measured per day, MPC days versus normal days, and the plan
+function cycleKpi(k, cy) {
+  const days = (cy && cy.days) || [];
+  const avg = days.length ? days.reduce((s, d) => s + d.starts, 0) / days.length : null;
+  const cmp = cy && cy.mpc_avg != null && cy.normal_avg != null
+    ? `met MPC ${num(cy.mpc_avg, 0)}/dag, zonder ${num(cy.normal_avg, 0)}/dag`
+    : `plan ${num(k.starts_plan_day, 0)} warmteblokken/dag, normaal ${num(k.starts_base_day, 0)}`;
+  const better = cy && cy.mpc_avg != null && cy.normal_avg != null ? cy.mpc_avg < cy.normal_avg : (k.starts_plan_day ?? 0) <= (k.starts_base_day ?? 0);
+  return [avg != null ? `${num(avg, 0)} starts/dag` : `${num(k.starts_plan_day, 0)} /dag`,
+    `compressor, gemiddeld 7 dagen (laatste 24 u ${cy ? cy.last24 : "–"}); ${cmp}`, avg != null && avg > 24 ? "warn" : better ? "good" : ""];
+}
+
+function renderOverview() {
+  const t = axis(), iNow = D.n_past;
+  const back = innerWidth < 700 ? 12 : 24;
+  const common = { t, i0: Math.max(0, iNow - back * 4), i1: t.length - 1 };
+  const applied = D.past.applied || [];
+  const ovs = Object.fromEntries((D.overrides || []).map(o => [o.zone, o]));
+  const TR = D.trust || {}, trz = Object.fromEntries((TR.zones || []).map(z => [z.id, z]));
+  const auth = id => trz[id] ? trz[id].alpha * (TR.g ?? 1) : 1;
+  const loopTag = id => ovs[id] ? ["handmatig", "hand"] : trz[id]?.hold_until ? ["normaal (vangnet)", "bad"]
+    : D.mode === "active" ? (auth(id) < .95 ? [`MPC ${Math.round(auth(id) * 100)} %`, "mpc"] : ["MPC", "mpc"])
+    : D.mode === "fallback" ? ["terugval", "bad"] : ["schaduw", ""];
+  $("#overview").innerHTML = "";
+  const nv = D.now_values || {};
+  const pick = (arr, i, fb) => (arr && arr[i] != null) ? arr[i] : fb;
+  D.zones.forEach((z, zi) => {
+    const now = pick(nv.T, zi, last(z.T)), set = pick(nv.sp, zi, last(z.sp)), plan = z.sp_plan[0];
+    const ov = ovs[z.id];
+    card({ title: z.name, tag: loopTag(z.id), value: num(now), unit: "°C", common,
+      sub: ov ? `handmatig ${num(ov.value)} °C tot ${fmtT(ov.until * 1000)}` :
+        trz[z.id]?.hold_until ? `normaal tot ${fmtT(trz[z.id].hold_until * 1000)}: ${trz[z.id].hold_reason}` :
+        `ingesteld ${num(set)} °C · plan ${num(plan)} °C${Math.abs((plan ?? 0) - (z.sp_base[0] ?? 0)) >= .1 ? ` (normaal ${num(z.sp_base[0])})` : ""}`,
+      open: () => { ui.view = "detail"; ui.zone = zi; header(); render(); scrollTo(0, 0); },
+      series: [
+        { data: pastOnly(z.sp), color: C("sp"), step: true, width: 1.2 },
+        { data: cat(z.sp_plan_past.map((v, i) => applied[i] ? v : null), z.sp_plan), color: C("plan"), step: true, width: 1.2, opacity: .8 },
+        { data: futOnly(z.T_plan), color: C("plan"), width: 2 },
+        { data: pastOnly(z.T), color: C("meas"), width: 1.8 },
+      ] });
+  });
+  (D.uncontrolled || []).forEach((u, ui_) => {
+    card({ title: u.name, tag: ["voorspeld", ""], value: num(last(u.T)), unit: "°C", common,
+      sub: `geen thermostaat: MPC voorspelt deze kamer en rekent ermee voor ${u.neighbours.length ? [...new Set(u.neighbours)].join(", ") : "de buren"}` +
+        (u.rmse_6h != null ? ` · fout 6 u vooruit ${num(u.rmse_6h, 2)} K` : ""),
+      open: () => { ui.view = "detail"; ui.zone = D.zones.length + ui_; header(); render(); scrollTo(0, 0); },
+      series: [
+        { data: pastOnly(u.pred6), color: C("pred"), dash: true, width: 1.4 },
+        { data: futOnly(u.T_base), color: C("base"), width: 1.2, opacity: .8 },
+        { data: futOnly(u.T_plan), color: C("plan"), width: 2 },
+        { data: pastOnly(u.T), color: C("meas"), width: 1.8 },
+      ] });
+  });
+  if (D.has_master) card({ title: "Tado (vrijgave warmtepomp)", tag: loopTag("_master"), value: num(nv.master ?? last(D.past.master)), unit: "°C setpoint", common,
+    sub: D.mode === "active" && D.goals?.gate_on != null
+      ? `warmtepomp ${D.goals.gate_on ? "vrijgegeven" : "geblokkeerd"} door MPC: ${D.goals.gate_reason || `plan vraagt ${num(D.goals.gate_demand_w, 0)} W`}`
+      : "huisthermostaat: setpoint = geplande huistemperatuur",
+    series: [{ data: pastOnly(D.past.master), color: C("sp"), step: true }, { data: cat(D.past.master_plan, D.future.master_plan), color: C("plan"), step: true, opacity: .8 }] });
+  const caps = (D.level || {}).caps || {};
+  const supTag = D.mode === "active" && TR.a_sup != null && TR.a_sup < .95 ? [`MPC ${Math.round(TR.a_sup * 100)} %`, "mpc"] : loopTag("_sup");
+  if (caps.supply_control !== false) card({ title: "Aanvoertemperatuur", tag: supTag, value: num(nv.sup ?? last(D.past.sup), 0), unit: "°C", common,
+    sub: `plan nu ${num(D.future.sup[0], 0)} °C · normaal ${num(D.future.sup_base[0], 0)} °C`,
+    open: () => { ui.view = "detail"; header(); render(); },
+    series: [{ data: cat(D.past.sup_base, D.future.sup_base), color: C("base"), step: true, dash: true, width: 1 },
+             { data: pastOnly(D.past.sup), color: C("sp"), step: true }, { data: futOnly(D.future.sup), color: C("plan"), step: true, width: 2 }] });
+  const GB = (D.goals || {}).boiler;
+  if (GB && (D.past.tank || []).some(v => v != null)) {
+    const inf = GB.info || {}, cy = D.cycles || {};
+    const runs = (D.past.dhw || []).reduce((a, v, i, arr) => a + ((v || 0) > .5 && !((arr[i - 1] || 0) > .5) ? 1 : 0), 0);
+    card({ title: "Boiler (tapwater)", tag: GB.active && D.mode === "active" ? ["MPC", "mpc"] : ["advies", ""],
+      value: num(last(D.past.tank), 0), unit: "°C in de boiler", common,
+      sub: `setpoint ${num(inf.current ?? last(D.past.tank_sp), 0)} °C · MPC ${GB.active ? "stuurt" : "adviseert"} ${num(inf.sp, 0)} °C: ${inf.why || "–"}` +
+        ` · ${runs}× geladen in de getoonde periode` + (inf.old != null ? ` · oude formule ${num(inf.old, 0)} °C` : ""),
+      series: [{ data: pastOnly(D.past.tank_sp), color: C("sp"), step: true, width: 1.2 },
+               { data: futOnly(D.future.dhw_sp), color: C("plan"), step: true, width: 2 },
+               { data: pastOnly(D.past.tank), color: C("meas"), width: 1.8 }] });
+  }
+  const k = D.kpi;
+  card({ title: "Warmtepomp elektrisch", tag: ["gevolg", ""], value: Math.round(nv.P ?? last(D.past.P) ?? 0), unit: "W", common, zero: true,
+    fmt: v => Math.round(v), sub: `COP nu verwacht ${num(D.future.cop?.[0], 1)}${last(D.past.cop) != null ? `, laatst gemeten ${num(last(D.past.cop), 1)}` : ""} · 36 u: ${num(k.kwh_plan)} kWh met MPC, ${num(k.kwh_base)} normaal`,
+    series: [{ data: pastOnly(D.past.P), color: C("meas"), area: true, opacity: .25 },
+             { data: futOnly(D.future.P_base), color: C("base"), width: 1.1 }, { data: futOnly(D.future.P), color: C("plan"), width: 1.8 }] });
+  const G = D.goals || {};
+  const actTag = a => !a ? ["", ""] : a.guard ? ["bewaking", "hand"] : D.mode === "active" && a.active ? ["MPC", "mpc"] : ["schaduw", ""];
+  if (G.fan && D.future.fan) card({ title: "Ventilatie", tag: actTag(G.fan), value: num(G.fan.current ?? D.now_values?.fan, 0), unit: "% ventilator", common, zero: true, fmt: v => Math.round(v),
+    sub: G.fan.guard ? `vastgezet: ${G.fan.guard}` : `plan nu ${num(D.future.fan[0], 0)} % · normaal ${num(D.future.fan_base[0], 0)} %`,
+    open: () => { ui.view = "detail"; header(); render(); setTimeout(() => document.getElementById("vent")?.scrollIntoView(), 50); },
+    series: [{ data: cat(null, D.future.fan_base), color: C("base"), step: true, dash: true, width: 1 },
+             { data: pastOnly(D.past.fan), color: C("air"), step: true, width: 1.6 }, { data: futOnly(D.future.fan), color: C("plan"), step: true, width: 2 }] });
+  else if (caps.ventilation !== false) card({ title: "Ventilatie", tag: ["niet gestuurd", ""], value: num(nv.Qv ?? last(D.past.Qv), 0), unit: "m³/u", common, zero: true, fmt: v => Math.round(v),
+    sub: `ventilator ${num(D.now_values?.fan, 0)} % · verwachting = vorige week`,
+    series: [{ data: pastOnly(D.past.Qv), color: C("air"), width: 1.6 }, { data: futOnly(D.future.Qv), color: C("air"), dash: true, width: 1.2 }] });
+  if (D.future.co2) card({ title: "CO2 (afzuiglucht)", tag: [G.air ? `${G.air} ${G.co2_target}` : "", ""], value: num(last(D.past.co2), 0), unit: "ppm", common, fmt: v => Math.round(v),
+    sub: `verwacht max ${num(G.terms?.co2_max, 0)} ppm met plan, ${num(G.terms_base?.co2_max, 0)} normaal`,
+    series: [{ data: cat(null, D.future.co2.map(() => G.co2_target)), color: C("bad"), dash: true, width: 1 },
+             { data: futOnly(D.future.co2_base), color: C("base"), width: 1.1 },
+             { data: pastOnly(D.past.co2), color: C("meas"), width: 1.6 }, { data: futOnly(D.future.co2), color: C("plan"), width: 2 }] });
+  if (G.blind && D.future.blind) card({ title: `Zonwering ${G.blind.zone}`, tag: actTag(G.blind), value: num(G.blind.current, 0), unit: "% open", common, zero: true, fmt: v => Math.round(v),
+    sub: G.blind.guard ? `vastgezet: ${G.blind.guard}` : `plan nu ${num(D.future.blind[0], 0)} % open`,
+    series: [{ data: futOnly(D.future.pv.map(v => v == null ? null : v / Math.max(...D.future.pv.filter(Number.isFinite), 1) * 100)), color: C("pv"), area: true, opacity: .18 },
+             { data: futOnly(D.future.blind_base), color: C("base"), step: true, dash: true, width: 1 },
+             { data: pastOnly(D.past.blind), color: C("sp"), step: true, width: 1.6 }, { data: futOnly(D.future.blind), color: C("plan"), step: true, width: 2 }] });
+  const evE = (D.future.ev_plan || []).reduce((a, v) => a + (v || 0), 0) * D.step_s / 3.6e6;
+  if (caps.ev !== false) card({ title: "EV laden", tag: ["HAEO", ""], value: num(D.now_values?.ev_soc ?? last(D.past.ev_soc), 0), unit: "% accu", common, zero: true,
+    fmt: v => num(v / 1000, 0) + "k", sub: `HAEO-plan komende 36 u: ${num(evE, 1)} kWh`,
+    series: [{ data: pastOnly(D.past.ev), color: C("water"), area: true, opacity: .35 }, { data: futOnly(D.future.ev_plan), color: C("water"), step: true, width: 1.6 }] });
+  if (D.battery_kwh > 0) card({ title: "Thuisbatterij", tag: ["HAEO", ""], value: num(nv.bat_soc ?? last(D.past.bat_soc), 0), unit: `% van ${D.battery_kwh} kWh`, common,
+    sub: "laadtoestand", series: [{ data: pastOnly(D.past.bat_soc), color: C("price"), width: 1.8 }] });
+  else if (((D.level || {}).entities || []).some(e => e.role === "Thuisbatterij" && e.entity)) card({ title: "Thuisbatterij", tag: ["niet actief", ""], sub: "Zet <code>battery_capacity_kwh</code> in apps.yaml zodra de batterij is aangesloten; dan telt hij mee in de autonomie." });
+  // island operation
+  const a = D.autonomy;
+  if (a) {
+    const c = card({ title: "Eilandbedrijf (als het net nu wegvalt)", tag: ["model", ""], value: num(a.coast_h, 0), unit: `uur boven ${num(a.t_min, 0)} °C zonder verwarming`,
+      html: `<dl><dt>Stroom per dag om ${num(a.t_min, 0)} °C vast te houden</dt><dd>${num(a.heat_kwh_day ?? a.heat_kwh_24h, 1)} kWh</dd>` +
+        (D.battery_kwh > 0 ? `<dt>Batterij + zon (p10), met verwarming</dt><dd>${num(a.hours, 0)} u</dd>` +
+          `<dt>Batterij + zon (p10), zonder</dt><dd>${num(a.hours_noheat, 0)} u</dd>` +
+          `<dt>Bruikbaar in batterij</dt><dd>${num(a.battery_kwh, 1)} kWh</dd>` : `<dt>Batterij</dt><dd>nog niet</dd>`) + `</dl>`,
+      sub: "" });
+    // coast curve, hourly over 7 days
+    const n = a.coast_curve.length, W = 280, H = 60, ml = 30;
+    const lo = Math.min(...a.coast_curve, a.t_min) - .5, hi = Math.max(...a.coast_curve) + .3;
+    const svg = el("svg", { class: "c", viewBox: `0 0 ${W} ${H}`, height: H }, c);
+    const xx = i => ml + i / (n - 1) * (W - ml - 4), yy = v => 4 + (hi - v) / (hi - lo) * (H - 16);
+    el("line", { x1: ml, x2: W - 4, y1: yy(a.t_min), y2: yy(a.t_min), stroke: C("bad"), "stroke-dasharray": "3 3" }, svg);
+    el("text", { x: ml - 4, y: yy(a.t_min) + 3.5, "text-anchor": "end", class: "ax" }, svg).textContent = num(a.t_min, 0);
+    el("text", { x: ml - 4, y: yy(a.coast_curve[0]) + 3.5, "text-anchor": "end", class: "ax" }, svg).textContent = num(a.coast_curve[0], 0);
+    el("path", { d: a.coast_curve.map((v, i) => (i ? "L" : "M") + xx(i) + "," + yy(v)).join(""), fill: "none", stroke: C("water"), "stroke-width": 1.8 }, svg);
+    for (let dd = 1; dd < a.days; dd++) el("text", { x: xx(dd * 24), y: H - 2, "text-anchor": "middle", class: "ax" }, svg).textContent = dd + "d";
+  }
+  const price = cat(D.past.price, D.future.price);
+  card({ title: "Prijs (EnergyZero + voorspelling) en zon", value: "€ " + num(D.future.price[0], 3), unit: "/kWh nu", common, zero: true, fmt: v => num(v, 2),
+    sub: "groen = prijs, geel = verwachte PV (op schaal)",
+    series: [{ data: futOnly(D.future.pv.map(v => v == null ? null : v / Math.max(...D.future.pv.filter(Number.isFinite), 1) * Math.max(...price.filter(Number.isFinite), .01))), color: C("pv"), area: true },
+             { data: price, color: C("price"), step: true, width: 1.6 }] });
+}
+
+// ---------- RC network: fitted conductances and the heat flowing through them right now
+const fmtW = w => w == null ? "–" : Math.abs(w) >= 1000 ? num(w / 1000, 1) + " kW" : Math.round(w) + " W";
+// orthogonal layout, viewBox 1200 x 800. Node boxes: centre x, y (w 180, h 76)
+const NB = { 2: [300, 240], 3: [600, 240], 4: [900, 240], 6: [600, 380], 0: [420, 530], 1: [820, 530], 5: [600, 670] };
+const BW = 180, BH = 76;
+// one route per edge in the order of network_edges(); r = [segment index, fraction] for the resistor
+const ROUTES = {
+  "0-out": { pts: [[330, 530], [80, 530]] },
+  "0-5": { pts: [[420, 568], [420, 670], [510, 670]], r: [0, .5] },
+  "1-out": { pts: [[910, 530], [1120, 530]] },
+  "1-5": { pts: [[820, 568], [820, 670], [690, 670]], r: [0, .5] },
+  "2-out": { pts: [[210, 240], [80, 240]] },
+  "2-6": { pts: [[300, 278], [300, 380], [510, 380]], r: [1, .55] },
+  "2-attic": { pts: [[300, 202], [300, 58]], r: [0, .62] },
+  "3-out": { pts: [[530, 278], [530, 320], [80, 320]], r: [1, .45], out: "L" },
+  "3-6": { pts: [[630, 278], [630, 342]], r: [0, .62] },
+  "3-attic": { pts: [[600, 202], [600, 58]], r: [0, .62] },
+  "4-out": { pts: [[990, 240], [1120, 240]] },
+  "4-6": { pts: [[900, 278], [900, 380], [690, 380]], r: [1, .45] },
+  "4-attic": { pts: [[900, 202], [900, 58]], r: [0, .62] },
+  "0-1": { pts: [[510, 530], [730, 530]], r: [0, .68] },
+  "2-3": { pts: [[390, 240], [510, 240]] },
+  "3-4": { pts: [[690, 240], [810, 240]] },
+  "2-4": { pts: [[250, 202], [250, 175], [950, 175], [950, 202]], r: [1, .22] },
+  "5-6": { pts: [[570, 632], [570, 418]], r: [0, .3] },
+  "5-out": { pts: [[600, 708], [600, 770]], side: "left" },
+};
+const SRC = [["radiator", "plan"], ["zon", "pv"], ["intern", "pred"], ["ventilatie", "air"], ["constant (b)", "base"], ["storing (Kalman)", "mute"]];
+
+function micro(svg, x, y, w, h, vals, color, label, zero, dashed) {
+  const g = el("g", {}, svg);
+  el("rect", { x, y, width: w, height: h, rx: 3, fill: C("bg"), stroke: C("grid") }, g);
+  el("text", { x: x + w, y: y - 3, "text-anchor": "end", "font-size": 10, fill: color }, g).textContent = label;
+  const v = vals.filter(a => a != null && isFinite(a));
+  if (v.length > 1) {
+    let lo = Math.min(...v), hi = Math.max(...v);
+    if (zero) { const lim = Math.max(10, ...v.map(Math.abs)); lo = -lim; hi = lim; }
+    const rg = hi - lo || 1, yy = a => y + h - 2 - (a - lo) / rg * (h - 4);
+    if (zero) el("line", { x1: x + 1, x2: x + w - 1, y1: yy(0), y2: yy(0), stroke: C("grid") }, g);
+    let d = "", pen = false;
+    vals.forEach((a, i) => { if (a == null) { pen = false; return; } d += (pen ? "L" : "M") + (x + 2 + i / (vals.length - 1) * (w - 4)).toFixed(1) + "," + yy(a).toFixed(1); pen = true; });
+    el("path", { d, fill: "none", stroke: color, "stroke-width": 1.3, "stroke-dasharray": dashed ? "2 2" : "" }, g);
+  } else el("text", { x: x + 4, y: y + h - 5, "font-size": 9, fill: C("mute") }, g).textContent = v.length ? "1 fit" : "nog geen data";
+  return g;
+}
+
+// automatic orthogonal layout for any building: floors as rows (top floor on top), a mass node under
+// each row, outdoor bars left and right, attic/roof bar on top, crawl space/soil at the bottom
+function autoLayout(N) {
+  const zones = N.nodes.filter(n => !String(n.zid).startsWith("mass")), masses = N.nodes.filter(n => String(n.zid).startsWith("mass"));
+  const NF = N.floors || 1, W = 1200, rowH = 330, top = 210;
+  const nb = {}, routes = {};
+  const rowY = f => top + (NF - 1 - f) * rowH;
+  for (let f = 0; f < NF; f++) {
+    const row = zones.filter(z => z.floor === f);
+    row.forEach((z, j) => { nb[z.id] = [220 + (row.length === 1 ? 380 : j * 760 / (row.length - 1)), rowY(f)]; });
+  }
+  // a floor with a single room (an attic room, say) gets its mass node beside the room, so the floor/ceiling
+  // links to the rooms below do not run through it
+  masses.forEach(m => {
+    const row = zones.filter(z => z.floor === m.floor);
+    nb[m.id] = row.length === 1 ? [nb[row[0].id][0] - 330, rowY(m.floor)] : [600, rowY(m.floor) + 175];
+  });
+  const lastY = rowY(0) + 175;
+  const H = lastY + 140;
+  const box = id => nb[id];
+  let vlane = 0;
+  N.edges.forEach(e => {
+    const key = `${e.a}-${e.b}`, [ax, ay] = box(e.a);
+    if (e.b === "out" && e.a < zones.length) {
+      const row = zones.filter(z => z.floor === zones[e.a].floor).map(z => z.id);
+      const j = row.indexOf(e.a), left = ax < 600;
+      if (j === 0 || j === row.length - 1) routes[key] = { pts: [[ax + (left ? -BW / 2 : BW / 2), ay], [left ? 80 : 1120, ay]] };
+      else {                                         // middle zone: short stub to a local "buiten" terminal
+        const x0 = ax - BW / 2 + 22;
+        routes[key] = { pts: [[x0, ay + BH / 2], [x0, ay + BH / 2 + 58]], side: "left", term: true };
+      }
+    } else if (e.b === "out") {                         // ground mass to soil
+      routes[key] = { pts: [[ax, ay + BH / 2], [ax, H - 40]], side: "left", r: [0, .62] };
+    } else if (e.b === "attic") {
+      routes[key] = { pts: [[ax, ay - BH / 2], [ax, 58]], r: [0, .6] };
+    } else {
+      const [bx, by] = box(e.b);
+      if (e.a < zones.length && e.b >= zones.length) {  // zone to mass
+        routes[key] = ax === bx ? { pts: [[ax + 30, ay + BH / 2], [bx + 30, by - BH / 2]] }
+          : ay === by ? { pts: [[ax + (ax < bx ? BW / 2 : -BW / 2), ay], [bx + (ax < bx ? -BW / 2 : BW / 2), by]] }
+          : { pts: [[ax, ay + BH / 2], [ax, by], [bx + (ax < bx ? -BW / 2 : BW / 2), by]], r: [0, .5] };
+      } else if (e.a >= zones.length) {                 // slab between mass nodes
+        routes[key] = Math.abs(ax - bx) < 1
+          ? { pts: [[ax - 30, ay + (ay < by ? BH / 2 : -BH / 2)], [bx - 30, by + (ay < by ? -BH / 2 : BH / 2)]], r: [0, .3] }
+          : { pts: [[ax - BW / 2, ay], [104, ay], [104, by], [bx - BW / 2, by]], r: [1, .5], side: "left" };   // via the left gutter
+      } else if (ay === by) {                           // neighbours on the same floor
+        const row = zones.filter(z => z.floor === zones[e.a].floor).map(z => z.id);
+        const adj = Math.abs(row.indexOf(e.a) - row.indexOf(e.b)) === 1;
+        const [l, r] = ax < bx ? [[ax, ay], [bx, by]] : [[bx, by], [ax, ay]];
+        routes[key] = adj ? { pts: [[l[0] + BW / 2, ay], [r[0] - BW / 2, ay]] }
+          : { pts: [[l[0] - 40, ay - BH / 2], [l[0] - 40, ay - BH / 2 - 28], [r[0] + 40, ay - BH / 2 - 28], [r[0] + 40, ay - BH / 2]], r: [1, .3] };
+      } else {                                          // neighbours on different floors (floor/ceiling)
+        // each pair gets its own lane between the rows and its own attachment point on the boxes, so the
+        // lines of several floor/ceiling contacts do not run on top of each other
+        const k = vlane++, dxa = -60 + (k % 5) * 30, ym = (ay + by) / 2 - 70 + (k % 7) * 22;
+        routes[key] = { pts: [[ax + dxa, ay + (ay < by ? BH / 2 : -BH / 2)], [ax + dxa, ym], [bx - dxa, ym], [bx - dxa, by + (ay < by ? -BH / 2 : BH / 2)]], r: [1, .5] };
+      }
+    }
+  });
+  return { nb, routes, vb: [W, H], legend: [870, H - 60],
+           bars: { left: [40, top - 40, 40, lastY - top + 80], right: [1120, top - 40, 40, lastY - top + 80],
+                   attic: [250, 30, 700, 28], crawl: [470, H - 40, 260, 26] } };
+}
+
+// ---------- performance: bullet charts with reference bands
+const BANDS = {
+  wall_rc: { title: "Gevel Rc", unit: "m²K/W", max: 8, better: "high", bands: [[0, .4, "vóór 1975"], [.4, 1.3, "1975"], [1.3, 2.5, "1992"], [2.5, 3.5, "2012"], [3.5, 4.5, "2015"], [4.5, 4.7, ""], [4.7, 8, "BENG 2021 (4,7)"]] },
+  roof_rc: { title: "Dak Rc", unit: "m²K/W", max: 10, better: "high", bands: [[0, .4, "vóór 1975"], [.4, 1.3, "1975"], [1.3, 2.5, "1992"], [2.5, 3.5, "2012"], [3.5, 6.0, "2015 (6,0)"], [6.0, 6.3, ""], [6.3, 10, "BENG (6,3)"]] },
+  floor_rc: { title: "Vloer Rc", unit: "m²K/W", max: 10, better: "high", bands: [[0, .4, "vóór 1975"], [.4, 1.3, "1975"], [1.3, 2.5, "1992"], [2.5, 3.5, "2012"], [3.5, 3.7, ""], [3.7, 6, "BENG (3,7)"], [6, 10, "na-isolatie"]] },
+  window_u: { title: "Ramen U", unit: "W/m²K", max: 6.5, better: "low", bands: [[0, .9, "triple"], [.9, 1.3, "HR++"], [1.3, 2.0, "HR+"], [2.0, 3.3, "dubbel"], [3.3, 6.5, "enkel"]] },
+  h_area: { title: "Warmteverlies per m² vloer (incl. ventilatie)", unit: "W/m²K", max: 3.5, better: "low",
+            bands: [[0, .6, "zeer goed"], [.6, 1.0, "goed"], [1.0, 1.6, "redelijk"], [1.6, 2.5, "matig"], [2.5, 3.5, "slecht"]], note: "indicatieve klassen" },
+  tau: { title: "Thermische tijdconstante C/H", unit: "uur", max: 200, better: "high",
+         bands: [[0, 30, "licht"], [30, 80, "middel"], [80, 200, "zwaar"]], note: "hoe lang het huis warmte vasthoudt; groter = meer ruimte om te verschuiven" },
+  eta: { title: "Warmtepomp: rendement t.o.v. Carnot", unit: "", max: .7, better: "high",
+         bands: [[0, .3, "laag"], [.3, .45, "gangbaar"], [.45, .7, "goed"]] },
+  val: { title: "Modelkwaliteit: validatiefout 24 u", unit: "K", max: 1.5, better: "low",
+         bands: [[0, .3, "goed"], [.3, .6, "redelijk"], [.6, 1.5, "zwak"]] },
+};
+function bullet(key, value, given, hist) {
+  const B = BANDS[key];
+  const box = document.createElement("div"); box.className = "pf";
+  const fmtv = v => v == null ? "–" : num(v, v < 10 ? 2 : 0);
+  box.innerHTML = `<h3>${B.title}<span>${fmtv(value)} ${B.unit}${given != null ? ` · opgegeven ${fmtv(given)}` : ""}</span></h3>`;
+  const W = 360, H = 46, x0 = 4, x1 = W - 4, y0 = 6, bh = 20;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", height: H }, box);
+  const x = v => x0 + Math.max(0, Math.min(1, v / B.max)) * (x1 - x0);
+  const n = B.bands.length;
+  B.bands.forEach(([a, b, lab], i) => {
+    const good = B.better === "high" ? i / (n - 1) : 1 - i / (n - 1);     // 0 = bad, 1 = good
+    const op = .14 + .5 * good;
+    el("rect", { x: x(a), y: y0, width: Math.max(0, x(b) - x(a)), height: bh, fill: good > .5 ? C("price") : good > .25 ? C("pv") : C("bad"), "fill-opacity": op * .7 }, svg);
+    if (lab && x(b) - x(a) > 34) el("text", { x: (x(a) + x(b)) / 2, y: y0 + 14, "text-anchor": "middle", "font-size": 9.5, fill: C("txt") }, svg).textContent = lab;
+  });
+  (hist || []).forEach(v => { if (v != null && isFinite(v)) el("line", { x1: x(v), x2: x(v), y1: y0 - 3, y2: y0 + bh + 3, stroke: C("mute"), "stroke-width": 1 }, svg); });
+  if (given != null) el("circle", { cx: x(given), cy: y0 + bh / 2, r: 5, fill: "none", stroke: C("txt"), "stroke-width": 1.6 }, svg);
+  if (value != null && isFinite(value)) el("path", { d: `M${x(value)},${y0 - 4} l6,${bh / 2 + 4} l-6,${bh / 2 + 4} l-6,${-bh / 2 - 4} z`, fill: C("plan"), stroke: C("bg") }, svg);
+  for (const v of [0, B.max / 2, B.max]) el("text", { x: x(v), y: H - 2, "text-anchor": v === 0 ? "start" : v === B.max ? "end" : "middle", "font-size": 9, fill: C("mute") }, svg).textContent = num(v, B.max < 10 ? 1 : 0);
+  if (B.note) { const p = document.createElement("p"); p.textContent = B.note; box.append(p); }
+  $("#perf").append(box);
+}
+function renderPerf(N) {
+  const P = N.perf; $("#perf").innerHTML = "";
+  if (!P) return;
+  const hist = N.history || [], area = P.area;
+  const ref = P.h_reference && area ? P.h_reference / area : null;
+  if (area) bullet("h_area", P.H_tot / area, ref, hist.map(h => h.H_tr != null ? (h.H_tr + P.H_vent) / area : null));
+  for (const k of ["wall_rc", "window_u", "floor_rc", "roof_rc"])
+    if (P.elements && P.elements[k] != null) bullet(k, P.effective ? P.effective[k] : null, P.elements[k], []);
+  bullet("tau", P.tau_h, null, hist.map(h => h.Cz != null && h.Cm0 != null && h.H_tr ? ((h.Cz * N.nodes.filter(n => n.inputs).length + h.Cm0 + (h.Cm1 || 0)) * 1e6 / (h.H_tr + P.H_vent) / 3600) : null));
+  bullet("eta", P.eta, null, hist.map(h => h.eta));
+  bullet("val", P.val, null, hist.map(h => h.val));
+}
+
+// pinch / wheel zoom and drag to pan on the network drawing; the whole network fits by default
+function enableZoom(svg, wrap, full) {
+  const [W, H] = full;
+  let vb = ui.netVB && ui.netVB.full === W + "x" + H ? ui.netVB.vb.slice() : [0, 0, W, H];
+  const apply = () => { svg.setAttribute("viewBox", vb.map(v => v.toFixed(1)).join(" ")); ui.netVB = { full: W + "x" + H, vb: vb.slice() }; };
+  const zoom = (f, cx, cy) => {                  // f < 1 zooms in, around (cx, cy) in drawing units
+    const nw = Math.min(W, Math.max(W / 8, vb[2] * f)), nh = nw * H / W;
+    vb = [cx - (cx - vb[0]) * nw / vb[2], cy - (cy - vb[1]) * nh / vb[3], nw, nh];
+    clamp(); apply();
+  };
+  const clamp = () => {
+    vb[0] = Math.min(Math.max(vb[0], -W * .05), W * 1.05 - vb[2]);
+    vb[1] = Math.min(Math.max(vb[1], -H * .05), H * 1.05 - vb[3]);
+  };
+  const toSvg = (px, py) => { const r = svg.getBoundingClientRect(); return [vb[0] + (px - r.left) / r.width * vb[2], vb[1] + (py - r.top) / r.height * vb[3]]; };
+  const bar = document.createElement("div"); bar.className = "zoombar";
+  bar.innerHTML = '<button aria-label="Inzoomen">+</button><button aria-label="Uitzoomen">−</button><button class="fit">Passend</button>';
+  const [bi, bo, bf] = bar.children;
+  bi.onclick = () => zoom(0.7, vb[0] + vb[2] / 2, vb[1] + vb[3] / 2);
+  bo.onclick = () => zoom(1 / 0.7, vb[0] + vb[2] / 2, vb[1] + vb[3] / 2);
+  bf.onclick = () => { vb = [0, 0, W, H]; apply(); };
+  wrap.append(bar);
+  svg.addEventListener("wheel", ev => { ev.preventDefault(); const [x, y] = toSvg(ev.clientX, ev.clientY); zoom(ev.deltaY > 0 ? 1.15 : 1 / 1.15, x, y); }, { passive: false });
+  const pts = new Map(); let last = null, moved = false;
+  svg.addEventListener("pointerdown", ev => { pts.set(ev.pointerId, [ev.clientX, ev.clientY]); moved = false;
+    if (pts.size === 1) last = { x: ev.clientX, y: ev.clientY };
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; last = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; } });
+  svg.addEventListener("pointermove", ev => {
+    if (!pts.has(ev.pointerId)) return;
+    pts.set(ev.pointerId, [ev.clientX, ev.clientY]);
+    const r = svg.getBoundingClientRect();
+    if (pts.size === 1 && last && last.x != null) {
+      const dx = ev.clientX - last.x, dy = ev.clientY - last.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      vb[0] -= dx / r.width * vb[2]; vb[1] -= dy / r.height * vb[3]; last = { x: ev.clientX, y: ev.clientY }; clamp(); apply();
+    } else if (pts.size === 2 && last && last.d) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const [cx, cy] = toSvg(last.c[0], last.c[1]);
+      zoom(last.d / d, cx, cy); last = { d, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; moved = true;
+    }
+  });
+  const up = ev => { pts.delete(ev.pointerId); if (pts.size === 1) { const [p] = [...pts.values()]; last = { x: p[0], y: p[1] }; } else if (!pts.size) last = null; };
+  svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+  svg.addEventListener("click", ev => { if (moved) { ev.stopPropagation(); ev.preventDefault(); } }, true);   // a drag is not a click on a node
+  apply();
+}
+
+function renderNetwork() {
+  const N = D.network;
+  const wrap = $("#netwrap"); wrap.innerHTML = "";
+  if (!N) { wrap.innerHTML = '<p class="note">Nog geen netwerkdata; wacht op de eerste kwartiercyclus.</p>'; return; }
+  $("#netnote").textContent = `Transmissie model ${num(N.H_tr, 0)} W/K` + (N.h_ref ? ` (gemeten totaal incl. ventilatie ${num(N.h_ref, 0)} W/K)` : "") +
+    `. Lijndikte = warmtestroom nu, stippen lopen van warm naar koud. Per weerstand: grijs = gefitte geleiding per fit, gekleurd = warmtestroom afgelopen 24 u (lijn = 0). ` +
+    `Balk in elke zone: bronnen naar rechts, putten naar links. Knijp of scroll om in te zoomen, sleep om te schuiven.`;
+  const L = N.layout === "cromwijk" ? { nb: NB, routes: ROUTES, vb: [1200, 805], bars: { left: [40, 150, 40, 470], right: [1120, 150, 40, 470],
+              attic: [250, 30, 700, 28], crawl: [470, 770, 260, 26] }, legend: [870, 740] } : autoLayout(N);
+  const svg = el("svg", { viewBox: `0 0 ${L.vb[0]} ${L.vb[1]}`, role: "img", "aria-label": "RC-netwerk van het huis" }, wrap);
+  enableZoom(svg, wrap, L.vb);
+  const name0 = n => n === "out" ? "buiten" : n === "attic" ? (N.attic === false ? "dak (buiten)" : "zolder") : N.nodes[n].name;
+  // boundary bars
+  const bar = (x, y, w, h, label, T) => {
+    el("rect", { x, y, width: w, height: h, rx: 4, fill: "#2C3B47" }, svg);
+    const vert = h > w;
+    const t = el("text", { x: x + w / 2, y: y + h / 2 + 4, "text-anchor": "middle", "font-size": 11.5, fill: C("txt"),
+                           transform: vert ? `rotate(-90 ${x + w / 2} ${y + h / 2})` : "" }, svg);
+    t.textContent = `${label} ${num(T)} °C`;
+  };
+  bar(...L.bars.left, "Buiten", N.T_out);
+  bar(...L.bars.right, "Buiten", N.T_out);
+  if (N.edges.some(e => e.b === "attic")) bar(...L.bars.attic, N.attic === false ? "Dak (buiten)" : "Zolder / dak", N.T_attic);
+  bar(...L.bars.crawl, "Kruipruimte / bodem", N.T_out);
+  const maxF = Math.max(50, ...N.edges.map(e => Math.abs(e.flow)));
+  const hist = N.history || [];
+  N.edges.forEach((e, k) => {
+    const R = L.routes[`${e.a}-${e.b}`];
+    if (!R) return;
+    const pts = R.pts, flow = e.flow;
+    const col = (e.kind === "binnen" || e.kind === "vloer/plafond") ? C("water") : (e.kind.includes("massa") || e.kind.includes("vloer tussen")) ? C("pv") : C("plan");
+    const dPath = pts.map((p, i) => (i ? "L" : "M") + p[0] + "," + p[1]).join("");
+    el("path", { d: dPath, fill: "none", stroke: C("line"), "stroke-width": 1.2 }, svg);
+    if (R.term) {                                    // local outdoor terminal
+      const [tx, ty] = pts[pts.length - 1];
+      el("rect", { x: tx - 34, y: ty, width: 68, height: 20, rx: 10, fill: "#2C3B47" }, svg);
+      el("text", { x: tx, y: ty + 14, "text-anchor": "middle", "font-size": 10.5, fill: C("txt") }, svg).textContent = `buiten ${num(N.T_out)}°`;
+    }
+    if (Math.abs(flow) >= 5) {
+      const seq = flow >= 0 ? pts : pts.slice().reverse();
+      const fl = el("path", { d: seq.map((p, i) => (i ? "L" : "M") + p[0] + "," + p[1]).join(""), class: "flow", stroke: col,
+                              "stroke-width": 1.2 + 6 * Math.sqrt(Math.abs(flow) / maxF), "stroke-opacity": .85 }, svg);
+      fl.style.animationDuration = (2.4 - 1.6 * Math.min(1, Math.abs(flow) / maxF)).toFixed(2) + "s";
+    }
+    // resistor on the chosen segment
+    const [si, fr] = R.r || [0, .5];
+    const [p0, p1] = [pts[si], pts[si + 1]];
+    const rx = p0[0] + (p1[0] - p0[0]) * fr, ry = p0[1] + (p1[1] - p0[1]) * fr;
+    const vert = p0[0] === p1[0];
+    const g = el("g", { transform: `translate(${rx},${ry}) rotate(${vert ? 90 : 0})` }, svg);
+    el("rect", { x: -15, y: -6, width: 30, height: 12, fill: C("bg") }, g);
+    el("path", { d: "M-15,0 l4,-5 l4,10 l4,-10 l4,10 l4,-10 l4,10 l3,-5", fill: "none", stroke: C("mute"), "stroke-width": 1.4 }, g);
+    el("title", {}, g).textContent = `${name0(e.a)} – ${name0(e.b)} (${e.kind}): ${num(e.G, 1)} W/K, nu ${fmtW(flow)}`;
+    // two micrographs: conductance history (grey) and power last 24 h (colour)
+    const mw = 54, mh = 17;
+    const gVals = hist.map(h => h.G ? h.G[k] : null);
+    const fVals = (N.flow_hist || [])[k] || [];
+    let gx, gy, fx, fy;
+    if (vert) { gx = R.side === "left" ? rx - 12 - mw : rx + 12; gy = ry - mh - 6; fx = gx; fy = ry + 13; }
