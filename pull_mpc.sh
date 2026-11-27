@@ -15,6 +15,9 @@
 # Daarna is 'bash pull_mpc.sh' genoeg (fine-grained token, Contents: read-only).
 #
 # Zonder git wordt de zipball van de default branch gedownload en uitgepakt.
+# Werkt daardoor ook in containers zonder git (HA-core, AppDaemon): de download
+# gaat via python3 (altijd aanwezig), curl of busybox-wget, het uitpakken via
+# unzip of python3 -m zipfile.
 # NB: bij een clone met token blijft de token-URL in .git/config van de clone-map
 # staan; gebruik een read-only fine-grained token en gooi de map afterwards weg,
 # of clone anoniem zodra de repo publiek is.
@@ -116,10 +119,24 @@ else
   echo "geen git gevonden: download de zipball ..."
   API="https://api.github.com/repos/${REPO}/zipball${REF:+/$REF}"
   ZIP="$DOEL.zip"
-  if command -v curl >/dev/null 2>&1; then
+  # python3 eerst: zit altijd in de HA-core- en AppDaemon-container en neemt de
+  # Authorization-header correct mee naar de codeload-redirect. Anders curl.
+  # Anders busybox-wget met basic auth (--header bestaat daar niet).
+  if command -v python3 >/dev/null 2>&1; then
+    MPC_API="$API" MPC_ZIP="$ZIP" \
+    MPC_AUTH="${GITHUB_TOKEN:+${GIT_USER}:${GITHUB_TOKEN}}" python3 <<'PY'
+import base64, os, urllib.request
+req = urllib.request.Request(os.environ["MPC_API"], headers={"User-Agent": "pull_mpc"})
+auth = os.environ.get("MPC_AUTH", "")
+if auth:
+    req.add_header("Authorization", "Basic " + base64.b64encode(auth.encode()).decode())
+with urllib.request.urlopen(req, timeout=120) as r, open(os.environ["MPC_ZIP"], "wb") as out:
+    out.write(r.read())
+PY
+  elif command -v curl >/dev/null 2>&1; then
     curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} -o "$ZIP" "$API"
   else
-    wget -q -O "$ZIP" ${GITHUB_TOKEN:+--header="Authorization: Bearer $GITHUB_TOKEN"} "$API"
+    wget -q -O "$ZIP" ${GITHUB_TOKEN:+--user="$GIT_USER" --password="$GITHUB_TOKEN"} "$API"
   fi
   rm -rf "$DOEL"; mkdir -p "$DOEL"
   if command -v unzip >/dev/null 2>&1; then

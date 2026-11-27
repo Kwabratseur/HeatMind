@@ -138,6 +138,18 @@ the apps) and bump the `?v=` cache numbers in your dashboard views.
 release. Download that zip on the HA host, unzip it, and `bash mpc/update_mpc.sh` does
 the rest — the pull script and the zip end up in the same place.
 
+**One click from Home Assistant:** put an `input_button.mpc_update` helper on a
+dashboard and add the `mpc_updater` block to `apps.yaml` (see `apps_mpc.yaml`).
+Pressing the button runs the whole flow *inside the AppDaemon add-on*, via the
+`mpc_updater` app: pull the latest version with `pull_mpc.sh`, install with
+`update_mpc.sh --yes`, refresh `pull_mpc.sh` at its fixed path. This works because
+the AppDaemon container sees both the HA configuration (mounted as `/homeassistant`)
+and its own apps folder (`/config/apps`); a plain `shell_command` cannot do this,
+because it runs in the HA core container, which has no access to the AppDaemon
+apps folder. Every update explains itself in the AppDaemon log. External tools
+connected to Home Assistant (like an assistant integration) can press the button
+with the `input_button.press` action.
+
 ## Documentation
 
 Full documentation lives in **[`docs/wiki/`](docs/wiki/Home.md)** (mirrored on the

@@ -276,14 +276,8 @@
       target:
         entity_id: cover.blinds_cover
 
-# Update-knop: plaats input_button.mpc_update op een view; één tik draait de GitHub-update
-# (pull_mpc.sh -> update_mpc.sh --yes). Werkt ook als Vibe hem na een push wil indrukken.
-- id: mpc_update_knop
-  alias: MPC update via de knop
-  description: "Haalt de nieuwste versie van GitHub en installeert die via update_mpc.sh (--yes, huis.yaml blijft staan)."
-  triggers:
-    - trigger: state
-      entity_id: input_button.mpc_update
-  actions:
-    - action: shell_command.mpc_update
-  mode: single
+# Update-knop: input_button.mpc_update wordt afgehandeld door de AppDaemon-app mpc_updater
+# ( apps_mpc.yaml -> mpc_updater ). Die draait pull_mpc.sh -> update_mpc.sh --yes binnen de
+# AppDaemon-container, die zowel de HA-config (/homeassistant) als de apps-map (/config/apps) ziet.
+# Een automation of shell_command is hiervoor niet meer nodig: shell_command draait in de
+# HA-core-container en kan de AppDaemon apps-map niet bereiken.

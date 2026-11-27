@@ -68,3 +68,12 @@ house_discovery:
   # path: /config/apps/huis.yaml   # standaard: naast house_discovery.py
   # engine: mpc_engine
 
+
+# Eén-klik GitHub-update (knop input_button.mpc_update): haalt de nieuwste versie binnen via
+# pull_mpc.sh en installeert die met update_mpc.sh (--yes: geen vragen, huis.yaml blijft staan).
+# Draait ín de AppDaemon-container, die zowel de HA-config (/homeassistant) als de eigen
+# apps-map (/config/apps) ziet; alle output staat in de AppDaemon-log.
+mpc_updater:
+  module: mpc_updater
+  class: Updater
+  # optioneel overschrijven: button, script, ha_dir, apps_dir, timeout (zie mpc_updater.py)
