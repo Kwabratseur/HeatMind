@@ -1,0 +1,126 @@
+# Installation
+
+From a clean Home Assistant to a running MPC. The whole install is one package at the repo root:
+`git clone` (or download) and `bash update_mpc.sh` does the copying for you.
+
+## Prerequisites
+
+- Home Assistant with the **AppDaemon add-on** (or a stand-alone AppDaemon pointed at HA).
+- One `climate` entity per room you want to control, and an outdoor temperature sensor. Everything
+  else is optional: the engine detects what your installation has and adapts (levels 0–4, see below).
+- The **EnergyZero** integration (or any source that can publish day-ahead prices with a forecast
+  attribute; without it the engine falls back to a static price pattern and tells you on Health).
+- Optional but recommended: a Solcast (PV forecast) integration, per-room temperature sensors, a
+  CO2 sensor, ventilation and blind entities, heat-pump internals (power, outlet, compressor,
+  supply setpoint).
+
+## 1. Install the apps
+
+Copy the Python files to the AppDaemon apps directory (default `/homeassistant/appdaemon/apps/`):
+
+```
+mpc_engine.py  mpc_core.py  mpc_learn.py  mpc_trust.py  mpc_actuators.py
+mpc_outlook.py  mpc_price.py  mpc_health.py  heat_flows.py  house_discovery.py
+```
+
+Or, if you cloned the repo: `bash update_mpc.sh` copies the apps **with backups**, installs the
+dashboards, regenerates the house overview and checks `apps.yaml` and `configuration.yaml` for
+missing keys. `--dry-run` shows what it would do.
+
+## 2. Configure the engine in apps.yaml
+
+Copy `apps_mpc_template.yaml` into your AppDaemon `apps.yaml` and fill in your zones:
+
+```yaml
+mpc_engine:
+  module: mpc_engine
+  class: MPCEngine
+  zones:
+    - id: living            # short, unique, stable (state is keyed on it)
+      name: Living room
+      climate: climate.living
+      floor: 0              # 0 = ground floor, 1 = first floor, ...
+      envelope: 30          # U·A to outside in W/K (energy label or rough estimate)
+      emitter: 120           # radiator capacity in W/K (≈ power at ΔT50 / 50)
+      solar: 0.6            # share of solar gain through its windows
+      internal: 0.3         # share of internal gains
+      neighbours: [kitchen] # rooms sharing interior walls
+  master: climate.heatpump   # optional: master thermostat guarding the heat pump
+  t_out: sensor.outdoor_temperature
+  hp_power: sensor.heatpump_power      # level 1
+  price: sensor.mpc_energy_prices      # level 4 (day-ahead prices)
+  # ... every key is listed with its default in Configuration reference
+```
+
+Only `id`, `name` and `climate` are required per zone. Anything you do not have stays `null`;
+the engine picks a capability level from what exists and shows on the Health tab what the next
+level needs. **Master thermostat:** any standard HA `climate` entity works. If a master thermostat
+guards the heat pump, configure it as `master`; the engine learns the offset at which it releases
+the heat pump (there is no brand lock-in).
+
+## 3. Merge the helpers into configuration.yaml
+
+Merge `configuration_mpc.yaml` into your `configuration.yaml` (or add its packages): the
+`input_boolean.mpc_active` switch, preference helpers, the `input_select` goal helpers, the
+weather template, and the recorder settings. Restart Home Assistant.
+
+## 4. Add your own automations (optional)
+
+`automations_mpc.yaml` contains examples of automations that step aside while MPC is steering
+(e.g. your old night-setback automation). Paste them in via the automation editor.
+
+## 5. Install the dashboards
+
+- Copy `www/house/*` to `/homeassistant/www/house/`.
+- Add `view_mpc.yaml` (controls page) and `view_huisoverzicht.yaml` (generated house overview) as
+  dashboard views via the raw editor. Bump the iframe `?v=N` when you update the HTML.
+- `view_huis.yaml` is the per-room controls view.
+
+## 6. Describe your house (recommended)
+
+Run the discovery scan once (button "Scan house" on the Health tab, or `house_discovery.py` on
+AppDaemon start when `huis.yaml` is missing). It walks your HA floors/areas/entities and writes a
+reviewable `huis.yaml`; you correct neighbours, floor assignments and sensor choices. See
+[House description](House-description.md).
+
+## 7. First run: shadow mode
+
+Leave `input_boolean.mpc_active` **off**. The engine now:
+
+1. loads ~10 days of recorder history and runs the first fit (a few minutes, in the background);
+2. plans every quarter hour exactly as if it were steering, and logs everything;
+3. on the Health tab, shows the model quality and what it still needs.
+
+Watch the prediction error per zone (1 h and 6 h) for a few days. Only then switch on
+`input_boolean.mpc_active`. MPC never jumps: trust grows with prediction quality
+(see [How it works](How-it-works.md)).
+
+## Updating
+
+Run `bash update_mpc.sh` again. It backs up the replaced files, copies apps + dashboards and
+regenerates the house overview. Your own values live in `apps.yaml` (which is never overwritten)
+and in `/homeassistant/mpc/state.json` (model + logbook: do not delete it, that would mean
+learning again). Raising `MODEL_VERSION` in the config forces a fresh fit.
+
+## Capability levels
+
+The engine determines from your entities what it can do, so a house with one thermostat still
+gets a (simpler) model:
+
+| Level | Needs | Unlocks |
+|---|---|---|
+| 0 | thermostat(s) + outdoor temperature | single/multi-zone RC model, pre-heat, cool-down time |
+| 1 | + electric power of the heat pump/boiler | cost-aware pre-heating, COP from defaults |
+| 2 | + per-room temperatures with valve/heating state | coupled multi-zone network, per-room errors |
+| 3 | + heat-pump internals and a writable supply setpoint | heating-curve + COP fit, DHW detection, supply control |
+| 4 | + ventilation, solar and internal gains, price forecast | the full model incl. island operation |
+
+The Health tab shows your level, what is missing for the next one, and a diagnosis report.
+
+## Tests
+
+```
+python3 tests/test_house_render.py     # stdlib only; also runs in CI (GitHub Actions)
+python3 tests/test_house_discovery.py  # stdlib
+python3 tests/test_network.py          # needs numpy + PyYAML
+```

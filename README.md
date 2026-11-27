@@ -96,9 +96,15 @@ bash update_mpc.sh --dry-run
 
 ## Documentation
 
-The **[wiki](https://github.com/Kwabratseur/home-heating-mpc/wiki)** contains the full
-documentation: installation guide, the deep user manual, how the model/cycle/optimiser work,
-a per-module code reference, and the complete configuration reference.
+Full documentation lives in **[`docs/wiki/`](docs/wiki/Home.md)** (mirrored on the
+[GitHub wiki](https://github.com/Kwabratseur/home-heating-mpc/wiki)):
+
+- [Installation](docs/wiki/Installation.md) — step by step, with capability levels
+- [User guide](docs/wiki/User-guide.md) — the deep manual: every tab, daily use, learning mode
+- [How it works](docs/wiki/How-it-works.md) — the model, the cycle, the optimiser, trust and safety
+- [Module reference](docs/wiki/Module-reference.md) — what every file does, and its key parts
+- [Configuration reference](docs/wiki/Configuration-reference.md) — every `apps.yaml` key with its default
+- [House description](docs/wiki/House-description.md), [House render](docs/wiki/House-render.md), [Troubleshooting](docs/wiki/Troubleshooting.md)
 
 ## Tests
 
