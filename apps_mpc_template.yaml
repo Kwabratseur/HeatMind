@@ -58,7 +58,7 @@ mpc_engine:
   # ---------------------------------------------------------------- niveau 3: warmtepomp-interne data
   hp_capacity_kw: null        # thermisch vermogen in kW
   hp_outlet: null             # aanvoertemperatuur
-  hp_compressor: null         # compressorfrequentie (Hz) of iets dat > 5 is als hij draait
+  hp_compressor: null         # compressorfrequentie (Hz, > 5 = draaiend) of -vermogen (W, > 300 = draaiend); drempel volgt de eenheid
   supply_setpoint: null       # number-entiteit van het aanvoer-setpoint (wordt geschreven)
   supply_readback: []         # entiteiten om het setpoint te lezen (eerste beschikbare telt)
   supply_limits: [28, 50]

@@ -755,20 +755,25 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         return out
 
     def compute_cycles(self):
-        """Compressor starts per day over the last week, from the raw state changes of the compressor frequency.
+        """Compressor starts per day over the last week, from the raw state changes of the compressor.
 
-        A start is a step from ≤ 5 Hz to > 5 Hz; a short run lasts under 10 minutes. Each day is labelled with the
-        share of quarters in which MPC was active, so days with and without MPC can be compared. Tap-water runs
-        count as starts too (the heat pump starts for them either way).
+        A start is a step from idle to running, with a threshold that follows the sensor's unit:
+        > 5 Hz for a frequency sensor, > 300 W for a power sensor (the water-side circulation
+        pump alone draws up to ~200 W, so a power threshold below that counts pump starts that
+        are not compressor starts). A short run lasts under 10 minutes. Each day is labelled
+        with the share of quarters in which MPC was active, so days with and without MPC can
+        be compared. Tap-water runs count as starts too (the heat pump starts for them either way).
         """
         c = self.cfg
         now = time.time()
+        unit = str(self.get_state(c["hp_compressor"], attribute="unit_of_measurement") or "").strip().lower()
+        drempel = 300.0 if "w" in unit else 5.0     # W/kW power sensor vs Hz frequency sensor
         rows = self.history(c["hp_compressor"], now - 8 * 86400, now)
         on, t_on, days = False, None, {}
         for t, v in rows:
             if v is None:
                 continue
-            run = v > 5
+            run = v > drempel
             d = datetime.fromtimestamp(t).date().isoformat()
             if run and not on:
                 days.setdefault(d, {"starts": 0, "short": 0, "run_s": []})["starts"] += 1
@@ -799,8 +804,8 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                         "mpc_share": round(s[0] / s[1], 2) if s[1] else 0.0})
         mpc = [x["starts"] for x in out if x["mpc_share"] >= 0.8]
         norm = [x["starts"] for x in out if x["mpc_share"] <= 0.2]
-        last24 = sum(1 for i in range(1, len(rows)) if rows[i][1] is not None and rows[i][1] > 5
-                     and (rows[i - 1][1] or 0) <= 5 and rows[i][0] > now - 86400)
+        last24 = sum(1 for i in range(1, len(rows)) if rows[i][1] is not None and rows[i][1] > drempel
+                     and (rows[i - 1][1] or 0) <= drempel and rows[i][0] > now - 86400)
         self.cycle_info = {"t": int(now), "days": out[-7:], "last24": last24,
                            "mpc_avg": round(float(np.mean(mpc)), 1) if mpc else None, "mpc_n": len(mpc),
                            "normal_avg": round(float(np.mean(norm)), 1) if norm else None, "normal_n": len(norm)}

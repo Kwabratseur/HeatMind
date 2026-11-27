@@ -1,0 +1,25 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build mpc_verwarming.zip
+        run: |
+          mkdir -p dist/mpc
+          git archive "$GITHUB_SHA" -- . ':(exclude).github' | tar -x -C dist/mpc
+          (cd dist && zip -qr mpc_verwarming.zip mpc)
+
+      - name: Attach to the GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/mpc_verwarming.zip

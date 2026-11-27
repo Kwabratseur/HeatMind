@@ -94,6 +94,38 @@ bash update_mpc.sh          # copies apps + dashboards (with backups), regenerat
 bash update_mpc.sh --dry-run
 ```
 
+### Updating from GitHub
+
+`pull_mpc.sh` turns a git push into a Home Assistant update in one command. Run it on
+the machine that can reach your HA configuration (SSH add-on, VS Code add-on terminal,
+or a shell on the host):
+
+```
+bash pull_mpc.sh            # clone (first run) or pull (later runs), then run update_mpc.sh
+bash pull_mpc.sh --dry-run  # same, but update_mpc.sh only reports
+```
+
+It works like this:
+
+1. Clones the repository into a scratch folder (or `git pull` if it is already there);
+   `--ref v28.4.1` checks out a specific tag or branch.
+2. Passes every other argument straight to `update_mpc.sh` (`--dry-run`, `--yes`,
+   `--no-regen`, `--ha-dir`, `--apps-dir`), which copies the apps, regenerates the house
+   overview and re-checks `apps.yaml` / `configuration.yaml`.
+3. No `git` on the machine? Then it downloads the repository zipball instead — same result.
+
+The repo is private, so the first run needs a **fine-grained personal access token**
+with *Contents: read* for this repository, passed as `GITHUB_TOKEN=...`; once the repo
+is public an anonymous clone works. Note that the token ends up in the clone's
+`.git/config`, hence the read-only scope. After any update: restart AppDaemon (or reload
+the apps) and bump the `?v=` cache numbers in your dashboard views.
+
+**Releases:** pushing a tag (`git tag v28.4.2 && git push --tags`) triggers
+`.github/workflows/release.yml`, which packs the repository as `mpc_verwarming.zip`
+(everything under `mpc/`, matching the zip convention) and attaches it to a GitHub
+release. Download that zip on the HA host, unzip it, and `bash mpc/update_mpc.sh` does
+the rest — the pull script and the zip end up in the same place.
+
 ## Documentation
 
 Full documentation lives in **[`docs/wiki/`](docs/wiki/Home.md)** (mirrored on the

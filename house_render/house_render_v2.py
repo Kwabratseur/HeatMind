@@ -375,9 +375,11 @@ def doorsnede(huis, inst, snap):
             el.append(f'<line x1="{kx + 7:.0f}" y1="{y1 + (y2 - y1) * 0.3 + 3:.0f}" x2="{kx + 7:.0f}" '
                       f'y2="{y1 + (y2 - y1) * 0.3 + (y2 - y1) * 0.4 - 3:.0f}" stroke="{MUTE}" stroke-width="1"/>')
 
-    # verwarmingsleidingen: aanvoer bovenlangs (net onder de vloer), retour
-    # vloerlangs; elke radiator krijgt een eigen aanvoerpijl in de kop en een
-    # retour uit de bodem; de stijgleiding loopt door de linkerwand.
+    # verwarmingsleidingen: aanvoer en retour als gepaarde ringleiding vlak
+    # onder de vloerplaten van elke verdieping; per radiator wordt een setje
+    # (aanvoer + retour) van de ring getakt, zoals in een echte woning; de
+    # stijgleidingen lopen als paar door de linkerwand en raken zo de ring
+    # van elke verdieping.
     x_rijs_a, x_rijs_r = X0 + 30, X0 + 42
     zonevan = lambda kid: {"office_jeroen": "office", "bathroom": "bath"}.get(kid, kid)
     for v, top, bot in banden:
@@ -386,7 +388,7 @@ def doorsnede(huis, inst, snap):
                if k.get("verdieping") == v["id"] and k.get("rol") == "controlled"]
         if not rrs:
             continue
-        main_y, ret_y = top + 14, bot - 8
+        main_y, ret_y = top + 14, top + 26
         band_aan = any(aan for _, _, aan in rrs)
         ka = WARM if band_aan else "#4A5761"
         kr = WATER if band_aan else "#46586B"
@@ -395,7 +397,7 @@ def doorsnede(huis, inst, snap):
         x_max = max(x2 for x2, _, _ in rrs) - 52
         el.append(f'<path class="{anim}" d="M{x_rijs_a:.0f} {main_y:.0f} L{x_max:.0f} {main_y:.0f}" fill="none" '
                   f'stroke="{ka}" stroke-width="3" stroke-dasharray="10 7" opacity="{op}"/>')
-        el.append(f'<path class="{anim}" d="M{x_rijs_r:.0f} {ret_y:.0f} L{x_max:.0f} {ret_y:.0f}" fill="none" '
+        el.append(f'<path class="{anim}" d="M{x_rijs_r:.0f} {ret_y:.0f} L{x_max + 14:.0f} {ret_y:.0f}" fill="none" '
                   f'stroke="{kr}" stroke-width="3" stroke-dasharray="10 7" opacity="{op}"/>')
         for x2, y2, aan in rrs:
             rx = x2 - 52
@@ -404,16 +406,16 @@ def doorsnede(huis, inst, snap):
             el.append(f'<path class="{"pipe aan" if aan else "pipe"}" d="M{rx:.0f} {main_y:.0f} L{rx:.0f} {y2 - 46:.0f}" '
                       f'fill="none" stroke="{ka1}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if aan else 0.55}" '
                       f'marker-end="url(#pijl)"/>')
-            el.append(f'<path class="{"pipe aan" if aan else "pipe"}" d="M{rx:.0f} {y2 - 8:.0f} L{rx:.0f} {ret_y:.0f}" '
+            el.append(f'<path class="{"pipe aan" if aan else "pipe"}" d="M{rx + 14:.0f} {y2 - 8:.0f} L{rx + 14:.0f} {ret_y:.0f}" '
                       f'fill="none" stroke="{kr1}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if aan else 0.55}"/>')
     # stijgleidingen tussen verdeler en de laagste verdieping (door de vloer)
     vloer_y = zolder_top + ZOLDER_H - 2
-    laag_top, laag_bot = banden[0][1], banden[0][2]
+    laag_top = banden[0][1]
     el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{mx + 20:.0f} {zy + 60:.0f} L{mx + 20:.0f} {vloer_y:.0f} '
               f'L{x_rijs_a:.0f} {vloer_y:.0f} L{x_rijs_a:.0f} {laag_top + 14:.0f}" fill="none" '
               f'stroke="{WARM if WP_AAN else "#4A5761"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}"/>')
-    el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{x_rijs_r:.0f} {laag_bot - 8:.0f} L{x_rijs_r:.0f} {vloer_y + 8:.0f} '
-              f'L{mx + 72:.0f} {vloer_y + 8:.0f} L{mx + 72:.0f} {zy + 60:.0f}" fill="none" '
+    el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{x_rijs_r:.0f} {laag_top + 26:.0f} L{x_rijs_r:.0f} {vloer_y + 12:.0f} '
+              f'L{mx + 72:.0f} {vloer_y + 12:.0f} L{mx + 72:.0f} {zy + 60:.0f}" fill="none" '
               f'stroke="{WATER if WP_AAN else "#46586B"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}" '
               f'marker-end="url(#pijl)"/>')
 
