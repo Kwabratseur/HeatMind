@@ -1,72 +1,81 @@
-# home-heating-mpc
+# Home Heating MPC
 
-Model-predictive control (MPC) for home heating on **Home Assistant + AppDaemon**.
-A self-learning RC thermal network model of the house is fitted on recorder history;
-every 15 minutes an optimiser plans the next 36 h (setpoints, heat-pump flow temperature,
-ventilation, blinds, DHW) against one total cost in euro — energy at the dynamic price,
-comfort bands (NEN-EN 16798-1 ATG), CO2 and cycling. A 7-day outlook with a calibrated
-uncertainty band prices the whole week for EV charging, battery and grid planning.
+Model predictive heating control for **Home Assistant**: a suite of AppDaemon apps that
+optimizes per-room setpoints against weather and energy-price forecasts, learns the thermal
+behaviour of your house from measurements, and renders a fully generated, interactive house
+overview (architectural cross-section + thermal Sankey diagram).
 
-Private development repository. Distribution happens as a zip
-(`mpc_verwarming_latest.zip`) with the same layout as the `mpc/` directory here.
+The controller runs as a shadow alongside your existing thermostat: it fits a thermal zone
+model from recorder history, tracks its own prediction error, plans setpoints per zone on a
+quarter-hour price/weather horizon, and only acts when it trusts itself. Everything it does
+is inspectable in dashboards served straight from `/local/house/`.
 
-## Layout
+> **Status:** private development repo. It currently contains the author's own house
+> configuration (floor plan, entity ids, dashboards). See `PUBLIC_FLIP.md` before making it
+> public. No license has been chosen yet: all rights reserved.
+
+## What is in the box
+
+| File / folder | Role |
+|---|---|
+| `mpc_engine.py` | The MPC loop: re-plans zone setpoints every 15 min on quarter-hour prices and hourly weather |
+| `mpc_core.py` | Thermal zone model (state space: envelope, solar, internal gains, emitters, zone coupling) |
+| `mpc_learn.py` | Online model fit from recorder history (first fit reads ~10 days, then incremental) |
+| `mpc_trust.py` | Confidence tracking: prediction error per horizon gates whether MPC is allowed to steer |
+| `mpc_actuators.py` | Writes setpoints to standard Home Assistant climate entities |
+| `mpc_outlook.py` / `mpc_price.py` | Weather forecast and energy prices (e.g. EnergyZero) |
+| `mpc_health.py` | Self-diagnosis: levels show which data is present and what the next level needs |
+| `heat_flows.py` | Measured heat balance (W) per room and per category (walls, windows, roof, ventilation, ...) |
+| `house_discovery.py` | Scans your Home Assistant zones into a `huis.yaml` house description |
+| `house_render/` | Generator: `huis.yaml` + installation yaml + snapshot → section SVG + interactive overview |
+| `www/house/` | Dashboards (house overview, house controls, MPC status) served from `/local/house/` |
+| `update_mpc.sh` | Installer: copies apps + dashboards with backups, regenerates the house overview, checks configs |
+| `apps_mpc_template.yaml` | AppDaemon app config template (fill in your zones) |
+| `configuration_mpc.yaml`, `automations_mpc.yaml`, `view_*.yaml` | Helpers, automations and dashboard views to merge |
+
+## Quick start (your house)
+
+1. **Install AppDaemon** (HA add-on) and copy the `*.py` files to its apps directory.
+2. Copy `apps_mpc_template.yaml` to `apps.yaml` and fill in your zones: only `id`, `name`
+   and `climate` are required; `floor`, `envelope` (W/K), `emitter` (W/K), `solar`/`internal`
+   shares and `neighbours` improve the starting point of the fit. Anything you do not have
+   can stay `null`; the engine picks a level (see the Health dashboard).
+3. Merge `configuration_mpc.yaml` into `configuration.yaml` (switch, preference helpers,
+   weather template) and restart Home Assistant.
+4. Run in **shadow mode** (switch off) for at least a few days: watch the 1 h / 6 h
+   prediction error per zone and whether the plan looks sensible.
+5. Only then switch on `input_boolean.mpc_active`.
+
+**Thermostats:** every standard Home Assistant `climate` entity works as a zone. If a master
+thermostat guards the heat pump (any brand), configure it as `master`; MPC learns the needed
+offset itself.
+
+**House drawing (optional):** `house_discovery.py` scans your zones into `huis.yaml`, and
 
 ```
-mpc/
-  mpc_engine.py … mpc_trust.py, heat_flows.py, house_discovery.py   AppDaemon apps (copy to the apps dir)
-  update_mpc.sh        one-command installer/updater on the HA host (backups, config checks, regen)
-  apps_mpc.yaml / apps_mpc_template.yaml                            app config (merge into apps.yaml)
-  configuration_mpc.yaml                                            helpers, templates, recorder excludes
-  automations_mpc.yaml, view_*.yaml                                 automations + dashboard views
-  www/house/               dashboard pages (mpc.html, house.html, house_overview.html, …)
-  house_render/            generator for the interactive house overview (English UI)
-  tests/                   offline tests (no HA needed): python3 tests/test_network.py …
-  docs/                    build_docs.py → index.html (full docs incl. flowcharts); handleiding/ guides
-  LEESMIJ.md               installation & usage guide (currently Dutch)
-  huis_cromwijk.yaml       example house description (house_discovery.py writes huis.yaml per house)
+python3 house_render/build_overview.py huis.yaml installatie.yaml snapshot.json house_overview.html
 ```
 
-## Quick start on the Home Assistant host
+generates the cross-section + thermal Sankey page. `update_mpc.sh` does this for you on
+every update (step 4), so the drawing always follows your `huis.yaml`.
 
-```bash
-unzip mpc_verwarming_latest.zip -d /homeassistant/mpc_verwarming/
-cd /homeassistant/mpc_verwarming/
-bash mpc/update_mpc.sh --dry-run     # see what it would do
-bash mpc/update_mpc.sh               # install (keeps backups of everything it overwrites)
+## Deploy / update
+
 ```
-
-Then merge `configuration_mpc.yaml` into `configuration.yaml`, add the app blocks to
-`apps.yaml`, add the views, restart Home Assistant and AppDaemon, and watch the
-**Gezondheid** (Health) tab. Run in shadow mode (`input_boolean.mpc_active` off) for a few
-days before letting MPC write setpoints. See `mpc/LEESMIJ.md` for the full walkthrough.
-
-## How it works (short)
-
-- `mpc_core.py` — pure-numpy RC network (rooms + floor mass, neighbours, attic), system
-  identification (`fit_building`), Kalman disturbance estimator, block-wise optimiser.
-- `mpc_engine.py` — the AppDaemon app: 15-minute cycle, mixins for actuators, outlook,
-  learning, price prediction, graded trust and safety fallback.
-- `mpc_outlook.py` — hourly 7-day ensemble (40 members): energy band calibrated against
-  measured kWh per lead day, total/net load, EV charge windows, battery plan, per-profile
-  week cost, island-mode matrix, comfort alerts, per-source uncertainty attribution,
-  cold-snap lookahead into the 36 h plan.
-- Gradual trust (`mpc_trust.py`): per-zone authority from the 1 h prediction error; hard
-  fallback only on real problems (no model, validation error > 1.5 K, persistent 1 h error).
+bash update_mpc.sh          # copies apps + dashboards (with backups), regenerates the overview, checks apps.yaml/configuration.yaml
+bash update_mpc.sh --dry-run
+```
 
 ## Tests
 
-```bash
-cd mpc
-python3 tests/test_network.py          # RC network fit + optimiser on synthetic data
-python3 tests/test_house_discovery.py  # house scan on a registry fixture
-python3 tests/test_house_render.py     # house overview renderer
+```
+python3 tests/test_house_render.py     # stdlib only
 ```
 
-## Notes
+`tests/test_network.py` and `tests/test_house_discovery.py` need `numpy` and `PyYAML`
+(`pip install numpy pyyaml`). GitHub Actions runs the stdlib tests on every push.
 
-- Runtime state (`state.json`, model, 8-day logbook) lives in `/homeassistant/mpc/` on the
-  HA host, never in this repo. `huis.yaml` (your house description) is also per-installation.
-- `docs/index.html`, the flowchart SVGs and the guide PDFs/PNGs are generated
-  (`build_docs.py`, `mmdc`, the handleidingen) and therefore not committed; the sources
-  (`.mmd`, `sections.py`, `guide*.html`) are.
+## Repository layout note
+
+`docs/index.html` (1.1 MB, rebuilt with `python3 docs/build_docs.py`) and
+`docs/handleiding/` (user guide with screenshots) are excluded from git; see `.gitignore`.
