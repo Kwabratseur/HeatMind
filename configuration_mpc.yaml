@@ -222,3 +222,22 @@ recorder:
       - sensor.mpc_*_7d
       - sensor.mpc_island_week
       - sensor.mpc_weather_hourly
+
+# 5) Eén-klik update vanaf Home Assistant zelf: developer tools > Acties > "shell_command.mpc_update",
+#    of de knop input_button.mpc_update op een dashboard-view (automation staat in automations_mpc.yaml).
+#    EENMALIG VOORBEREIDEN (in de terminal-add-on, waar de config-map /homeassistant heet):
+#       cp <jouw uitgepakte zip>/mpc/pull_mpc.sh /homeassistant/pull_mpc.sh
+#       chmod +x /homeassistant/pull_mpc.sh
+#       token staat al in /homeassistant/.mpc_github_token (pull_mpc.sh zoekt ook /config/.mpc_github_token)
+#    LET OP: shell_command draait in de HA-core-container, waar de config-map /config heet (in add-ons
+#    heet dezelfde map /homeassistant). Daar zit geen git: pull_mpc.sh valt dan vanzelf terug op de
+#    zipball-download (curl of wget) en pakt uit met python3 (--yes = geen vragen, huis.yaml blijft staan).
+#    Vernieuw je pull_mpc.sh op de config-map als het script zelf ooit verandert (zie README "Updating from GitHub").
+shell_command:
+  mpc_update: /bin/bash /config/pull_mpc.sh --yes
+
+# De knop voor op een view (tikken = update draaien; werkt ook vanuit Vibe via de HA-connector)
+input_button:
+  mpc_update:
+    name: MPC update
+    icon: mdi:cloud-download

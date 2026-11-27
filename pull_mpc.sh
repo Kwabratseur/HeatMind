@@ -43,7 +43,7 @@ done
 # dus een per ongeluk geplakte newline maakt niks uit.
 TOKEN_BESTAND=""
 if [ -z "${GITHUB_TOKEN:-}" ]; then
-  for tk in "${MPC_TOKEN_FILE:-}" "${HOME:-/root}/.mpc_github_token" /homeassistant/.mpc_github_token; do
+  for tk in "${MPC_TOKEN_FILE:-}" "${HOME:-/root}/.mpc_github_token" /homeassistant/.mpc_github_token /config/.mpc_github_token; do
     [ -n "$tk" ] && [ -f "$tk" ] || continue
     GITHUB_TOKEN="$(tr -d ' \t\r\n' < "$tk")"
     if [ -n "$GITHUB_TOKEN" ]; then TOKEN_BESTAND="$tk"; break; fi
@@ -63,21 +63,28 @@ GIT_USER="${MPC_GIT_USER:-${REPO%%/*}}"
 
 # ---------- vooraf testen: heeft deze token toegang tot de repo? ----------
 # Geeft een duidelijke melding i.p.v. de git-fout "Invalid username or token".
-if command -v curl >/dev/null 2>&1; then
-  if [ -n "${GITHUB_TOKEN:-}" ]; then
-    if ! curl -fsS -o /dev/null -u "${GIT_USER}:${GITHUB_TOKEN}" \
-         "https://github.com/${REPO}.git/info/refs?service=git-upload-pack"; then
+# Werkt met curl of wget (busybox), zodat dit ook in de HA-core-container kan.
+http_ok() {  # http_ok <url> [user:pass] — 0 = bereikbaar/geautoriseerd
+  if command -v curl >/dev/null 2>&1; then
+    if [ -n "${2:-}" ]; then curl -fsS -o /dev/null -u "$2" "$1"; else curl -fsS -o /dev/null "$1"; fi
+  elif command -v wget >/dev/null 2>&1; then
+    if [ -n "${2:-}" ]; then wget -q -O /dev/null --user="${2%%:*}" --password="${2#*:}" "$1"; else wget -q -O /dev/null "$1"; fi
+  else
+    return 0    # geen tool om te testen: de download laat het vanzelf zien
+  fi
+}
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+  if ! http_ok "https://github.com/${REPO}.git/info/refs?service=git-upload-pack" "${GIT_USER}:${GITHUB_TOKEN}"; then
       echo "FOUT: deze token heeft geen toegang tot ${REPO} (ongeldig, verlopen," >&2
       echo "of zonder Contents: read-recht). Maak een nieuwe fine-grained token" >&2
       echo "en zet hem in bijv. /homeassistant/.mpc_github_token." >&2
       exit 1
     fi
-  elif ! curl -fsS -o /dev/null "https://api.github.com/repos/${REPO}"; then
+elif ! http_ok "https://api.github.com/repos/${REPO}"; then
     echo "FOUT: geen token gevonden en ${REPO} is niet anoniem bereikbaar (privé)." >&2
     echo "Zet een fine-grained token (Contents: read-only) in" >&2
     echo "/homeassistant/.mpc_github_token en probeer opnieuw." >&2
     exit 1
-  fi
 fi
 
 if command -v git >/dev/null 2>&1; then
@@ -109,9 +116,17 @@ else
   echo "geen git gevonden: download de zipball ..."
   API="https://api.github.com/repos/${REPO}/zipball${REF:+/$REF}"
   ZIP="$DOEL.zip"
-  curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} -o "$ZIP" "$API"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} -o "$ZIP" "$API"
+  else
+    wget -q -O "$ZIP" ${GITHUB_TOKEN:+--header="Authorization: Bearer $GITHUB_TOKEN"} "$API"
+  fi
   rm -rf "$DOEL"; mkdir -p "$DOEL"
-  unzip -q "$ZIP" -d "$DOEL"
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q "$ZIP" -d "$DOEL"
+  else
+    python3 -m zipfile -e "$ZIP" "$DOEL"     # geen unzip in de HA-core-container
+  fi
   DOEL="$(echo "$DOEL"/*)"     # een zipball pakt uit in een submap
   rm -f "$ZIP"
 fi
