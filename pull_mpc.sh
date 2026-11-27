@@ -6,8 +6,13 @@
 #     bash pull_mpc.sh --dry-run            # zelfde, maar update_mpc.sh past niets aan
 #     bash pull_mpc.sh --yes --no-regen     # alle update_mpc.sh-opties gaan 1-op-1 door
 #     bash pull_mpc.sh --ref v28.4.1        # een specifieke tag of branch uitchecken
-#     GITHUB_TOKEN=github_pat_... bash pull_mpc.sh
-#                                        # privé-repo: fine-grained token met "Contents: read"
+#
+# Privé-repo-token: hij wordt gezocht in $GITHUB_TOKEN, $MPC_TOKEN_FILE,
+# ~/.mpc_github_token of /homeassistant/.mpc_github_token — in het bestand alléén
+# de token (één regel). Aanmaken op de Home Assistant-host:
+#     echo 'github_pat_xxx' > /homeassistant/.mpc_github_token
+#     chmod 600 /homeassistant/.mpc_github_token
+# Daarna is 'bash pull_mpc.sh' genoeg (fine-grained token, Contents: read-only).
 #
 # Zonder git wordt de zipball van de default branch gedownload en uitgepakt.
 # NB: bij een clone met token blijft de token-URL in .git/config van de clone-map
@@ -30,6 +35,44 @@ while [ $# -gt 0 ]; do
     *)        ARGS+=("$1"); shift ;;
   esac
 done
+
+# ---------- GitHub-token: omgevingsvariabele of uit een bestand ----------
+# Volgorde: $GITHUB_TOKEN > $MPC_TOKEN_FILE > ~/.mpc_github_token >
+# /homeassistant/.mpc_github_token. Spaties en regeleinden worden weggehaald,
+# dus een per ongeluk geplakte newline maakt niks uit.
+TOKEN_BESTAND=""
+if [ -z "${GITHUB_TOKEN:-}" ]; then
+  for tk in "${MPC_TOKEN_FILE:-}" "${HOME:-/root}/.mpc_github_token" /homeassistant/.mpc_github_token; do
+    [ -n "$tk" ] && [ -f "$tk" ] || continue
+    GITHUB_TOKEN="$(tr -d ' \t\r\n' < "$tk")"
+    if [ -n "$GITHUB_TOKEN" ]; then TOKEN_BESTAND="$tk"; break; fi
+    GITHUB_TOKEN=""
+  done
+fi
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+  echo "GitHub-token: gevonden${TOKEN_BESTAND:+ (uit $TOKEN_BESTAND)}"
+else
+  echo "GitHub-token: geen — anoniem, werkt alleen als de repo publiek is"
+fi
+
+# ---------- vooraf testen: heeft deze token toegang tot de repo? ----------
+# Geeft een duidelijke melding i.p.v. de git-fout "Invalid username or token".
+if command -v curl >/dev/null 2>&1; then
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    if ! curl -fsS -o /dev/null -H "Authorization: Bearer $GITHUB_TOKEN" \
+         "https://api.github.com/repos/${REPO}"; then
+      echo "FOUT: deze token heeft geen toegang tot ${REPO} (ongeldig, verlopen," >&2
+      echo "of zonder Contents: read-recht). Maak een nieuwe fine-grained token" >&2
+      echo "en zet hem in bijv. /homeassistant/.mpc_github_token." >&2
+      exit 1
+    fi
+  elif ! curl -fsS -o /dev/null "https://api.github.com/repos/${REPO}"; then
+    echo "FOUT: geen token gevonden en ${REPO} is niet anoniem bereikbaar (privé)." >&2
+    echo "Zet een fine-grained token (Contents: read-only) in" >&2
+    echo "/homeassistant/.mpc_github_token en probeer opnieuw." >&2
+    exit 1
+  fi
+fi
 
 if command -v git >/dev/null 2>&1; then
   AUTH=""

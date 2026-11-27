@@ -115,8 +115,20 @@ It works like this:
 3. No `git` on the machine? Then it downloads the repository zipball instead — same result.
 
 The repo is private, so the first run needs a **fine-grained personal access token**
-with *Contents: read* for this repository, passed as `GITHUB_TOKEN=...`; once the repo
-is public an anonymous clone works. Note that the token ends up in the clone's
+with *Contents: read* for this repository. Put it in a token file — only the token
+itself, one line — and `pull_mpc.sh` picks it up automatically:
+
+```
+echo 'github_pat_...' > /homeassistant/.mpc_github_token     # or ~/.mpc_github_token
+chmod 600 /homeassistant/.mpc_github_token
+bash pull_mpc.sh
+```
+
+Alternatives: `GITHUB_TOKEN=... bash pull_mpc.sh`, or point `MPC_TOKEN_FILE` at any
+other path. The script tests the token against the GitHub API first, so an invalid,
+expired or mis-scoped token gets a clear message instead of git's cryptic
+`Invalid username or token`. Once the repo is public, remove the file: an anonymous
+clone just works. Note that the token ends up in the clone's
 `.git/config`, hence the read-only scope. After any update: restart AppDaemon (or reload
 the apps) and bump the `?v=` cache numbers in your dashboard views.
 
