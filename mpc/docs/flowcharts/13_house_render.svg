@@ -1,0 +1,59 @@
+<svg width="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1560 420" role="graphics-document document" aria-roledescription="flowchart" style="background-color:transparent;font-family:Verdana,DejaVu Sans,sans-serif;font-size:14px"><defs><marker id="pijl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8FA5B4"/></marker></defs><style>.edge{stroke:#8FA5B4;stroke-width:1.4;fill:none}.edge.dash{stroke-dasharray:5 4}.node{stroke-width:1.2}.txt{fill:#EAF0F4}.kop{font-size:15;font-weight:600}.sub{fill:#9DB0BF;font-size:12.5}.titel{fill:#EAF0F4;font-size:18;font-weight:600}</style>
+<text class="titel" x="780" y="36" text-anchor="middle">House render — from house.yaml + installation.yaml to an interactive overview</text>
+<!-- kolom 1: invoerbestanden -->
+<g><rect class="node" x="30" y="70" width="250" height="86" rx="6" fill="#2C3B47" stroke="#8FA5B4"/>
+<text class="txt kop" x="155" y="96" text-anchor="middle">huis.yaml</text>
+<text class="sub" x="155" y="116" text-anchor="middle">floors, rooms, neighbours,</text>
+<text class="sub" x="155" y="132" text-anchor="middle">thermostat / valve entities</text></g>
+<g><rect class="node" x="30" y="186" width="250" height="86" rx="6" fill="#2C3B47" stroke="#8FA5B4"/>
+<text class="txt kop" x="155" y="212" text-anchor="middle">installatie.yaml</text>
+<text class="sub" x="155" y="232" text-anchor="middle">roof, heat source, tanks,</text>
+<text class="sub" x="155" y="248" text-anchor="middle">ventilation, PV/EV, ha_url, ent_*</text></g>
+<g><rect class="node" x="30" y="302" width="250" height="86" rx="6" fill="#2C3B47" stroke="#8FA5B4"/>
+<text class="txt kop" x="155" y="328" text-anchor="middle">snapshot.json</text>
+<text class="sub" x="155" y="348" text-anchor="middle">sensor.hf_* / mpc_* values:</text>
+<text class="sub" x="155" y="364" text-anchor="middle">T, RH, CO&#8322;, heat flows, PV, EV</text></g>
+<!-- kolom 2: generators -->
+<g><rect class="node" x="390" y="110" width="290" height="100" rx="6" fill="#3A2E24" stroke="#FF8A3D"/>
+<text class="txt kop" x="535" y="140" text-anchor="middle">house_render_v2.py</text>
+<text class="sub" x="535" y="160" text-anchor="middle">cross-section generator:</text>
+<text class="sub" x="535" y="176" text-anchor="middle">geometry, installation, pipes,</text>
+<text class="sub" x="535" y="192" text-anchor="middle">ventilation, loss arrows</text></g>
+<g><rect class="node" x="390" y="270" width="290" height="100" rx="6" fill="#3A2E24" stroke="#FF8A3D"/>
+<text class="txt kop" x="535" y="300" text-anchor="middle">build_overview.py</text>
+<text class="sub" x="535" y="320" text-anchor="middle">interactive page builder:</text>
+<text class="sub" x="535" y="336" text-anchor="middle">zoom, tooltips, Sankey onder het huis,</text>
+<text class="sub" x="535" y="352" text-anchor="middle">history links, live engine</text></g>
+<!-- kolom 3: uitvoer -->
+<g><rect class="node" x="790" y="70" width="300" height="100" rx="6" fill="#2E2A3C" stroke="#B79CE0"/>
+<text class="txt kop" x="940" y="100" text-anchor="middle">house_section.svg</text>
+<text class="sub" x="940" y="120" text-anchor="middle">cross-section: rooms, supply/return</text>
+<text class="sub" x="940" y="136" text-anchor="middle">pipes, ducts, plant, animated</text>
+<text class="sub" x="940" y="152" text-anchor="middle">fa&#231;ade loss arrows</text></g>
+<g><rect class="node" x="790" y="230" width="300" height="130" rx="6" fill="#2E2A3C" stroke="#B79CE0"/>
+<text class="txt kop" x="940" y="260" text-anchor="middle">house_overview.html</text>
+<text class="sub" x="940" y="280" text-anchor="middle">Sankey onder de doorsnede &#183; zoom per floor</text>
+<text class="sub" x="940" y="296" text-anchor="middle">every value a clickable pill</text>
+<text class="sub" x="940" y="312" text-anchor="middle">categories as in heat_flows.py;</text>
+<text class="sub" x="940" y="328" text-anchor="middle">horizontal on desktop,</text>
+<text class="sub" x="940" y="344" text-anchor="middle">vertical on mobile</text></g>
+<!-- kolom 4: deployment -->
+<g><rect class="node" x="1210" y="150" width="320" height="120" rx="6" fill="#2A3A2E" stroke="#8CCB9B"/>
+<text class="txt kop" x="1370" y="180" text-anchor="middle">Home Assistant</text>
+<text class="sub" x="1370" y="200" text-anchor="middle">copy to /config/www/house/</text>
+<text class="sub" x="1370" y="216" text-anchor="middle">dashboard card at</text>
+<text class="sub" x="1370" y="232" text-anchor="middle">/local/house/house_overview.html</text>
+<text class="sub" x="1370" y="252" text-anchor="middle">pills open the entity history</text>
+<text class="sub" x="1370" y="268" text-anchor="middle">live every 2 s via parent hass,</text>
+<text class="sub" x="1370" y="284" text-anchor="middle">outside HA the snapshot stays</text></g>
+<!-- pijlen -->
+<path class="edge" d="M280 113 L390 145" marker-end="url(#pijl)"/>
+<path class="edge" d="M280 229 C330 229 340 175 390 160" marker-end="url(#pijl)"/>
+<path class="edge" d="M280 345 C345 345 340 330 390 320" marker-end="url(#pijl)"/>
+<path class="edge" d="M535 210 L535 270" marker-end="url(#pijl)"/>
+<path class="edge" d="M680 145 C730 135 745 120 790 120" marker-end="url(#pijl)"/>
+<path class="edge" d="M680 320 C730 315 745 300 790 295" marker-end="url(#pijl)"/>
+<path class="edge" d="M940 170 C970 190 985 205 1035 230" marker-end="url(#pijl)"/>
+<path class="edge" d="M1090 120 C1150 120 1160 175 1210 190" marker-end="url(#pijl)"/>
+<path class="edge" d="M1090 295 C1150 295 1160 250 1210 235" marker-end="url(#pijl)"/>
+</svg>
