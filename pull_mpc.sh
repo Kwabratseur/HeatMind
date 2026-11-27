@@ -20,6 +20,7 @@
 # of clone anoniem zodra de repo publiek is.
 
 set -euo pipefail
+export GIT_TERMINAL_PROMPT=0          # git vraagt nooit om inloggegevens; foutsituaties vangt het script af
 
 REPO="Kwabratseur/home-heating-mpc"
 REF=""
@@ -82,10 +83,17 @@ if command -v git >/dev/null 2>&1; then
   [ -n "$REF" ] && CLONE_ARGS+=(--branch "$REF")
   if [ -d "$DOEL/.git" ]; then
     echo "git pull in $DOEL ..."
-    git -C "$DOEL" fetch --prune origin
-    git -C "$DOEL" checkout -q "${REF:-main}"
-    git -C "$DOEL" reset --hard "origin/${REF:-main}"
-  else
+    # de remote-URL altijd opnieuw zetten: een oudere clone kan een anonieme URL
+    # in .git/config hebben staan, en dan vraagt git weer om een wachtwoord
+    if ! { git -C "$DOEL" remote set-url origin "$URL" 2>/dev/null \
+          && git -C "$DOEL" fetch --prune origin \
+          && git -C "$DOEL" checkout -q "${REF:-main}" \
+          && git -C "$DOEL" reset --hard "origin/${REF:-main}"; }; then
+      echo "  bestaande clone werkte niet, opnieuw clonen ..."
+      rm -rf "$DOEL"
+    fi
+  fi
+  if [ ! -d "$DOEL/.git" ]; then
     echo "git clone $REPO -> $DOEL ..."
     rm -rf "$DOEL"
     git clone "${CLONE_ARGS[@]}" "$URL" "$DOEL"
