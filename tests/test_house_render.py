@@ -129,12 +129,32 @@ def test_overview_html_builds():
     assert '"gain_heating": 1792.7' in html
 
 
+def test_mobile_fixes():
+    svg = doorsnede(HUIS, INST, SNAP)
+    html = build_overview.build_html(svg, SNAP, sankey_data(SNAP),
+                                     ha_url=INST.get("ha_url", ""),
+                                     slots=SLOTS, zones=ZONES)
+    # doorsnede en sankey passen op de telefoon op de breedte (geen fixed-width-crop in het mobiele blok)
+    assert "#secwrap>svg{width:100%;min-width:0;height:auto;max-height:none}" in html
+    assert "#sankeywrap>svg{width:100%;min-width:0;height:auto;max-height:none}" in html
+    mobiel = html.split("@media (max-width:700px)", 1)[1][:600]
+    assert "width:1100px" not in mobiel and "width:760px" not in mobiel, "old fixed-width mobile crop still present"
+    # geen automatische zoom naar de begane grond meer op mobiel (overzicht past nu op de breedte)
+    assert "on mobile start at the ground floor" not in html
+    # verticale sankey: linten lopen door een eigen corridor, oude kruisende linten weg
+    assert "corridor" in html, "vertical sankey corridor missing"
+    assert "lintV" not in html, "old crossing ribbons still present"
+    # kaarthoogte wordt ook op de telefoon begrensd op het zichtbare scherm
+    assert "bars + f.clientWidth * ratio, avail" in html, "phone height cap missing"
+
+
 def run():
     test_section_is_valid_svg_with_english_ui()
     test_section_variants_render()
     test_live_slots_registered()
     test_sankey_categories_match_heat_flows()
     test_overview_html_builds()
+    test_mobile_fixes()
     print("house_render tests OK")
 
 

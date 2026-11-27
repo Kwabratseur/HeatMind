@@ -18,7 +18,10 @@ inspectable in dashboards served straight from `/local/house/`.
 
 **Generated house overview** - the cross-section below is *generated* from `huis.yaml` by
 `house_render/`, live in Home Assistant (rooms clickable, recoloured by temperature, radiator
-glow with the valve state, thermal Sankey underneath):
+glow with the valve state, thermal Sankey underneath). On phones the section fits the screen
+width (no more fixed-width crop) and the vertical Sankey runs its ribbons through a separate
+corridor to the right of the rows, so flows never cross bars or labels; the card height is
+always capped to the visible screen:
 
 ![House cross-section](www/house/house_section.svg)
 
