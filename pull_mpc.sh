@@ -56,12 +56,17 @@ else
   echo "GitHub-token: geen — anoniem, werkt alleen als de repo publiek is"
 fi
 
+# Git over HTTPS wil de token als WACHTWOORD (Basic auth); alléén een token als
+# gebruikersnaam geeft 401 ("Invalid username or token"). Gebruiker = repo-eigenaar,
+# overrulebaar met MPC_GIT_USER.
+GIT_USER="${MPC_GIT_USER:-${REPO%%/*}}"
+
 # ---------- vooraf testen: heeft deze token toegang tot de repo? ----------
 # Geeft een duidelijke melding i.p.v. de git-fout "Invalid username or token".
 if command -v curl >/dev/null 2>&1; then
   if [ -n "${GITHUB_TOKEN:-}" ]; then
-    if ! curl -fsS -o /dev/null -H "Authorization: Bearer $GITHUB_TOKEN" \
-         "https://api.github.com/repos/${REPO}"; then
+    if ! curl -fsS -o /dev/null -u "${GIT_USER}:${GITHUB_TOKEN}" \
+         "https://github.com/${REPO}.git/info/refs?service=git-upload-pack"; then
       echo "FOUT: deze token heeft geen toegang tot ${REPO} (ongeldig, verlopen," >&2
       echo "of zonder Contents: read-recht). Maak een nieuwe fine-grained token" >&2
       echo "en zet hem in bijv. /homeassistant/.mpc_github_token." >&2
@@ -76,9 +81,11 @@ if command -v curl >/dev/null 2>&1; then
 fi
 
 if command -v git >/dev/null 2>&1; then
-  AUTH=""
-  [ -n "${GITHUB_TOKEN:-}" ] && AUTH="${GITHUB_TOKEN}@"
-  URL="https://${AUTH}github.com/${REPO}.git"
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    URL="https://${GIT_USER}:${GITHUB_TOKEN}@github.com/${REPO}.git"
+  else
+    URL="https://github.com/${REPO}.git"
+  fi
   CLONE_ARGS=(-q)
   [ -n "$REF" ] && CLONE_ARGS+=(--branch "$REF")
   if [ -d "$DOEL/.git" ]; then
