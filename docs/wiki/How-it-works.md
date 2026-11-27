@@ -19,10 +19,11 @@ Every 15 minutes `MPCEngine._cycle()` runs:
 Long jobs (fit, profile comparison, 7-day outlook) run in their own threads, so a cycle stays a few
 seconds. A manual setpoint change is an override: that zone is left alone for 3 hours.
 
-Flowcharts in the repo:
-[quarter cycle](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/03_kwartiercyclus.svg),
-[fit](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/04_fit.svg),
-[optimiser](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/05_optimaliseren.svg).
+![Quarter cycle](../flowcharts/03_kwartiercyclus.svg)
+
+![Fit](../flowcharts/04_fit.svg)
+
+![Optimiser](../flowcharts/05_optimaliseren.svg)
 
 ## The thermal model (mpc_core.py)
 
@@ -54,8 +55,7 @@ Fitted parameters (from `huis.yaml` start values + the fit): `Cz` air+inventory 
 `Cm` mass per floor, `Hm` air↔mass, `k_env` calibration of the stated U·A, `H_floor` ground,
 `Hc` to attic/roof, `H_slab` mass↔mass, `K` between rooms on a floor, `Kv` between floors, `g` solar
 share per room, `kI` internal-gain factor, `b` constant extra heat per room.
-Network drawing:
-[RC network](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/10_rc_netwerk.svg).
+![RC network](../flowcharts/10_rc_netwerk.svg)
 
 ### Heat delivery
 
@@ -111,7 +111,7 @@ comfort (more than 0.5 K·h below the band over 36 h) it is halved, then dropped
 electricity is counted and shown as the price of learning. A "thermostat probe" parks zones with too
 few switching quarters near their own temperature in quiet hours so the switching point can be
 learned. At the end a refit runs automatically.
-Flowchart: [learning mode](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/07_leermodus.svg).
+![Learning mode](../flowcharts/07_leermodus.svg)
 
 ## The optimiser
 
@@ -150,7 +150,7 @@ a one-time change does not return next week. In shadow mode the thermostats' own
 pattern: MPC learns your schedule before it takes over. A manual change (only changes with an HA
 user in the context count) runs until the next change in the pattern, at least 1 h, at most 12 h,
 never past the start of the night window. MPC's own writes do not count as manual.
-Flowchart: [preference](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/11_voorkeur.svg).
+![Preference](../flowcharts/11_voorkeur.svg)
 
 ## Trust and safety (mpc_trust.py)
 
@@ -165,7 +165,7 @@ setpoint = normal + g · alpha_z · (MPC − normal)   per zone
 ```
 
 and the blended plan is simulated again, so logged predictions match what is really sent.
-Flowchart: [trust](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/06_vertrouwen.svg).
+![Trust](../flowcharts/06_vertrouwen.svg)
 
 A **full fallback** (MPC writes nothing, normal schedule back) is left for real trouble only: no
 fitted model, validation error above 1.5 K, the mean 1 h error above 1.5 K for 3 cycles in a row, or
@@ -202,7 +202,7 @@ costs a little (0.05 €) and is at most once per hour during the day.
 
 **Fast guards** outside the optimiser always win: CO2 above the guard limit, bathroom humidity, and
 anything a person or automation changed by hand.
-Flowchart: [ventilation & blinds](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/08_ventilatie_zonwering.svg).
+![Ventilation and blinds](../flowcharts/08_ventilatie_zonwering.svg)
 
 ## 7-day outlook, prices, boiler (mpc_outlook.py, mpc_price.py)
 
@@ -216,7 +216,7 @@ band per lead is widened or narrowed until the stated p10–p90 matches the real
 `sensor.mpc_heat_pump_energy_7d` carries per day p10/p50/p90, costs and an hourly kW forecast
 (HAEO format). The outlook also prices load, EV charge windows, a greedy 7-day battery plan,
 per-profile week simulations, island autonomy per start day, and comfort alerts.
-Flowchart: [outlook](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/09_vooruitblik.svg).
+![Outlook](../flowcharts/09_vooruitblik.svg)
 
 **Price predictor**: day-ahead prices are known until the end of today (tomorrow after ~13:00).
 Beyond that a ridge regression predicts the all-in price from what is forecast further ahead:

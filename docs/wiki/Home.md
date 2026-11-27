@@ -29,9 +29,11 @@ dashboards served straight from `/local/house/`.
 Home Assistant provides measurements, history and the goals you set; AppDaemon computes; results go
 back to Home Assistant as setpoints and sensors, and to the dashboard as `mpc.json`.
 
-See the flowcharts in the main repository
-([architecture](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/01_architectuur.svg) and
-[modules](https://github.com/Kwabratseur/home-heating-mpc/blob/main/docs/flowcharts/02_modules.svg)).
+The architecture and module structure:
+
+![Architecture](../flowcharts/01_architectuur.svg)
+
+![Modules](../flowcharts/02_modules.svg)
 
 `MPCEngine` is the AppDaemon app. It inherits its parts from mixins, each in its own module
 (`mpc_actuators`, `mpc_learn`, `mpc_outlook`, `mpc_price`, `mpc_trust`), uses `mpc_core`
