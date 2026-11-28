@@ -1086,3 +1086,1441 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
 
     def override_until(self, z, now):
         """End of a manual change in zone z: the next change in the week pattern, at least ``override_hours``
+        (minimum time) and at most 12 h, and never past the start of the night window."""
+        c = self.cfg
+        lo_t, hi_t = now + c["override_hours"] * 3600, now + 12 * 3600
+        lp = self.last_plan or {}
+        grid, pat = lp.get("grid"), lp.get("sp_pat")
+        end = hi_t
+        if grid is not None and pat is not None:
+            k0 = int(np.clip(np.searchsorted(grid, now) - 1, 0, len(grid) - 1))
+            ch = np.where(np.abs(pat[k0:, z] - pat[k0, z]) >= 0.2)[0]
+            if len(ch):
+                end = float(grid[k0 + ch[0]])
+            night = (lp.get("ctx") or {}).get("night")
+            if night is not None:
+                nk = np.where(np.asarray(night)[k0:] & (grid[k0:] > now))[0]
+                if len(nk) and not bool(np.asarray(night)[k0]):
+                    end = min(end, float(grid[k0 + nk[0]]))
+        return float(np.clip(end, lo_t, hi_t))
+
+    def forecast_inputs(self, grid, now):
+        """Disturbance forecasts for the 36 h horizon.
+
+        Outdoor temperature from the weather forecast (bias-corrected to the garden sensor), attic from
+        yesterday's shape, sun from Solcast scaled to window gains, internal gains and ventilation from last week,
+        price from the price sensor's forecast (repeated per day beyond it).
+
+        Args:
+            grid: Interval start times (epoch s).
+            now: Current time (epoch s).
+
+        Returns:
+            (inputs dict with T_o, T_att, S, I, Qv; price array; PV array in W).
+        """
+        c, N = self.cfg, len(grid)
+
+        def profile(key, lag):
+            """Value at t - lag; lag None = same time of day on the most recent past day."""
+            vals = []
+            for t in grid:
+                lg = lag if lag else 86400 * math.ceil((t - now + DT) / 86400)
+                vals.append(self.week_at(key, t - lg))
+            return np.array([np.nan if v is None else v for v in vals], float)
+
+        # outdoor temperature: weather forecast, bias-corrected to the garden sensor (bias fades in 6 h)
+        t_now = to_float(self.get_state(c["t_out"])) or to_float(self.get_state(c["t_out_fallback"]))
+        pts = []
+        for f in (self.get_state(c["weather_forecast"], attribute="forecast") or []):
+            t, v = parse_time(f.get("datetime")), to_float(f.get("temperature"))
+            if t is not None and v is not None:
+                pts.append((t, v))
+        T_o = mc.interp_forecast(pts, grid)
+        if T_o is None:
+            T_o = profile("T_o", None)
+            if t_now is not None and np.isfinite(T_o[0]):
+                T_o = T_o + (t_now - T_o[0])
+        if t_now is not None:
+            T_o = T_o + (t_now - T_o[0]) * np.exp(-(grid - grid[0]) / (6 * 3600))
+        T_o = np.where(np.isnan(T_o), t_now if t_now is not None else 5.0, T_o)
+        # attic: yesterday's shape, shifted to today's level
+        T_att = profile("T_att", None)
+        att_now = np.nanmean([to_float(self.get_state(e)) or np.nan for e in c["t_attic"]]) if c["t_attic"] else np.nan
+        if np.isfinite(att_now) and np.isfinite(T_att[0]):
+            T_att = T_att + (att_now - T_att[0]) * np.exp(-(grid - grid[0]) / (6 * 3600))
+        T_att = np.where(np.isnan(T_att), att_now if np.isfinite(att_now) else 19.0, T_att)
+        if self.attic_outdoor:
+            T_att = np.array(T_o, float).copy()
+        # sun: Solcast PV forecast scaled to window gains
+        pts, pts10 = [], []
+        for e in c["solcast_days"]:
+            for f in (self.get_state(e, attribute="detailedForecast") or []):
+                t, v = parse_time(f.get("period_start")), to_float(f.get("pv_estimate"))
+                v10 = to_float(f.get("pv_estimate10"))
+                if t is not None and v is not None:
+                    pts.append((t, v * 1000.0))
+                    pts10.append((t, (v10 if v10 is not None else 0.5 * v) * 1000.0))
+        pv = np.nan_to_num(mc.resample_steps(sorted(pts), grid, DT)) if pts else np.zeros(N)
+        self.pv10 = np.nan_to_num(mc.resample_steps(sorted(pts10), grid, DT)) if pts10 else np.zeros(N)
+        S = mc.solar_gain_forecast(self.plant, grid, pv)
+        # live correction: when the windows get clearly more (or less) sun than the forecast says right now,
+        # carry that factor into the next hours and let it fade out (tau 2 h)
+        s_now = to_float(self.get_state(c["solar_gain"])) if c.get("solar_gain") else None
+        self.sun_factor = 1.0
+        if s_now is not None and S[0] > 150:
+            self.sun_factor = float(np.clip(s_now / S[0], 0.3, 3.0))
+            S = S * (1 + (self.sun_factor - 1) * np.exp(-(grid - grid[0]) / (2 * 3600)))
+        elif s_now is not None and s_now > 500 and S[0] <= 150:
+            S = np.maximum(S, s_now * np.exp(-(grid - grid[0]) / (2 * 3600)))
+        # internal gains and ventilation: same time last week
+        I = profile("I", WEEK)
+        I = np.where(np.isnan(I), np.nanmedian(self.week["I"]), I)
+        Qv = profile("Qv", WEEK)
+        Qv = np.where(np.isnan(Qv), np.nanmedian(self.week["Qv"]), Qv)
+        # price: the published EnergyZero day-ahead prices (sensor.mpc_energy_prices, template in
+        # configuration_mpc.yaml); without them the HAEO forecast. Beyond the published prices the predictor
+        # takes over (price_fill below).
+        pts = self.market_points()
+        if not pts:
+            for f in (self.get_state(c["price"], attribute="forecast") or []):
+                t, v = parse_time(f.get("time")), to_float(f.get("value"))
+                if t is not None and v is not None:
+                    pts.append((t, v))
+        price = mc.resample_steps(sorted(pts), grid, DT) if pts else np.full(N, np.nan)
+        for k in range(N):
+            if np.isnan(price[k]) and k >= 96 and np.isfinite(price[k - 96]):
+                price[k] = price[k - 96]
+        p_now = to_float(self.get_state(c["price"])) or to_float(self.get_state(c["price_fallback"])) or 0.30
+        price = np.where(np.isnan(price), p_now, price)
+        # beyond the published day-ahead prices: the price predictor (wind, sun, temperature, hour, weekday)
+        self.price_pts = sorted(pts)
+        try:
+            price = self.price_fill(grid, price, self.price_pts)[0]
+        except Exception as err:
+            self.log(f"price prediction failed: {err!r}", level="WARNING")
+        return {"T_o": T_o, "T_att": T_att, "S": S, "I": I, "Qv": Qv, "hp_avail": self.dhw_availability(grid, now)}, price, pv
+
+    def dhw_stats(self):
+        """Tap-water habits from the last week: mean share per quarter of the day, typical run length (steps) and
+        the boiler deficit (setpoint − boiler temperature) at which the heat pump starts loading the boiler."""
+        w = self.week
+        if w is None or "dhw" not in w:
+            return None
+        if getattr(self, "_dhw_stats_t", 0) == self.week_time:
+            return self._dhw_stats
+        d = np.nan_to_num(np.asarray(w["dhw"], float))
+        qod = ((np.asarray(w["grid"]) + self.utc_offset()) % 86400 // DT).astype(int)
+        prof = np.array([d[qod == q].mean() if (qod == q).any() else 0.0 for q in range(96)])
+        on = d > 0.5
+        runs, n = [], 0
+        for v in on:
+            if v:
+                n += 1
+            elif n:
+                runs.append(n); n = 0
+        starts = np.where(on[1:] & ~on[:-1])[0]              # index of the step before each start
+        sp = to_float(self.get_state(self.cfg["dhw_setpoint"])) if self.cfg.get("dhw_setpoint") else None
+        tank = np.asarray(w.get("tank", np.full(len(d), np.nan)), float)
+        tsp = np.asarray(w.get("tank_sp", np.full(len(d), np.nan)), float)   # the setpoint at that time (it varies)
+        defs = []
+        for i in starts:
+            s_i = tsp[i] if np.isfinite(tsp[i]) else sp
+            if s_i is not None and np.isfinite(tank[i]):
+                defs.append(s_i - tank[i])
+        st = {"profile": prof, "run": int(np.median(runs)) if runs else 2, "n": len(runs),
+              "start_deficit": float(np.median(defs)) if len(defs) >= 3 else None, "setpoint": sp}
+        self._dhw_stats, self._dhw_stats_t = st, self.week_time
+        return st
+
+    def utc_offset(self):
+        """Seconds the local time is ahead of UTC right now."""
+        return -time.altzone if time.localtime().tm_isdst else -time.timezone
+
+    def dhw_availability(self, grid, now):
+        """Share of each step the heat pump is free for space heating (1 = always, 0 = loading the boiler).
+
+        The boiler has priority. Expected boiler loading comes from three sources, the largest wins per step:
+        the average share at that time of day last week; a run that is going on now (lasts the typical run length);
+        and a boiler that is about as far below its setpoint as when the heat pump usually starts (expected within
+        the next step). The optimiser then knows it cannot heat in those steps.
+        """
+        N = len(grid)
+        st = self.dhw_stats()
+        if not st:
+            return np.ones(N)
+        qod = ((np.asarray(grid) + self.utc_offset()) % 86400 // DT).astype(int)
+        busy = st["profile"][qod].copy()
+        run = max(1, st["run"])
+        now_frac = self.dhw_series(np.array([floor_step(now) - DT], float))[0]
+        self.dhw_now = float(now_frac)
+        if now_frac > 0.5:
+            busy[:run] = 1.0
+            why = "boiler wordt nu geladen"
+        else:
+            why = None
+            tank = to_float(self.get_state(self.cfg["dhw_tank"])) if self.cfg.get("dhw_tank") else None
+            if st["start_deficit"] is not None and st["setpoint"] is not None and tank is not None \
+                    and st["setpoint"] - tank >= st["start_deficit"] - 0.5:
+                busy[:run] = np.maximum(busy[:run], 0.8)
+                why = f"boiler {st['setpoint'] - tank:.0f} K onder setpoint, laadt meestal vanaf {st['start_deficit']:.0f} K"
+        self.dhw_expect = why
+        return np.clip(1.0 - busy, 0.0, 1.0)
+
+    # ------------------------------------------------------------------ measurements of the last interval
+    def last_interval(self, t0):
+        """Measurements of the 15 minutes that just ended (temperatures, valves, heat, power, gains, setpoints).
+
+        Args:
+            t0: Start of the current interval (epoch s).
+
+        Returns:
+            dict with the measurements used by the Kalman update and the log.
+        """
+        grid = np.array([t0 - DT], float)
+        c = self.cfg
+        hvac = lambda r: (1.0 if (r.get("attributes") or {}).get("hvac_action") == "heating" else 0.0)
+        q = self.series(c["hp_capacity_kw"], grid)[0] * 1000.0
+        dhw = self.dhw_series(grid)[0]
+        m = {
+            "Tz": np.array([to_float(self.get_state(z["climate"], attribute="current_temperature")) or np.nan
+                            for z in self.zones] + [to_float(self.get_state(r["sensor"])) or np.nan for r in self.uncontrolled]),
+            "valve": np.array([self.series(z["climate"], grid, mapper=hvac, attrs=True)[0] for z in self.zones]),
+            "Qhp": 0.0 if not np.isfinite(q) else q * (1 - (dhw if np.isfinite(dhw) else 0)),
+            "Pel": self.series(c["hp_power"], grid)[0] if c.get("hp_power") else np.nan,
+            "T_o": to_float(self.get_state(c["t_out"])) or to_float(self.get_state(c["t_out_fallback"])),
+            "T_att": np.nanmean([to_float(self.get_state(e)) or np.nan for e in c["t_attic"]]) if c["t_attic"] else np.nan,
+            "S": to_float(self.get_state(c["solar_gain"])) or 0.0,
+            "I": sum(to_float(self.get_state(e)) or 0.0 for e in c["internal_gains"]) or 400.0,
+            "Qv": to_float(self.get_state(c["ventilation"])) or 60.0,
+            "sup": self.read_supply(),
+            "sp": [to_float(self.get_state(z["climate"], attribute="temperature")) for z in self.zones],
+            "price": to_float(self.get_state(c["price"])) or to_float(self.get_state(c["price_fallback"])),
+            "dhw": dhw,
+            "master": to_float(self.get_state(c["master"], attribute="temperature")) if c.get("master") else None,
+            "fan": to_float(self.get_state(c["ventilation_fan"], attribute="percentage")),
+            "ev": to_float(self.get_state(c["ev_power"])),
+            "ev_soc": to_float(self.get_state(c["ev_soc"])),
+            "bat_soc": to_float(self.get_state(c["battery_soc"])) if c["battery_capacity_kwh"] else None,
+        }
+        m["valve"] = np.nan_to_num(m["valve"])
+        if self.heat_source != "thermal":
+            dh = 0.0 if not np.isfinite(dhw) else dhw
+            m["Qhp"] = float(self.heat_estimate(np.array([np.nan]), np.array([m["Pel"]]), m["valve"][None, :],
+                                                np.array([m["sup"] if m["sup"] is not None else np.nan]),
+                                                np.array([m["T_o"] if m["T_o"] is not None else 5.0]))[0]) * (1 - dh)
+        if not np.isfinite(m["T_att"]):
+            m["T_att"] = np.nanmean(m["Tz"]) - 2
+        if self.attic_outdoor and m["T_o"] is not None:
+            m["T_att"] = m["T_o"]
+        return m
+
+    def measured_cop(self, m):
+        """COP of the last 15 minutes: space-heating heat / electricity, only for steady space heating."""
+        pel = m["Pel"] - self.plant["standby"] if np.isfinite(m["Pel"]) else np.nan
+        if m["Qhp"] > 500 and pel > 200 and (not np.isfinite(m["dhw"]) or m["dhw"] < 0.05):
+            return round(float(np.clip(m["Qhp"] / pel, 0.5, 9.0)), 2)
+        return None
+
+    def emitter_split(self, m):
+        """Split the measured heat-pump heat over the zones by valve state, emitter capacity and water temperature.
+
+        Args:
+            m: Measurements from :meth:`last_interval`.
+
+        Returns:
+            Heat per zone (W).
+        """
+        tw = mc.water_temp(self.plant, m["sup"] if m["sup"] is not None else 40.0, m["T_o"])
+        w = m["valve"] * np.asarray(self.plant["UA"]) * np.maximum(tw - np.nan_to_num(m["Tz"][:mc.NC], nan=20.0), 0)
+        tot = w.sum()
+        usable = max(m["Qhp"] - self.plant["q_loss"] * (tot > 0), 0)
+        return w / tot * usable if tot > 0 else np.zeros(mc.NC)
+
+    # ------------------------------------------------------------------ main loop
+    def cycle(self, kwargs):
+        """Scheduled 15-minute callback; skipped while another long job (fit, outlook) runs."""
+        if self.busy:
+            return
+        self.busy = True
+        try:
+            with self._model_lock:
+                self._cycle()
+        except Exception:
+            self.log("MPC cycle failed:\n" + traceback.format_exc(), level="ERROR")
+        finally:
+            self.busy = False
+
+    def _cycle(self):
+        """One MPC cycle.
+
+        1. Kalman update with the last interval.
+        2. Normal setpoints (last week / override) and forecasts.
+        3. Goals, authority per zone, optimisation, blending by trust, learning excitation.
+        4. Log the step and the 1 h / 6 h predictions.
+        5. Tracking, refit trigger, hard safety, writing setpoints and actuators.
+        6. Sensors, health checks, dashboard JSON; schedule profile comparison and outlook hourly.
+        """
+        now = time.time()
+        t0 = floor_step(now)
+        self.level = mh.detect(self)
+        mode = self.mode()
+        self.wake_heat_pump(force=(mode == "active"))
+        self.refresh_week()
+        m = self.last_interval(t0)
+        self.last_m = m
+        if m["T_o"] is None or np.isnan(m["Tz"][:mc.NC]).sum() > 2:
+            self.publish_status(mode, "Te weinig metingen beschikbaar, cyclus overgeslagen")
+            return
+
+        # 1. state estimation (Kalman, with the disturbance per zone)
+        if self.est.x is None:
+            self.est.init(m["Tz"])
+        else:
+            known, hv = mc.zone_heat_inputs(self.p, m["S"], m["I"], m["Qv"], self.est.T[:mc.NZ])
+            q = mc.pad_q(self.emitter_split(m)) + known + hv * (m["T_o"] - self.est.T[:mc.NZ])
+            innov = self.est.step(m["T_o"], m["T_att"], q, m["Tz"])
+            self.st["last_innovation"] = nan_list(innov, 3)
+
+        # 2. baseline and forecasts
+        # cold-snap lookahead from the last 7-day outlook: during a predicted snap the plan runs longer
+        # (snap_horizon_h) and values heat left in the house at the end of the horizon more (term_scale)
+        snap = self.cold_snap()
+        n_h = max(H_STEPS // mc.STEPS_PER_H, min(int(self.cfg["snap_horizon_h"]), 96)) \
+            if snap.get("strength", 0) > 0 else H_STEPS // mc.STEPS_PER_H
+        grid = np.arange(t0, t0 + n_h * mc.STEPS_PER_H * DT, DT, dtype=float)
+        self.expire_overrides(now)
+        sp_base, sup_base = self.baseline(grid, now, mode)
+        inp, price, pv = self.forecast_inputs(grid, now)
+
+        # 3. goals and optimisation
+        sysd = (self.est.Ad, self.est.Bd)
+        overridden = np.array([z["id"] in self.st["overrides"] for z in self.zones])
+        self.auth = self.authority(now)
+        fixed = overridden | self.auth["held"]
+        lo, hi = self.cfg["supply_limits"]
+        sc = self.level["caps"]["supply_control"]
+        cr = self.criteria()
+        ctx = self.build_ctx(grid, sp_base, inp, price, pv, cr, now)
+        ctx["term_scale"] = float(min(3.0, 1.0 + self.cfg["snap_boost"] * snap.get("strength", 0.0)))
+        self.gate_ctx = {"Tz": m["Tz"][:mc.NC], "pref": ctx["warm"][0] - cr["w"].get("warm_k", 1.0),
+                         "warm": ctx["warm"][0], "lower": ctx["lower"][0], "sun": float(np.mean(inp["S"][:4]))}
+        prev = (self.last_plan or {}).get("opt", {}).get("decisions")
+        # the lasting part of the Kalman disturbance (24 h mean) stays in the prediction; only the deviation from
+        # it fades out (tau 6 h). Without this the model forgets heat it structurally misses and plans too much.
+        d_slow = self.persistent_disturbance()
+        p_pred = dict(self.p, b=self.p["b"] + d_slow)
+        d0_pred = self.est.d - d_slow
+        opt = mc.optimise(sysd, p_pred, self.plant, self.est.T, d0_pred, inp, sp_base, sup_base, ctx,
+                          sup_limits=(lo, hi), fixed_zones=fixed, weights=cr["w"],
+                          init=self.shift_decisions(prev), **({} if sc else {"sup_delta": (0,)}))
+        base = opt["base_res"]
+        self.last_plan = {"t0": t0, "grid": grid, "opt": opt, "base": base, "sp_base": sp_base, "sp_pat": self.sp_pattern,
+                          "sup_base": sup_base, "price": price, "pv": pv, "inp": inp, "criteria": cr, "ctx": ctx,
+                          "x0": self.est.T, "d0": d0_pred, "p": p_pred, "d_slow": d_slow, "fixed": fixed, "snap": snap}
+        opt = self.blend(opt, self.auth, sp_base, sup_base, ctx, inp, cr["w"])
+        weak = fixed | (self.auth["g"] * self.auth["alpha"] < 0.5)
+        opt = self.apply_learning(opt, ctx, grid, inp, weak, price)
+        self.last_plan["opt"] = opt
+        self.last_plan["aut"] = self.island(sysd, inp)
+        self.last_plan["ev_plan"] = self.ev_plan(grid)
+
+        # 4. log this step and the predictions that will be checked later
+        running = opt if mode == "active" else {"res": base}
+        ring = self.st["ring"]
+        row = ring.setdefault(t0, {})
+        row.update({
+            "T": nan_list(m["Tz"]), "sp": [None if v is None else round(v, 2) for v in m["sp"]],
+            "sup": m["sup"], "P": None if not np.isfinite(m["Pel"]) else round(float(m["Pel"])),
+            "To": round(m["T_o"], 2), "price": m["price"], "mode": mode,
+            "tank": to_float(self.get_state(self.cfg["dhw_tank"])) if self.cfg.get("dhw_tank") else None,
+            "tank_sp": to_float(self.get_state(self.cfg["dhw_setpoint"])) if self.cfg.get("dhw_setpoint") else None,
+            "dhw": None if not np.isfinite(m["dhw"]) else round(float(m["dhw"]), 2),
+            "sp_plan": nan_list(opt["sp"][0]), "sup_plan": round(float(opt["sup"][0]), 1),
+            "sp_base": nan_list(sp_base[0]), "sup_base": round(float(sup_base[0]), 1),
+            "sp_pat": nan_list(self.sp_pattern[0]),
+            "P_plan": round(float(opt["res"]["P"][0])), "applied": mode == "active",
+            "cop": self.measured_cop(m),
+            "cop_pred": round(float(mc.cop(self.plant, (base if mode != "active" else opt["res"])["Tw"][0], m["T_o"])), 2),
+            "d": nan_list(self.est.d, 0),
+            "flows": self.edge_flows(m),
+            "master": m["master"], "master_plan": self.master_value(opt["sp"][0], live=True, demand=self.plan_demand(opt), peek=True),
+            "master_T": to_float(self.get_state(self.cfg["master"], attribute="current_temperature")) if self.cfg.get("master") else None,
+            "Qv": round(m["Qv"], 1), "fan": m["fan"], "ev": None if m["ev"] is None else round(m["ev"]),
+            "ev_soc": m["ev_soc"], "bat_soc": m["bat_soc"],
+            "fan_plan": None if opt.get("fan") is None else round(float(opt["fan"][0])),
+            "blind": None if not self.blind_cfg else mc_float(self.get_state(self.blind_cfg["entity"], attribute="current_position"), None),
+            "blind_plan": None if opt.get("blind") is None else round(float(opt["blind"][0])),
+            "co2": None if not ctx.get("co2") else round(ctx["co2"]["C0"]),
+            "fan_mpc": bool(mode == "active" and self.fan_active()),
+            "dhw": None if not np.isfinite(m["dhw"]) else round(float(m["dhw"]), 2),
+            "blind_mpc": bool(mode == "active" and self.blind_cfg and self.blind_active()),
+        })
+        if opt["res"].get("C") is not None:
+            ring.setdefault(int(t0 + LEAD_SHORT * DT), {})["co2_pred1"] = round(float(opt["res"]["C"][LEAD_SHORT]))
+        for lead, key in ((LEAD_SHORT, "pred1"), (LEAD_LONG, "pred6")):
+            ring.setdefault(int(t0 + lead * DT), {})[key] = nan_list(running["res"]["T"][lead, :mc.NZ])
+        self.st["ring"] = ring
+
+        # 5. tracking, refit trigger and safety
+        track = self.tracking(now)
+        self.st["track"] = track
+        self.maybe_refit(track, now)
+        if mode == "active":
+            reason = self.safety_hard(track, now)
+            if reason:
+                self.enter_fallback(reason, sp_base, sup_base)
+                mode = "fallback"
+            else:
+                self.apply(opt, sp_base, overridden)
+                self.write_actuators(opt)
+        elif mode == "fallback" and self.recovered(track):
+            self.st["fallback"] = None
+            self.event("Fouten weer klein: MPC neemt de regeling terug over")
+
+        # 6. outputs
+        self.st["cycle_seconds"] = round(time.time() - now, 1)
+        self.publish(mode, opt, opt["base_terms"], track)
+        try:
+            self.publish_dhw(grid, (self.last_plan or {}).get("price"), mode)
+        except Exception as err:
+            self.log(f"boiler setpoint failed: {err!r}", level="WARNING")
+        try:
+            self.health = mh.checks(self, self.level)
+        except Exception:
+            self.log("health checks failed:\n" + traceback.format_exc(), level="WARNING")
+            self.health = []
+        self.write_json(mode, now)
+        self.save_state()
+        if time.time() - self.st.get("pareto_t", 0) > 3600:
+            self.st["pareto_t"] = time.time()
+            self.run_in(self.compute_pareto, 20)
+        if self.outlook is None or time.time() - self.st.get("outlook_t", 0) > 3600:
+            self.st["outlook_t"] = time.time()
+            self.run_in(self.compute_outlook, 45)
+            self.run_background("cycles", self.compute_cycles)
+
+    def persistent_disturbance(self):
+        """80 % of the mean Kalman disturbance per zone over the last 24 h (W), limited to ±400 W."""
+        now = time.time()
+        rows = [r["d"] for t, r in self.st.get("ring", {}).items() if now - 86400 <= t <= now and r.get("d")]
+        if len(rows) < 48:
+            return np.zeros(mc.NZ)
+        D = np.array([padrow(r, mc.NZ) for r in rows], float)
+        with np.errstate(all="ignore"):
+            m = np.nan_to_num(mc.nanmean0(D, axis=0))
+        return np.clip(0.8 * m, -400.0, 400.0)
+
+    def shift_decisions(self, prev):
+        """Warm start: the previous plan's block decisions, moved by the 15 minutes that passed (2 h blocks
+        keep their value; only every 8th cycle the blocks move one place)."""
+        if not prev:
+            return None
+        t0 = floor_step(time.time())
+        if t0 % (2 * 3600) == 0:
+            return {k: (v if k == "zoff" else v[1:] + v[-1:]) for k, v in prev.items()}
+        return prev
+
+    # ------------------------------------------------------------------ tracking / refit / safety
+    def tracking(self, now):
+        """Prediction errors and the cold check over the logged predictions.
+
+        Args:
+            now: Current time (epoch s).
+
+        Returns:
+            dict with rmse_1h / rmse_6h per zone and their mean and count (last 48 h), ``cold`` (shortfall per
+            zone where MPC gave less heat than normal, last 2 h) and ``cold_all`` (shortfall regardless of cause).
+        """
+        ring = self.st["ring"]
+        out = {}
+        for key, name in (("pred1", "rmse_1h"), ("pred6", "rmse_6h")):
+            errs = []
+            for t, r in ring.items():
+                if now - 48 * 3600 <= t <= now and key in r and "T" in r:
+                    errs.append(padrow(r[key], mc.NZ) - padrow(r["T"], mc.NZ))
+            if errs:
+                E = np.array(errs, float)
+                with np.errstate(all="ignore"):
+                    out[name] = nan_list(np.sqrt(mc.nanmean0(E ** 2, axis=0)), 3)
+                    # safety and trust judge the zones MPC controls; uncontrolled rooms are reported apart
+                    out[name + "_mean"] = round(float(np.sqrt(np.nanmean(E[:, :mc.NC] ** 2))), 3)
+                    if mc.NZ > mc.NC and np.isfinite(E[:, mc.NC:]).any():
+                        out[name + "_unc"] = round(float(np.sqrt(np.nanmean(E[:, mc.NC:] ** 2))), 3)
+                    out[name + "_n"] = int(len(errs))
+        # cold check: a zone far under the wanted temperature in the last 2 h counts only when MPC was the one
+        # that held heat back there (a lower setpoint or a lower supply than normal) and the heat pump was not busy
+        # with tap water. A room that is also too cold under normal control (too small emitter, tap-water run)
+        # is not a reason to fall back: falling back gives it less heat, not more.
+        cold = np.zeros(mc.NC)
+        cold_all = np.zeros(mc.NC)
+        for t, r in ring.items():
+            if not (now - 2 * 3600 <= t <= now and r.get("T") and r.get("sp_base")):
+                continue
+            mpc_rows = r.get("applied") and r.get("sp_plan")
+            dhw_busy = (r.get("dhw") or 0) > 0.5
+            sup_less = bool(mpc_rows and r.get("sup_plan") is not None and r.get("sup_base") is not None
+                            and r["sup_plan"] < r["sup_base"] - 0.5)
+            for z in range(mc.NC):
+                a, b = r["T"][z], r["sp_base"][z]
+                if a is None or b is None:
+                    continue
+                short = b - mc.THERMOSTAT_OFFSET - a
+                cold_all[z] = max(cold_all[z], short)
+                sp_less = bool(mpc_rows and r["sp_plan"][z] is not None and r["sp_plan"][z] < b - 0.05)
+                if (sp_less or sup_less) and not dhw_busy:
+                    cold[z] = max(cold[z], short)
+        out["cold"] = nan_list(cold, 2)
+        out["cold_all"] = nan_list(cold_all, 2)
+        return out
+
+    def maybe_refit(self, track, now):
+        """Extra refit only when the 6 h error stays high, at most once per 24 h; the nightly fit always runs."""
+        r6 = track.get("rmse_6h_mean")
+        hist = self.st.setdefault("high_error_cycles", 0)
+        if r6 is not None and r6 > self.cfg["refit_rmse"] and track.get("rmse_6h_n", 0) >= 24:
+            self.st["high_error_cycles"] = hist + 1
+        else:
+            self.st["high_error_cycles"] = 0
+        last = max([r["t"] for r in self.st.get("refits", [])] or [0])
+        if self.st["high_error_cycles"] >= 8 and now - last > 86400:
+            self.st["high_error_cycles"] = 0
+            self.run_in(self.refit_cb, 1, reason=f"6 h error {r6:.2f} K for 2 h")
+
+    def refit_cb(self, kwargs):
+        """Callback that starts a background refit with the reason given in kwargs."""
+        if not self.run_background("fit", self._fit_job, kwargs.get("reason", "error trigger")):
+            self.event("Er loopt al een fit; deze aanvraag is overgeslagen")
+
+    def recovered(self, track):
+        """True when MPC may take over again after a fallback (small 1 h error, no hard safety reason)."""
+        r1 = track.get("rmse_1h_mean")
+        self.st["bad_cycles"] = 0
+        return (r1 is None or r1 < 0.6 * self.cfg["fallback_rmse"]) and self.safety_hard(track, time.time()) is None
+
+    def enter_fallback(self, reason, sp_base, sup_base):
+        """Stop active control: write the normal plan once and send a notification.
+
+        Args:
+            reason: Why MPC stops (shown on the dashboard and in the notification).
+            sp_base: Normal setpoints (N, NZ).
+            sup_base: Normal supply setpoints (N,).
+        """
+        if not self.st.get("fallback"):
+            self.event(f"Terugval naar normale regeling: {reason}")
+            self.write_setpoints(sp_base[0], float(sup_base[0]), np.zeros(mc.NC, bool))
+            try:
+                self.call_service("persistent_notification/create", title="MPC terugval",
+                                  message=f"MPC schrijft geen setpoints meer: {reason}. De laatste-week-planning is teruggezet.",
+                                  notification_id="mpc_fallback")
+            except Exception:
+                pass
+        self.st["fallback"] = {"t": int(time.time()), "reason": reason}
+
+    # ------------------------------------------------------------------ actuators
+    def apply(self, opt, sp_base, fixed):
+        """Write the first step of the plan: zone setpoints, Tado and supply.
+
+        Args:
+            opt: Optimiser result.
+            sp_base: Normal setpoints (unused, kept for symmetry with enter_fallback).
+            fixed: Zones that must not be written (manual overrides).
+        """
+        self.write_setpoints(opt["sp"][0], float(opt["sup"][0]), fixed, demand=self.plan_demand(opt))
+
+    def write_setpoints(self, sp, sup, fixed, demand=None):
+        """Write zone setpoints, the Tado setpoint and the supply setpoint where they differ.
+
+        Args:
+            sp: Setpoint per zone (°C), limited to 15–25.
+            sup: Supply setpoint (°C), written as an integer.
+            fixed: Zones to skip.
+            demand: Whether the plan needs heat now (for master_mode ``gate``).
+        """
+        now = time.time()
+        for z, zone in enumerate(self.zones):
+            if fixed[z]:
+                continue
+            v = round(float(np.clip(sp[z], 15, 25)), 1)
+            cur = to_float(self.get_state(zone["climate"], attribute="temperature"))
+            if cur is None or abs(cur - v) >= 0.1:
+                self.written[zone["climate"]] = (v, now)
+                self.call_service("climate/set_temperature", entity_id=zone["climate"], temperature=v)
+        if self.cfg.get("master"):
+            self.write_master(self.master_value(sp, live=True, demand=demand), now,
+                              gate=self.st.get("gate_on") if demand is not None and self.cfg.get("master_mode") == "gate" else None)
+        v = float(round(sup))
+        if not self.level["caps"]["supply_control"]:
+            return
+        if not self.wake_heat_pump(force=True):
+            self.st["pending_supply"] = v          # written by wake_restore once the entity is back
+            return
+        cur = to_float(self.get_state(self.cfg["supply_setpoint"]))
+        if cur is None or abs(cur - v) >= 1:
+            self.written[self.cfg["supply_setpoint"]] = (v, now)
+            self.call_service("number/set_value", entity_id=self.cfg["supply_setpoint"], value=v)
+
+    def write_master(self, v, now, gate=None):
+        """Write the Tado setpoint sparingly and robustly.
+
+        The Tado cloud API has a daily quota and the integration may poll only hourly (at night), so after a
+        write Home Assistant can show the old setpoint for up to an hour. Until the entity has been updated
+        after MPC's last write, that write is taken as the current value. A setpoint that differs from MPC's
+        last write after such an update was set by someone else (app, dashboard, schedule): MPC then leaves
+        the Tado alone for master_override_hours when the change came from a person through Home Assistant; a
+        difference that only shows up at a poll (usually the Tado schedule ending the overlay) is written again.
+
+        Values are rounded to 0.5 K. Raising is written at once; lowering only when it is at least
+        master_lower_k lower and the last write is half an hour old. At most master_max_writes writes a day.
+
+        Args:
+            v: Wanted Tado setpoint (°C).
+            now: Current time (epoch s).
+        """
+        c = self.cfg
+        ent = c["master"]
+        v = round(v, 1)
+        ha_val = to_float(self.get_state(ent, attribute="temperature"))
+        full = self.get_state(ent, attribute="all") or {}
+        ha_upd = parse_time(full.get("last_updated")) or 0
+        last = self.st.get("master_last") or {}
+        if now < self.st.get("master_override", 0):
+            return
+        cur = ha_val
+        if last.get("t"):
+            if ha_upd < last["t"] + 60:
+                cur = last["v"]                      # not polled since our write: trust what we sent
+            elif ha_val is not None and abs(ha_val - last["v"]) >= 0.25 and not last.get("seen_other"):
+                last["seen_other"] = True
+                user = (full.get("context") or {}).get("user_id")
+                if user and user != self.ad_user():
+                    # changed by a person through Home Assistant: respect it
+                    hours = c["master_override_hours"]
+                    self.st["master_override"] = now + hours * 3600
+                    self.event(f"Tado-setpoint is door een gebruiker op {ha_val:.1f} °C gezet: MPC laat de Tado {hours} u met rust")
+                    return
+                # only seen at a poll: most often the Tado's own schedule ending the overlay set from HA
+                self.event(f"Tado staat op {ha_val:.1f} °C (eigen schema of de Tado-app); MPC zet hem terug op {v:.1f} °C. "
+                           "Stel in de Tado-app handmatige wijzigingen in op 'tot ik het wijzig' om dit te voorkomen.")
+                cur = ha_val
+        day = datetime.now().date().isoformat()
+        cnt = self.st.setdefault("master_writes", {})
+        if cnt.get("day") != day:
+            cnt.clear()
+            cnt.update({"day": day, "n": 0})
+        if cur is not None and gate is not None:
+            # switch mode: only write when the Tado is not clearly on the right side of its own temperature
+            t_tado, t_avg = self.tado_refs()
+            refs = [t for t in (t_tado, t_avg) if t is not None]
+            if refs and ((gate and cur >= max(refs) + 0.5) or (not gate and cur <= min(refs) - 0.5)):
+                return
+        elif cur is not None:
+            if abs(cur - v) < 0.25:
+                return
+            if v < cur and (cur - v < c["master_lower_k"] or now - last.get("t", 0) < 1800):
+                return
+        if cnt["n"] >= c["master_max_writes"]:
+            if not cnt.get("warned"):
+                cnt["warned"] = True
+                self.event(f"Tado: dagbudget van {c['master_max_writes']} schrijfacties bereikt, MPC laat hem tot morgen staan")
+            return
+        cnt["n"] += 1
+        self.st["master_last"] = {"v": v, "t": now}
+        self.written[ent] = (v, now)
+        self.call_service("climate/set_temperature", entity_id=ent, temperature=v)
+        self.ad_user()
+
+    def read_supply(self):
+        """Current heating setpoint: the real entity, else the tuya-local read-back, else the last good value."""
+        for e in self.cfg["supply_readback"]:
+            v = to_float(self.get_state(e))
+            if v is not None:
+                if e == self.cfg["supply_setpoint"]:
+                    self.st["last_supply_ok"] = v
+                    self.st["wake_failures"] = 0
+                return v
+        return self.st.get("last_supply_ok")
+
+    def wake_heat_pump(self, force=False):
+        """After a restart the heating_ entities stay unavailable until the tuya-local heating temperature
+        is changed once. Nudge it by 1 K, then restore the last known setpoint 30 s later."""
+        c = self.cfg
+        state = self.get_state(c["supply_setpoint"]) if c.get("supply_setpoint") else None
+        if state is None:
+            return False                       # not configured or does not exist: nothing to wake
+        if state != "unavailable":
+            # a number or "unknown": tuya-local only learns the value of this parameter group when the
+            # heat pump sends it, but writing works fine in the meantime
+            return True
+        if not (force or c["wake_in_shadow"]) or not c.get("wake_entity"):
+            return False
+        now = time.time()
+        if now - self.st.get("last_wake", 0) < 600 or self.st.get("wake_failures", 0) >= 3:
+            return False
+        cur = to_float(self.get_state(c["wake_entity"]))
+        if cur is None:
+            return False
+        good = self.st.get("last_supply_ok") or cur      # never restore a guessed value: fall back to what was there
+        nudge = cur + 1 if cur < 60 else cur - 1
+        self.st["last_wake"] = now
+        self.written[c["wake_entity"]] = (nudge, now)
+        self.call_service("number/set_value", entity_id=c["wake_entity"], value=nudge)
+        self.event(f"Warmtepomp-integratie wakker gemaakt (heating temperature {cur:.0f} -> {nudge:.0f} °C), "
+                   f"setpoint {good:.0f} °C wordt over 90 s teruggezet")
+        self.run_in(self.wake_restore, 90, value=good, original=cur)
+        return False
+
+    def wake_restore(self, kwargs):
+        """Second half of the wake procedure: restore the supply setpoint 90 s after the nudge.
+
+        Counts failed attempts; after three it stops and sends a notification.
+        """
+        c = self.cfg
+        v = float(self.st.pop("pending_supply", None) or kwargs["value"])
+        target = c["supply_setpoint"] if self.get_state(c["supply_setpoint"]) not in (None, "unavailable") else c["wake_entity"]
+        self.written[target] = (v, time.time())
+        self.call_service("number/set_value", entity_id=target, value=v)
+        if target == c["supply_setpoint"]:
+            self.st["last_supply_ok"] = v
+            self.st["wake_failures"] = 0
+            self.event(f"Heating setpoint weer beschikbaar, teruggezet op {v:.0f} °C")
+        else:
+            n = self.st.get("wake_failures", 0) + 1
+            self.st["wake_failures"] = n
+            self.event(f"Heating setpoint nog niet beschikbaar; heating temperature teruggezet op {v:.0f} °C (poging {n}/3)")
+            if n >= 3:
+                self.event("Wakker maken gestopt na 3 pogingen; zet de heating temperature één keer met de hand")
+                try:
+                    self.call_service("persistent_notification/create", notification_id="mpc_wake", title="MPC: warmtepomp-integratie",
+                                      message="De heating setpoint blijft unavailable. Verander de tuya heating temperature één keer met de hand.")
+                except Exception:
+                    pass
+        self.save_state()                    # keep the attempt counter across AppDaemon restarts
+
+    def on_setpoint(self, entity, attribute, old, new, kwargs):
+        """A setpoint change made by a person, while MPC is active, is a temporary manual change for that zone.
+
+        Only a change with a Home Assistant user in its context counts (dashboard, app, the house page). Changes
+        without a person behind them are not: a reload of the YAML configuration or a restart recreates the generic
+        thermostats with an old restored setpoint, and automations or integrations have no user either. In that
+        case MPC puts its own value back straight away. MPC's own writes (AppDaemon's user) are ignored as well.
+        """
+        v = to_float(new)
+        if v is None or self.mode() != "active":
+            return
+        mine = self.written.get(entity)
+        if mine and abs(mine[0] - v) < 0.05 and time.time() - mine[1] < 300:
+            return
+        zone = kwargs["zone"]
+        full = self.get_state(entity, attribute="all") or {}
+        user = (full.get("context") or {}).get("user_id")
+        if not user or user == self.ad_user():
+            if mine and abs(mine[0] - v) >= 0.05 and zone not in self.st["overrides"]:
+                self.event(f"Thermostaat {self.zone_name(zone)} sprong zonder gebruiker naar {v} °C "
+                           f"(herladen, herstart of automation); MPC zet hem terug op {mine[0]} °C")
+                self.written[entity] = (mine[0], time.time())
+                self.call_service("climate/set_temperature", entity_id=entity, temperature=mine[0])
+            return
+        z = next((i for i, zz in enumerate(self.zones) if zz["id"] == zone), None)
+        now = time.time()
+        until = self.override_until(z, now) if z is not None else now + self.cfg["override_hours"] * 3600
+        self.st["overrides"][zone] = {"value": v, "until": until}
+        self.event(f"Handmatige wijziging {self.zone_name(zone)}: {v} °C tot "
+                   f"{datetime.fromtimestamp(until).strftime('%H:%M')} (daarna weer de voorkeur; telt niet mee voor volgende week)")
+
+    def ad_user(self):
+        """Home Assistant user id that AppDaemon's own service calls carry (learned from our own status sensor)."""
+        if not self.st.get("ad_user_id"):
+            st_full = self.get_state("sensor.mpc_status", attribute="all") or {}
+            self.st["ad_user_id"] = (st_full.get("context") or {}).get("user_id")
+        return self.st.get("ad_user_id")
+
+    def expire_overrides(self, now):
+        """Remove manual overrides whose time is up."""
+        for z in [k for k, v in self.st["overrides"].items() if v["until"] <= now]:
+            del self.st["overrides"][z]
+
+    def on_toggle(self, entity, attribute, old, new, kwargs):
+        """Listener for the main switch.
+
+        On is a clean start: fallback, manual overrides (zones, Tado, fan, blinds), zone holds and the error
+        counter are cleared, and MPC plans and writes at once. Off restores the normal plan (shadow mode).
+        """
+        if new == "on":
+            cleared = [n for n, k in (("zones", "overrides"), ("Tado", "master_override"), ("ventilator", "fan_override"),
+                                      ("zonwering", "blind_override"), ("vangnet", "zone_hold"))
+                       if self.st.get(k) and (not isinstance(self.st.get(k), (int, float)) or self.st[k] > time.time())]
+            self.st["fallback"] = None
+            self.st["overrides"] = {}
+            self.st["zone_hold"] = {}
+            self.st["bad_cycles"] = 0
+            for k in ("master_override", "fan_override", "blind_override", "fan_guard_until"):
+                self.st[k] = 0
+            self.st.pop("master_last", None)          # write the Tado again even if HA still shows our old value
+            self.event("MPC actief: setpoints worden door MPC gestuurd" +
+                       (f" (handmatige wijzigingen gewist: {', '.join(cleared)})" if cleared else ""))
+            self.save_state()
+            self.run_in(self.cycle, 2)
+        elif old == "on":
+            self.event("MPC uit: schaduwmodus, laatste-week-planning teruggezet")
+            if self.last_plan:
+                self.write_setpoints(self.last_plan["sp_base"][0], float(self.last_plan["sup_base"][0]),
+                                     np.zeros(mc.NC, bool))
+            self.st["overrides"] = {}
+
+    # ------------------------------------------------------------------ island operation
+    def plan_demand(self, opt):
+        """Heat the plan asks for in the next 30 minutes (W, mean over two steps, all zones)."""
+        Q = opt["res"]["Q"][:2].sum(axis=1)
+        return float(np.mean(Q)) if len(Q) else 0.0
+
+    def tado_refs(self):
+        """(Tado's own temperature, house average): the Tado reading arrives only at polls, the average is fresh."""
+        c = self.cfg
+        t_tado = to_float(self.get_state(c["master"], attribute="current_temperature"))
+        t_avg = to_float(self.get_state(c["master_ref"])) if c.get("master_ref") else None
+        return t_tado, t_avg
+
+    def gate_veto(self):
+        """Reason to keep the heat pump off even though the plan asks for heat, or None.
+
+        A guard on what residents feel, independent of the model: when the house is already warm, a room is
+        clearly warmer than wanted, or strong sun is on the windows, heat now is what makes people intervene.
+        A room that is really cold (more than ``gate_cold_k`` under its lower limit) lifts the room veto.
+        """
+        c = self.cfg
+        g = getattr(self, "gate_ctx", None)
+        if not g:
+            return None
+        T, pref, warm, lower = (np.asarray(g[k], float) for k in ("Tz", "pref", "warm", "lower"))
+        ok = np.isfinite(T)
+        if not ok.any():
+            return None
+        names = [z["name"] for z in self.zones]
+        dev = float(np.mean((T - pref)[ok]))
+        cold = bool(np.any((lower - T)[ok] > c.get("gate_cold_k", 0.5)))
+        hot = [names[z] for z in range(mc.NC) if ok[z] and T[z] >= warm[z] + c.get("gate_hot_k", 0.5)]
+        if dev >= c.get("gate_warm_k", 0.5):
+            return f"huis al {dev:+.1f} K boven de voorkeur"
+        if hot and not cold:
+            return f"te warm in {', '.join(hot)}"
+        if g.get("sun", 0.0) >= c.get("gate_sun_w", 1500.0) and dev >= -0.8 and not cold:
+            return f"zon op de ramen ({g['sun']:.0f} W verwacht het komende uur)"
+        return None
+
+    def master_value(self, sp_row, live=False, demand=None, peek=False):
+        """Setpoint for the thermostat that releases the heat pump (Tado). See master_mode in DEFAULTS.
+
+        Args:
+            sp_row: Zone setpoints of the current step.
+            live: Read the Tado's current temperature (needed for gate / follow).
+            demand: Heat the plan needs now (W, from :meth:`plan_demand`); None outside active control.
+            peek: Compute only, without changing the remembered gate state.
+
+        Returns:
+            Tado setpoint (°C), or None without a configured Tado.
+        """
+        c = self.cfg
+        if not c.get("master"):
+            return None
+        off = self.learn_master_offset if self.learn_master_offset is not None else c["master_offset"]
+        cap = float(np.max(sp_row)) + off
+        v = cap
+        gate = self.st.get("tado_gate") or {}
+        th = np.asarray(self.plant.get("th_offset") or mc.THERMOSTAT_OFFSET, float)
+        x50 = gate.get("x50")
+        house = (float(np.mean(np.asarray(sp_row, float) - th)) + (float(np.clip(x50, 0.0, 0.6)) if x50 is not None else 0.15)
+                 + c.get("master_house_offset", 0.0))
+        mode = c.get("master_mode", "gate")
+        if mode == "gate" and demand is not None and self.learn_master_offset is None:
+            # MPC decides whether the heat pump runs (the plan already weighs ATG limits, band and preferences);
+            # the Tado is only the switch, set clearly above or below its own temperature
+            t_tado, t_avg = self.tado_refs()
+            refs = [t for t in (t_tado, t_avg) if t is not None]
+            if refs:
+                on = self.st.get("gate_on", True)
+                if demand >= c["gate_on_w"]:
+                    on = True
+                elif demand <= c["gate_off_w"]:
+                    on = False
+                why = (f"plan vraagt {demand:.0f} W de komende 30 min" if on else
+                       f"plan vraagt de komende 30 min maar {demand:.0f} W")
+                veto = self.gate_veto() if on else None
+                if veto:
+                    on, why = False, veto
+                if not peek:
+                    if on != self.st.get("gate_on"):
+                        self.event(f"Warmtepomp {'vrijgegeven' if on else 'geblokkeerd'} via de Tado ({why})")
+                    self.st["gate_on"] = on
+                    self.st["gate_reason"] = why
+                margin = max(float(gate.get("x90") or 0.5), 0.5) + 0.3
+                v = max(refs) + margin if on else min(refs) - 1.0
+                return round(float(np.clip(v, 5, 25)), 1)
+        if mode in ("house", "gate"):
+            # outside active control, and in house mode: the Tado is the house thermostat it always was
+            return round(float(np.clip(house, 5, 25)), 1)
+        t_tado = to_float(self.get_state(c["master"], attribute="current_temperature")) if live else None
+        if live and self.learn_master_offset is None and t_tado is not None:
+            if gate.get("x90") is not None:
+                # release reliably, but never above the highest zone setpoint + offset: the Tado (calibrated to
+                # the house average) stays the limit that stops the heat pump when the house is warm enough
+                v = min(cap, t_tado + gate["x90"] + 0.2)
+        return round(float(np.clip(v, 5, 25)), 1)
+
+    def island(self, sysd, inp):
+        """Island operation figures if the grid went down now (see mpc_core.autonomy).
+
+        Args:
+            sysd: Discrete system (Ad, Bd).
+            inp: Forecast inputs.
+
+        Returns:
+            The autonomy dict, or None when the calculation fails.
+        """
+        c = self.cfg
+        cap = float(c["battery_capacity_kwh"] or 0)
+        soc = to_float(self.get_state(c["battery_soc"])) if cap else None
+        avail = max(0.0, (soc or 0) / 100 - c["battery_reserve"]) * cap
+        try:
+            return mc.autonomy(sysd, self.p, self.plant, self.est.T, self.est.d, inp, t_min=c["survival_temp"],
+                               sup=c["survival_supply"], essential_w=c["essential_load_w"], pv_w=self.pv10,
+                               battery_kwh=avail, battery_cap_kwh=cap * (1 - c["battery_reserve"]))
+        except Exception as err:
+            self.log(f"autonomy failed: {err!r}", level="WARNING")
+            return None
+
+    def ev_plan(self, grid):
+        """EV charging plan (W per step) from the HAEO forecast attribute; NaN without a plan."""
+        pts = []
+        for f in (self.get_state(self.cfg["ev_plan"], attribute="forecast") or []):
+            t, v = parse_time(f.get("time")), to_float(f.get("value"))
+            if t is not None and v is not None:
+                pts.append((t, v * 1000.0))
+        return mc.resample_steps(sorted(pts), grid, DT) if pts else np.full(len(grid), np.nan)
+
+    def get_state(self, entity_id=None, attribute=None, **kw):
+        """An entity that is not configured (None) is simply absent, never 'all states'."""
+        if not entity_id:
+            return None
+        return super().get_state(entity_id, attribute=attribute, **kw)
+
+    def heat_estimate(self, cap_w, pel, valve, sup, t_out):
+        """Heat delivered by the heating system (W), from the best source the installation has:
+        thermal  measured heat-pump output
+        electric electric power x COP from defaults/fit
+        nominal  share of emitters calling for heat x heat_nominal_w (level 0)"""
+        if self.heat_source == "thermal":
+            return np.nan_to_num(cap_w)
+        if self.heat_source == "electric":
+            tw = mc.water_temp(self.plant, np.where(np.isnan(sup), 40.0, sup), t_out)
+            return np.maximum(np.nan_to_num(pel) - self.plant["standby"], 0) * mc.cop(self.plant, tw, t_out)
+        ua = np.asarray(self.plant["UA"], float)
+        return (np.nan_to_num(valve) @ ua) / ua.sum() * self.cfg["heat_nominal_w"]
+
+    # ------------------------------------------------------------------ outputs
+    def set_state(self, entity_id, state=None, attributes=None, **kw):
+        """HA rejects NaN/inf with a 400; publish 'unknown' instead."""
+        if isinstance(state, (float, np.floating)) and not math.isfinite(float(state)):
+            state = "unknown"
+        elif isinstance(state, np.generic):
+            state = state.item()
+        if isinstance(state, (int, float)) and not isinstance(state, bool):
+            state = str(state)          # AppDaemon drops a state of 0 / 0.0, and HA then answers 400
+        return super().set_state(entity_id, state=state, attributes=attributes, **kw)
+
+    def publish_status(self, mode, text):
+        """Publish sensor.mpc_status with a short reason (used when a cycle is skipped)."""
+        self.set_state("sensor.mpc_status", state=mode, attributes={
+            "friendly_name": "MPC status", "icon": "mdi:brain", "reason": text})
+
+    def zone_prefs(self, lp):
+        """Per zone for the dashboards: measured temperature, week-pattern value now, fixed preference, the
+        preference in use (setpoint MPC builds its band around) and a running manual change."""
+        out = []
+        pat = getattr(self, "sp_pattern", None)
+        fixed = getattr(self, "pref_fixed", [None] * mc.NC)
+        m = getattr(self, "last_m", None) or {}
+        for z, zone in enumerate(self.zones):
+            ov = self.st["overrides"].get(zone["id"])
+            T = m.get("Tz")[z] if m.get("Tz") is not None else None
+            out.append({"id": zone["id"], "name": zone["name"], "climate": zone["climate"],
+                        "T": None if T is None or not np.isfinite(T) else round(float(T), 1),
+                        "pattern": None if pat is None else round(float(pat[0, z]), 1),
+                        "fixed": fixed[z],
+                        "pref": None if not lp else round(float(lp["sp_base"][0, z]), 1),
+                        "override": None if not ov else {"value": ov["value"], "until": int(ov["until"])}})
+        return out
+
+    def resident_text(self, mode, gate, held):
+        """One sentence for residents on the house overview: who is in control and why the heat pump is on or off."""
+        if mode == "fallback":
+            return "Gewone regeling: MPC is even gestopt (" + str((self.st.get("fallback") or {}).get("reason", "")) + ")."
+        if mode != "active":
+            return "Gewone regeling. MPC rekent alleen mee."
+        why = self.st.get("gate_reason") or ""
+        if gate is None:
+            txt = "MPC regelt de verwarming."
+        elif gate:
+            txt = "Warmtepomp mag aan: " + (why or "er is warmte nodig") + "."
+        else:
+            txt = "Warmtepomp blijft uit: " + (why or "er is nu geen warmte nodig") + "."
+        if self.st.get("overrides"):
+            txt += " Je eigen instelling geldt voor: " + ", ".join(self.zone_name(k) for k in self.st["overrides"]) + "."
+        if held:
+            txt += " Gewone regeling in: " + ", ".join(held) + "."
+        if getattr(self, "dhw_now", 0) > 0.5:
+            txt += " De warmtepomp maakt nu warm water; daarna gaat het verwarmen verder."
+        if self.learning_active():
+            txt += " Leermodus staat aan (kleine variaties)."
+        return txt
+
+    def publish(self, mode, opt, base_cost, track):
+        """Publish the HA sensors: status, prediction error, planned saving, profile, island figures and the
+        plans (supply, power, setpoints, fan, blinds, CO2) with hourly forecast attributes.
+
+        Args:
+            mode: Current mode.
+            opt: Optimiser result.
+            base_cost: Cost terms of the normal plan.
+            track: Tracking result.
+        """
+        lp = self.last_plan
+        held = [self.zone_name(k) for k in self.st.get("zone_hold", {})]
+        reason = (self.st.get("fallback") or {}).get("reason") or (
+            "Plan wordt alleen berekend" if mode == "shadow" else
+            "Stuurt setpoints" + (f"; op normaal: {', '.join(held)}" if held else ""))
+        gate = self.st.get("gate_on") if self.cfg.get("master_mode") == "gate" else None
+        self.set_state("sensor.mpc_status", state=mode, attributes={
+            "friendly_name": "MPC status", "icon": "mdi:brain", "reason": reason,
+            "last_fit": self.st.get("fit", {}).get("time"), "mismatch_refits": self.st.get("mismatch", 0),
+            "overrides": list(self.st["overrides"].keys()),
+            "heat_pump": None if gate is None or mode != "active" else ("vrij" if gate else "geblokkeerd"),
+            "gate_reason": self.st.get("gate_reason"),
+            "uitleg": self.resident_text(mode, gate, held),
+            "pref_offset": getattr(self, "pref_offset", 0.0),
+            "zones": self.zone_prefs(lp)})
+        r6 = track.get("rmse_6h_mean")
+        self.set_state("sensor.mpc_prediction_error_6h", state=r6 if r6 is not None else "unknown", attributes={
+            "friendly_name": "MPC voorspelfout 6 u", "unit_of_measurement": "K", "state_class": "measurement",
+            "icon": "mdi:target", "per_zone": track.get("rmse_6h")})
+        saving = base_cost["energie"] - opt["terms"]["energie"]
+        self.set_state("sensor.mpc_planned_saving", state=round(saving, 2), attributes={
+            "friendly_name": "MPC besparing komende 36 u", "unit_of_measurement": "€", "icon": "mdi:cash-plus",
+            "plan_energy_cost": round(opt["terms"]["energie"], 2), "baseline_energy_cost": round(base_cost["energie"], 2),
+            "plan_kwh": round(opt["terms"]["kwh"], 1), "baseline_kwh": round(base_cost["kwh"], 1)})
+        cr = lp["criteria"]
+        self.set_state("sensor.mpc_profile", state=cr["profile"], attributes={
+            "friendly_name": "MPC optimalisatieprofiel", "icon": "mdi:scale-balance", "air": cr["air"],
+            "comfort_class": cr["cls"], "night_setback": cr["night"],
+            "weights": {k: round(float(v), 3) for k, v in cr["w"].items()},
+            "terms_plan": {k: (None if v is None else round(float(v), 2)) for k, v in opt["terms"].items()},
+            "terms_base": {k: (None if v is None else round(float(v), 2)) for k, v in base_cost.items()},
+            # flat copies: InfluxDB keeps numeric attributes as fields, nested dicts are dropped
+            **{f"plan_{k}": round(float(v), 2) for k, v in opt["terms"].items() if v is not None},
+            **{f"base_{k}": round(float(v), 2) for k, v in base_cost.items() if v is not None},
+            "w_band": round(float(cr["w"]["band"]), 2), "w_alpha": round(float(cr["w"]["alpha"]), 2)})
+        self.publish_trust_learning()
+        aut = lp.get("aut")
+        if aut:
+            cap = self.cfg["battery_capacity_kwh"]
+            self.set_state("sensor.mpc_island_coast_hours", state=aut["coast_h"], attributes={
+                "friendly_name": f"Huis blijft boven {aut['t_min']:.0f} °C zonder verwarming", "unit_of_measurement": "h",
+                "icon": "mdi:home-thermometer-outline", "state_class": "measurement"})
+            self.set_state("sensor.mpc_island_heat_energy_24h", state=aut["heat_kwh_day"], attributes={
+                "friendly_name": "Verwarming eilandbedrijf per dag (afgekoeld tot minimum)", "unit_of_measurement": "kWh",
+                "icon": "mdi:heat-pump-outline", "first_24h": aut["heat_kwh_24h"]})
+            self.set_state("sensor.mpc_island_autonomy_hours", state=aut["hours"] if cap else "unknown", attributes={
+                "friendly_name": "Autonomie batterij + PV (p10) met minimale verwarming", "unit_of_measurement": "h",
+                "icon": "mdi:home-battery-outline", "without_heating_h": aut["hours_noheat"],
+                "battery_available_kwh": aut["battery_kwh"], "battery_configured": bool(cap)})
+        times = [datetime.fromtimestamp(t, timezone.utc).isoformat() for t in lp["grid"]]
+        # hourly points keep the attributes small for the recorder
+        fc = lambda arr: [{"time": t, "value": round(float(v), 1)} for t, v in list(zip(times, arr))[::mc.STEPS_PER_H]]
+        self.set_state("sensor.mpc_supply_setpoint_plan", state=round(float(opt["sup"][0]), 1), attributes={
+            "friendly_name": "MPC aanvoertemperatuur plan", "unit_of_measurement": "°C", "forecast": fc(opt["sup"])})
+        self.set_state("sensor.mpc_heat_pump_power_plan", state=round(float(opt["res"]["P"][0])), attributes={
+            "friendly_name": "MPC warmtepomp vermogen plan", "unit_of_measurement": "W", "device_class": "power",
+            "forecast": fc(opt["res"]["P"])})
+        if opt.get("fan") is not None:
+            self.set_state("sensor.mpc_fan_plan", state=round(float(opt["fan"][0])), attributes={
+                "friendly_name": "MPC ventilatie plan", "unit_of_measurement": "%", "icon": "mdi:fan",
+                "guard": getattr(self, "fan_guard_reason", None), "active": self.fan_active(), "forecast": fc(opt["fan"])})
+        if opt.get("blind") is not None:
+            self.set_state("sensor.mpc_blinds_plan", state=round(float(opt["blind"][0])), attributes={
+                "friendly_name": "MPC zonwering plan", "unit_of_measurement": "%", "icon": "mdi:blinds",
+                "guard": getattr(self, "blind_guard_reason", None), "active": self.blind_active(), "forecast": fc(opt["blind"])})
+        if opt["res"].get("C") is not None:
+            self.set_state("sensor.mpc_co2_forecast", state=round(float(opt["res"]["C"][0])), attributes={
+                "friendly_name": "MPC CO2 verwachting", "unit_of_measurement": "ppm", "icon": "mdi:molecule-co2",
+                "forecast": fc(opt["res"]["C"][1:])})
+        for z, zone in enumerate(self.zones):
+            self.set_state(f"sensor.mpc_setpoint_plan_{zone['id']}", state=round(float(opt["sp"][0, z]), 1), attributes={
+                "friendly_name": f"MPC setpoint plan {zone['name']}", "unit_of_measurement": "°C",
+                "forecast": fc(opt["sp"][:, z])})
+
+    def publish_trust_learning(self):
+        """Publish sensor.mpc_trust (authority per zone) and sensor.mpc_learning (learning mode, learned Tado
+        release) with flat numeric attributes, so InfluxDB / Grafana can store them."""
+        tj = self.trust_json()
+        if tj:
+            attrs = {"friendly_name": "MPC invloed", "unit_of_measurement": "%", "icon": "mdi:shield-half-full",
+                     "state_class": "measurement", "model_pct": round(100 * tj["g"]), "supply_pct": round(100 * tj["a_sup"]),
+                     "zones_held": sum(1 for z in tj["zones"] if z["hold_until"])}
+            for z in tj["zones"]:
+                attrs[f"zone_{z['id']}_pct"] = round(100 * z["alpha"] * tj["g"])
+            mean = float(np.mean([z["alpha"] for z in tj["zones"]])) * tj["g"]
+            self.set_state("sensor.mpc_trust", state=round(100 * mean), attributes=attrs)
+        L = self.st.get("learn") or {}
+        gate = self.st.get("tado_gate") or {}
+        info = (self.learn_info or {}).get("state") if L else None
+        attrs = {"friendly_name": "MPC leermodus", "icon": "mdi:school-outline",
+                 "cost_eur": L.get("cost_eur", 0.0), "kwh": L.get("kwh", 0.0), "steps": L.get("steps", 0),
+                 "dropped": L.get("dropped", 0), "hours_left": round(max(0.0, (L["until"] - time.time()) / 3600), 1) if L else 0}
+        if gate.get("x90") is not None:
+            attrs.update({"tado_x50": gate["x50"], "tado_x90": gate["x90"]})
+        th = self.plant.get("th_offset")
+        if th:
+            attrs.update({f"th_offset_{z['id']}": round(float(v), 2) for z, v in zip(self.zones, th)})
+        # auto-learning: live settings (HA helpers when present, else apps.yaml) and today's counters
+        ac = self.leer_auto_cfg()
+        acc = self.st.get("learn_auto") or {}
+        attrs.update({"auto_aan": bool(ac["aan"]), "auto_schaal": round(ac["schaal"], 2),
+                      "auto_budget": round(ac["budget"], 2), "auto_bron": ac["bron"],
+                      "auto_vandaag_eur": round(float(acc.get("cost_eur", 0.0)), 2),
+                      "auto_vandaag_kwh": round(float(acc.get("kwh", 0.0)), 2),
+                      "auto_steps": int(acc.get("steps", 0)), "auto_dropped": int(acc.get("dropped", 0))})
+        if L:
+            staat = "aan"
+        elif not ac["aan"]:
+            staat = "uit"
+        elif self.mode() != "active":
+            staat = "wacht"
+        elif info == "pauze" or float(acc.get("cost_eur", 0.0)) >= ac["budget"]:
+            staat = "pauze"
+        else:
+            staat = "auto"
+        self.set_state("sensor.mpc_learning", state=staat, attributes=attrs)
+
+    def now_values(self):
+        """Latest measured values for the overview cards on the dashboard."""
+        c = self.cfg
+        r = self.st["ring"].get(self.last_plan["t0"], {})
+        return {"ev_soc": to_float(self.get_state(c["ev_soc"])),
+                "fan": to_float(self.get_state(c["ventilation_fan"], attribute="percentage")),
+                "T": r.get("T"), "sp": r.get("sp"), "sup": r.get("sup"), "P": r.get("P"), "Qv": r.get("Qv"),
+                "master": r.get("master"), "ev": r.get("ev"), "bat_soc": r.get("bat_soc"), "price": r.get("price")}
+
+    @staticmethod
+    def param_summary(p, plant, sc, t):
+        """Compact summary of a fitted model for the parameter history (network view).
+
+        Args:
+            p: Building parameters.
+            plant: Plant parameters.
+            sc: Validation scores.
+            t: Fit time (epoch s).
+
+        Returns:
+            dict with the main conductances, capacities, gains, eta, validation error and all edge conductances.
+        """
+        r = lambda v, n=1: round(float(v), n)
+        at = lambda key, i, scale=1.0: r(p[key][i] / scale) if len(p[key]) > i else None
+        return {"t": t, "H_tr": r(mc.model_h(p)), "k_env": r(p["k_env"][0], 3), "H_floor": r(p["H_floor"][0]),
+                "Hc": r(p["Hc"][0]), "H_slab": r(p["H_slab"][0]), "Hm0": at("Hm", 0), "Hm1": at("Hm", 1),
+                "K0": at("K", 0), "K1": at("K", 1), "Cz": r(np.mean(p["Cz"]) / 1e6, 2),
+                "Cm0": at("Cm", 0, 1e6), "Cm1": at("Cm", 1, 1e6), "g": r(np.sum(p["g"]), 2),
+                "kI": r(p["kI"][0], 2), "eta": r(plant.get("eta", 0), 3), "val": r(sc.get("rmse_all", float("nan")), 3),
+                "G": [round(G, 1) for _, _, G, _ in mc.network_edges(p)]}
+
+    def edge_flows(self, m):
+        """Heat flow through every network edge now (W), from the estimated temperatures."""
+        T = self.est.T
+        temp = lambda n: m["T_o"] if n == "out" else m["T_att"] if n == "attic" else T[n]
+        return [int(round(G * (temp(a) - temp(b)))) for a, b, G, _ in mc.network_edges(self.p)]
+
+    def flow_history(self, n_edges):
+        """Per edge: heat flow (W) every 15 minutes over the last 24 h, from the log."""
+        t0 = self.last_plan["t0"]
+        rows = [self.st["ring"].get(int(t), {}).get("flows") for t in range(t0 - 86400 + DT, t0 + DT, DT)]
+        return [[(r[k] if r and len(r) == n_edges else None) for r in rows] for k in range(n_edges)]
+
+    def performance(self):
+        """Key figures of the fitted model, to compare with reference bands on the dashboard."""
+        p, c = self.p, self.cfg
+        w = self.week or {}
+        qv = float(np.nanmean(w["Qv"])) if w.get("Qv") is not None and np.isfinite(w["Qv"]).any() else 60.0
+        h_tr = mc.model_h(p)
+        h_v = mc.RHO_C * qv
+        C = float(np.sum(p["Cz"]) + np.sum(p["Cm"]))
+        out = {"H_tr": round(h_tr, 1), "H_vent": round(h_v, 1), "H_tot": round(h_tr + h_v, 1),
+               "C_MJ": round(C / 1e6, 1), "tau_h": round(C / (h_tr + h_v) / 3600, 1),
+               "eta": round(float(self.plant.get("eta", 0)), 3), "area": c.get("floor_area"),
+               "h_reference": c.get("h_reference"), "k_env": round(float(p["k_env"][0]), 3),
+               "val": (self.st.get("fit", {}).get("val") or {}).get("rmse_all")}
+        el = c.get("elements") or {}
+        eff = {}
+        k = float(p["k_env"][0]) / float(c.get("calibration") or 1.0)    # model vs label, relative to the prior
+        if el.get("wall_rc"):
+            eff["wall_rc"] = round(max(0.0, 1 / (k / (el["wall_rc"] + 0.17)) - 0.17), 2)
+        if el.get("window_u"):
+            eff["window_u"] = round(el["window_u"] * k, 2)
+        if el.get("floor_rc"):
+            kf = float(p["H_floor"][0]) / (mc.H_FLOOR_PRIOR * float(c.get("calibration") or 1.0))
+            eff["floor_rc"] = round(max(0.0, 1 / (kf / (el["floor_rc"] + 0.17)) - 0.17), 2)
+        out["elements"] = el
+        out["effective"] = eff
+        return out
+
+    def network_json(self):
+        """Current temperatures, conductances and the heat flowing through each of them."""
+        m = getattr(self, "last_m", None)
+        if m is None or self.est.x is None:
+            return None
+        T = self.est.T
+        T_o, T_att = float(m["T_o"]), float(m["T_att"])
+        temp = lambda n: T_o if n == "out" else T_att if n == "attic" else float(T[n])
+        edges = []
+        for a, b, G, kind in mc.network_edges(self.p):
+            edges.append({"a": a, "b": b, "G": round(G, 1), "kind": kind, "flow": round(G * (temp(a) - temp(b)))})
+        known, hv = mc.zone_heat_inputs(self.p, m["S"], m["I"], m["Qv"], T[:mc.NZ])
+        Cs = np.concatenate([self.p["Cz"], self.p["Cm"]])
+        gsum = np.zeros(mc.NX)
+        for a, b, G, _ in mc.network_edges(self.p):
+            for n in (a, b):
+                if isinstance(n, int):
+                    gsum[n] += G
+        rad = mc.pad_q(self.emitter_split(m))
+        lvl = mc.FLOOR_LEVELS
+        nodes = []
+        for i in range(mc.NX):
+            room = i < mc.NZ
+            f = int(mc.FLOOR[i]) if room else i - mc.NZ
+            nd = {"id": i, "T": round(float(T[i]), 2), "C": round(float(Cs[i]) / 1e6, 2),
+                  "zid": self.rooms[i]["id"] if room else f"mass{f}",
+                  "floor": f, "level": int(lvl[f]), "controlled": bool(room and i < mc.NC),
+                  "tau_h": round(float(Cs[i] / gsum[i] / 3600), 1),
+                  "name": self.room_names[i] if room else ("Massa begane grond" if lvl[f] == 0 else
+                                                           f"Massa verdieping {lvl[f]}" if mc.NF > 2 else "Massa verdieping")}
+            if room:
+                nd["inputs"] = {"radiator": round(float(rad[i])),
+                                "zon": round(float(self.p["g"][i] * m["S"])),
+                                "intern": round(float(self.p["kI"][0] * mc.INT_SHARE[i] * m["I"])),
+                                "ventilatie": round(float(hv * (T_o - T[i]))),
+                                "constant (b)": round(float(self.p["b"][i])),
+                                "storing (Kalman)": round(float(self.est.d[i]))}
+                if i >= mc.NC:
+                    nd["inputs"].pop("radiator")
+                    meas = self.last_m["Tz"][i] if len(self.last_m["Tz"]) > i else np.nan
+                    nd["measured"] = None if not np.isfinite(meas) else round(float(meas), 2)
+            nodes.append(nd)
+        default_ids = [z["id"] for z in DEFAULTS["zones"]]
+        return {"nodes": nodes, "edges": edges, "T_out": round(T_o, 1), "T_attic": round(T_att, 1),
+                "attic": not self.attic_outdoor, "uncontrolled": mc.NZ - mc.NC,
+                "layout": "cromwijk" if [r["id"] for r in self.rooms] == default_ids else "auto", "floors": mc.NF,
+                "H_tr": round(mc.model_h(self.p), 1), "h_ref": self.cfg.get("h_reference"),
+                "flow_hist": self.flow_history(len(edges)),
+                "perf": self.performance(),
+                "history": self.st.get("param_history") or (
+                    [self.param_summary(self.p, self.plant, self.st.get("fit", {}).get("val", {}), self.st["fit"]["epoch"])]
+                    if self.st.get("fit") else [])}
+
+    def helper_meta(self, entities):
+        """State and slider limits of HA helpers, so the dashboard can show them (and set them inside HA)."""
+        out = {}
+        for e in entities:
+            st = self.get_state(e, attribute="all") if e else None
+            if not st:
+                continue
+            a = st.get("attributes") or {}
+            out[e] = {"state": st.get("state"), "name": a.get("friendly_name"), "min": a.get("min"), "max": a.get("max"),
+                      "step": a.get("step"), "unit": a.get("unit_of_measurement"), "options": a.get("options")}
+        return out
+
+    def goals_json(self):
+        """Goals block of the dashboard JSON: profile, weights, cost terms, comfort band, profile comparison,
+        fan and blinds status and the helper entities with their limits.
+        """
+        lp = self.last_plan
+        cr, opt, ctx = lp["criteria"], lp["opt"], lp["ctx"]
+        r2 = lambda d: {k: (None if v is None else round(float(v), 2)) for k, v in d.items()}
+        trm = ctx.get("trm")
+        lims = mc.atg_limits(float(trm[0]), cr["cls"]) if trm is not None else (None, None)
+        fan = ctx.get("fan")
+        out = {"profile": cr["profile"], "profiles": list(mc.PROFILES) + ["Eigen"], "air": cr["air"],
+               "co2_target": cr["co2_target"], "co2_max": cr["co2_max"], "cls": cr["cls"],
+               "night": cr["night"], "night_start": str(cr["night_start"])[:5], "night_end": str(cr["night_end"])[:5],
+               "night_min": cr["night_min"], "trm": None if trm is None else round(float(trm[0]), 1),
+               "atg": [None if v is None else round(v, 1) for v in lims],
+               "weights": {k: round(float(v), 3) for k, v in cr["w"].items()},
+               "terms": r2(opt["terms"]), "terms_base": r2(opt["base_terms"]), "terminal": round(opt["terminal"], 2),
+               "pareto": self.pareto, "n_eval": opt["n_eval"],
+               "gate_on": self.st.get("gate_on") if self.cfg.get("master_mode") == "gate" else None,
+               "gate_demand_w": round(self.plan_demand(opt)),
+               "gate_reason": self.st.get("gate_reason"),
+               "sun_factor": round(getattr(self, "sun_factor", 1.0), 2),
+               "fan": None if not self.fan_cfg else {
+                   "entity": self.fan_cfg["entity"], "active": self.fan_active(), "toggle": self.fan_cfg.get("toggle"),
+                   "guard": getattr(self, "fan_guard_reason", None), "levels": self.fan_cfg["levels"],
+                   "curve": self.st.get("fan_fit") or {"a": fan["qv_a"] if fan else None, "b": fan["qv_b"] if fan else None, "prior": True},
+                   "current": fan["current"] if fan else None},
+               "blind": None if not self.blind_cfg else {
+                   "entity": self.blind_cfg["entity"], "active": self.blind_active(), "toggle": self.blind_cfg.get("toggle"),
+                   "guard": getattr(self, "blind_guard_reason", None), "zone": self.zones[self.blind_zone]["name"],
+                   "current": (ctx.get("blind") or {}).get("current"),
+                   "day": None if not ctx.get("blind") else [bool(v) for v in ctx["blind"]["day"]]},
+               "boiler": None if not self.dhw_cfg() else {
+                   "toggle": self.dhw_cfg().get("toggle"),
+                   "active": bool(self.dhw_cfg().get("toggle") and self.get_state(self.dhw_cfg()["toggle"]) == "on"),
+                   "info": getattr(self, "dhw_info", None)},
+               "entities": {k: v for k, v in self.crit_cfg.items() if isinstance(v, str) and "." in v},
+               "helpers": self.helper_meta([v for v in self.crit_cfg.values() if isinstance(v, str) and "." in v]
+                                           + [h["entity"] for h in self.cfg.get("panel_helpers") or []]
+                                           + list(LEER_HELPERS)),
+               "panel_helpers": [h for h in self.cfg.get("panel_helpers") or [] if self.get_state(h["entity"]) is not None]}
+        return out
+
+    def write_json(self, mode, now):
+        """Write mpc.json for the dashboard: 48 h of log, 36 h of plan, goals, outlook, learning, trust,
+        model, network, level, health and report.
+
+        Args:
+            mode: Current mode.
+            now: Current time (epoch s).
+        """
+        lp = self.last_plan
+        t0 = lp["t0"]
+        past = np.arange(t0 - 48 * 3600, t0, DT, dtype=float)
+        ring = self.st["ring"]
+        rows = [ring.get(int(t), {}) for t in past]
+
+        def col(key, z=None, nd=2):
+            """One logged quantity over the last 48 h as a list (per zone when ``z`` is given)."""
+            out = []
+            for r in rows:
+                v = r.get(key)
+                if z is not None:
+                    v = v[z] if isinstance(v, list) and z < len(v) else None
+                out.append(None if v is None else round(float(v), nd))
+            return out
+
+        opt, base = lp["opt"], lp["base"]
+        zones = []
+        for z, zone in enumerate(self.zones):
+            zones.append({
+                "id": zone["id"], "name": zone["name"],
+                "T": col("T", z), "pred6": col("pred6", z), "pred1": col("pred1", z),
+                "sp": col("sp", z), "sp_plan_past": col("sp_plan", z), "sp_base_past": col("sp_base", z),
+                "T_plan": nan_list(opt["res"]["T"][:-1, z]), "T_base": nan_list(base["T"][:-1, z]),
+                "sp_plan": nan_list(opt["sp"][:, z]), "sp_base": nan_list(lp["sp_base"][:, z]),
+                "lower": nan_list(lp["ctx"]["lower"][:, z], 1), "upper": nan_list(lp["ctx"]["upper"][:, z], 1),
+                "rmse_1h": (self.st["track"].get("rmse_1h") or [None] * mc.NC)[z],
+                "rmse_6h": (self.st["track"].get("rmse_6h") or [None] * mc.NC)[z],
+                "d": round(float(self.est.d[z])),
+            })
+        # uncontrolled rooms: measured and predicted only (no setpoint, no comfort band)
+        uncontrolled = []
+        for u, room in enumerate(self.uncontrolled):
+            i = mc.NC + u
+            uncontrolled.append({
+                "id": room["id"], "name": room["name"], "sensor": room["sensor"], "level": room["floor"],
+                "T": col("T", i), "pred6": col("pred6", i), "pred1": col("pred1", i),
+                "T_plan": nan_list(opt["res"]["T"][:-1, i]), "T_base": nan_list(base["T"][:-1, i]),
+                "rmse_1h": nan_list(padrow(self.st["track"].get("rmse_1h"), mc.NZ), 3)[i],
+                "rmse_6h": nan_list(padrow(self.st["track"].get("rmse_6h"), mc.NZ), 3)[i],
+                "neighbours": [self.room_names[j] for a, b in mc.NEIGH + mc.NEIGH_V for j in (a, b)
+                               if i in (a, b) and j != i],
+                "d": round(float(self.est.d[i])),
+            })
+        fit = self.st.get("fit", {})
+        data = {
+            "generated": datetime.now(timezone.utc).isoformat(), "mode": mode,
+            "reason": (self.st.get("fallback") or {}).get("reason"), "snap": lp.get("snap"),
+            "step_s": DT, "t_past0": int(past[0]), "t_now": int(t0), "n_past": len(past), "n_future": len(lp["grid"]),
+            "zones": zones, "uncontrolled": uncontrolled,
+            "house": None if not self.house else {"file": os.path.basename(self.house["path"]),
+                                                  "rooms": len(self.rooms), "controlled": mc.NC,
+                                                  "attic": not self.attic_outdoor, "notes": self.house["notes"]},
+            "past": {"sup": col("sup", nd=1), "sup_plan": col("sup_plan", nd=1), "sup_base": col("sup_base", nd=1),
+                     "P": col("P", nd=0), "P_plan": col("P_plan", nd=0), "price": col("price", nd=3),
+                     "To": col("To", nd=1), "applied": [r.get("applied") for r in rows], "mode": [r.get("mode") for r in rows],
+                     "master": col("master", nd=1), "master_plan": col("master_plan", nd=1), "Qv": col("Qv", nd=0),
+                     "cop": col("cop", nd=2), "cop_pred": col("cop_pred", nd=2),
+                     "fan": col("fan", nd=0), "fan_plan": col("fan_plan", nd=0), "blind": col("blind", nd=0),
+                     "tank": col("tank", nd=1), "tank_sp": col("tank_sp", nd=1), "dhw": col("dhw", nd=2),
+                     "blind_plan": col("blind_plan", nd=0), "co2": col("co2", nd=0), "co2_pred1": col("co2_pred1", nd=0),
+                     "fan_mpc": [r.get("fan_mpc") for r in rows], "blind_mpc": [r.get("blind_mpc") for r in rows],
+                     "ev": col("ev", nd=0), "ev_soc": col("ev_soc", nd=0), "bat_soc": col("bat_soc", nd=0)},
+            "future": {"master_plan": [self.master_value(r) for r in opt["sp"]],
+                       "dhw_sp": self.dhw_future(lp),
+                       "Qv": nan_list(lp["inp"]["Qv"], 1), "ev_plan": nan_list(lp["ev_plan"], 0),
+                       "sup": nan_list(opt["sup"], 1), "sup_base": nan_list(lp["sup_base"], 1),
+                       "Tw": nan_list(opt["res"]["Tw"], 1), "P": nan_list(opt["res"]["P"], 0),
+                       "cop": nan_list(mc.cop(self.plant, opt["res"]["Tw"], lp["inp"]["T_o"]), 2),
+                       "heating": [bool(q > 1) for q in opt["res"]["Q"].sum(axis=1)],
+                       "P_base": nan_list(base["P"], 0), "price": nan_list(lp["price"], 3),
+                       "To": nan_list(lp["inp"]["T_o"], 1), "pv": nan_list(lp["pv"], 0),
+                       "fan": None if opt.get("fan") is None else nan_list(opt["fan"], 0),
+                       "fan_base": None if opt.get("fan") is None else nan_list(opt["base"]["fan"], 0),
+                       "blind": None if opt.get("blind") is None else nan_list(opt["blind"], 0),
+                       "blind_base": None if opt.get("blind") is None else nan_list(opt["base"]["blind"], 0),
+                       "co2": None if opt["res"].get("C") is None else nan_list(opt["res"]["C"][1:], 0),
+                       "co2_base": None if base.get("C") is None else nan_list(base["C"][1:], 0),
+                       "night": None if lp["ctx"].get("night") is None else [bool(v) for v in lp["ctx"]["night"]],
+                       "price_eff": nan_list(lp["ctx"]["price_eff"], 3)},
+            "goals": self.goals_json(),
+            "outlook": self.outlook,
+            "learning": self.learning_json(),
+            "trust": self.trust_json(),
+            "cycles": getattr(self, "cycle_info", None),
+            "kpi": {"cost_plan": round(opt["terms"]["energie"], 2), "cost_base": round(opt["base_terms"]["energie"], 2),
+                    "starts_plan_day": round(opt["terms"].get("starts", 0) * 86400 / (len(lp["grid"]) * DT), 1),
+                    "starts_base_day": round(opt["base_terms"].get("starts", 0) * 86400 / (len(lp["grid"]) * DT), 1),
+                    "kwh_plan": round(opt["terms"]["kwh"], 1),
+                    "kwh_base": round(opt["base_terms"]["kwh"], 1),
+                    "under_kh_plan": round(mc.under_kh(opt["res"], lp["sp_base"]), 1),
+                    "under_kh_base": round(mc.under_kh(base, lp["sp_base"]), 1),
+                    "rmse_1h": self.st["track"].get("rmse_1h_mean"), "rmse_6h": self.st["track"].get("rmse_6h_mean"),
+                    "terminal": round(opt.get("terminal", 0.0), 2)},
+            "model": {"fit_time": fit.get("time"), "reason": fit.get("reason"), "plant_info": fit.get("plant_info"),
+                      "last_attempt": {k: v for k, v in (self.st.get("fit_last") or {}).items() if k != "plant_info"},
+                      "val_rmse_6h": fit.get("val", {}).get("rmse_6h"), "train_rmse_6h": fit.get("train", {}).get("rmse_6h"),
+                      "mismatch": self.st.get("mismatch", 0), "refits": self.st.get("refits", [])[-5:],
+                      "plant": {k: (round(v, 3) if isinstance(v, float) else v) for k, v in self.plant.items()}},
+            "network": self.network_json(),
+            "level": {k: v for k, v in self.level.items()},
+            "health": getattr(self, "health", []),
+            "report": mh.report(self, self.level, getattr(self, "health", [])),
+            "autonomy": lp.get("aut"),
+            "battery_kwh": self.cfg["battery_capacity_kwh"], "has_master": bool(self.cfg.get("master")),
+            "now_values": self.now_values(),
+            "overrides": [{"zone": k, "value": v["value"], "until": int(v["until"])} for k, v in self.st["overrides"].items()],
+            "events": self.st.get("events", [])[-12:],
+            "toggle": self.cfg["toggle"],
+        }
+        path = self.cfg["json_path"]
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(data, f, separators=(",", ":"))
+        os.replace(tmp, path)
+
+    def backfill(self):
+        """Fill the log with measured values of the last 48 h so the dashboard is not empty on day one."""
+        w = self.week
+        ring = self.st["ring"]
+        for i, t in enumerate(w["grid"]):
+            if t < time.time() - 48 * 3600:
+                continue
+            r = ring.setdefault(int(t), {})
+            if "T" not in r:
+                r.update({"T": nan_list(w["Tz"][i]), "sp": nan_list(w["sp"][i]),
+                          "sup": None if not np.isfinite(w["sup_sp"][i]) else round(float(w["sup_sp"][i]), 1),
+                          "P": None if not np.isfinite(w["Pel"][i]) else round(float(w["Pel"][i])),
+                          "To": None if not np.isfinite(w["T_o"][i]) else round(float(w["T_o"][i]), 2),
+                          "price": None if not np.isfinite(w["price"][i]) else round(float(w["price"][i]), 3),
+                          "sp_base": nan_list(w["sp"][i]), "mode": "history"})
+            elif len(r["T"]) < w["Tz"].shape[1]:
+                # rows logged before rooms were added to the house description: add the measured values of the new rooms
+                r["T"] = [r["T"][z] if z < len(r["T"]) else v for z, v in enumerate(nan_list(w["Tz"][i]))]
+            for key, src, nd in (("fan", "fan", 0), ("co2", "co2", 0), ("blind", "blind", 0), ("Qv", "Qv", 1)):
+                if r.get(key) is None and src in w and np.isfinite(w[src][i]):
+                    r[key] = round(float(w[src][i]), nd) if nd else int(round(float(w[src][i])))
