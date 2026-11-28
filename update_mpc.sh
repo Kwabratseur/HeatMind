@@ -7,8 +7,6 @@
 #     bash mpc/update_mpc.sh --yes      # geen vragen; huis.yaml en apps.yaml blijven met rust
 #     bash mpc/update_mpc.sh --no-regen # het huisoverzicht niet hergeneren
 #
-# Rechtstreeks vanaf GitHub: bash pull_mpc.sh (clone/pull + dit script; zie README "Updating from GitHub").
-#
 # Wat het doet:
 #   1. Alle AppDaemon-apps (.py) naar de apps-map kopiëren (met back-up van wat overschreven wordt).
 #   2. De dashboard-bestanden (mpc.html, house.html, huis_bediening.js, iframe_fit.js) naar
@@ -213,6 +211,8 @@ check_conf() {  # check_conf <grep-patroon> <wat het is>
   else printf '  %-28s %sontbreekt%s -> samenvoegen uit configuration_mpc.yaml\n' "$2" "$Y" "$N"; fi
 }
 check_conf 'mpc_active'                 'input_boolean: mpc_active'
+check_conf 'mpc_leermodus_auto'         'input_boolean: mpc_leermodus_auto'
+check_conf 'mpc_leermodus_schaal'       'input_number: mpc_leermodus_*'
 check_conf 'mpc_voorkeur_offset'        'input_number: mpc_voorkeur_*'
 check_conf 'mpc_energy_prices'          'sensor.mpc_energy_prices'
 check_conf 'wind_speed'                 'weer-template (wind_speed)'

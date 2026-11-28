@@ -46,6 +46,12 @@ DT = int(mc.DT)
 BLOCK = 2 * 3600
 PROBE_BLOCK = 2 * 3600       # a thermostat-probe setpoint is held this long
 
+# HA helpers that override learn_auto/-scale/-budget live from the dashboard (see leer_auto_cfg).
+# Missing helpers simply fall back to the apps.yaml values, so an installation without them keeps working.
+LEER_HELPERS = ("input_boolean.mpc_leermodus_auto",
+                "input_number.mpc_leermodus_schaal",
+                "input_number.mpc_leermodus_budget")
+
 
 class LearnMixin:
 
@@ -155,6 +161,27 @@ class LearnMixin:
         if acc.get("day") != day:
             acc.update({"day": day, "cost_eur": 0.0, "kwh": 0.0, "steps": 0, "scaled": 0, "dropped": 0})
         return acc
+
+    def leer_auto_cfg(self):
+        """Live auto-learning settings: the HA helpers (input_boolean/-number, see configuration_mpc.yaml)
+        override apps.yaml, so the dashboard can turn auto-learning on/off and change its amplitude and
+        budget without a restart. Missing helpers fall back to learn_auto/-scale/-budget."""
+        def hent(eid):
+            try:
+                v = self.get_state(eid)
+            except Exception:
+                return None
+            return None if v in (None, "", "unavailable", "unknown") else v
+        aan = hent(LEER_HELPERS[0])
+        if aan is None:
+            aan, bron = bool(self.cfg.get("learn_auto", True)), "apps.yaml"
+        else:
+            aan, bron = str(aan) == "on", "helper"
+        s = hent(LEER_HELPERS[1])
+        schaal = float(self.cfg.get("learn_auto_scale", 0.25)) if s is None else float(s)
+        b = hent(LEER_HELPERS[2])
+        budget = float(self.cfg.get("learn_auto_budget", 0.15)) if b is None else float(b)
+        return {"aan": aan, "schaal": schaal, "budget": budget, "bron": bron}
 
     def excitation(self, grid, sp_plan, sup_plan, ctx, fixed, scale=1.0, T_pred=None, L=None, use_sup=True):
         """Deliberate variations on top of the plan for the whole horizon.
@@ -282,7 +309,8 @@ class LearnMixin:
         """
         self.learning_active()                  # side effect: an expired session ends here and schedules its refit
         L = self.st.get("learn")
-        auto = (not L) and bool(self.cfg.get("learn_auto", True))
+        ac = self.leer_auto_cfg()
+        auto = (not L) and ac["aan"]
         if not L and not auto:
             self.learn_info = None
             return opt
@@ -290,8 +318,8 @@ class LearnMixin:
             self.learn_info = {"state": "wacht", "text": "Leermodus wacht: MPC stuurt nog niet (schaduwmodus)"}
             return opt
         acc = L if L else self._auto_acc()
-        amp = 1.0 if L else float(self.cfg.get("learn_auto_scale", 0.25))
-        budget = None if L else float(self.cfg.get("learn_auto_budget", 0.15))
+        amp = 1.0 if L else ac["schaal"]
+        budget = None if L else ac["budget"]
         if budget is not None and float(acc.get("cost_eur", 0.0)) >= budget:
             self.learn_info = {"state": "pauze", "text":
                                f"Autoleermodus gepauzeerd: dagbudget € {budget:.2f} bereikt "
@@ -367,9 +395,9 @@ class LearnMixin:
     def _auto_json(self):
         """Auto-learning block for the dashboard JSON: amplitude, budget and today's counters."""
         acc = self.st.get("learn_auto") or {}
-        on = bool(self.cfg.get("learn_auto", True)) and not self.st.get("learn")
+        ac = self.leer_auto_cfg()
+        on = ac["aan"] and not self.st.get("learn")
         return {"active": on if self.mode() == "active" else False,
-                "scale": self.cfg.get("learn_auto_scale", 0.25),
-                "budget": self.cfg.get("learn_auto_budget", 0.15),
+                "scale": ac["schaal"], "budget": ac["budget"], "source": ac["bron"],
                 "today_eur": acc.get("cost_eur"), "today_kwh": acc.get("kwh"),
                 "steps": acc.get("steps"), "scaled": acc.get("scaled"), "dropped": acc.get("dropped")}

@@ -17,6 +17,12 @@ input_boolean:
   mpc_boiler_actief:
     name: MPC stuurt boilertemperatuur
     icon: mdi:water-boiler
+  mpc_leermodus_auto:
+    name: MPC autoleermodus
+    icon: mdi:school-outline
+    # Zet hem een keer aan; daarna onthoudt HA de stand. Zonder deze helper valt de
+    # autoleermodus terug op apps.yaml (learn_auto aan, schaal 0,25, budget € 0,15) en
+    # blijven de schuiven hieronder op die waarden staan (ze zijn informatief voor MPC).
 
 # 2) Doelen: wat MPC optimaliseert
 #    Zonder `initial` onthoudt HA je keuze na een herstart. Nieuwe schuiven beginnen op hun minimum:
@@ -140,6 +146,27 @@ input_number:
     min: 0
     max: 1
     step: 0.1
+  mpc_leermodus_schaal:
+    name: MPC autoleer schaal
+    min: 0.1
+    max: 1
+    step: 0.05
+    unit_of_measurement: "×"
+    mode: slider
+    icon: mdi:tune-variant
+    # Ooit-factor op de leerstap: 0,25 (standaard) past voorzichtig, 1,0 leert snel maar
+    # stoort meer. Nieuwe schuiven beginnen op hun minimum: zet hem één keer op 0,25.
+  mpc_leermodus_budget:
+    name: MPC autoleer budget
+    min: 0
+    max: 1
+    step: 0.05
+    unit_of_measurement: "€"
+    mode: slider
+    icon: mdi:cash-multiple
+    # Totale elektriciteitskosten van leerstappen per dag; boven dit bedrag pauzeert de
+    # autoleermodus (nacht-verwarming levert zelf energie terug, dus bij vorst staat
+    # leer met nachtverlaging in de credits). Nieuwe schuif: één keer op 0,15 zetten.
 
 # 3) Weersverwachting als attribuut: uurlijks voor het plan, plus alle uren en de dagverwachting voor de
 #    7-daagse vooruitblik. Zet in de Solcast-integratie ook de sensoren 'forecast day 3' t/m 'day 7' aan
