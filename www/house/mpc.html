@@ -301,12 +301,14 @@ function watchLive() {
   const h = hass();
   if (!h || !h.connection || h.__mpcLive) return;
   h.__mpcLive = true;
-  h.connection.subscribeEvents(ev => {
-    const eid = (ev.data || {}).entity_id;
-    if (!eid || !liveWatch.has(eid)) return;
-    clearTimeout(liveT);
-    liveT = setTimeout(() => { if (D) { header(); render(); } }, 250);
-  }, "state_changed").catch(() => {});
+  try {
+    h.connection.subscribeEvents(ev => {
+      const eid = (ev.data || {}).entity_id;
+      if (!eid || !liveWatch.has(eid)) return;
+      clearTimeout(liveT);
+      liveT = setTimeout(() => { if (D) { header(); render(); } }, 250);
+    }, "state_changed").catch?.(() => {});
+  } catch (e) { /* oudere HA-frontends: dan verversen we alleen via de 30 s poll */ }
 }
 
 function el(tag, a, p) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
