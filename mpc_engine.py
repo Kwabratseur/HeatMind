@@ -271,6 +271,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             for k in ("params", "plant", "fit"):
                 self.st.pop(k, None)
             self.st["version"] = MODEL_VERSION
+        self._migrate_ring()
         old_topo = self.check_topology(rooms)
         self.p = mc.params_from_json(self.st.get("params"), *(old_topo or (None, None)))
         self.plant = dict(mc.DEFAULT_PLANT, **self.st.get("plant", {}))
@@ -406,6 +407,15 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             return st
         except (OSError, ValueError):
             return {"ring": {}, "fit": {}, "overrides": {}, "events": [], "refits": []}
+
+    def _migrate_ring(self):
+        """One-time: ring rows written before the bad-input flag carry no source information, so
+        tracking must not trust them (otherwise one sensor outage poisons the trust window for
+        48 h and keeps MPC on the safety net for a day)."""
+        if not self.st.get("ring_trust_v2"):
+            for r in self.st["ring"].values():
+                r["bad"] = True
+            self.st["ring_trust_v2"] = True
 
     def save_state(self):
         """Write state.json atomically, keeping 8 days of log and the last 60 events."""
@@ -1303,6 +1313,10 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             "ev_soc": to_float(self.get_state(c["ev_soc"])),
             "bat_soc": to_float(self.get_state(c["battery_soc"])) if c["battery_capacity_kwh"] else None,
         }
+        # inputs that silently fell back to a default (dead template platform / dead sensor) make the
+        # Kalman state and the predictions wrong for every zone: flag the interval for tracking
+        dead = lambda eid: bool(eid) and to_float(self.get_state(eid)) is None
+        m["bad"] = bool(any(dead(e) for e in c["internal_gains"]) or dead(c.get("ventilation")))
         m["valve"] = np.nan_to_num(m["valve"])
         if self.heat_source != "thermal":
             dh = 0.0 if not np.isfinite(dhw) else dhw
@@ -1460,6 +1474,10 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             ring.setdefault(int(t0 + LEAD_SHORT * DT), {})["co2_pred1"] = round(float(opt["res"]["C"][LEAD_SHORT]))
         for lead, key in ((LEAD_SHORT, "pred1"), (LEAD_LONG, "pred6")):
             ring.setdefault(int(t0 + lead * DT), {})[key] = nan_list(running["res"]["T"][lead, :mc.NZ])
+        if m.get("bad"):     # the measured T of this row and the predictions stored into the
+            for r in (row, ring.setdefault(int(t0 + LEAD_SHORT * DT), {}),   # future rows are garbage
+                      ring.setdefault(int(t0 + LEAD_LONG * DT), {})):
+                r["bad"] = True
         self.st["ring"] = ring
 
         # 5. tracking, refit trigger and safety
@@ -1537,7 +1555,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         for key, name in (("pred1", "rmse_1h"), ("pred6", "rmse_6h")):
             errs = []
             for t, r in ring.items():
-                if now - 48 * 3600 <= t <= now and key in r and "T" in r:
+                if now - 48 * 3600 <= t <= now and key in r and "T" in r and not r.get("bad"):
                     errs.append(padrow(r[key], mc.NZ) - padrow(r["T"], mc.NZ))
             if errs:
                 E = np.array(errs, float)
@@ -1555,7 +1573,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         cold = np.zeros(mc.NC)
         cold_all = np.zeros(mc.NC)
         for t, r in ring.items():
-            if not (now - 2 * 3600 <= t <= now and r.get("T") and r.get("sp_base")):
+            if r.get("bad") or not (now - 2 * 3600 <= t <= now and r.get("T") and r.get("sp_base")):
                 continue
             mpc_rows = r.get("applied") and r.get("sp_plan")
             dhw_busy = (r.get("dhw") or 0) > 0.5
