@@ -232,6 +232,8 @@
         <p class="note">Wil je hulp bij de configuratie? Kopieer het rapport en plak het in een AI-assistent of op een forum:
           het bevat de gemeten feiten, zodat er niet gegokt hoeft te worden.</p>
         <button class="chip" id="copyReport">Kopieer diagnoserapport</button> <span class="note" id="copied"></span></div>
+      <div><h2>Databronnen warmtestromen</h2><ul class="list" id="sources"></ul>
+        <p class="note" id="srcNote"></p></div>
     </div>
   </div>
   <div id="network" hidden>
@@ -297,6 +299,7 @@ function watchLive() {
   liveWatch.add("input_boolean.mpc_leermodus_auto");
   liveWatch.add("input_number.mpc_leermodus_schaal");
   liveWatch.add("input_number.mpc_leermodus_budget");
+  liveWatch.add("sensor.hf_data_quality");
   if (D && D.toggle) liveWatch.add(D.toggle);
   const h = hass();
   if (!h || !h.connection || h.__mpcLive) return;
@@ -1394,6 +1397,24 @@ function renderHealth() {
       document.execCommand("copy"); ta.remove(); $("#copied").textContent = "gekopieerd";
     }
   };
+  renderSources();
+}
+
+// ---------- databronnen: welke sensor levert de zone-temperatuur (live uit HA, niet uit mpc.json)
+const SRC_TXT = { primary: "primaire sensor", fallback: "referentiesensor", "wall model": "muurdoosmodel" };
+const SRC_COL = { primary: "price", fallback: "sp", "wall model": "bad" };
+const ZONE_NL = { living: "woonkamer", kitchen: "keuken", bedroom: "slaapkamer", bath: "badkamer", guest: "gastenkamer", attic: "zolder" };
+function renderSources() {
+  const h = hass(), s = h && h.states["sensor.hf_data_quality"], a = (s && s.attributes) || {};
+  const zs = a.zone_sources || {}, err = a.estimated_error_w_per_zone || {};
+  $("#sources").innerHTML = Object.keys(zs).length ? Object.entries(zs).map(([z, v]) =>
+    `<li><time style="min-width:0;flex:1">${ZONE_NL[z] || z}${err[z] && err[z] !== "0.0" ? `<br><span style="color:${C("mute")};font-size:11px">± ${String(err[z]).replace(".", ",")} W</span>` : ""}</time>` +
+    `<span style="color:${C(SRC_COL[v] || "mute")}">${SRC_TXT[v] || v}</span></li>`).join("")
+    : `<li><time>sensor.hf_data_quality nog niet beschikbaar<br><span style="color:${C("mute")};font-size:11px">heat_flows publiceert pas als elke zone een temperatuurbron heeft</span></time></li>`;
+  const n = $("#srcNote");
+  n.textContent = s == null ? "" : s.state === "ok" ? "Alle zones lezen hun primaire sensor."
+    : `Fallback actief — extra meetfout ≈ ${String(a.estimated_error_w ?? "–").replace(".", ",")} W; er staat een notificatie in de HA-zijbalk.`;
+  n.style.color = s && s.state !== "ok" ? C("bad") : "";
 }
 
 // ---------- page
