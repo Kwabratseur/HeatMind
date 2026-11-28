@@ -1,0 +1,114 @@
+# Toevoegen aan /addon_configs/a0d7b954_appdaemon/apps/apps.yaml
+mpc_engine:
+  module: mpc_engine
+  class: MPCEngine
+  # Zonder verdere instellingen gebruikt de engine de waarden voor Cromwijk 16 (zie DEFAULTS in mpc_engine.py).
+  # Voor een ander huis: geef de zones op. Alleen id, name en climate zijn verplicht; de rest verbetert de start-
+  # waarden van de fit (floor 0 = begane grond, envelope = U·A naar buiten in W/K, emitter = radiator W/K,
+  # solar/internal = aandeel in zon- en interne winst, neighbours = zones die warmte uitwisselen).
+  # zones:
+  #   - {id: woonkamer, name: Woonkamer, climate: climate.woonkamer, floor: 0, envelope: 25, emitter: 90, neighbours: [keuken]}
+  #   - {id: keuken, name: Keuken, climate: climate.keuken, floor: 0, envelope: 12, emitter: 50}
+  #   - {id: slaapkamer, name: Slaapkamer, climate: climate.slaapkamer, floor: 1, envelope: 15, emitter: 45}
+  # house_file: huis.yaml      # standaard; null = alleen de zones hieronder gebruiken, huis.yaml negeren
+  # Zet een entiteit die je niet hebt op null; de engine kiest dan zelf het niveau (zie tabblad Gezondheid):
+  # hp_capacity_kw: null
+  # hp_outlet: null
+  # supply_setpoint: null
+  # heat_nominal_w: 6000        # alleen niveau 0: vermogen als een thermostaat om warmte vraagt
+  # h_reference: null           # gemeten warmteverliescoëfficiënt (W/K) als je die hebt
+  # Alles hieronder is optioneel; dit zijn de standaardwaarden uit mpc_engine.py.
+  # Wat je hier zet blijft staan als je de .py-bestanden vervangt, bijvoorbeeld:
+  # elements: {wall_rc: 6.34, roof_rc: 3.0, floor_rc: 8.6, window_u: 2.9}
+  # floor_envelope: 2.9          # W/K vloer naar kruipruimte (±52 m² bij Rc 8,6, reductiefactor 0,5)
+  # master: climate.tado_home_su1411475456_local_climate   # null als de Tado de warmtepomp níet vrijgeeft
+  # master_offset: 0.5          # Tado-setpoint = hoogste zone-setpoint + 0,5 K, zodat hij nooit blokkeert
+  # supply_limits: [28, 50]
+  # override_hours: 3           # handmatige wijziging: zo lang blijft MPC van die zone af
+  # hold_hours: 2               # schaduwmodus: huidige setpoints gelden de eerste 2 u, daarna vorige week
+  # refit_rmse: 0.6             # K, 6 u-fout die (max 1x per dag) een extra refit start
+  # fallback_rmse: 1.2          # K, 1 u-fout waarbij MPC stopt met sturen
+  # fallback_cold: 1.0          # K te koud gedurende 2 u -> stoppen met sturen
+  # min_quality_rmse: 0.8       # K, model moet dit halen voordat actief sturen mag
+  # weights: {w_under: 6.0}     # losse gewichten vastzetten; anders volgt alles het profiel (tabblad Doelen)
+  # Ventilatie en zonwering (standaard voor dit huis; null = niet sturen):
+  # fan:
+  #   entity: fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan
+  #   co2: sensor.guest_room_co2_value_2            # afzuiglucht = huisgemiddelde
+  #   co2_guard: [sensor.guest_room_co2_value_2]    # voeg kamersensoren toe zodra ze betrouwbaar zijn
+  #   rh_guard: sensor.delta_humidity_bathroom_indoor
+  #   volume: 267.82
+  # blinds: {entity: cover.blinds_cover, zone: living}
+  # supply_setpoint: number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint   # wordt geschreven
+  # wake_entity: number.tuya_heat_pump_local_d0xizu_heating_temperature            # 1x wijzigen na herstart
+  # wake_in_shadow: true          # ook in schaduwmodus wakker maken (+1 K, na 30 s teruggezet)
+  # h_reference: 190              # W/K gemeten warmteverliescoëfficiënt
+  # Eilandbedrijf en overzicht
+  # battery_capacity_kwh: 0      # zet op 32 zodra de thuisbatterij is aangesloten
+  # battery_soc: sensor.shed_solis_inverter_0402_battery_soc
+  # battery_reserve: 0.10        # deel dat de omvormer nooit ontlaadt
+  # essential_load_w: 300        # koelkast, netwerk, pompen, licht tijdens een storing
+  # survival_temp: 17.0          # eilandbedrijf: elke zone minimaal zo warm
+  # ev_plan: sensor.ev_charger_power          # HAEO-laadplan (kW, met forecast)
+  # ev_soc: sensor.polestar_4645_battery_charge_level
+  # 7-daagse planning (standaardwaarden in mpc_engine.py DEFAULTS; hier overrulen indien gewenst):
+  # snap_delta_k: 4.0, snap_window_h: [24, 120], snap_boost: 1.5, snap_horizon_h: 72   # koufront-lookahead
+  # ev_max_w: 7400, ev_daily_kwh: 0, ev_heat_penalty: 0.02                             # EV-laadvensters
+  # dhw_shift: true, dhw_max_w: 3000                                                  # tapwater naar goedkope uren
+  # battery_max_w: 5000                                                               # batterijplan (bij batterij)
+  # comfort_alert_margin: 1.0, attr_members: 6                                        # comfortrisico's, band-attributie
+
+# Prijsbewuste boilertemperatuur (tapwater): laadt de boiler heet in de goedkoopste uren van de komende dag.
+# Zonder dit blok gelden de standaardwaarden uit mpc_price.py (DHW_DEFAULTS); boiler: null zet het uit.
+# Na een grote tapwatervraag (douche: de boiler zakt binnen een uur 10 K of meer onderuit) geldt een
+# comfortvloer: het setpoint blijft dan minimaal comfort_floor_c, tot comfort_after_h uur na de vraag.
+# Goedkope uren mogen altijd warmer; duurdere uren vallen na afloop terug op de prijsbanden.
+# boiler:
+#   comfort_floor_c: 50           # °C minimum na een grote tapwatervraag
+#   comfort_after_h: 2.0          # uur: hoe lang dat minimum geldt
+#   comfort_drop_k: 10            # K tankdaling binnen comfort_watch_h die telt als grote vraag
+#   comfort_watch_h: 1.0          # uur: zo ver achteruit wordt gekeken
+#   # entity, toggle, min, max, bands, very_cheap, window_h, min_move_minutes: zie mpc_price.py
+
+# Huisbeschrijving (stap 1 van het generaliseren): scant de ruimtes en entiteiten in HA en schrijft huis.yaml
+# naast de apps. Draait bij de eerste start als huis.yaml nog niet bestaat, en via de knop "Huis scannen"
+# (tabblad Gezondheid). De engine leest huis.yaml bij de start (stap 2): kamers, buren, verdiepingen, zolder en
+# ongestuurde kamers komen dan daar vandaan. Na het aanpassen van huis.yaml: AppDaemon (of de app) herstarten.
+house_discovery:
+  module: house_discovery
+  class: HouseDiscovery
+  # path: /config/apps/huis.yaml   # standaard: naast house_discovery.py
+  # engine: mpc_engine
+
+
+# Eén-klik GitHub-update (knop input_button.mpc_update): haalt de nieuwste versie binnen via
+# pull_mpc.sh en installeert die met update_mpc.sh (--yes: geen vragen, huis.yaml blijft staan).
+# Draait ín de AppDaemon-container, die zowel de HA-config (/homeassistant) als de eigen
+# apps-map (/config/apps) ziet; alle output staat in de AppDaemon-log.
+mpc_updater:
+  module: mpc_updater
+  class: Updater
+  # optioneel overschrijven: button, script, ha_dir, apps_dir, timeout (zie mpc_updater.py)
+
+# Warmtestromen (huisoverzicht + MPC-inputs): publiceert sensor.hf_* elke minuut. Zone-temperaturen
+# vallen per zone terug, zodat één dode sensor (of een dood template-platform) het model niet stillegt:
+#   1. de kamertemperatuursensor (template: referentiesensor of zelf het muurdoosmodel),
+#   2. de referentiesensor van de kamer (SNZB / thermostaat),
+#   3. het gemeten muurdoosmodel  T_kamer = a + b·T_doos + c·T_buiten  (fit 21-28-11-2026,
+#      test-RMSE 0,5-1,1 K per kamer; herfitten zodra de residue drift).
+# De eerste laag met een waarde wint; binnen een laag wordt gemiddeld. De gebruikte bron staat in het
+# attribuut temperature_source van sensor.hf_loss_<zone>, in heatflows.json (t_sources) en in de log
+# zodra hij wisselt. Zonder dit blok gelden de ingebouwde ketens uit heat_flows.py.
+# Terugmelding van nauwkeurigheidsverlies: sensor.hf_data_quality ("ok"/"fallback"/"wall model",
+# geschatte extra meetfout in W per zone) en zolang één zone niet op de primary draait staat er een
+# persistente notificatie in de HA-zijbalk (weg bij volledig herstel; geen push-melding).
+# heat_flows:
+#   module: heat_flows
+#   class: HeatFlows
+#   temps:                      # zone -> geordende lagen; elke laag een lijst entiteiten (gemiddeld)
+#     living:
+#       - [sensor.livingroom_air_temperature]
+#       - [sensor.sonoff_snzb_02d_temperature]
+#   wall_model:                 # zone -> [doos-entiteit, a, b, c]; zone weglaten = geen muurmodel
+#     kitchen: [sensor.kitchen_aht_temperature, 19.457, 0.0902, -0.0604]
+#     bedroom: [sensor.bedroom_aht_temperature, 1.759, 0.5522, -0.0907]
