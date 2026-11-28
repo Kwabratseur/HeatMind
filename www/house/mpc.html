@@ -55,6 +55,14 @@
     padding: 6px 9px; font-size: 11.5px; white-space: nowrap; display: none; z-index: 2; }
   .tip div { display: flex; justify-content: space-between; gap: 14px; }
   .tip em { font-style: normal; color: var(--mute); }
+  #toasts { position: fixed; z-index: 50; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex;
+    flex-direction: column; gap: 6px; align-items: center; pointer-events: none; width: max-content; max-width: 94%; }
+  .toast { background: #11191F; border: 1px solid var(--line); border-radius: 18px; padding: 7px 16px; font-size: 12.5px;
+    color: var(--txt); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); transition: opacity .4s; }
+  .toast.ok { border-color: var(--price); }
+  .toast.err { border-color: var(--bad); }
+  .toast.busy { color: var(--mute); }
+  button[data-busy=true] { opacity: .55; pointer-events: none; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 4px; }
   .card { background: var(--panel); border: 1px solid transparent; border-radius: 8px; padding: 10px 12px 6px; }
   .card[role=button] { cursor: pointer; }
@@ -159,6 +167,7 @@
 </style>
 </head>
 <body>
+<div id="toasts"></div>
 <div class="wrap">
   <header>
     <h1>Regelstrategie</h1>
@@ -260,6 +269,46 @@ let D = null;
 
 function hass() { try { return parent.document.querySelector("home-assistant").hass; } catch (e) { return null; } }
 
+// ---------- feedback: elke actie toont een korte melding onderaan, ook buiten de Gezondheid-tab
+function toast(msg, kind) {
+  const box = $("#toasts");
+  if (!box) return;
+  const t = document.createElement("div");
+  t.className = "toast " + (kind || "");
+  t.textContent = msg;
+  box.append(t);
+  while (box.children.length > 2) box.firstElementChild.remove();
+  setTimeout(() => { t.style.opacity = "0"; }, kind === "busy" ? 3200 : 2400);
+  setTimeout(() => t.remove(), kind === "busy" ? 3700 : 2900);
+}
+
+// live HA-state: helpers lezen we direct uit het dashboard, niet uit mpc.json (dat is pas per cyclus actueel)
+function liveState(e) { const h = hass(); return h && h.states[e] ? h.states[e].state : null; }
+
+// bij een statechange van een helper meteen hertekenen (debounced), zodat een druk binnen ~1 s zichtbaar wordt
+let liveT = null;
+const liveWatch = new Set();
+function watchLive() {
+  const G = (D && D.goals) || {};
+  liveWatch.clear();
+  for (const v of Object.values(G.entities || {})) if (typeof v === "string" && v.includes(".")) liveWatch.add(v);
+  for (const e of Object.keys(G.helpers || {})) liveWatch.add(e);
+  for (const h of G.panel_helpers || []) if (h && h.entity) liveWatch.add(h.entity);
+  liveWatch.add("input_boolean.mpc_leermodus_auto");
+  liveWatch.add("input_number.mpc_leermodus_schaal");
+  liveWatch.add("input_number.mpc_leermodus_budget");
+  if (D && D.toggle) liveWatch.add(D.toggle);
+  const h = hass();
+  if (!h || !h.connection || h.__mpcLive) return;
+  h.__mpcLive = true;
+  h.connection.subscribeEvents(ev => {
+    const eid = (ev.data || {}).entity_id;
+    if (!eid || !liveWatch.has(eid)) return;
+    clearTimeout(liveT);
+    liveT = setTimeout(() => { if (D) { header(); render(); } }, 250);
+  }, "state_changed").catch(() => {});
+}
+
 function el(tag, a, p) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
 const fmtT = ms => new Date(ms).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
 const fmtD = ms => new Date(ms).toLocaleDateString("nl-NL", { weekday: "short", day: "numeric" });
@@ -276,6 +325,36 @@ const pastOnly = a => cat(a, null);
 const futOnly = a => cat(null, a);
 
 // ---------- chart
+// crosshair + tooltip: gedeeld door chart() en compactChart(); op touch blijft de tip na een tik even staan
+function addHover(svg, wrap, o) {
+  const cross = el("line", { y1: o.m.t, y2: o.H - o.m.b, stroke: C("txt"), "stroke-opacity": .35, visibility: "hidden" }, svg);
+  const tip = document.createElement("div");
+  tip.className = "tip";
+  wrap.append(tip);
+  let hideT = null;
+  const show = ev => {
+    clearTimeout(hideT);
+    const r = svg.getBoundingClientRect();
+    const px = (ev.clientX - r.left) / r.width * o.W;
+    const i = Math.round(o.i0 + (px - o.m.l) / (o.W - o.m.l - o.m.r) * (o.i1 - o.i0));
+    if (i < o.i0 || i > o.i1) return hide();
+    cross.setAttribute("x1", o.x(i)); cross.setAttribute("x2", o.x(i)); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `<div><em>${fmtD(o.T[i])} ${fmtT(o.T[i])}</em><em>${o.tipLabel ? o.tipLabel(i) : i < o.iNow ? "verleden" : "plan"}</em></div>` +
+      o.series.filter(s => s.data && s.data[i] != null && s.tip !== false)
+        .map(s => `<div><span style="color:${s.color}">${s.name || "●"}</span><b>${s.tipFmt ? s.tipFmt(i) : (o.fmt ? o.fmt(s.data[i]) : num(s.data[i])) + (o.unit || "")}</b></div>`).join("");
+    tip.style.display = "block";
+    const left = ev.clientX - r.left;
+    tip.style.top = o.small ? "2px" : "4px";
+    tip.style.left = Math.min(Math.max(0, left + 12), Math.max(0, r.width - tip.offsetWidth)) + "px";
+    if (left + 12 + tip.offsetWidth > r.width) tip.style.left = Math.max(0, left - tip.offsetWidth - 12) + "px";
+  };
+  const hide = () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", show);
+  svg.addEventListener("pointerdown", show);
+  svg.addEventListener("pointerleave", () => { clearTimeout(hideT); hide(); });
+  svg.addEventListener("pointerup", ev => { if (ev.pointerType === "touch") hideT = setTimeout(hide, 1500); });
+}
+
 function chart(spec) {
   if (spec.compact) return compactChart(spec);
   const box = document.createElement("section");
@@ -380,30 +459,7 @@ function chart(spec) {
   }
   el("line", { x1: x(iNow), x2: x(iNow), y1: m.t - 6, y2: H - m.b, stroke: C("txt"), "stroke-width": 1, "stroke-opacity": .7 }, svg);
   el("text", { x: x(iNow) + 4, y: m.t + 9, class: "ax", fill: C("txt") }, svg).textContent = "nu";
-  // crosshair + tooltip
-  const cross = el("line", { y1: m.t, y2: H - m.b, stroke: C("txt"), "stroke-opacity": .35, visibility: "hidden" }, svg);
-  const tip = document.createElement("div");
-  tip.className = "tip";
-  wrap.append(tip);
-  const show = ev => {
-    const r = svg.getBoundingClientRect();
-    const px = (ev.clientX - r.left) / r.width * W;
-    const i = Math.round(i0 + (px - m.l) / (W - m.l - m.r) * (i1 - i0));
-    if (i < i0 || i > i1) return hide();
-    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
-    tip.innerHTML = `<div><em>${fmtD(T[i])} ${fmtT(T[i])}</em><em>${spec.tipLabel ? spec.tipLabel(i) : i < iNow ? "verleden" : "plan"}</em></div>` +
-      spec.series.filter(s => s.data && s.data[i] != null && s.tip !== false)
-        .map(s => `<div><span style="color:${s.color}">${s.name}</span><b>${s.tipFmt ? s.tipFmt(i) : (spec.fmt ? spec.fmt(s.data[i]) : num(s.data[i])) + (spec.unit || "")}</b></div>`).join("");
-    tip.style.display = "block";
-    const left = ev.clientX - r.left;
-    tip.style.left = Math.min(Math.max(0, left + 12), r.width - tip.offsetWidth) + "px";
-    tip.style.top = "4px";
-    if (left + 12 + tip.offsetWidth > r.width) tip.style.left = Math.max(0, left - tip.offsetWidth - 12) + "px";
-  };
-  const hide = () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); };
-  svg.addEventListener("pointermove", show);
-  svg.addEventListener("pointerdown", show);
-  svg.addEventListener("pointerleave", hide);
+  addHover(svg, wrap, { x, i0, i1, T, iNow, W, H, m, series: spec.series, fmt: spec.fmt, unit: spec.unit, tipLabel: spec.tipLabel });
 }
 
 
@@ -454,6 +510,7 @@ function compactChart(spec) {
                         "stroke-dasharray": s.dash === "dot" ? "1.5 3" : s.dash ? "4 3" : "", "stroke-linejoin": "round" }, svg);
   }
   el("line", { x1: x(iNow), x2: x(iNow), y1: m.t, y2: H - m.b, stroke: C("txt"), "stroke-opacity": .6 }, svg);
+  addHover(svg, wrap, { x, i0, i1, T, iNow, W, H, m, series: spec.series, fmt: spec.fmt, unit: spec.unit, small: true });
 }
 
 // ---------- overview: every control loop on one page
@@ -508,10 +565,10 @@ function renderOverview() {
         `ingesteld ${num(set)} °C · plan ${num(plan)} °C${Math.abs((plan ?? 0) - (z.sp_base[0] ?? 0)) >= .1 ? ` (normaal ${num(z.sp_base[0])})` : ""}`,
       open: () => { ui.view = "detail"; ui.zone = zi; header(); render(); scrollTo(0, 0); },
       series: [
-        { data: pastOnly(z.sp), color: C("sp"), step: true, width: 1.2 },
-        { data: cat(z.sp_plan_past.map((v, i) => applied[i] ? v : null), z.sp_plan), color: C("plan"), step: true, width: 1.2, opacity: .8 },
-        { data: futOnly(z.T_plan), color: C("plan"), width: 2 },
-        { data: pastOnly(z.T), color: C("meas"), width: 1.8 },
+        { name: "ingesteld", data: pastOnly(z.sp), color: C("sp"), step: true, width: 1.2 },
+        { name: "plan", data: cat(z.sp_plan_past.map((v, i) => applied[i] ? v : null), z.sp_plan), color: C("plan"), step: true, width: 1.2, opacity: .8 },
+        { name: "verwacht", data: futOnly(z.T_plan), color: C("plan"), width: 2 },
+        { name: "gemeten", data: pastOnly(z.T), color: C("meas"), width: 1.8 },
       ] });
   });
   (D.uncontrolled || []).forEach((u, ui_) => {
@@ -520,24 +577,24 @@ function renderOverview() {
         (u.rmse_6h != null ? ` · fout 6 u vooruit ${num(u.rmse_6h, 2)} K` : ""),
       open: () => { ui.view = "detail"; ui.zone = D.zones.length + ui_; header(); render(); scrollTo(0, 0); },
       series: [
-        { data: pastOnly(u.pred6), color: C("pred"), dash: true, width: 1.4 },
-        { data: futOnly(u.T_base), color: C("base"), width: 1.2, opacity: .8 },
-        { data: futOnly(u.T_plan), color: C("plan"), width: 2 },
-        { data: pastOnly(u.T), color: C("meas"), width: 1.8 },
+        { name: "voorspeld", data: pastOnly(u.pred6), color: C("pred"), dash: true, width: 1.4 },
+        { name: "zonder MPC", data: futOnly(u.T_base), color: C("base"), width: 1.2, opacity: .8 },
+        { name: "met MPC", data: futOnly(u.T_plan), color: C("plan"), width: 2 },
+        { name: "gemeten", data: pastOnly(u.T), color: C("meas"), width: 1.8 },
       ] });
   });
   if (D.has_master) card({ title: "Tado (vrijgave warmtepomp)", tag: loopTag("_master"), value: num(nv.master ?? last(D.past.master)), unit: "°C setpoint", common,
     sub: D.mode === "active" && D.goals?.gate_on != null
       ? `warmtepomp ${D.goals.gate_on ? "vrijgegeven" : "geblokkeerd"} door MPC: ${D.goals.gate_reason || `plan vraagt ${num(D.goals.gate_demand_w, 0)} W`}`
       : "huisthermostaat: setpoint = geplande huistemperatuur",
-    series: [{ data: pastOnly(D.past.master), color: C("sp"), step: true }, { data: cat(D.past.master_plan, D.future.master_plan), color: C("plan"), step: true, opacity: .8 }] });
+    series: [{ name: "setpoint", data: pastOnly(D.past.master), color: C("sp"), step: true }, { name: "plan", data: cat(D.past.master_plan, D.future.master_plan), color: C("plan"), step: true, opacity: .8 }] });
   const caps = (D.level || {}).caps || {};
   const supTag = D.mode === "active" && TR.a_sup != null && TR.a_sup < .95 ? [`MPC ${Math.round(TR.a_sup * 100)} %`, "mpc"] : loopTag("_sup");
   if (caps.supply_control !== false) card({ title: "Aanvoertemperatuur", tag: supTag, value: num(nv.sup ?? last(D.past.sup), 0), unit: "°C", common,
     sub: `plan nu ${num(D.future.sup[0], 0)} °C · normaal ${num(D.future.sup_base[0], 0)} °C`,
     open: () => { ui.view = "detail"; header(); render(); },
-    series: [{ data: cat(D.past.sup_base, D.future.sup_base), color: C("base"), step: true, dash: true, width: 1 },
-             { data: pastOnly(D.past.sup), color: C("sp"), step: true }, { data: futOnly(D.future.sup), color: C("plan"), step: true, width: 2 }] });
+    series: [{ name: "normaal", data: cat(D.past.sup_base, D.future.sup_base), color: C("base"), step: true, dash: true, width: 1 },
+             { name: "ingesteld", data: pastOnly(D.past.sup), color: C("sp"), step: true }, { name: "plan", data: futOnly(D.future.sup), color: C("plan"), step: true, width: 2 }] });
   const GB = (D.goals || {}).boiler;
   if (GB && (D.past.tank || []).some(v => v != null)) {
     const inf = GB.info || {}, cy = D.cycles || {};
@@ -546,41 +603,41 @@ function renderOverview() {
       value: num(last(D.past.tank), 0), unit: "°C in de boiler", common,
       sub: `setpoint ${num(inf.current ?? last(D.past.tank_sp), 0)} °C · MPC ${GB.active ? "stuurt" : "adviseert"} ${num(inf.sp, 0)} °C: ${inf.why || "–"}` +
         ` · ${runs}× geladen in de getoonde periode` + (inf.old != null ? ` · oude formule ${num(inf.old, 0)} °C` : ""),
-      series: [{ data: pastOnly(D.past.tank_sp), color: C("sp"), step: true, width: 1.2 },
-               { data: futOnly(D.future.dhw_sp), color: C("plan"), step: true, width: 2 },
-               { data: pastOnly(D.past.tank), color: C("meas"), width: 1.8 }] });
+      series: [{ name: "setpoint", data: pastOnly(D.past.tank_sp), color: C("sp"), step: true, width: 1.2 },
+               { name: "plan", data: futOnly(D.future.dhw_sp), color: C("plan"), step: true, width: 2 },
+               { name: "gemeten", data: pastOnly(D.past.tank), color: C("meas"), width: 1.8 }] });
   }
   const k = D.kpi;
   card({ title: "Warmtepomp elektrisch", tag: ["gevolg", ""], value: Math.round(nv.P ?? last(D.past.P) ?? 0), unit: "W", common, zero: true,
     fmt: v => Math.round(v), sub: `COP nu verwacht ${num(D.future.cop?.[0], 1)}${last(D.past.cop) != null ? `, laatst gemeten ${num(last(D.past.cop), 1)}` : ""} · 36 u: ${num(k.kwh_plan)} kWh met MPC, ${num(k.kwh_base)} normaal`,
-    series: [{ data: pastOnly(D.past.P), color: C("meas"), area: true, opacity: .25 },
-             { data: futOnly(D.future.P_base), color: C("base"), width: 1.1 }, { data: futOnly(D.future.P), color: C("plan"), width: 1.8 }] });
+    series: [{ name: "gemeten", data: pastOnly(D.past.P), color: C("meas"), area: true, opacity: .25 },
+             { name: "zonder MPC", data: futOnly(D.future.P_base), color: C("base"), width: 1.1 }, { name: "met MPC", data: futOnly(D.future.P), color: C("plan"), width: 1.8 }] });
   const G = D.goals || {};
   const actTag = a => !a ? ["", ""] : a.guard ? ["bewaking", "hand"] : D.mode === "active" && a.active ? ["MPC", "mpc"] : ["schaduw", ""];
   if (G.fan && D.future.fan) card({ title: "Ventilatie", tag: actTag(G.fan), value: num(G.fan.current ?? D.now_values?.fan, 0), unit: "% ventilator", common, zero: true, fmt: v => Math.round(v),
     sub: G.fan.guard ? `vastgezet: ${G.fan.guard}` : `plan nu ${num(D.future.fan[0], 0)} % · normaal ${num(D.future.fan_base[0], 0)} %`,
     open: () => { ui.view = "detail"; header(); render(); setTimeout(() => document.getElementById("vent")?.scrollIntoView(), 50); },
-    series: [{ data: cat(null, D.future.fan_base), color: C("base"), step: true, dash: true, width: 1 },
-             { data: pastOnly(D.past.fan), color: C("air"), step: true, width: 1.6 }, { data: futOnly(D.future.fan), color: C("plan"), step: true, width: 2 }] });
+    series: [{ name: "normaal", data: cat(null, D.future.fan_base), color: C("base"), step: true, dash: true, width: 1 },
+             { name: "gemeten", data: pastOnly(D.past.fan), color: C("air"), step: true, width: 1.6 }, { name: "plan", data: futOnly(D.future.fan), color: C("plan"), step: true, width: 2 }] });
   else if (caps.ventilation !== false) card({ title: "Ventilatie", tag: ["niet gestuurd", ""], value: num(nv.Qv ?? last(D.past.Qv), 0), unit: "m³/u", common, zero: true, fmt: v => Math.round(v),
     sub: `ventilator ${num(D.now_values?.fan, 0)} % · verwachting = vorige week`,
-    series: [{ data: pastOnly(D.past.Qv), color: C("air"), width: 1.6 }, { data: futOnly(D.future.Qv), color: C("air"), dash: true, width: 1.2 }] });
+    series: [{ name: "gemeten", data: pastOnly(D.past.Qv), color: C("air"), width: 1.6 }, { name: "verwacht", data: futOnly(D.future.Qv), color: C("air"), dash: true, width: 1.2 }] });
   if (D.future.co2) card({ title: "CO2 (afzuiglucht)", tag: [G.air ? `${G.air} ${G.co2_target}` : "", ""], value: num(last(D.past.co2), 0), unit: "ppm", common, fmt: v => Math.round(v),
     sub: `verwacht max ${num(G.terms?.co2_max, 0)} ppm met plan, ${num(G.terms_base?.co2_max, 0)} normaal`,
-    series: [{ data: cat(null, D.future.co2.map(() => G.co2_target)), color: C("bad"), dash: true, width: 1 },
-             { data: futOnly(D.future.co2_base), color: C("base"), width: 1.1 },
-             { data: pastOnly(D.past.co2), color: C("meas"), width: 1.6 }, { data: futOnly(D.future.co2), color: C("plan"), width: 2 }] });
+    series: [{ name: "doel", data: cat(null, D.future.co2.map(() => G.co2_target)), color: C("bad"), dash: true, width: 1 },
+             { name: "normaal", data: futOnly(D.future.co2_base), color: C("base"), width: 1.1 },
+             { name: "gemeten", data: pastOnly(D.past.co2), color: C("meas"), width: 1.6 }, { name: "met MPC", data: futOnly(D.future.co2), color: C("plan"), width: 2 }] });
   if (G.blind && D.future.blind) card({ title: `Zonwering ${G.blind.zone}`, tag: actTag(G.blind), value: num(G.blind.current, 0), unit: "% open", common, zero: true, fmt: v => Math.round(v),
     sub: G.blind.guard ? `vastgezet: ${G.blind.guard}` : `plan nu ${num(D.future.blind[0], 0)} % open`,
-    series: [{ data: futOnly(D.future.pv.map(v => v == null ? null : v / Math.max(...D.future.pv.filter(Number.isFinite), 1) * 100)), color: C("pv"), area: true, opacity: .18 },
-             { data: futOnly(D.future.blind_base), color: C("base"), step: true, dash: true, width: 1 },
-             { data: pastOnly(D.past.blind), color: C("sp"), step: true, width: 1.6 }, { data: futOnly(D.future.blind), color: C("plan"), step: true, width: 2 }] });
+    series: [{ name: "zon", data: futOnly(D.future.pv.map(v => v == null ? null : v / Math.max(...D.future.pv.filter(Number.isFinite), 1) * 100)), color: C("pv"), area: true, opacity: .18, tip: false },
+             { name: "normaal", data: futOnly(D.future.blind_base), color: C("base"), step: true, dash: true, width: 1 },
+             { name: "stand", data: pastOnly(D.past.blind), color: C("sp"), step: true, width: 1.6 }, { name: "plan", data: futOnly(D.future.blind), color: C("plan"), step: true, width: 2 }] });
   const evE = (D.future.ev_plan || []).reduce((a, v) => a + (v || 0), 0) * D.step_s / 3.6e6;
   if (caps.ev !== false) card({ title: "EV laden", tag: ["HAEO", ""], value: num(D.now_values?.ev_soc ?? last(D.past.ev_soc), 0), unit: "% accu", common, zero: true,
     fmt: v => num(v / 1000, 0) + "k", sub: `HAEO-plan komende 36 u: ${num(evE, 1)} kWh`,
-    series: [{ data: pastOnly(D.past.ev), color: C("water"), area: true, opacity: .35 }, { data: futOnly(D.future.ev_plan), color: C("water"), step: true, width: 1.6 }] });
+    series: [{ name: "geladen", data: pastOnly(D.past.ev), color: C("water"), area: true, opacity: .35 }, { name: "plan", data: futOnly(D.future.ev_plan), color: C("water"), step: true, width: 1.6 }] });
   if (D.battery_kwh > 0) card({ title: "Thuisbatterij", tag: ["HAEO", ""], value: num(nv.bat_soc ?? last(D.past.bat_soc), 0), unit: `% van ${D.battery_kwh} kWh`, common,
-    sub: "laadtoestand", series: [{ data: pastOnly(D.past.bat_soc), color: C("price"), width: 1.8 }] });
+    sub: "laadtoestand", series: [{ name: "SOC", data: pastOnly(D.past.bat_soc), color: C("price"), width: 1.8 }] });
   else if (((D.level || {}).entities || []).some(e => e.role === "Thuisbatterij" && e.entity)) card({ title: "Thuisbatterij", tag: ["niet actief", ""], sub: "Zet <code>battery_capacity_kwh</code> in apps.yaml zodra de batterij is aangesloten; dan telt hij mee in de autonomie." });
   // island operation
   const a = D.autonomy;
@@ -605,8 +662,8 @@ function renderOverview() {
   const price = cat(D.past.price, D.future.price);
   card({ title: "Prijs (EnergyZero + voorspelling) en zon", value: "€ " + num(D.future.price[0], 3), unit: "/kWh nu", common, zero: true, fmt: v => num(v, 2),
     sub: "groen = prijs, geel = verwachte PV (op schaal)",
-    series: [{ data: futOnly(D.future.pv.map(v => v == null ? null : v / Math.max(...D.future.pv.filter(Number.isFinite), 1) * Math.max(...price.filter(Number.isFinite), .01))), color: C("pv"), area: true },
-             { data: price, color: C("price"), step: true, width: 1.6 }] });
+    series: [{ name: "zon", data: futOnly(D.future.pv.map(v => v == null ? null : v / Math.max(...D.future.pv.filter(Number.isFinite), 1) * Math.max(...price.filter(Number.isFinite), .01))), color: C("pv"), area: true },
+             { name: "prijs", data: price, color: C("price"), step: true, width: 1.6 }] });
 }
 
 // ---------- RC network: fitted conductances and the heat flowing through them right now
@@ -946,10 +1003,15 @@ const PROF_TXT = {
   "Comfort": "dicht bij je setpoint, ruime lucht", "Balans": "standaard", "Zuinig": "minste kWh, bredere band, rustig",
   "Goedkoop": "minste euro's op de dynamische prijs", "Gezonde lucht": "CO2 weegt zwaar", "Zon": "stroom uit eigen PV telt als goedkoop",
   "Eigen": "jouw schuiven" };
-function callHA(domain, service, data) {
+function callHA(domain, service, data, label) {
   const h = hass();
-  if (!h) { (ui.view === "health" ? $("#ctlStatus") : $("#paretonote")).textContent = "Aanpassen werkt alleen binnen het Home Assistant-dashboard."; return false; }
-  h.callService(domain, service, data);
+  if (!h) { toast("Aanpassen werkt alleen binnen het HA-dashboard", "err"); return false; }
+  const name = label || ((data && data.entity_id) || "") + " " + service;
+  let done;
+  try { done = h.callService(domain, service, data); } catch (e) { toast("✗ " + name + ": " + (e.message || e), "err"); return false; }
+  toast(name + "…", "busy");
+  if (done && done.then) done.then(() => toast("✓ " + name, "ok")).catch(e => { toast("✗ " + name + ": " + (e.message || e.code || e), "err"); header(); render(); });
+  else toast("✓ " + name, "ok");
   setTimeout(load, 6000);
   return true;
 }
@@ -963,12 +1025,12 @@ function chips(target, options, current, onpick, labels) {
   });
   target.append(bar);
 }
-function sw(target, label, entity, on) {
+function sw(target, label, entity, on, cmdLabel) {
   const b = document.createElement("button");
   b.className = "switch"; b.setAttribute("role", "switch"); b.setAttribute("aria-checked", !!on);
   b.innerHTML = `<span class="track"></span><span>${label}</span>`;
   b.onclick = () => { const nxt = b.getAttribute("aria-checked") !== "true";
-    if (callHA("input_boolean", nxt ? "turn_on" : "turn_off", { entity_id: entity })) b.setAttribute("aria-checked", nxt); };
+    if (callHA("input_boolean", nxt ? "turn_on" : "turn_off", { entity_id: entity }, (cmdLabel || label.replace(/\s*\(.*\)/, "")) + " " + (nxt ? "aan" : "uit"))) b.setAttribute("aria-checked", nxt); };
   target.append(b);
 }
 // live helper state: inside HA from hass, otherwise from the JSON (read-only)
@@ -990,10 +1052,11 @@ function helperControl(target, e, label, note, fmt) {
     r.min = s.min ?? 0; r.max = s.max ?? 100; r.step = s.step ?? 1; r.value = s.state; r.disabled = !s.live;
     r.setAttribute("aria-label", label);
     const out = document.createElement("b");
-    const show = v => out.textContent = (fmt ? fmt(+v) : num(+v, (s.step ?? 1) < 1 ? ((s.step ?? 1) < .1 ? 2 : 1) : 0)) + (s.unit && !fmt ? " " + s.unit : "");
+    const show = v => { const txt = (fmt ? fmt(+v) : num(+v, (s.step ?? 1) < 1 ? ((s.step ?? 1) < .1 ? 2 : 1) : 0)) + (s.unit && !fmt ? " " + s.unit : "");
+      out.textContent = txt; return txt; };
     show(s.state);
     r.oninput = () => show(r.value);
-    r.onchange = () => callHA("input_number", "set_value", { entity_id: e, value: +r.value });
+    r.onchange = () => callHA("input_number", "set_value", { entity_id: e, value: +r.value }, label + " → " + show(+r.value));
     row.append(r, out);
   } else if (dom === "input_boolean") {
     const box = document.createElement("div"); row.append(box, document.createElement("span"));
@@ -1001,7 +1064,7 @@ function helperControl(target, e, label, note, fmt) {
   } else if (dom === "input_datetime") {
     const t = document.createElement("input"); t.type = "time"; t.value = String(s.state).slice(0, 5); t.disabled = !s.live;
     t.setAttribute("aria-label", label);
-    t.onchange = () => callHA("input_datetime", "set_datetime", { entity_id: e, time: t.value + ":00" });
+    t.onchange = () => callHA("input_datetime", "set_datetime", { entity_id: e, time: t.value + ":00" }, label + " → " + t.value);
     row.append(t, document.createElement("span"));
   }
   if (note) { const sm = document.createElement("small"); sm.textContent = note; row.append(sm); }
@@ -1016,15 +1079,18 @@ function renderGoals() {
   const E = G.entities || {};
   const row = (label) => { const r = document.createElement("div"); r.className = "goalrow"; r.innerHTML = `<span>${label}</span>`;
     const c = document.createElement("div"); r.append(c); gs.append(r); return c; };
-  chips(row("Profiel"), G.profiles, G.profile, o => callHA("input_select", "select_option", { entity_id: E.profile, option: o }));
+  // live standen: binnen HA lezen we de helpers rechtstreeks (direct actueel), anders uit de JSON
+  const cur = e => liveState(e);
+  chips(row("Profiel"), G.profiles, cur(E.profile) ?? G.profile, o => callHA("input_select", "select_option", { entity_id: E.profile, option: o }, "Profiel: " + o));
   const pt = document.createElement("p"); pt.className = "note"; pt.style.margin = "-4px 0 6px";
-  pt.textContent = `${G.profile}: ${PROF_TXT[G.profile] || ""}`; gs.append(pt);
-  chips(row("Luchtkwaliteit"), ["Ruim", "Normaal", "Zuinig"], G.air, o => callHA("input_select", "select_option", { entity_id: E.air, option: o }),
+  pt.textContent = `${cur(E.profile) ?? G.profile}: ${PROF_TXT[cur(E.profile) ?? G.profile] || ""} De engine past het per cyclus (±kwartier) toe.`; gs.append(pt);
+  chips(row("Luchtkwaliteit"), ["Ruim", "Normaal", "Zuinig"], cur(E.air) ?? G.air, o => callHA("input_select", "select_option", { entity_id: E.air, option: o }, "Lucht: " + o),
     o => `${o} (${({ Ruim: 800, Normaal: 1000, Zuinig: 1200 })[o]} ppm)`);
-  chips(row("Comfortklasse (ATG)"), ["I", "II", "III"], G.cls, o => callHA("input_select", "select_option", { entity_id: E.comfort_class, option: o }),
+  chips(row("Comfortklasse (ATG)"), ["I", "II", "III"], cur(E.comfort_class) ?? G.cls, o => callHA("input_select", "select_option", { entity_id: E.comfort_class, option: o }, "Klasse " + o),
     o => `klasse ${o}`);
+  const nightOn = cur(E.night) != null ? cur(E.night) === "on" : !!G.night;
   const n = row("Nachtverlaging");
-  sw(n, G.night ? `toegestaan ${G.night_start}–${G.night_end}, niet onder ${num(G.night_min, 1)} °C` : "uit", E.night, G.night);
+  sw(n, nightOn ? `toegestaan ${G.night_start}–${G.night_end}, niet onder ${num(G.night_min, 1)} °C` : "uit", E.night, nightOn, "Nachtverlaging");
   if (G.night) {
     const nb = document.createElement("div"); nb.className = "hbox"; gs.append(nb);
     helperControl(nb, E.night_start, "Nacht vanaf", null);
@@ -1060,9 +1126,9 @@ function renderGoals() {
     `Minder pendelen is een doel via <b>Rust</b> (gewicht per start; Comfort 0, Balans 0,02, Zuinig 0,03; bij Eigen zelf te kiezen). ` +
     `De kolom "starts" in de tabel hieronder laat zien wat elk profiel doet.</span>`;
   const a = row("MPC stuurt ook"); a.className = "act-sw";
-  if (G.fan) sw(a, `Ventilatie${G.fan.guard ? ` (bewaking: ${G.fan.guard})` : ""}`, G.fan.toggle, G.fan.active);
-  if (G.blind) sw(a, `Zonwering ${G.blind.zone}${G.blind.guard ? ` (${G.blind.guard})` : ""}`, G.blind.toggle, G.blind.active);
-  if (G.boiler && G.boiler.toggle) sw(a, `Boilertemperatuur${G.boiler.info ? ` (advies ${num(G.boiler.info.sp, 0)} °C: ${G.boiler.info.why})` : ""}`, G.boiler.toggle, G.boiler.active);
+  if (G.fan) sw(a, `Ventilatie${G.fan.guard ? ` (bewaking: ${G.fan.guard})` : ""}`, G.fan.toggle, G.fan.active, "Ventilatie");
+  if (G.blind) sw(a, `Zonwering ${G.blind.zone}${G.blind.guard ? ` (${G.blind.guard})` : ""}`, G.blind.toggle, G.blind.active, "Zonwering");
+  if (G.boiler && G.boiler.toggle) sw(a, `Boilertemperatuur${G.boiler.info ? ` (advies ${num(G.boiler.info.sp, 0)} °C: ${G.boiler.info.why})` : ""}`, G.boiler.toggle, G.boiler.active, "Boilersturing");
   if (!G.fan && !G.blind) a.innerHTML = `<span class="note">Geen ventilator of zonwering ingesteld.</span>`;
   // trade-off table
   const P = G.pareto, tb = $("#pareto");
@@ -1073,7 +1139,7 @@ function renderGoals() {
       P.rows.map(r => `<tr data-p="${r.profile}" class="${r.active ? "act" : ""}"><td>${r.profile}</td>${cols.map(([k, , d]) =>
         `<td style="${r[k] != null && r[k] <= best[k] + 1e-9 && P.rows.some(q => (q[k] ?? 0) > r[k] + 1e-9) ? `color:${C("price")}` : ""}">${num(r[k], d)}</td>`).join("")}</tr>`).join("");
     tb.querySelectorAll("tr[data-p]").forEach(tr => tr.onclick = () => {
-      if (callHA("input_select", "select_option", { entity_id: E.profile, option: tr.dataset.p })) { tb.querySelectorAll("tr").forEach(x => x.classList.toggle("act", x === tr)); } });
+      if (callHA("input_select", "select_option", { entity_id: E.profile, option: tr.dataset.p }, "Profiel: " + tr.dataset.p)) { tb.querySelectorAll("tr").forEach(x => x.classList.toggle("act", x === tr)); } });
     $("#paretonote").textContent = `Berekend ${fmtT(P.t * 1000)} (elk uur, ${num(P.seconds, 1)} s). Groen = beste waarde in die kolom. ` +
       "De andere profielen krijgen één optimalisatieronde vanuit het actieve plan; kleine verschillen zijn dus indicatief.";
   } else { tb.innerHTML = ""; $("#paretonote").textContent = "De vergelijking wordt elk uur berekend; even geduld na een herstart."; }
@@ -1227,12 +1293,19 @@ function renderOutlook() {
     || "<li>Na de eerste volle dag verschijnt hier de vergelijking (verwarming, zonder tapwater).</li>";
 }
 
-function sendCmd(data, label) {
+function sendCmd(data, label, btn) {
   const h = hass();
-  if (!h) { $("#ctlStatus").textContent = "Bedienen werkt alleen binnen het Home Assistant-dashboard."; return; }
+  if (!h) { $("#ctlStatus").textContent = "Bedienen werkt alleen binnen het Home Assistant-dashboard."; toast("Bedienen werkt alleen binnen het HA-dashboard", "err"); return; }
+  if (btn) { btn.dataset.busy = "true"; btn.setAttribute("aria-disabled", "true"); }
+  $("#ctlStatus").textContent = label + " verstuurd, wachten op de engine…";
+  toast(label + "…", "busy");
   h.callWS({ type: "fire_event", event_type: "mpc_command", event_data: data })
-    .then(() => { $("#ctlStatus").textContent = `${label} verstuurd om ${fmtT(Date.now())}; het resultaat verschijnt bij Gebeurtenissen (een fit duurt ongeveer een minuut).`; setTimeout(load, 8000); setTimeout(load, 70000); })
-    .catch(e => { $("#ctlStatus").textContent = `Versturen mislukt: ${e.message || e.code || e}. Een HA-gebruiker met beheerrechten is nodig.`; });
+    .then(() => { toast("✓ " + label + " verstuurd", "ok");
+      $("#ctlStatus").textContent = `${label} verstuurd om ${fmtT(Date.now())}; het resultaat verschijnt bij Gebeurtenissen (een fit duurt ongeveer een minuut).`;
+      [3000, 8000, 20000, 70000].forEach(ms => setTimeout(load, ms)); })
+    .catch(e => { toast("✗ Versturen mislukt: " + (e.message || e.code || e), "err");
+      $("#ctlStatus").textContent = `Versturen mislukt: ${e.message || e.code || e}. Een HA-gebruiker met beheerrechten is nodig.`;
+      if (btn) { delete btn.dataset.busy; btn.removeAttribute("aria-disabled"); } });
 }
 function renderControls() {
   const Lr = D.learning || {};
@@ -1248,13 +1321,13 @@ function renderControls() {
     b.setAttribute("aria-pressed", ui.learnDays === d); b.onclick = () => { ui.learnDays = d; renderControls(); }; ld.append(b); });
   const lb = $("#cmdLearn");
   lb.textContent = Lr.active ? "Leermodus stoppen" : "Start leermodus"; lb.classList.toggle("stop", !!Lr.active);
-  lb.onclick = () => Lr.active ? sendCmd({ cmd: "learn_off" }, "Stoppen") : sendCmd({ cmd: "learn_on", days: ui.learnDays }, `Leermodus ${ui.learnDays} dagen`);
-  $("#cmdRefit").onclick = () => sendCmd({ cmd: "refit" }, "Fit");
-  $("#cmdScan").onclick = () => sendCmd({ cmd: "discover" }, "Huisscan");
+  lb.onclick = () => Lr.active ? sendCmd({ cmd: "learn_off" }, "Stoppen", lb) : sendCmd({ cmd: "learn_on", days: ui.learnDays }, `Leermodus ${ui.learnDays} dagen`, lb);
+  $("#cmdRefit").onclick = () => sendCmd({ cmd: "refit" }, "Fit", $("#cmdRefit"));
+  $("#cmdScan").onclick = () => sendCmd({ cmd: "discover" }, "Huisscan", $("#cmdScan"));
   const rb = $("#cmdRestore");
   rb.disabled = !Lr.prev_model; rb.style.opacity = Lr.prev_model ? 1 : .45;
   rb.title = Lr.prev_model ? `Zet het model van ${Lr.prev_model.replace("T", " ")} terug` : "Er is nog geen vorig model";
-  rb.onclick = () => sendCmd({ cmd: "restore" }, "Vorig model");
+  rb.onclick = () => sendCmd({ cmd: "restore" }, "Vorig model", rb);
   const g = Lr.tado_gate, th = Lr.th_offset || [], thn = Lr.th_offset_n || [];
   $("#learned").innerHTML = [
     ["Tado geeft vrij", g ? (g.x50 != null ? `vanaf setpoint − eigen temperatuur ≈ ${num(g.x50, 2)} K (half), ${num(g.x90, 2)} K (90 %) · ${g.n_on} van ${g.n} kwartieren aan`
@@ -1291,7 +1364,7 @@ function renderControls() {
     const bool = helperState(LEER_AUTO[0]);
     if (bool.state != null) {
       const t = document.createElement("div"); t.style.flex = "1";
-      sw(t, "Autoleermodus", LEER_AUTO[0], bool.state === "on");
+      sw(t, "Autoleermodus", LEER_AUTO[0], bool.state === "on", "Autoleermodus");
       box.append(t);
     }
     helperControl(box, LEER_AUTO[1], "Amplitude",
@@ -1425,7 +1498,7 @@ function header() {
   const txt = { shadow: "Schaduwmodus: plan wordt alleen berekend", active: "MPC stuurt de setpoints",
                 fallback: "Terugval: " + (D.reason || "normale regeling") }[D.mode] || D.mode;
   const age = Math.round((Date.now() - new Date(D.generated)) / 60000);
-  $("#statusText").textContent = txt + (D.learning?.active ? " · leermodus" : "") + (D.learning?.auto?.active ? " · autoleermodus" : "") + (age > 20 ? ` (data ${age} min oud)` : "");
+  $("#statusText").textContent = txt + (D.learning?.active ? " · leermodus" : "") + (D.learning?.auto?.active ? " · autoleermodus" : "") + (age > 5 ? ` (data ${age} min oud, verversen elke 30 s)` : "");
   const vb = $("#views"); vb.innerHTML = "";
   [["overview", "Alle regelingen"], ["goals", "Doelen"], ["outlook", "7 dagen"], ["detail", "Per zone in detail"], ["network", "RC-netwerk"], ["health", "Gezondheid"]].forEach(([v, l]) => {
     const b = document.createElement("button");
@@ -1499,22 +1572,21 @@ async function load() {
     D = await r.json();
     header();
     render();
+    watchLive();
+    document.querySelectorAll("[data-busy]").forEach(b => { delete b.dataset.busy; b.removeAttribute("aria-disabled"); });
   } catch (e) {
     $("#charts").innerHTML = `<p class="err">Geen MPC-data gevonden. Controleer of de AppDaemon-app mpc_engine draait (${e.message}).</p>`;
   }
 }
 
 $("#toggle").onclick = () => {
-  const h = hass();
-  if (!h || !D) { $("#statusText").textContent = "Aan/uit zetten werkt alleen binnen het Home Assistant-dashboard"; return; }
   const on = $("#toggle").getAttribute("aria-checked") !== "true";
-  $("#toggle").setAttribute("aria-checked", on);
-  h.callService("input_boolean", on ? "turn_on" : "turn_off", { entity_id: D.toggle });
-  setTimeout(load, 4000);
+  if (callHA("input_boolean", on ? "turn_on" : "turn_off", { entity_id: D.toggle }, on ? "MPC aan" : "MPC uit"))
+    $("#toggle").setAttribute("aria-checked", on);
 };
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
 load();
-setInterval(load, 60000);
+setInterval(load, 30000);
 </script>
 <script src="huis_bediening.js?v=3" data-page="regeling" data-other="huis" data-other-label="Huis"></script>
 <script src="iframe_fit.js?v=3" data-fit="content" data-target=".wrap"></script>
