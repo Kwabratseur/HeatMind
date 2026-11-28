@@ -162,6 +162,17 @@ class LearnMixin:
             acc.update({"day": day, "cost_eur": 0.0, "kwh": 0.0, "steps": 0, "scaled": 0, "dropped": 0})
         return acc
 
+    def _leer_helper_warn(self, eid, what):
+        """Log één keer per app-start welke leermodus-helper niet leesbaar is (diagnostiek)."""
+        seen = getattr(self, "_leer_helper_warned", None)
+        if seen is None:
+            seen = set()
+            self._leer_helper_warned = seen
+        if eid not in seen:
+            seen.add(eid)
+            self.log(f"Leermodus-helper {eid} niet leesbaar ({what}); MPC valt terug op apps.yaml",
+                     level="WARNING")
+
     def leer_auto_cfg(self):
         """Live auto-learning settings: the HA helpers (input_boolean/-number, see configuration_mpc.yaml)
         override apps.yaml, so the dashboard can turn auto-learning on/off and change its amplitude and
@@ -169,9 +180,13 @@ class LearnMixin:
         def hent(eid):
             try:
                 v = self.get_state(eid)
-            except Exception:
+            except Exception as e:
+                self._leer_helper_warn(eid, f"exceptie {type(e).__name__}: {e}")
                 return None
-            return None if v in (None, "", "unavailable", "unknown") else v
+            if v in (None, "", "unavailable", "unknown"):
+                self._leer_helper_warn(eid, repr(v))
+                return None
+            return v
         aan = hent(LEER_HELPERS[0])
         if aan is None:
             aan, bron = bool(self.cfg.get("learn_auto", True)), "apps.yaml"
