@@ -186,3 +186,23 @@ mpc_updater:
   module: mpc_updater
   class: Updater
   # optioneel overschrijven: button, script, ha_dir, apps_dir, timeout (zie mpc_updater.py)
+
+# Heat flows (house overview + MPC inputs): publishes sensor.hf_* every minute. Zone temperatures
+# fall back per zone, so one dead sensor (or a dead template platform) does not stop the model:
+#   1. the room temperature sensor (template: reference sensor, or the wall-box model itself),
+#   2. the room's reference sensor (thermostat / Zigbee sensor),
+#   3. the fitted wall-box model  T_room = a + b·T_box + c·T_out  (refit against the reference
+#      sensor on a few days of 5-minute statistics; test RMSE 0.5-1.1 K per room).
+# The first tier with a value wins; within a tier the mean is taken. The source used per zone is
+# published in the temperature_source attribute of sensor.hf_loss_<zone>, in heatflows.json
+# (t_sources) and in the log whenever it changes. Without this block the built-in chains from
+# heat_flows.py apply; most people without wall-box sensors only need tiers 1 and 2.
+# heat_flows:
+#   module: heat_flows
+#   class: HeatFlows
+#   temps:                      # zone -> ordered tiers; each tier a list of entity ids (averaged)
+#     living_room:
+#       - [sensor.living_room_air_temperature]
+#       - [sensor.living_room_thermostat_current_temperature]
+#   wall_model:                 # zone -> [box_entity, a, b, c]; omit a zone to disable its wall model
+#     kitchen: [sensor.kitchen_wall_box_temperature, 19.457, 0.0902, -0.0604]

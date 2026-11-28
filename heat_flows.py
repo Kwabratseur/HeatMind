@@ -14,6 +14,23 @@ Tap water: heat that goes into the boiler is not a gain for the house. The heat 
 and the "producing hot water" binary sensor is unreliable, so tap-water production is detected from the boiler
 temperature rising (over the last DHW_WINDOW_S) or the outlet running far above the space-heating setpoint.
 That heat is published separately (sensor.hf_to_dhw) and left out of the house balance.
+
+Zone temperatures use a per-zone fallback chain, so one dead sensor (or a dead template
+platform) no longer stops the whole model:
+  1. the room-air template sensor (the normal source; itself reference-or-wall-model),
+  2. the room's reference sensor (SNZB / thermostat),
+  3. the wall-box model  T_room = a + b·T_box + c·T_out,  fitted against the reference
+     (21–28 Nov 2026; test RMSE 0.5–0.8 K per room — see the report).
+The first tier with a value wins; the mean is taken within a tier. The source actually used
+is published per zone (attribute temperature_source on sensor.hf_loss_<zone>), included in the
+JSON as t_sources, and logged whenever it changes. Override both chains per zone in apps.yaml:
+  heat_flows:
+    temps:                      # zone -> ordered tiers, tier = list of entity ids
+      living:
+        - [sensor.livingroom_air_temperature]
+        - [sensor.sonoff_snzb_02d_temperature]
+    wall_model:                 # zone -> [box_entity, a, b, c]; omit a zone to disable its wall model
+      kitchen: [sensor.kitchen_aht_temperature, 19.457, 0.0902, -0.0604]
 Areas and U-values come from the energy-label sheet; edit them below.
 """
 import json
@@ -21,7 +38,12 @@ import math
 import os
 from datetime import datetime, timezone
 
-import appdaemon.plugins.hass.hassapi as hass
+try:
+    import appdaemon.plugins.hass.hassapi as hass
+except ImportError:  # outside AppDaemon (tests): minimal stand-in
+    class hass:
+        class Hass:
+            pass
 
 UPDATE_S = 60
 DHW_TANK = "sensor.tuya_heat_pump_local_d0xizu_water_tank_temperature"
@@ -45,15 +67,34 @@ U_SLAB = 1.5                   # uninsulated intermediate floor, W/m²K
 A_SLAB = 40.0
 GLASS_FRAME = 14.9 / 11.68     # sheet glass area incl. frames / window areas in the solar app
 
-T = {  # temperature per zone (room-air reference sensors)
-    "living": ["sensor.livingroom_air_temperature"],
-    "kitchen": ["sensor.kitchen_air_temperature"],
-    "bedroom": ["sensor.bedroom_air_temperature"],
-    "moira": ["sensor.office_laima_air_temperature"],
-    "bath": ["sensor.guest_room_bathroom_temperature"],
-    "guest": ["sensor.guestroom_air_temperature"],
-    "attic": ["sensor.sonoff_snzb_02d_temperature_3", "sensor.ruuvitag_92a2_temperature"],
+T = {  # temperature per zone: ordered tiers, first tier with a value wins (mean within a tier)
+    "living": [["sensor.livingroom_air_temperature"],
+               ["sensor.sonoff_snzb_02d_temperature"]],
+    "kitchen": [["sensor.kitchen_air_temperature"],
+                ["sensor.kitchen_kitchen_thermostat_temperature_temperature"]],
+    "bedroom": [["sensor.bedroom_air_temperature"],
+                ["sensor.bedroom_thermostat_temperature_temperature"]],
+    "moira":   [["sensor.office_laima_air_temperature"],
+                ["sensor.sonoff_snzb_02d_temperature_2"]],
+    "bath":    [["sensor.guest_room_bathroom_temperature"]],
+    "guest":   [["sensor.guestroom_air_temperature"],
+                ["sensor.office_laima_thermostat_temperature_temperature"]],
+    "attic":   [["sensor.sonoff_snzb_02d_temperature_3", "sensor.ruuvitag_92a2_temperature"]],
 }
+
+# Last resort per zone: wall-box model  T_room = a + b·T_box + c·T_out,
+# least-squares fitted against the reference sensor, 21–28 Nov 2026 (5-min stats, cleaned).
+# Test RMSE: kitchen 1.14, bedroom 0.79, moira 0.78, guest 1.01 K. Refit when the residual drifts.
+WALL = {
+    "living":  ["sensor.living_room_aht_temperature",         -8.0, 0.939,  0.060],  # template coefficients, not re-fitted (ESP offline)
+    "kitchen": ["sensor.kitchen_aht_temperature",             19.457, 0.0902, -0.0604],
+    "bedroom": ["sensor.bedroom_aht_temperature",              1.759, 0.5522, -0.0907],
+    "moira":   ["sensor.office_laima_aht_temperature",        13.836, 0.1896, -0.0381],
+    "guest":   ["sensor.guest_room_aht_temperature_2",         9.534, 0.5188, -0.0980],
+}
+WALL_TS_RANGE = (0.0, 60.0)    # plausible wall-box temperatures
+WALL_T_RANGE = (5.0, 40.0)     # plausible modelled room temperatures
+
 FLOORS = {"ground": ["living", "kitchen"], "first": ["bedroom", "moira", "bath", "guest"], "attic": ["attic"]}
 
 # envelope per zone: (element, area m², U, b)
@@ -81,8 +122,10 @@ class HeatFlows(hass.Hass):
     gains as inputs, and the dashboards use them for the house overview.
     """
     def initialize(self):
-        """AppDaemon entry point: reset the smoothing state and schedule the periodic update."""
+        """AppDaemon entry point: read the sensor chains, reset the smoothing state and schedule the update."""
         self.ema = {}
+        self.tiers = self.args.get("temps") or T
+        self.wall = self.args.get("wall_model") or WALL
         self.run_in(self.update, 5)
         self.run_every(self.update, f"now+{UPDATE_S}", UPDATE_S)
 
@@ -139,6 +182,32 @@ class HeatFlows(hass.Hass):
         vals = [v for v in (self.num(i) for i in ids) if v is not None]
         return sum(vals) / len(vals) if vals else None
 
+    def zone_temp(self, zone, t_out):
+        """Temperature of one zone through its fallback chain: sensor tiers first, then the wall model.
+
+        Args:
+            zone: Zone name, key of the temps chains.
+            t_out: Outdoor temperature (used by the wall model; None disables that tier).
+
+        Returns:
+            (value, source) with source one of "primary", "fallback", "wall model",
+            or (None, None) when the whole chain is unavailable.
+        """
+        for i, ids in enumerate(self.tiers.get(zone, [])):
+            v = self.mean(ids)
+            if v is not None:
+                return v, "primary" if i == 0 else "fallback"
+        wall = self.wall.get(zone)
+        if wall:
+            ent, a, b, c = wall
+            ts = self.num(ent)
+            if ts is not None and WALL_TS_RANGE[0] < ts < WALL_TS_RANGE[1] \
+                    and t_out is not None and -30 < t_out < 45:
+                v = a + b * ts + c * t_out
+                if WALL_T_RANGE[0] <= v <= WALL_T_RANGE[1]:
+                    return v, "wall model"
+        return None, None
+
     def smooth(self, key, value):
         """Exponential moving average with time constant TAU_GAINS_S, per key.
 
@@ -157,7 +226,7 @@ class HeatFlows(hass.Hass):
         self.ema[key] = self.ema[key] + a * (value - self.ema[key])
         return self.ema[key]
 
-    def publish(self, key, value, name, icon="mdi:arrow-right-thin"):
+    def publish(self, key, value, name, icon="mdi:arrow-right-thin", extra=None):
         """Publish one heat flow as ``sensor.hf_<key>`` in W (skipped when the value is not finite).
 
         Args:
@@ -165,12 +234,16 @@ class HeatFlows(hass.Hass):
             value: Heat flow in W.
             name: Readable name, used in the friendly name.
             icon: MDI icon.
+            extra: Extra attributes merged into the entity attributes.
         """
         if value is None or not math.isfinite(value):
             return
-        self.set_state(f"sensor.hf_{key}", state=str(round(value, 1)), attributes={
+        attrs = {
             "unit_of_measurement": "W", "device_class": "power", "state_class": "measurement",
-            "friendly_name": f"Heat flow {name}", "icon": icon})
+            "friendly_name": f"Heat flow {name}", "icon": icon}
+        if extra:
+            attrs.update(extra)
+        self.set_state(f"sensor.hf_{key}", state=str(round(value, 1)), attributes=attrs)
 
     # --- main ----------------------------------------------------------------------
     def update(self, kwargs):
@@ -188,11 +261,16 @@ class HeatFlows(hass.Hass):
         if t_out is None:
             hp = self.num("sensor.tuya_heat_pump_local_d0xizu_ambient_temperature")
             t_out = hp - 1.7 if hp is not None and -30 < hp < 45 else None
-        temps = {z: self.mean(ids) for z, ids in T.items()}
+        temps, sources = {}, {}
+        for z in self.tiers:
+            temps[z], sources[z] = self.zone_temp(z, t_out)
         if t_out is None or any(v is None for v in temps.values()):
             missing = [z for z, v in temps.items() if v is None] + ([] if t_out is not None else ["outdoor"])
             self.log(f"Heat flows skipped, no temperature for: {missing}", level="WARNING")
             return
+        if sources != getattr(self, "_sources", None):
+            self.log(f"Zone temperature sources: {sources}")
+            self._sources = sources
         t_in = sum(temps[z] for z in ("living", "kitchen", "bedroom", "moira", "bath", "guest")) / 6
 
         # transmission per zone and element (uncalibrated)
@@ -209,7 +287,8 @@ class HeatFlows(hass.Hass):
         flows = {}
         for z, parts in raw.items():
             flows[z] = sum(parts.values()) * k
-            self.publish(f"loss_{z}", flows[z], f"{z} to outside", "mdi:home-export-outline")
+            self.publish(f"loss_{z}", flows[z], f"{z} to outside", "mdi:home-export-outline",
+                         extra={"temperature_source": sources.get(z), "zone_temperature": round(temps[z], 2)})
         by_group = {}
         for parts in raw.values():
             for el, q in parts.items():
@@ -266,6 +345,7 @@ class HeatFlows(hass.Hass):
         # JSON for the Sankey page
         data = {"time": datetime.now(timezone.utc).isoformat(), "t_in": round(t_in, 2), "t_out": round(t_out, 2),
                 "calibration": round(k, 2),
+                "t_sources": sources,
                 "sources": [{"name": n, "w": round(max(v, 0), 1)} for n, v in gains.items()],
                 "sinks": [{"name": n, "w": round(max(v, 0), 1)} for n, v in by_group.items()],
                 "storage": round(storage, 1),

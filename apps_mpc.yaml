@@ -89,3 +89,23 @@ mpc_updater:
   module: mpc_updater
   class: Updater
   # optioneel overschrijven: button, script, ha_dir, apps_dir, timeout (zie mpc_updater.py)
+
+# Warmtestromen (huisoverzicht + MPC-inputs): publiceert sensor.hf_* elke minuut. Zone-temperaturen
+# vallen per zone terug, zodat één dode sensor (of een dood template-platform) het model niet stillegt:
+#   1. de kamertemperatuursensor (template: referentiesensor of zelf het muurdoosmodel),
+#   2. de referentiesensor van de kamer (SNZB / thermostaat),
+#   3. het gemeten muurdoosmodel  T_kamer = a + b·T_doos + c·T_buiten  (fit 21-28-11-2026,
+#      test-RMSE 0,5-1,1 K per kamer; herfitten zodra de residue drift).
+# De eerste laag met een waarde wint; binnen een laag wordt gemiddeld. De gebruikte bron staat in het
+# attribuut temperature_source van sensor.hf_loss_<zone>, in heatflows.json (t_sources) en in de log
+# zodra hij wisselt. Zonder dit blok gelden de ingebouwde ketens uit heat_flows.py.
+# heat_flows:
+#   module: heat_flows
+#   class: HeatFlows
+#   temps:                      # zone -> geordende lagen; elke laag een lijst entiteiten (gemiddeld)
+#     living:
+#       - [sensor.livingroom_air_temperature]
+#       - [sensor.sonoff_snzb_02d_temperature]
+#   wall_model:                 # zone -> [doos-entiteit, a, b, c]; zone weglaten = geen muurmodel
+#     kitchen: [sensor.kitchen_aht_temperature, 19.457, 0.0902, -0.0604]
+#     bedroom: [sensor.bedroom_aht_temperature, 1.759, 0.5522, -0.0907]
