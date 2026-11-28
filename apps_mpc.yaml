@@ -58,6 +58,18 @@ mpc_engine:
   # battery_max_w: 5000                                                               # batterijplan (bij batterij)
   # comfort_alert_margin: 1.0, attr_members: 6                                        # comfortrisico's, band-attributie
 
+# Prijsbewuste boilertemperatuur (tapwater): laadt de boiler heet in de goedkoopste uren van de komende dag.
+# Zonder dit blok gelden de standaardwaarden uit mpc_price.py (DHW_DEFAULTS); boiler: null zet het uit.
+# Na een grote tapwatervraag (douche: de boiler zakt binnen een uur 10 K of meer onderuit) geldt een
+# comfortvloer: het setpoint blijft dan minimaal comfort_floor_c, tot comfort_after_h uur na de vraag.
+# Goedkope uren mogen altijd warmer; duurdere uren vallen na afloop terug op de prijsbanden.
+# boiler:
+#   comfort_floor_c: 50           # °C minimum na een grote tapwatervraag
+#   comfort_after_h: 2.0          # uur: hoe lang dat minimum geldt
+#   comfort_drop_k: 10            # K tankdaling binnen comfort_watch_h die telt als grote vraag
+#   comfort_watch_h: 1.0          # uur: zo ver achteruit wordt gekeken
+#   # entity, toggle, min, max, bands, very_cheap, window_h, min_move_minutes: zie mpc_price.py
+
 # Huisbeschrijving (stap 1 van het generaliseren): scant de ruimtes en entiteiten in HA en schrijft huis.yaml
 # naast de apps. Draait bij de eerste start als huis.yaml nog niet bestaat, en via de knop "Huis scannen"
 # (tabblad Gezondheid). De engine leest huis.yaml bij de start (stap 2): kamers, buren, verdiepingen, zolder en

@@ -234,6 +234,13 @@ DHW_DEFAULTS = {
     "entity": "number.tuya_heat_pump_local_d0xizu_hot_water_temperature",   # boiler setpoint of the heat pump
     "toggle": "input_boolean.mpc_boiler_actief",   # on (and MPC active) = MPC writes the setpoint; off = advice only
     "min": 45.0, "max": 60.0,
+    "tank": "sensor.tuya_heat_pump_local_d0xizu_water_tank_temperature",   # tank temperature: a shower makes it drop
+    # comfort floor after a big tap-water draw: the setpoint stays at least comfort_floor_c until
+    # comfort_after_h hours after the draw, whatever the prices do (higher is always allowed)
+    "comfort_floor_c": 50.0,
+    "comfort_after_h": 2.0,
+    "comfort_drop_k": 10.0,              # tank drop (K) within comfort_watch_h that counts as a big draw
+    "comfort_watch_h": 1.0,              # look back this many hours for the drop
     # share of the coming hours that is cheaper than now -> setpoint (cheapest hours: load the boiler hot)
     "bands": [[0.15, 60.0], [0.35, 55.0], [0.65, 50.0], [0.85, 47.0], [1.01, 45.0]],
     "very_cheap": 0.05,                 # €/kWh (all-in): at or below this always the maximum
@@ -253,6 +260,11 @@ class BoilerMixin:
     (known day-ahead prices, then the price predictor) picks the setpoint from ``bands``. MPC's own plan already
     accounts for the lost heating time (:meth:`dhw_availability`).
 
+    On top of the price bands sits a comfort floor (:meth:`dhw_comfort`): a shower drains the tank within minutes,
+    so a tank drop of ``comfort_drop_k`` or more is a big tap-water draw, and for ``comfort_after_h`` hours after it
+    the setpoint stays at least ``comfort_floor_c``. Cheap hours may still load hotter, but the next shower (almost)
+    always finds the boiler warm enough, without a fixed evening window.
+
     The result is always published as ``sensor.mpc_dhw_setpoint`` (with the plan for the coming 24 h). MPC only
     writes it to the heat pump when ``input_boolean.mpc_boiler_actief`` is on and MPC is active; otherwise your own
     automation or template can use the sensor, with your formula as a fallback.
@@ -264,6 +276,55 @@ class BoilerMixin:
             user = self.args.get("boiler", {}) if hasattr(self, "args") else {}
             self._dhw_cfg = None if user is None else _merge(DHW_DEFAULTS, user or {})
         return self._dhw_cfg
+
+    def dhw_comfort(self, now=None):
+        """Comfort floor after a big tap-water draw (shower): at least ``comfort_floor_c`` for ``comfort_after_h``.
+
+        A shower drains the tank, so the tank temperature drops many degrees within minutes (normal noise and
+        boiler loading stay far below ``comfort_drop_k``). When the tank drops that much within the last
+        ``comfort_watch_h`` hours, the setpoint stays at least ``comfort_floor_c`` until ``comfort_after_h``
+        hours after the draw, whatever the prices do: cheap hours may still load hotter, but the next shower
+        (almost) always finds the boiler warm enough. The deadline survives a restart (self.st is persistent).
+
+        Returns (until, drop): until = epoch s the floor applies until (0 when it does not), drop = K of the
+        detected draw (0 when none). The result is cached for 10 minutes.
+        """
+        cfg = self.dhw_cfg()
+        if not cfg or not cfg.get("tank"):
+            return 0.0, 0.0
+        now = time.time() if now is None else float(now)
+        cache = getattr(self, "_dhw_comfort", None)
+        if cache and abs(now - cache[0]) < 600:
+            return cache[1], cache[2]
+        until = float(self.st.get("dhw_comfort_until", 0) or 0)
+        drop = 0.0
+        try:
+            watch = int(float(cfg["comfort_watch_h"]) * H)
+            for step in (300, DT):        # 5-minute grid when the recorder has it, else 15-minute
+                grid = np.arange(now - watch, now + step, step, dtype=float)
+                tank = self.series(cfg["tank"], grid, dt=step)
+                tank = np.where((tank >= 5.0) & (tank <= 95.0), tank, np.nan)   # sensor glitches out
+                good = np.isfinite(tank)
+                if good.sum() >= 6:
+                    g, v = grid[good], tank[good]
+                    # biggest peak-to-trough fall in the window, also when the tank later recovers above the peak
+                    drops = np.maximum.accumulate(v) - v
+                    j = int(np.argmax(drops))
+                    drop = float(drops[j])
+                    if drop >= float(cfg["comfort_drop_k"]):
+                        until = max(until, float(g[j]) + step + float(cfg["comfort_after_h"]) * H)
+                    break
+        except Exception as err:
+            self.log(f"dhw comfort check failed: {err!r}", level="WARNING")
+        if until > float(self.st.get("dhw_comfort_until", 0) or 0):
+            self.st["dhw_comfort_until"] = until
+        if drop >= float(cfg["comfort_drop_k"]) and until > float(self.st.get("dhw_comfort_evt", 0) or 0) + 900:
+            self.st["dhw_comfort_evt"] = until
+            self.event(f"Tapwater: boiler houdt minimaal {float(cfg['comfort_floor_c']):.0f} °C aan tot "
+                       f"{datetime.fromtimestamp(until).strftime('%H:%M')} "
+                       f"(tank {drop:.0f} K onderuit door een groot verbruik)")
+        self._dhw_comfort = (now, until, drop)
+        return until, drop
 
     def dhw_plan(self, grid, price):
         """Boiler setpoint per hour for the coming 24 h from the price per 15-minute step.
@@ -289,6 +350,10 @@ class BoilerMixin:
             if p <= cfg["very_cheap"]:
                 sp = cfg["max"]
             out.append((int(grid[k]), float(np.clip(sp, cfg["min"], cfg["max"])), round(rank, 2)))
+        until, _ = self.dhw_comfort(grid[0] if len(grid) else None)
+        if out and until > float(out[0][0]):
+            floor_c = float(cfg["comfort_floor_c"])
+            out = [(t, max(s, floor_c) if t < until else s, r) for t, s, r in out]
         return out
 
     def publish_dhw(self, grid, price, mode):
@@ -307,18 +372,26 @@ class BoilerMixin:
             old = round(min(max(50 + 10 * fixed / max(p_now, 0.05), 45), 60), 1)
         cur = to_f(self.get_state(cfg["entity"]))
         writes = bool(cfg.get("toggle") and self.get_state(cfg["toggle"]) == "on" and mode == "active")
-        why = (f"nu goedkoper dan {round((1 - rank) * 100)} % van de komende {cfg['window_h']} uur" if rank < 0.5 else
-               f"nu duurder dan {round(rank * 100)} % van de komende {cfg['window_h']} uur")
+        now = time.time()
+        until, drop = self.dhw_comfort(now)
+        price_why = (f"nu goedkoper dan {round((1 - rank) * 100)} % van de komende {cfg['window_h']} uur" if rank < 0.5 else
+                     f"nu duurder dan {round(rank * 100)} % van de komende {cfg['window_h']} uur")
+        if until > now:
+            why = (f"comfortvloer {float(cfg['comfort_floor_c']):.0f} °C tot "
+                   f"{datetime.fromtimestamp(until).strftime('%H:%M')} na tapwater ({price_why})")
+        else:
+            why = price_why
         self.set_state("sensor.mpc_dhw_setpoint", state=sp, attributes={
             "friendly_name": "MPC boilersetpoint", "unit_of_measurement": "°C", "icon": "mdi:water-boiler",
             "reason": why, "rank": rank, "price_now": round(p_now, 4), "formula_old": old,
             "writes": writes, "current": cur,
+            "comfort_until": datetime.fromtimestamp(until).isoformat(timespec="minutes") if until > now else None,
             "plan": [{"t": datetime.fromtimestamp(a).isoformat(timespec="minutes"), "sp": b, "rank": r} for a, b, r in plan]})
         self.dhw_info = {"sp": sp, "why": why, "writes": writes, "current": cur, "old": old}
         if not writes or cur is None or abs(cur - sp) < 0.5:
             return
-        now = time.time()
-        if now - self.st.get("dhw_last_write", 0) < cfg["min_move_minutes"] * 60:
+        # the comfort floor is comfort-critical: it may write even within min_move_minutes
+        if until <= now and now - self.st.get("dhw_last_write", 0) < cfg["min_move_minutes"] * 60:
             return
         self.st["dhw_last_write"] = now
         self.written[cfg["entity"]] = (sp, now)

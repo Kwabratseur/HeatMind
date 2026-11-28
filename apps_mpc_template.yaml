@@ -106,6 +106,21 @@ mpc_engine:
   # comfort_alert_margin: 1.0    # K onder setpoint in de p10-band = comfortrisico-melding
   # attr_members: 6              # varianten per onzekere bron voor de band-attributie
 
+# ---------------------------------------------------------------- prijsbewuste boilertemperatuur (tapwater)
+# Laadt de boiler heet in de goedkoopste uren van de komende dag en houdt hem lager in de dure uren.
+# Werkt zonder dit blok (standaardwaarden in mpc_price.py, DHW_DEFAULTS); boiler: null zet het uit.
+# Na een grote tapwatervraag (douche: de boiler zakt binnen een uur 10 K of meer onderuit) geldt een
+# comfortvloer: het setpoint blijft minimaal comfort_floor_c tot comfort_after_h uur na de vraag, zodat
+# de volgende douche (bijna) altijd warm genoeg water aantreft. Goedkope uren mogen altijd warmer.
+# boiler:
+#   entity: number.warmtepomp_hot_water_temperature   # het boilersetpoint dat geschreven wordt
+#   toggle: input_boolean.mpc_boiler_actief             # aan (én MPC actief) = schrijven, anders alleen advies
+#   min: 45                  # en max: 60; banden en very_cheap zie mpc_price.py
+#   comfort_floor_c: 50      # °C minimum na een grote tapwatervraag
+#   comfort_after_h: 2.0     # uur: hoe lang dat minimum geldt
+#   comfort_drop_k: 10       # K tankdaling binnen comfort_watch_h die telt als grote vraag
+#   comfort_watch_h: 1.0     # uur: zo ver achteruit wordt gekeken
+
   # ---------------------------------------------------------------- gedrag en veiligheid
   fit_days: 10
   fit_time: "03:20:00"
