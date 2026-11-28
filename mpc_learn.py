@@ -162,29 +162,59 @@ class LearnMixin:
             acc.update({"day": day, "cost_eur": 0.0, "kwh": 0.0, "steps": 0, "scaled": 0, "dropped": 0})
         return acc
 
-    def _leer_helper_warn(self, eid, what):
-        """Log één keer per app-start welke leermodus-helper niet leesbaar is (diagnostiek)."""
+    def _leer_helper_init(self):
+        """Lees de leermodus-helpers één keer en houd ze daarna bij via events.
+
+        AppDaemon vult zijn state-cache alleen bij de start van het proces: entities die later
+        worden aangemaakt geeft get_state() voor altijd None, terwijl state-events wél binnenkomen
+        (listen_state werkt gewoon). Eerste lezing dus via get_state (direct na een AppDaemon-herstart
+        zit alles erin), daarna live bijgehouden met listen_state."""
+        self._leer_vals = {}
+        for eid in LEER_HELPERS:
+            try:
+                v = self.get_state(eid)
+            except Exception:
+                v = None
+            if v not in (None, "", "unavailable", "unknown"):
+                self._leer_vals[eid] = v
+            try:
+                self.listen_state(self._leer_helper_cb, eid)
+            except Exception:
+                pass
+
+    def _leer_helper_cb(self, entity, attribute, old, new, kwargs):
+        """Live update van een leermodus-helper (zie _leer_helper_init)."""
+        vals = getattr(self, "_leer_vals", None)
+        if vals is None:
+            return
+        if new in (None, "", "unavailable", "unknown"):
+            vals.pop(entity, None)
+        else:
+            vals[entity] = new
+
+    def _leer_helper_warn(self, eid):
+        """Log één keer per app-start dat een leermodus-helper nog geen waarde heeft geleverd."""
         seen = getattr(self, "_leer_helper_warned", None)
         if seen is None:
             seen = set()
             self._leer_helper_warned = seen
         if eid not in seen:
             seen.add(eid)
-            self.log(f"Leermodus-helper {eid} niet leesbaar ({what}); MPC valt terug op apps.yaml",
-                     level="WARNING")
+            self.log(f"Leermodus-helper {eid} nog zonder waarde (nog niet bediend, of AppDaemon "
+                     f"een keer herstarten); MPC valt terug op apps.yaml", level="WARNING")
 
     def leer_auto_cfg(self):
         """Live auto-learning settings: the HA helpers (input_boolean/-number, see configuration_mpc.yaml)
         override apps.yaml, so the dashboard can turn auto-learning on/off and change its amplitude and
         budget without a restart. Missing helpers fall back to learn_auto/-scale/-budget."""
+        vals = getattr(self, "_leer_vals", None)
+        if vals is None:            # initialize() draait normaal al vóór de eerste cyclus
+            self._leer_helper_init()
+            vals = self._leer_vals
         def hent(eid):
-            try:
-                v = self.get_state(eid)
-            except Exception as e:
-                self._leer_helper_warn(eid, f"exceptie {type(e).__name__}: {e}")
-                return None
-            if v in (None, "", "unavailable", "unknown"):
-                self._leer_helper_warn(eid, repr(v))
+            v = vals.get(eid)
+            if v is None:
+                self._leer_helper_warn(eid)
                 return None
             return v
         aan = hent(LEER_HELPERS[0])

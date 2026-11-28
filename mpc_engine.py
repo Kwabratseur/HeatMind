@@ -311,6 +311,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         self.outlook = None
         self.learn_master_offset = None
         self.setup_learning()
+        self._leer_helper_init()      # leermodus-helpers: eerste lezing + live bijhouden via events (mpc_learn)
         self.log(f"actuators: fan {'on' if self.fan_cfg else 'off'}, blinds {'on' if self.blind_cfg else 'off'}")
         for z in self.zones:
             self.listen_state(self.on_setpoint, z["climate"], attribute="temperature", zone=z["id"])
