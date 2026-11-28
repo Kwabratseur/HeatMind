@@ -343,20 +343,23 @@ class HeatFlows(hass.Hass):
                         ("roof_windows", "Roof windows"), ("floor", "Floor / crawl space")):
             self.publish(key, by_group[el], el.lower())
 
-        # data-quality feedback: which tier each zone runs on and what that costs in accuracy
+        # data-quality feedback: which tier each zone runs on and what that costs in accuracy.
+        # The numbers are published as strings: the AppDaemon set_state chain drops attributes
+        # whose value is 0.0 (exactly the all-primary case), strings always survive.
         hz = {z: sum(u * a * b for _, a, u, b in parts) for z, parts in ENVELOPE.items()}
         err_k = {z: (WALL_RMSE_K.get(z, UNKNOWN_ERR_K) if s == "wall model"
                      else SOURCE_ERR_K.get(s, UNKNOWN_ERR_K)) for z, s in sources.items()}
-        err_w = {z: round(err_k[z] * hz.get(z, 0.0) * k, 1) for z in err_k}
+        err_w = {z: err_k[z] * hz.get(z, 0.0) * k for z in err_k}
         tiers_active = set(sources.values())
         worst = "wall model" if "wall model" in tiers_active else ("fallback" if "fallback" in tiers_active else "ok")
         degraded = [z for z, s in sources.items() if s != "primary"]
-        total_err = round(sum(err_w.values()), 1)
+        total_err = sum(err_w.values())
         self.set_state("sensor.hf_data_quality", state=worst, attributes={
             "friendly_name": "Heat flow data quality", "icon": "mdi:clipboard-check",
             "zone_sources": sources, "degraded_zones": degraded,
-            "estimated_error_w": total_err,
-            "estimated_error_k": err_k, "estimated_error_w_per_zone": err_w})
+            "estimated_error_w": f"{total_err:.1f}",
+            "estimated_error_k": {z: f"{v:.2f}" for z, v in err_k.items()},
+            "estimated_error_w_per_zone": {z: f"{v:.1f}" for z, v in err_w.items()}})
         if bool(degraded) != getattr(self, "_notified", False):
             self._notify(bool(degraded), sources, degraded, total_err)
 
@@ -402,7 +405,7 @@ class HeatFlows(hass.Hass):
         # JSON for the Sankey page
         data = {"time": datetime.now(timezone.utc).isoformat(), "t_in": round(t_in, 2), "t_out": round(t_out, 2),
                 "calibration": round(k, 2),
-                "t_sources": sources, "t_quality": worst, "t_error_w": total_err,
+                "t_sources": sources, "t_quality": worst, "t_error_w": round(total_err, 1),
                 "sources": [{"name": n, "w": round(max(v, 0), 1)} for n, v in gains.items()],
                 "sinks": [{"name": n, "w": round(max(v, 0), 1)} for n, v in by_group.items()],
                 "storage": round(storage, 1),

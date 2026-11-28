@@ -185,7 +185,8 @@ def test_quality_sensor_and_notification():
     state, attrs = app.published["sensor.hf_data_quality"]
     assert state == "fallback" and attrs["degraded_zones"] == ["living"], (state, attrs)
     assert attrs["zone_sources"]["kitchen"] == "primary"
-    assert attrs["estimated_error_w"] == 0.0                     # tier 2 = same reference, no accuracy loss
+    assert attrs["estimated_error_w"] == "0.0"                # tier 2 = same reference, no accuracy loss
+    assert attrs["estimated_error_k"]["living"] == "0.00"    # strings: 0.0 survives the set_state chain
     created = [s for s in app.services if s[0] == "persistent_notification/create"]
     assert created and "living (fallback)" in created[0][1]["message"], app.services
     # recovery: all primaries again -> notification dismissed, state ok
@@ -212,11 +213,11 @@ def test_quality_sensor_wall_model_error_estimate():
     app._update()
     state, attrs = app.published["sensor.hf_data_quality"]
     assert state == "wall model" and attrs["degraded_zones"] == ["kitchen"], (state, attrs)
-    assert attrs["estimated_error_k"]["kitchen"] == hf.WALL_RMSE_K["kitchen"]
+    assert float(attrs["estimated_error_k"]["kitchen"]) == hf.WALL_RMSE_K["kitchen"]
     hz_kitchen = sum(u * a * b for _, a, u, b in hf.ENVELOPE["kitchen"])
     expected_w = hf.WALL_RMSE_K["kitchen"] * hz_kitchen * float(app.published["sensor.hf_calibration"][0])
-    assert abs(attrs["estimated_error_w_per_zone"]["kitchen"] - expected_w) < 0.2, attrs
-    assert attrs["estimated_error_w"] > 0
+    assert abs(float(attrs["estimated_error_w_per_zone"]["kitchen"]) - expected_w) < 0.2, attrs
+    assert float(attrs["estimated_error_w"]) > 0
     assert any(s[0] == "persistent_notification/create" for s in app.services), app.services
 
 
