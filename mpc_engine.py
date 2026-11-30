@@ -2323,7 +2323,8 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             t: Fit time (epoch s).
 
         Returns:
-            dict with the main conductances, capacities, gains, eta, validation error and all edge conductances.
+            dict with the main conductances, capacities, gains, eta, validation error, all edge conductances
+            and the capacity of every node (air zones then mass nodes, MJ/K).
         """
         r = lambda v, n=1: round(float(v), n)
         at = lambda key, i, scale=1.0: r(p[key][i] / scale) if len(p[key]) > i else None
@@ -2332,6 +2333,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                 "K0": at("K", 0), "K1": at("K", 1), "Cz": r(np.mean(p["Cz"]) / 1e6, 2),
                 "Cm0": at("Cm", 0, 1e6), "Cm1": at("Cm", 1, 1e6), "g": r(np.sum(p["g"]), 2),
                 "kI": r(p["kI"][0], 2), "eta": r(plant.get("eta", 0), 3), "val": r(sc.get("rmse_all", float("nan")), 3),
+                "C": [round(float(c) / 1e6, 2) for c in np.concatenate([p["Cz"], p["Cm"]])],
                 "G": [round(G, 1) for _, _, G, _ in mc.network_edges(p)]}
 
     def edge_flows(self, m):

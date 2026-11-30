@@ -346,11 +346,12 @@ Sinds `mpc.html` `?v=38` staat alles wat leert op één tabblad: de model-leermo
   minimaal een uur na de vorige keer, en nooit meer dan `master_max_writes` (30) keer per dag.
 
 ## Parameters-tabblad: het RC-netwerk in tabelvorm
-Sinds `mpc.html` `?v=38` staat naast het RC-netwerk een tabblad **Parameters**:
-- **Weerstanden (R)**: per verbinding de soort (gevel/ramen, binnenmuur, lucht-massa, vloer tussen massa's, ...), de geleidbaarheid G in W/K, R = 1/G in K/W en de warmtestroom op dit moment.
-- **Capaciteiten (C)**: per knoop de warmtecapaciteit in MJ/K en de tijdconstante τ in uren, ingedeeld in licht (< 30 u), middel (30 t/m 80 u) en zwaar (> 80 u): dezelfde klassen als bij de prestatiebullets.
+Sinds `mpc.html` `?v=38` staat naast het RC-netwerk een tabblad **Parameters**, sinds `?v=39` met sparklines per rij:
+- **Weerstanden (R)**: per verbinding de soort (gevel/ramen, binnenmuur, lucht-massa, vloer tussen massa's, ...), de geleidbaarheid G in W/K, R = 1/G in K/W, de warmtestroom op dit moment en een spark van G over alle fits.
+- **Capaciteiten (C)**: per knoop de warmtecapaciteit in MJ/K, de tijdconstante τ in uren (licht < 30 u, middel 30 t/m 80 u, zwaar > 80 u: dezelfde klassen als bij de prestatiebullets) en een spark van C over alle fits. De engine schrijft sinds deze versie de C per knoop in de parametergeschiedenis (`param_summary`); oudere fits van vóór de update hebben die nog niet.
 - **Sleutelgetallen**: H_tr (transmissie), H_vent (ventilatie), totale C, τ, gevelfactor k_env, η Carnot, validatiefout, vloeroppervlak en de gemeten referentie-H.
-- **Verloop gefitte parameters** (voorheen bij het RC-netwerk) en **Prestatie: waar staat dit huis?** (voorheen onderaan het RC-netwerk): bullets met referentiebanden per bouwperiode en glassoort.
+- **Verloop gefitte parameters** (voorheen bij het RC-netwerk): alle parameters uit de nachelijke fits in één tabel met per rij de huidige waarde, een inline spark en het bereik (H_tr, H_floor, Hc, H_slab, Hm, K, k_env, Cz, Cm, g, kI, eta, val). Hover op een spark toont het aantal fits, de eerste en laatste waarde en de stap ertussen.
+- **Prestatie: waar staat dit huis?** (voorheen onderaan het RC-netwerk): bullets met referentiebanden per bouwperiode en glassoort.
 
 ## Je eigen automations naast MPC (automations_mpc.yaml)
 - `House thermostat`: `sensor.boiler_setpoint` is de stooklijn van de warmtepomp (template: T_binnen + 5 +
@@ -418,15 +419,15 @@ Nieuwe bestanden in `www/house/`:
 - `huis_bediening.js`: die balk, met Slim regelen, Stand, Nacht koeler, Bezoek en een zin waarom de warmtepomp aan of uit is.
 - `iframe_fit.js`: past de hoogte van de kaarten aan het scherm aan.
 
-Neem `view_huis.yaml` over: daarin `?v=3` en op de telefoon een hogere kaart (210 %) voor de balk. De Regeling-view (`view_mpc.yaml`, `?v=38`) groeit nu mee met de inhoud.
+Neem `view_huis.yaml` over: daarin `?v=3` en op de telefoon een hogere kaart (210 %) voor de balk. De Regeling-view (`view_mpc.yaml`, `?v=39`) groeit nu mee met de inhoud.
 
 
-Sinds de koelfase (mpc_cooling.py + mpc_appliances.py) neemt de UI die data overal mee (huis_bediening.js `?v=4`, house.html `?v=3`, house_overview.html `?v=7`, mpc.html `?v=38`):
+Sinds de koelfase (mpc_cooling.py + mpc_appliances.py) neemt de UI die data overal mee (huis_bediening.js `?v=4`, house.html `?v=3`, house_overview.html `?v=7`, mpc.html `?v=39`):
 - De bedieningsbalk krijgt een groep **CV** met de chips Auto / Verwarmen / Koelen / Uit (`input_select.mpc_cv_modus`), dezelfde als Regeling > Doelen; de tooltips verklaren per stand wat MPC doet. De groep staat er alleen als MPC aan staat en de helper bestaat.
 - `house.html` toont in de linkerkolom drie pills extra: **cool** (wat het koelmodus nu doet), **dew** (binnensdauwpunt in °C) en **links** (aantal apparaat-koppelingen). Klik opent de popup.
 - `house_overview.html` heeft tussen doorsnede en sankey een live **MPC · cooling & appliances**-strip: koelstatus met bron, seizoen, dauwpunt, aanvoerdoel, open kleppen, wissels vandaag, CV-modus en de geaccepteerde apparaat-koppelingen (richting, wattage, aan/uit). Elke waarde opent de HA-popup; zonder de sensoren verbergt de strip zich.
 - `mpc.html` krijgt op het Overzicht de kaarten **Zomer & koelen** (dauwpunt als hoofdwaarde) en **Apparaat-koppelingen** (stand van de leermodus of de links; klik door naar Leren). Op de koelkaart staan sinds `?v=37` ook de chips Auto / Verwarmen / Koelen / Uit voor een directe moduswissel (de kaart zelf klikt nog steeds door naar Doelen). Het RC-netwerk toont "apparaten" als extra bron in de zone-balken en de legenda: roze, positief = verwarmt de kamer, negatief = koelt (de engine levert dit als Iz, omgezet via het gefitte model). Het Detail-tabblad toont per kamer een blok **Apparaten & ventilator** met de koppelingen en de fan-bandgrafiek van die ene kamer, naast de warmtegrafieken.
-- Sinds `mpc.html` `?v=38` zijn er twee extra tabbladen. **Leren**: alle leermodi bij elkaar (Fit nu, Vorig model terugzetten, Huis scannen, leermodus-start met aantal dagen, autoleermodus-schakelaar en schuiven, en de apparaten-leermodus met voorstellen, koppelingen, fan-banden, voortgangslijntje en de nu-scannen-knop). **Parameters**: het RC-model in tabelvorm (R's, C's, sleutelgetallen) plus de verplaatste prestatiebullets.
+- Sinds `mpc.html` `?v=38` zijn er twee extra tabbladen. **Leren**: alle leermodi bij elkaar (Fit nu, Vorig model terugzetten, Huis scannen, leermodus-start met aantal dagen, autoleermodus-schakelaar en schuiven, en de apparaten-leermodus met voorstellen, koppelingen, fan-banden, voortgangslijntje en de nu-scannen-knop). **Parameters**: het RC-model in tabelvorm (R's, C's, sleutelgetallen) plus de verplaatste prestatiebullets. Sinds `?v=39` tonen de tabellen inline sparks van het parameterverloop, en zegt de kengetal-kaart bovenaan "kosten komende X u" met de werkelijke horizon: 36 u, of 72 u zodra de koufront-lookahead een koufront ziet.
 - De doorsnede op het huisoverzicht pakt de interactie van house.html over: slepen pannen, scrollwiel of twee vingers zoomen (geklemd op 250..1600 eenheden breed). Een klik vlak na een sleep opent geen popup; de zoomknoppen zetten een preset terug (Overview/Info/Attic/verdiepingen) en de Sankey-knop blijft gewoon naar de sankey scrollen.
 
 ## Voorkeur instellen terwijl MPC stuurt

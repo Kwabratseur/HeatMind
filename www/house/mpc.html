@@ -139,6 +139,8 @@
   .tbl tr.act td { background: #2C3B47; font-weight: 600; }
   .tbl tr[data-p] { cursor: pointer; }
   .tbl tr[data-p]:hover td { background: #27353F; }
+  .tbl .spk { min-width: 96px; }
+  .tbl .spk svg { display: inline-block; vertical-align: middle; }
   .tblwrap { overflow-x: auto; }
   .terms { display: grid; grid-template-columns: 110px 1fr 70px; gap: 6px 10px; align-items: center; font-size: 12px; margin-top: 8px; }
   .terms .tb { position: relative; height: 16px; }
@@ -246,14 +248,15 @@
     <p class="note" id="parnote"></p>
     <div class="cols" style="margin-top:4px">
       <div><h2>Weerstanden (R)</h2><table class="tbl" id="ptabR"></table>
-        <p class="note">R = 1/G in K/W; de laatste kolom is de warmtestroom nu (+ = de eerste knoop warmt de tweede op).</p></div>
+        <p class="note">R = 1/G in K/W; "nu" = warmtestroom op dit moment (+ = de eerste knoop warmt de tweede op). De spark toont G over alle fits.</p></div>
       <div><h2>Capaciteiten (C) per knoop</h2><table class="tbl" id="ptabC"></table>
-        <p class="note">C in MJ/K; τ = tijdconstante C/H in uren, ingedeeld zoals bij de prestatiebullets (licht/middel/zwaar).</p></div>
+        <p class="note">C in MJ/K; τ = tijdconstante C/H in uren, ingedeeld zoals bij de prestatiebullets (licht/middel/zwaar). De spark toont C over alle fits (vanaf de eerstvolgende fit).</p></div>
     </div>
     <div class="cols" style="margin-top:8px">
       <div><h2>Sleutelgetallen model</h2><table class="tbl" id="ptabK"></table>
         <p class="note">H_tr = transmissie (schil), H_vent = ventilatie, beide W/K; de gemeten referentie komt uit de energiemonitor.</p></div>
-      <div><h2>Verloop gefitte parameters</h2><div id="phist" class="phist"></div></div>
+      <div><h2>Verloop gefitte parameters</h2><table class="tbl" id="phist"></table>
+        <p class="note">Alle gefitte parameters over alle fits (elke nacht en na "Fit nu"), als sparkline met huidige waarde en bereik.</p></div>
     </div>
     <section><h2>Prestatie: waar staat dit huis?</h2>
       <p class="note">Gekleurde banden zijn referenties (bouwperiode, glassoort, indicatieve klassen). Ruit = huidig model,
@@ -639,7 +642,7 @@ function renderOverview() {
   }
   const k = D.kpi;
   card({ title: "Warmtepomp elektrisch", tag: ["gevolg", ""], value: Math.round(nv.P ?? last(D.past.P) ?? 0), unit: "W", common, zero: true,
-    fmt: v => Math.round(v), sub: `COP nu verwacht ${num(D.future.cop?.[0], 1)}${last(D.past.cop) != null ? `, laatst gemeten ${num(last(D.past.cop), 1)}` : ""} · 36 u: ${num(k.kwh_plan)} kWh met MPC, ${num(k.kwh_base)} normaal`,
+    fmt: v => Math.round(v), sub: `COP nu verwacht ${num(D.future.cop?.[0], 1)}${last(D.past.cop) != null ? `, laatst gemeten ${num(last(D.past.cop), 1)}` : ""} · ${Math.round((D.n_future || 144) / 4)} u: ${num(k.kwh_plan)} kWh met MPC, ${num(k.kwh_base)} normaal`,
     series: [{ name: "gemeten", data: pastOnly(D.past.P), color: C("meas"), area: true, opacity: .25 },
              { name: "zonder MPC", data: futOnly(D.future.P_base), color: C("base"), width: 1.1 }, { name: "met MPC", data: futOnly(D.future.P), color: C("plan"), width: 1.8 }] });
   const G = D.goals || {};
@@ -1060,16 +1063,36 @@ function renderParams() {
   }
   $("#parnote").textContent = `Alle gefitte weerstanden en capaciteiten van het RC-model, met de warmtestroom nu ` +
     `(buiten ${num(N.T_out, 1)} °C). Hetzelfde model als op het tabblad RC-netwerk, maar dan in tabelvorm.`;
-  $("#ptabR").innerHTML = `<tr><th>verbinding</th><th>G W/K</th><th>R K/W</th><th>nu W</th></tr>` +
+  const hist0 = N.history || [];
+  $("#ptabR").innerHTML = `<tr><th>verbinding</th><th>G W/K</th><th>R K/W</th><th>nu W</th><th>verloop</th></tr>` +
     N.edges.map(e => `<tr><td>${netName(N, e.a)} → ${netName(N, e.b)}` +
       `<br><span style="color:var(--mute);font-size:11px">${KIND_NL[e.kind] || e.kind}</span></td>` +
       `<td>${num(e.G, e.G < 10 ? 2 : 1)}</td><td>${e.G > 0 ? num(1 / e.G, 2) : "–"}</td>` +
-      `<td style="color:${e.flow >= 0 ? C("plan") : C("water")}">${e.flow >= 0 ? "+" : "−"}${fmtW(Math.abs(e.flow))}</td></tr>`).join("");
+      `<td style="color:${e.flow >= 0 ? C("plan") : C("water")}">${e.flow >= 0 ? "+" : "−"}${fmtW(Math.abs(e.flow))}</td>` +
+      `<td class="spk"></td></tr>`).join("");
+  // spark per edge: G over alle fits (dezelfde volgorde als network_edges)
+  $("#ptabR").querySelectorAll("tr").forEach((tr, k) => {
+    if (!k) return;
+    const vals = hist0.map(h => h.G ? h.G[k - 1] : null);
+    const td = tr.lastElementChild;
+    const sv = el("svg", { width: 92, height: 22, viewBox: "0 0 92 22" }, td);
+    micro(sv, 1, 3, 90, 16, vals, C("water"), "", false, false);
+    sparkTitle(sv, vals);
+  });
   const tauCls = t => t == null ? ["var(--mute)", "–"] : t < 30 ? ["var(--bad)", "licht"] : t < 80 ? ["var(--pv)", "middel"] : ["var(--price)", "zwaar"];
-  $("#ptabC").innerHTML = `<tr><th>knoop</th><th>C MJ/K</th><th>τ uur</th><th>klasse</th></tr>` +
+  $("#ptabC").innerHTML = `<tr><th>knoop</th><th>C MJ/K</th><th>τ uur</th><th>klasse</th><th>verloop</th></tr>` +
     N.nodes.map(nd => { const mass = String(nd.zid).startsWith("mass"), [col, lab] = tauCls(nd.tau_h);
       return `<tr><td>${nd.name}${mass ? "" : nd.controlled ? "" : " · ongestuurd"}</td>` +
-        `<td>${num(nd.C, 1)}</td><td>${num(nd.tau_h, 1)}</td><td style="color:${col}">${lab}</td></tr>`; }).join("");
+        `<td>${num(nd.C, 1)}</td><td>${num(nd.tau_h, 1)}</td><td style="color:${col}">${lab}</td><td class="spk"></td></tr>`; }).join("");
+  // spark per knoop: C over alle fits (per-knoops C bestaat sinds deze versie in de param_history)
+  $("#ptabC").querySelectorAll("tr").forEach((tr, k) => {
+    if (!k) return;
+    const vals = hist0.map(h => h.C ? h.C[k - 1] : null);
+    const td = tr.lastElementChild;
+    const sv = el("svg", { width: 92, height: 22, viewBox: "0 0 92 22" }, td);
+    micro(sv, 1, 3, 90, 16, vals, C("water"), "", false, false);
+    sparkTitle(sv, vals);
+  });
   const P = N.perf || {};
   $("#ptabK").innerHTML = `<tr><th>sleutelgetal</th><th>waarde</th><th></th></tr>` + [
     ["Transmissie H_tr", P.H_tr, "W/K"],
@@ -1083,21 +1106,39 @@ function renderParams() {
     ["Vloeroppervlak", P.area, "m²"],
     ["Gemeten H (referentie)", P.h_reference, "W/K"],
   ].map(([a, v, u]) => `<tr><td>${a}</td><td>${v != null && Math.abs(v) < 10 ? num(v, 2) : num(v, 1)}</td><td>${u}</td></tr>`).join("");
-  // verloop gefitte parameters + prestatiebullets staan sinds de Leren/Parameters-indeling hier
+  // verloop gefitte parameters als compacte tabel met inline sparks (elke nacht + "Fit nu")
   const hist = N.history || [];
-  const spec = [["H_tr", "Transmissie", "W/K"], ["k_env", "Gevelfactor k", ""], ["Cz", "C lucht (gem.)", "MJ/K"], ["Cm0", "C massa bg", "MJ/K"],
-    ["Cm1", "C massa verd.", "MJ/K"], ["g", "Zonfactor (som)", ""], ["kI", "Interne winst", "×"], ["eta", "η Carnot", ""], ["val", "Validatiefout", "K"]];
-  $("#phist").innerHTML = "";
-  for (const [k, label, unit] of spec) {
-    const vals = hist.map(h => h[k]).filter(v => v != null && isFinite(v));
-    const box = document.createElement("div"); box.className = "ph";
-    const lastv = vals[vals.length - 1];
-    box.innerHTML = `<span>${label}</span><b>${vals.length ? num(lastv, Math.abs(lastv) < 10 ? 2 : 0) : "–"} <span>${unit}</span></b>`;
-    const sv = el("svg", { viewBox: "0 0 140 28", height: 28, width: "100%" }, box);
-    micro(sv, 1, 3, 138, 23, hist.map(h => h[k]), C("water"), "", false, false);
-    $("#phist").append(box);
-  }
+  const spec = [["H_tr", "Transmissie H_tr", "W/K"], ["H_floor", "Vloer naar kruipruimte H_floor", "W/K"],
+    ["Hc", "Plafond/dak Hc", "W/K"], ["H_slab", "Vloer tussen massa's H_slab", "W/K"],
+    ["Hm0", "Lucht-massa begane grond Hm0", "W/K"], ["Hm1", "Lucht-massa verdieping Hm1", "W/K"],
+    ["K0", "Binnenmuur begane grond K0", "W/K"], ["K1", "Binnenmuur verdieping K1", "W/K"],
+    ["k_env", "Gevelfactor k_env", "×"], ["Cz", "C lucht (gem.)", "MJ/K"], ["Cm0", "C massa begane grond", "MJ/K"],
+    ["Cm1", "C massa verdieping", "MJ/K"], ["g", "Zonfactor (som)", ""], ["kI", "Interne winst kI", "×"],
+    ["eta", "η Carnot", ""], ["val", "Validatiefout", "K"]];
+  $("#phist").innerHTML = `<tr><th>parameter</th><th>nu</th><th>verloop</th><th>bereik</th></tr>` +
+    spec.map(([k, label, unit]) => {
+      const vals = hist.map(h => h[k]).filter(v => v != null && isFinite(v));
+      const lastv = vals[vals.length - 1];
+      return `<tr><td>${label}</td><td>${vals.length ? num(lastv, Math.abs(lastv) < 10 ? 2 : 0) + (unit ? " " + unit : "") : "–"}</td>` +
+        `<td class="spk"></td><td>${vals.length > 1 ? `${num(Math.min(...vals), Math.abs(Math.min(...vals)) < 10 ? 2 : 0)} t/m ${num(Math.max(...vals), Math.abs(Math.max(...vals)) < 10 ? 2 : 0)}` : "–"}</td></tr>`;
+    }).join("");
+  $("#phist").querySelectorAll("tr").forEach((tr, k) => {
+    if (!k) return;
+    const vals = hist.map(h => h[spec[k - 1][0]]);
+    const sv = el("svg", { width: 92, height: 22, viewBox: "0 0 92 22" }, tr.cells[2]);
+    micro(sv, 1, 3, 90, 16, vals, C("water"), "", false, false);
+    sparkTitle(sv, vals);
+  });
   renderPerf(N);
+}
+
+// tooltip op een tabel-spark: eerste en laatste waarde en de stap ertussen
+function sparkTitle(sv, vals) {
+  const v = vals.filter(a => a != null && isFinite(a));
+  if (!v.length) return;
+  const step = v.length > 1 ? v[v.length - 1] - v[0] : 0;
+  el("title", {}, sv).textContent = `${v.length} fits · van ${num(v[0], 2)} naar ${num(v[v.length - 1], 2)}` +
+    (v.length > 1 ? ` (${step >= 0 ? "+" : "−"}${num(Math.abs(step), 2)})` : "") + ` · bereik ${num(Math.min(...v), 2)} t/m ${num(Math.max(...v), 2)}`;
 }
 
 // ---------- leren-tab: model-leermodus + apparaten-leermodus bij elkaar
@@ -1839,8 +1880,9 @@ function header() {
   const k = D.kpi, z = D.zones[ui.zone] || (D.uncontrolled || [])[ui.zone - D.zones.length] || D.zones[0];
   const save = k.cost_base - k.cost_plan;
   const pct = k.cost_base > 0 ? Math.round(save / k.cost_base * 100) : 0;
+  const hPlan = Math.round((D.n_future || 144) / 4);          // werkelijke planhorizon: 36 u, of 72 bij een koufront
   const cells = [
-    [`€ ${num(k.cost_plan, 2)}`, `kosten komende 36 u met MPC, normaal € ${num(k.cost_base, 2)}`, save > 0.01 ? "good" : ""],
+    [`€ ${num(k.cost_plan, 2)}`, `kosten komende ${hPlan} u met MPC, normaal € ${num(k.cost_base, 2)}`, save > 0.01 ? "good" : ""],
     [`${save >= 0 ? "−" : "+"}${Math.abs(pct)} %`, `${num(k.kwh_plan, 1)} kWh in plaats van ${num(k.kwh_base, 1)} kWh`, save > 0.01 ? "good" : ""],
     D.goals ? [`${num(D.goals.terms.kh_onder, 1)} K·u`, `onder de comfortband (${D.goals.profile}; normaal ${num(D.goals.terms_base.kh_onder, 1)} K·u)`, D.goals.terms.kh_onder > 1 ? "warn" : ""]
       : [`${num(k.under_kh_plan, 1)} K·u`, `te koud volgens plan (normaal ${num(k.under_kh_base, 1)} K·u)`, k.under_kh_plan > 1 ? "warn" : ""],

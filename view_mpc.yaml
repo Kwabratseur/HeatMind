@@ -5,6 +5,7 @@
 # v=35: fase 3: koppelingen met richting en live wattage, fan-banden per kamer.
 # v=37: fan-banden als grafiek, leermodus-voortgangslijntje, CV-chips op de overzichtskaart, apparaten per kamer in Detail.
 # v=38: nieuw tabblad Leren (alle leermodi bij elkaar) en Parameters (R/C-tabel, prestatiebullets verplaatst).
+# v=39: dynamische horizon in de kengetallen (72 u bij een koufront), sparklines in de Parameters-tabellen.
 title: Regeling
 path: regeling
 icon: mdi:brain
@@ -13,13 +14,13 @@ cards:
   - type: vertical-stack
     cards:
       - type: iframe
-        url: /local/house/mpc.html?v=38
+        url: /local/house/mpc.html?v=39
         aspect_ratio: 130%
         visibility:
           - condition: screen
             media_query: "(min-width: 768px)"
       - type: iframe
-        url: /local/house/mpc.html?v=38
+        url: /local/house/mpc.html?v=39
         aspect_ratio: 520%
         visibility:
           - condition: screen
