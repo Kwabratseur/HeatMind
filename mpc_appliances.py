@@ -184,6 +184,7 @@ class ApplianceLearning(hass.Hass):
                 f.write(json.dumps({"t": time.time(), "p": powers, "tz": temps}) + "\n")
             self._prune()
             self._publish_gains(powers)
+            self._publish_count()
         except Exception as err:  # keep the app alive whatever happens
             self.log(f"record failed: {err!r}", level="ERROR")
 
@@ -204,7 +205,28 @@ class ApplianceLearning(hass.Hass):
         except Exception as err:
             self.log(f"prune failed: {err!r}", level="WARNING")
 
-    # ------------------------------------------------------------------ analysis
+    def _publish_count(self):
+        """Houd de 'verzamelt (N metingen)'-teller in de sensor live tussen scans door.
+
+        record() draait elke 5 minuten, maar de sensor-state werd alleen bij scan()
+        (init en dagelijks 04:00) herschreven, waardoor de teller een dag stil leek te
+        staan. Zolang er nog geen analyse is (minder dan 4*MIN_ON metingen of nog geen
+        resultaten) publiceert dit dezelfde 'verzamelt'-info als scan()."""
+        try:
+            if getattr(self, "_results", None):
+                return  # er is al een analyse: scan() bepaalt de state
+            days = float(self.args.get("analysis_days", 14))
+            _, zones = self._load_log(time.time() - days * 86400)
+            n = len({t for vals in zones.values() for t, _ in vals})
+            if n >= 4 * MIN_ON:
+                return
+            self._publish(proposals={},
+                          info=f"verzamelt ({n} metingen, analyse vanaf "
+                               f"{4 * MIN_ON} metingen)")
+        except Exception as err:
+            self.log(f"count publiceren mislukt: {err!r}", level="WARNING")
+
+        # ------------------------------------------------------------------ analysis
     def _load_log(self, since):
         """Read the log into {name: [(t, v), ...]} for appliances and zones, from `since` on."""
         apps = {name: [] for name in self.appliances}
