@@ -18,9 +18,10 @@
 # Werkt daardoor ook in containers zonder git (HA-core, AppDaemon): de download
 # gaat via python3 (altijd aanwezig), curl of busybox-wget, het uitpakken via
 # unzip of python3 -m zipfile.
-# NB: bij een clone met token blijft de token-URL in .git/config van de clone-map
-# staan; gebruik een read-only fine-grained token en gooi de map afterwards weg,
-# of clone anoniem zodra de repo publiek is.
+# NB: tijdens de fetch staat de token-URL even in .git/config van de clone-map;
+# het script zet de remote daarna weer op de anonieme URL, zodat de token alleen
+# in het tokenbestand (chmod 600) blijft staan. Gebruik sowieso een read-only
+# fine-grained token, of clone anoniem zodra de repo publiek is.
 
 set -euo pipefail
 export GIT_TERMINAL_PROMPT=0          # git vraagt nooit om inloggegevens; foutsituaties vangt het script af
@@ -146,6 +147,13 @@ PY
   fi
   DOEL="$(echo "$DOEL"/*)"     # een zipball pakt uit in een submap
   rm -f "$ZIP"
+fi
+
+# ---------- token weer uit .git/config van de clone halen ----------
+# De remote is hierboven met de token-URL gezet (elke run zet hem opnieuw, dus
+# dit is veilig); na een geslaagde run mag de token niet in /tmp blijven liggen.
+if [ -n "${GITHUB_TOKEN:-}" ] && [ -d "$DOEL/.git" ]; then
+  git -C "$DOEL" remote set-url origin "https://github.com/${REPO}.git" 2>/dev/null || true
 fi
 
 echo

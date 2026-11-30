@@ -14,8 +14,6 @@ match what is really sent.
 A full fallback (MPC writes nothing, normal schedule back) is left for real trouble only:
     no fitted model, validation error above quality_rmse_stop (1.5 K), the mean 1 h error above
     fallback_rmse (1.5 K) for fallback_cycles (3) cycles in a row, or more than half the zones held."""
-import time
-
 import numpy as np
 
 import mpc_core as mc

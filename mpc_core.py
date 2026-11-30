@@ -60,7 +60,7 @@ def configure(building=None):
     Controlled zones must come first: index 0..NC-1 are the zones with a setpoint, NC..NZ-1 the uncontrolled
     rooms. Setpoints, emitter heat and capacities (UA) have NC columns; temperatures and states have NZ."""
     global ZONES, NZ, NC, CTRL, ATTIC, FLOOR, FLOOR_LEVELS, NF, TOP, NEIGH, NEIGH_V, H_AIR_PRIOR, H_FLOOR_PRIOR, INT_SHARE, SOL_PRIOR, NX, \
-        PARAM_SPEC, K_PRIOR
+        PARAM_SPEC
     b = dict(DEFAULT_BUILDING, **(building or {}))
     zs = list(b["zones"])
     ctrl = [z.get("controlled", True) is not False for z in zs]

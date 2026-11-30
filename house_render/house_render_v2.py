@@ -15,10 +15,7 @@ Onzekerheid: muurpijlen zijn de enige geschatte tak (UA-prior x gemeten dT);
 verliestakken zijn gemeten (hf_*). De sankey normaliseert de takken op de
 gemeten balans en toont de ruwe waarden in de tooltip.
 """
-import json
-import sys
-
-from house_render import mini_yaml, lijst, ordenen
+from house_render import lijst, ordenen
 
 # ------------------------------------------------------------------ palet & hulpjes
 BG, LIJN, MUTE = "#14181D", "#EAF0F4", "#9DB0BF"
@@ -132,9 +129,9 @@ def infoblok(huis, inst, snap):
     if kamers and verdiepingen:
         laagste = verdiepingen[0].get("id")
         A = sum(float(k.get("oppervlak_m2") or 0) for k in kamers if k.get("verdieping") == laagste)
-    el = [f'<rect x="24" y="70" width="336" height="306" rx="10" fill="rgba(20,24,29,.85)" '
-          f'stroke="#2A323C" stroke-width="2"/>',
-          f'<line x1="196" y1="88" x2="196" y2="276" stroke="#2A323C" stroke-width="2"/>']
+    el = ['<rect x="24" y="70" width="336" height="306" rx="10" fill="rgba(20,24,29,.85)" '
+          'stroke="#2A323C" stroke-width="2"/>',
+          '<line x1="196" y1="88" x2="196" y2="276" stroke="#2A323C" stroke-width="2"/>']
     rij = lambda y, lab, wrd, entity=None, live=None: (
         (f'<g class="klik" data-entity="{entity}">' if entity else "<g>")
         + tekst(44, y, lab, 12.5, MUTE, "start")
@@ -195,7 +192,6 @@ def doorsnede(huis, inst, snap):
     X0, X1 = 330, 1265
     BAND, ZOLDER_H = 252, 168
     dakhoogte = 285 if DAK == "punt" else 52
-    n = len(verdiepingen)
     bodem = 1299
     H = 1500
     banden, y = [], bodem

@@ -131,8 +131,9 @@ Alternatives: `GITHUB_TOKEN=... bash pull_mpc.sh`, or point `MPC_TOKEN_FILE` at 
 other path. The script tests the token against the GitHub API first, so an invalid,
 expired or mis-scoped token gets a clear message instead of git's cryptic
 `Invalid username or token`. Once the repo is public, remove the file: an anonymous
-clone just works. Note that the token ends up in the clone's
-`.git/config`, hence the read-only scope. After any update: restart AppDaemon (or reload
+clone just works. The script removes the token URL from the clone's `.git/config` again
+after the fetch, so at rest the token only lives in the token file (chmod 600) — still use a
+read-only fine-grained token. After any update: restart AppDaemon (or reload
 the apps) and bump the `?v=` cache numbers in your dashboard views.
 
 **Releases:** pushing a tag (`git tag v28.4.2 && git push --tags`) triggers
@@ -168,11 +169,12 @@ Full documentation lives in **[`docs/wiki/`](docs/wiki/Home.md)** (mirrored on t
 ## Tests
 
 ```
-python3 tests/test_house_render.py     # stdlib only
+for t in tests/test_*.py; do python3 "$t" || break; done   # full suite (needs numpy + PyYAML)
+python3 tests/test_house_render.py                          # stdlib only
 ```
 
-`tests/test_network.py` and `tests/test_house_discovery.py` need `numpy` and `PyYAML`
-(`pip install numpy pyyaml`). GitHub Actions runs the stdlib tests on every push.
+Most tests need `numpy` and `PyYAML` (`pip install numpy pyyaml`); `test_house_render.py` and
+`test_house_discovery.py` run stdlib-only. GitHub Actions runs the full suite on every push.
 
 ## Repository layout note
 

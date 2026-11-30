@@ -3,12 +3,18 @@ on:
   push:
   pull_request:
 jobs:
-  house-render:
+  tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: house_render tests (stdlib only)
-        run: python3 tests/test_house_render.py
+      - name: dependencies
+        run: pip install numpy pyyaml
+      - name: all offline tests
+        run: |
+          for t in tests/test_*.py; do
+            echo "== $t"
+            python3 "$t" || exit 1
+          done

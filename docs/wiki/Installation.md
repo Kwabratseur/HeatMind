@@ -120,7 +120,8 @@ The Health tab shows your level, what is missing for the next one, and a diagnos
 ## Tests
 
 ```
-python3 tests/test_house_render.py     # stdlib only; also runs in CI (GitHub Actions)
+for t in tests/test_*.py; do python3 "$t" || break; done   # full suite; runs in CI (GitHub Actions)
+python3 tests/test_house_render.py     # stdlib only
 python3 tests/test_house_discovery.py  # stdlib
 python3 tests/test_network.py          # needs numpy + PyYAML
 ```

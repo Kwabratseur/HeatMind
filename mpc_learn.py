@@ -34,7 +34,6 @@ Two changes make it learn continuously instead of in manual bursts:
    runs permanently while MPC actively controls, within a daily budget of learn_auto_budget euro that
    self-pauses when spent. No manual session needed: the nightly fit picks the richer data up. An explicit
    learn_on session still runs at full amplitude on top."""
-import math
 from datetime import datetime
 import time
 

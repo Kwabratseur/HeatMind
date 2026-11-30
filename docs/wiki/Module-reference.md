@@ -128,6 +128,7 @@ Outside HA it shows the snapshot. Details: [House render](House-render.md).
 
 ## tests/
 
-`test_house_render.py` (stdlib, runs in CI), `test_house_discovery.py` (stdlib, scans a registry
+`test_house_render.py` (stdlib), `test_house_discovery.py` (stdlib, scans a registry
 snapshot fixture), `test_network.py` (numpy + PyYAML: builds the network from a house file, fits on
 8 days of simulated data, checks simulation, optimisation, Kalman filter and parameter carry-over).
+The full suite (`tests/test_*.py`) runs in CI on every push.

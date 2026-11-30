@@ -11,7 +11,7 @@ python3 house_render/build_overview.py huis.yaml installatie.yaml snapshot.json 
 
 Standard library only. `update_mpc.sh` runs this on every update (step 4), so the drawing always
 follows your `huis.yaml`. Full key reference and deployment notes: `house_render/README.md`;
-offline test: `tests/test_house_render.py` (runs in CI).
+offline test: `tests/test_house_render.py` (the full test suite runs in CI).
 
 ## installation.yaml
 

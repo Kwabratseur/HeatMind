@@ -17,7 +17,7 @@ import os
 import threading
 import time
 import traceback
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import numpy as np
 
@@ -29,7 +29,7 @@ from mpc_cooling import CoolingMixin
 from mpc_outlook import OutlookMixin
 from mpc_learn import LEER_HELPERS, LearnMixin
 from mpc_price import PriceMixin, BoilerMixin
-from mpc_trust import TrustMixin, TRUST_DEFAULTS
+from mpc_trust import TrustMixin
 from house_discovery import load_house
 
 DT = int(mc.DT)
@@ -1543,7 +1543,6 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             "blind_plan": None if opt.get("blind") is None else round(float(opt["blind"][0])),
             "co2": None if not ctx.get("co2") else round(ctx["co2"]["C0"]),
             "fan_mpc": bool(mode == "active" and self.fan_active()),
-            "dhw": None if not np.isfinite(m["dhw"]) else round(float(m["dhw"]), 2),
             "blind_mpc": bool(mode == "active" and self.blind_cfg and self.blind_active()),
         })
         if opt["res"].get("C") is not None:
