@@ -187,6 +187,11 @@ The generated page is **generated once, then live** — exactly like the static 
   `co2`, `climate`, `klep`) and the `ent_*` keys in `installatie.yaml` for everything outside
   the rooms (heat pump, PV, EV, price, ventilation, sun). Rooms and Sankey need no `ent_*`
   keys at all: they read the `sensor.hf_*` and per-room entities directly.
+- When the MPC sensors are present, a live **MPC · cooling & appliances** strip appears
+  between the section and the Sankey: cooling state (and its source), season, indoor dew point,
+  supply target, open valves, mode switches today, the hand CV mode and the accepted appliance
+  links (direction, watts, on/off). Every value opens the HA popup; without `sensor.mpc_cooling`
+  the strip hides itself.
 - Outside Home Assistant (plain browser tab, exported HTML) there is no `hass` object: the
   page then simply keeps showing the snapshot values it was generated with. No polling, no
   errors, no degradation.

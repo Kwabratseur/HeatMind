@@ -156,21 +156,21 @@
 <rect x="337" y="624" width="14" height="97" fill="#14181D" stroke="#9DB0BF" stroke-width="1.5"/>
 <line x1="344" y1="627" x2="344" y2="717" stroke="#9DB0BF" stroke-width="1"/>
 <path class="pipe aan" d="M360 1061 L1199 1061" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
-<path class="pipe aan" d="M372 1291 L1199 1291" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M372 1073 L1213 1073" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
 <path class="pipe aan" d="M746 1061 L746 1251" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
-<path class="pipe aan" d="M746 1289 L746 1291" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M760 1289 L760 1073" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
 <path class="pipe aan" d="M1199 1061 L1199 1251" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
-<path class="pipe aan" d="M1199 1289 L1199 1291" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M1213 1289 L1213 1073" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
 <path class="pipe aan" d="M360 809 L972 809" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
-<path class="pipe aan" d="M372 1039 L972 1039" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M372 821 L986 821" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
 <path class="pipe aan" d="M519 809 L519 999" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
-<path class="pipe aan" d="M519 1037 L519 1039" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M533 1037 L533 821" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
 <path class="pipe" d="M746 809 L746 999" fill="none" stroke="#4A5761" stroke-width="3" stroke-dasharray="10 7" opacity="0.55" marker-end="url(#pijl)"/>
-<path class="pipe" d="M746 1037 L746 1039" fill="none" stroke="#46586B" stroke-width="3" stroke-dasharray="10 7" opacity="0.55"/>
+<path class="pipe" d="M760 1037 L760 821" fill="none" stroke="#46586B" stroke-width="3" stroke-dasharray="10 7" opacity="0.55"/>
 <path class="pipe" d="M972 809 L972 999" fill="none" stroke="#4A5761" stroke-width="3" stroke-dasharray="10 7" opacity="0.55" marker-end="url(#pijl)"/>
-<path class="pipe" d="M972 1037 L972 1039" fill="none" stroke="#46586B" stroke-width="3" stroke-dasharray="10 7" opacity="0.55"/>
+<path class="pipe" d="M986 1037 L986 821" fill="none" stroke="#46586B" stroke-width="3" stroke-dasharray="10 7" opacity="0.55"/>
 <path class="pipe aan" d="M860 459 L860 541 L360 541 L360 1061" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
-<path class="pipe aan" d="M372 1291 L372 549 L912 549 L912 459" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
+<path class="pipe aan" d="M372 1073 L372 553 L912 553 L912 459" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
 <path d="M741 579 Q727 551 741 523" fill="none" stroke="#FF8F73" stroke-width="2.5" marker-end="url(#pijl)"/>
 <g><rect x="756" y="540" width="54" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FF8F73" stroke-opacity=".55"/><text x="783" y="558" text-anchor="middle" font-size="13" fill="#FF8F73" font-weight="600">+99 W</text></g>
 <path d="M824 1176 Q798 1162 772 1176" fill="none" stroke="#7FB0C4" stroke-width="2.5" marker-end="url(#pijl)"/>

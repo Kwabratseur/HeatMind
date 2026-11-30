@@ -553,4 +553,4 @@ De hele interface is Engels, zodat het in internationaal gezelschap te tonen is.
   mechanische afzuigventilatie met infiltratie-inlaat, PV op de schuur, EV) en
   `installation_apartment.yaml` + `house_apartment.yaml` (etage woning, plat dak, elboiler).
 
-Let op bij hergenereren: de **MPC · cooling & appliances**-strip onder de doorsnede is met de hand toegevoegd ná het genereren (`#coolstrip` in de css + `coolStrip()` in het script). `build_overview.py` schrijft hem niet, dus na een hergeneratie moet de strip opnieuw toegevoegd worden.
+De **MPC · cooling & appliances**-strip onder de doorsnede hoort sinds deze wijziging bij de generator zelf: `build_overview.py` schrijft de strip mee (`#coolstrip` + `coolStrip()`), dus een hergenering houdt hem. Staat `sensor.mpc_cooling` er niet (andere installatie), dan verbergt de strip zichzelf.
