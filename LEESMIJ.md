@@ -404,11 +404,12 @@ Nieuwe bestanden in `www/house/`:
 Neem `view_huis.yaml` over: daarin `?v=3` en op de telefoon een hogere kaart (210 %) voor de balk. De Regeling-view (`view_mpc.yaml`, `?v=36`) groeit nu mee met de inhoud.
 
 
-Sinds de koelfase (mpc_cooling.py + mpc_appliances.py) neemt de UI die data overal mee (huis_bediening.js `?v=4`, house.html `?v=3`, house_overview.html `?v=5`, mpc.html `?v=36`):
+Sinds de koelfase (mpc_cooling.py + mpc_appliances.py) neemt de UI die data overal mee (huis_bediening.js `?v=4`, house.html `?v=3`, house_overview.html `?v=6`, mpc.html `?v=36`):
 - De bedieningsbalk krijgt een groep **CV** met de chips Auto / Verwarmen / Koelen / Uit (`input_select.mpc_cv_modus`), dezelfde als Regeling > Doelen; de tooltips verklaren per stand wat MPC doet. De groep staat er alleen als MPC aan staat en de helper bestaat.
 - `house.html` toont in de linkerkolom drie pills extra: **cool** (wat het koelmodus nu doet), **dew** (binnensdauwpunt in °C) en **links** (aantal apparaat-koppelingen). Klik opent de popup.
 - `house_overview.html` heeft tussen doorsnede en sankey een live **MPC · cooling & appliances**-strip: koelstatus met bron, seizoen, dauwpunt, aanvoerdoel, open kleppen, wissels vandaag, CV-modus en de geaccepteerde apparaat-koppelingen (richting, wattage, aan/uit). Elke waarde opent de HA-popup; zonder de sensoren verbergt de strip zich.
 - `mpc.html` krijgt op het Overzicht de kaarten **Zomer & koelen** (dauwpunt als hoofdwaarde; klik door naar Doelen) en **Apparaat-koppelingen** (stand van de leermodus of de links; klik door naar Gezondheid). Het RC-netwerk toont "apparaten" als extra bron in de zone-balken en de legenda: roze, positief = verwarmt de kamer, negatief = koelt (de engine levert dit als Iz, omgezet via het gefitte model).
+- De doorsnede op het huisoverzicht pakt de interactie van house.html over: slepen pannen, scrollwiel of twee vingers zoomen (geklemd op 250..1600 eenheden breed). Een klik vlak na een sleep opent geen popup; de zoomknoppen zetten een preset terug (Overview/Info/Attic/verdiepingen) en de Sankey-knop blijft gewoon naar de sankey scrollen.
 
 ## Voorkeur instellen terwijl MPC stuurt
 

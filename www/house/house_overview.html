@@ -476,7 +476,9 @@ function openMoreInfo(ent) {
     return true;
   } catch (e) { return false; }
 }
+let sleepKlik = false;   // true als er net gesleept/ingezoomd is: klik dan niets open
 document.addEventListener('click', e => {
+  if (sleepKlik) { sleepKlik = false; return; }   // na een sleep geen popup
   const p = e.target.closest ? e.target.closest('[data-entity]') : null;
   if (!p || !p.dataset.entity) return;
   if (getHass() && openMoreInfo(p.dataset.entity)) return;      // in HA: native popup
@@ -507,13 +509,43 @@ const zoneEl = document.getElementById('zone'), tS = document.getElementById('kn
 const scrollZone = top => {   // #zone is de enige scrollcontainer (body is overflow:hidden)
   try { zoneEl.scrollTo({ top: top, behavior: 'smooth' }); } catch (e) { zoneEl.scrollTop = top; }
 };
+// dezelfde interactie als house.html: slepen pannen, wiel of knijpen zoomen
+let view = [0, 0, 1600, 1500];        // x, y, w, h van de viewBox van de doorsnede
+const applyView = () => svgEl.setAttribute('viewBox', view.map(v => v.toFixed(1)).join(' '));
+const knoppenUit = () => { document.querySelectorAll('.zoom').forEach(x => x.setAttribute('aria-pressed', false)); };
 document.querySelectorAll('.zoom').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.zoom').forEach(x => x.setAttribute('aria-pressed', x === b));
   tS.setAttribute('aria-pressed', false);
-  svgEl.setAttribute('viewBox', b.dataset.vb);
+  view = b.dataset.vb.split(' ').map(Number); applyView();
   scrollZone(0);
   document.getElementById('secwrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }));
+// drag to pan, wheel or pinch to zoom (same clamps as house.html: 250..1600 wide)
+const pts = new Map(); let pinch0 = null, gestapt = 0;
+const toUnits = dx => dx * view[2] / svgEl.clientWidth;
+function zoomIn(f, cx, cy) {           // cx, cy: 0..1 position on screen
+  const [x, y, w, h] = view, nw = Math.min(1600, Math.max(250, w * f)), nh = nw * h / w;
+  view = [x + (w - nw) * cx, y + (h - nh) * cy, nw, nh]; applyView();
+}
+svgEl.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); gestapt = 0; });
+svgEl.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  const [px0, py0] = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+  gestapt += Math.abs(e.clientX - px0) + Math.abs(e.clientY - py0);
+  if (gestapt > 6) { sleepKlik = true; knoppenUit(); tS.setAttribute('aria-pressed', false); }
+  if (pts.size === 1) { view[0] -= toUnits(e.clientX - px0); view[1] -= toUnits(e.clientY - py0); applyView(); }
+  else if (pts.size === 2) {
+    const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinch0) { const r = svgEl.getBoundingClientRect();
+      zoomIn(pinch0 / d, ((a[0] + b[0]) / 2 - r.left) / r.width, ((a[1] + b[1]) / 2 - r.top) / r.height); }
+    pinch0 = d;
+  }
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => svgEl.addEventListener(t, e => { pts.delete(e.pointerId); pinch0 = null; }));
+svgEl.addEventListener('wheel', e => { e.preventDefault(); const r = svgEl.getBoundingClientRect();
+  zoomIn(e.deltaY > 0 ? 1.12 : 1 / 1.12, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }, { passive: false });
+svgEl.style.touchAction = 'none';
+applyView();
 // sankey staat onder de doorsnede: knop scrollt naar de kopregel boven de sankey
 tS.addEventListener('click', () => {
   document.querySelectorAll('.zoom').forEach(x => x.setAttribute('aria-pressed', false));

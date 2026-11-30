@@ -17,14 +17,14 @@ cards:
     cards:
       # desktop / tablet liggend (aspect_ratio naar smaak; de pagina scrolt zelf indien nodig)
       - type: iframe
-        url: /local/house/house_overview.html?v=5
+        url: /local/house/house_overview.html?v=6
         aspect_ratio: 100%
         visibility:
           - condition: screen
             media_query: "(min-width: 768px)"
       # telefoon / staand
       - type: iframe
-        url: /local/house/house_overview.html?v=5
+        url: /local/house/house_overview.html?v=6
         aspect_ratio: 300%
         visibility:
           - condition: screen

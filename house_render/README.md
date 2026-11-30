@@ -226,3 +226,7 @@ The generated page is **generated once, then live** — exactly like the static 
   Assistant, HA history outside it) and, when they refresh live, a `data-slot` attribute wired
   to the page's own live engine. Plain live text values (header, Rc's, info block) carry the
   same `class="klik" data-entity` attributes, so *every* live value is clickable.
+- The section pans and zooms exactly like the static house.html: drag to pan, mouse wheel or
+  two-finger pinch to zoom (clamped to 250..1600 units wide). A click right after a drag is
+  ignored, so panning never opens the more-info popup; the zoom buttons remain as presets
+  that reset the view.
