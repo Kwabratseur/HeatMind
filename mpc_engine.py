@@ -25,6 +25,7 @@ import appdaemon.plugins.hass.hassapi as hass
 import mpc_core as mc
 import mpc_health as mh
 from mpc_actuators import ActuatorMixin, mc_float
+from mpc_cooling import CoolingMixin
 from mpc_outlook import OutlookMixin
 from mpc_learn import LEER_HELPERS, LearnMixin
 from mpc_price import PriceMixin, BoilerMixin
@@ -195,6 +196,14 @@ DEFAULTS = {
     },
     # blinds as an actuator (set to null to leave them alone)
     "blinds": {"entity": "cover.blinds_cover", "zone": "living"},
+    # summer: robust season switch (running-mean outdoor with hysteresis + calendar window) and
+    # non-condensing floor cooling; in summer the heating plan is vetoed (see mpc_cooling.py)
+    "cooling": {
+        "climate": "climate.heating_tuya_heat_pump_local_d0xizu",      # hvac_mode heat/cool/off
+        "setpoint": "number.heating_tuya_heat_pump_local_d0xizu_cooling_setpoint",
+        "t_indoor": "sensor.average_air_temperature",                   # for the indoor dew point
+        "rh_indoor": "sensor.average_house_humidity",
+    },
 }
 
 
@@ -239,7 +248,7 @@ def nan_list(a, nd=2):
     return [None if (v is None or not np.isfinite(v)) else round(float(v), nd) for v in np.asarray(a, float)]
 
 
-class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, ActuatorMixin, hass.Hass):
+class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, ActuatorMixin, CoolingMixin, hass.Hass):
 
     # ------------------------------------------------------------------ setup
     """AppDaemon app: model-predictive control of the heating, ventilation and blinds.
@@ -309,6 +318,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         except Exception:
             self._lat = self._lon = None
         self.setup_actuators()
+        self.setup_cooling()
         self.outlook = None
         self.learn_master_offset = None
         self.setup_learning()
@@ -1386,6 +1396,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         if m["T_o"] is None or np.isnan(m["Tz"][:mc.NC]).sum() > 2:
             self.publish_status(mode, "Te weinig metingen beschikbaar, cyclus overgeslagen")
             return
+        self.summer = self.season(m["T_o"], now)
 
         # 1. state estimation (Kalman, with the disturbance per zone)
         if self.est.x is None:
@@ -1474,9 +1485,9 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             ring.setdefault(int(t0 + LEAD_SHORT * DT), {})["co2_pred1"] = round(float(opt["res"]["C"][LEAD_SHORT]))
         for lead, key in ((LEAD_SHORT, "pred1"), (LEAD_LONG, "pred6")):
             ring.setdefault(int(t0 + lead * DT), {})[key] = nan_list(running["res"]["T"][lead, :mc.NZ])
-        if m.get("bad"):     # the measured T of this row and the predictions stored into the
-            for r in (row, ring.setdefault(int(t0 + LEAD_SHORT * DT), {}),   # future rows are garbage
-                      ring.setdefault(int(t0 + LEAD_LONG * DT), {})):
+        if m.get("bad") or self.summer:     # the measured T of this row and the predictions stored into the
+            for r in (row, ring.setdefault(int(t0 + LEAD_SHORT * DT), {}),   # future rows are garbage; in
+                      ring.setdefault(int(t0 + LEAD_LONG * DT), {})):        # summer the plan is not applied
                 r["bad"] = True
         self.st["ring"] = ring
 
@@ -1489,6 +1500,10 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             if reason:
                 self.enter_fallback(reason, sp_base, sup_base)
                 mode = "fallback"
+            elif self.summer:
+                # summer: the heating plan is vetoed; cooling valves and hvac instead (mpc_cooling.py)
+                self.summer_control(opt, ctx, m, sp_base, overridden)
+                self.write_actuators(opt)
             else:
                 self.apply(opt, sp_base, overridden)
                 self.write_actuators(opt)
@@ -1499,6 +1514,14 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         # 6. outputs
         self.st["cycle_seconds"] = round(time.time() - now, 1)
         self.publish(mode, opt, opt["base_terms"], track)
+        try:
+            self.publish_fan_sp(opt, mode)
+        except Exception as err:
+            self.log(f"ventilation_sp publiceren mislukt: {err!r}", level="WARNING")
+        try:
+            self.publish_cooling()
+        except Exception as err:
+            self.log(f"cooling publiceren mislukt: {err!r}", level="WARNING")
         try:
             self.publish_dhw(grid, (self.last_plan or {}).get("price"), mode)
         except Exception as err:

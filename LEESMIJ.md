@@ -144,11 +144,41 @@ MPC minimaliseert één totaalbedrag in euro's. Elke term heeft een gewicht dat 
 - **Bewakers winnen altijd**: CO2 boven `co2_guard_ppm` in een van de `co2_guard`-sensoren of badkamer-RH
   (`rh_guard`) boven `rh_guard_delta` → direct 100 % en 30 min nadraaien. Iemand (of een automation) die de
   ventilator wijzigt → MPC blijft `override_minutes` van de ventilator af.
+- **De realtime-logica is een vloer, geen heerser** (mpc_actuators.py): MPC plant de ventilator, maar de
+  harde behoeften reageren binnen seconden in plaats van op de volgende cyclus. `demand` (bijv.
+  `sensor.calculated_fan_setting`), `rh_guard` en `co2_guard` hebben eigen listeners die (na `floor_debounce_s`,
+  20 s) de ventilator naar 100 % zetten zolang de nood actief is. Alleen omhoog, nooit omlaag: zodra de nood
+  voorbij is, pakt het MPC-plan de ventilator weer terug. Handbedening blijft winnen (override). Het gewenste
+  stand nu staat in `sensor.ventilation_sp` (attr `plan_3h` = de komende 3 u, `vloer` = actieve reden).
 - Het planmodel ziet het huis als één goed gemengde ruimte (de afzuiglucht). Een slaapkamer met de deur dicht
   kan hoger zitten; daarvoor zijn de bewakers. Zet de kamersensoren in `co2_guard` zodra ze betrouwbaar zijn.
 - Schakelaar `input_boolean.mpc_ventilatie_actief`: uit = MPC plant en toont, maar schrijft niet naar de
   ventilator. Zet de oude ventilatie-automation (bijv. `itho_badkamer`) uit zodra je deze aanzet, anders
   ziet MPC elke wijziging van die automation als handbediening.
+
+## Zomer en koelen (mpc_cooling.py)
+- **Robuuste seizoenschakelaar**: zomer = de EN 16798-1-weekloop van de daggemiddelde buitentemperatuur
+  (`trm`) met hysteresis (aan bij `summer_trm_on` 18 °C, uit bij `summer_trm_off` 15 °C), een
+  bevestigingsvenster van `persist_h` (12 u) voor elke omschakeling én een kalendervenster
+  (`months`, standaard mei t/m september). In december kan de warmtepomp dus nooit mee gaan koelen: een
+  warme dag schuift een 7-daags gemiddelde hooguit een graad op, en buiten het venster gebeurt er niets.
+- **In de zomer staat de verwarming gepauzeerd**: MPC schrijft geen stooksetpoints en geen aanvoer-
+  setpoint; de tracking-regels van een zomercyclus worden als "niet toegepast" gemarkeerd zodat het model
+  er niet op wordt afgerekend. 's Nachts koelt de ventilator (zie hierboven: dat is geen aparte regel,
+  het plan wint de afweging vanzelf zodra een kamer boven de ATG-bovengrens dreigt te komen).
+- **Alleen niet-condenserend koelen**: de koel-aanvoertemperatuur volgt het binnendauwpunt + `dew_margin_k`
+  (3 K), geklemd tussen `supply_min` (12 °C) en `supply_max` (20 °C). Geen bruikbaar dauwpunt, of een
+  dauwpunt dat de aanvoer boven `supply_max` zou duwen → koelen geblokkeerd; draait de compressor dan,
+  dan stopt hij meteen (dauwpunt slaat de minimumlooptijd, condensatie gaat voor alles).
+- **Kleppen per kamer**: een Tado-klep opent door het zone-setpoint `valve_sp_k` (1,5 K) boven de kamertemperatuur
+  te zetten, met plafond 25 °C (Tado neemt nooit meer aan): koelen is dus preventief, het houdt kamers onder
+  de ATG-bovengrens (`on_k` 0,7 K eronder aan, `off_k` 0,2 K eronder weer dicht) in plaats van een al
+  oververhit huis redden. Kamers zonder vraag volgen in de zomer het normale weekpatroon.
+- **Compressorbescherming**: minimaal `min_run_min` (30 min) aan en `min_idle_min` (30 min) uit, hoogstens
+  `max_swaps_per_day` (6) wissels per dag.
+- `sensor.mpc_cooling` toont de stand ("winter" / "zomer (geen vraag)" / "koelt" / "dauwpunt-blokkade" /
+  "wacht op compressor") met trm, dauwpunt, aanvoerdoel en de kleppen als attributen. Uitzetten met
+  `cooling: {enabled: false}` of `cooling: null`.
 
 ## Zonwering als actuator
 - 's Nachts dicht voor privacy (`night_closed`).

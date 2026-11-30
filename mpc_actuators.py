@@ -54,6 +54,8 @@ FAN_DEFAULTS = {
     "volume": 268.0,                    # m³ house volume
     "infiltration": 45.0,               # m³/h
     "co2_out": 420.0,
+    "sp_sensor": "sensor.ventilation_sp",   # the plan as a sensor, for the UI and your own automations
+    "floor_debounce_s": 20,             # hard ventilation needs react within seconds, not at the next cycle
 }
 BLIND_DEFAULTS = {
     "entity": None,                     # cover with set_cover_position (100 = open)
@@ -114,6 +116,11 @@ class ActuatorMixin:
             g = self.fan_cfg.get("co2_guard") or []
             self.fan_cfg["co2_guard"] = [g] if isinstance(g, str) else list(g)
             self.listen_state(self.on_fan, self.fan_cfg["entity"], attribute="percentage")
+            # the floor: hard ventilation needs (shower, CO2, RH) react within seconds while MPC rules
+            for e in [self.fan_cfg.get("demand")] + list(self.fan_cfg.get("rh_guard") or []) \
+                    + list(self.fan_cfg["co2_guard"]):
+                if isinstance(e, str) and "." in e:
+                    self.listen_state(self.on_fan_floor, e)
         if self.blind_cfg:
             ids = [z["id"] for z in self.zones]
             zid = self.blind_cfg.get("zone") or ids[0]
@@ -325,30 +332,109 @@ class ActuatorMixin:
             E = np.full(len(grid), 15000.0)
         return {"C0": C0, "E": E, "qinf": f["infiltration"], "V": f["volume"], "cout": f["co2_out"]}
 
+    def fan_floor(self):
+        """(100.0, reason) while a hard ventilation need is active (demand / RH / CO2), else (None, None).
+
+        The thresholds are exactly the guards of :meth:`fan_guard`; this is the realtime side that used
+        to rule the fan directly, now reduced to a floor under the MPC plan.
+        """
+        f = self.fan_cfg
+        if f.get("demand"):
+            dm = mc_float(self.get_state(f["demand"]), None)
+            if dm is not None and dm >= f["demand_guard"]:
+                return 100.0, f"eigen ventilatielogica vraagt {dm:.0f} %"
+        if f.get("rh_guard"):
+            rh = mc_float(self.get_state(f["rh_guard"]), None)
+            if rh is not None and rh > f["rh_guard_delta"]:
+                return 100.0, f"badkamer vochtig (+{rh:.0f} %)"
+        hi = [mc_float(self.get_state(e), None) for e in f["co2_guard"]]
+        hi = [v for v in hi if v is not None and v < 4900]
+        if hi and max(hi) > f["co2_guard_ppm"]:
+            return 100.0, f"CO2 {max(hi):.0f} ppm"
+        return None, None
+
     def fan_guard(self, now):
         """Returns (fixed value for now or None, reason)."""
         f = self.fan_cfg
         if now < self.st.get("fan_override", 0):
             cur = mc_float(self.get_state(f["entity"], attribute="percentage"), None)
             return cur, "handmatig gewijzigd"
-        if f.get("demand"):
-            dm = mc_float(self.get_state(f["demand"]), None)
-            if dm is not None and dm >= f["demand_guard"]:
-                self.st["fan_guard_until"] = now + 1800
-                return 100.0, f"eigen ventilatielogica vraagt {dm:.0f} %"
-        if f.get("rh_guard"):
-            rh = mc_float(self.get_state(f["rh_guard"]), None)
-            if rh is not None and rh > f["rh_guard_delta"]:
-                self.st["fan_guard_until"] = now + 1800
-                return 100.0, f"badkamer vochtig (+{rh:.0f} %)"
-        hi = [mc_float(self.get_state(e), None) for e in f["co2_guard"]]
-        hi = [v for v in hi if v is not None and v < 4900]
-        if hi and max(hi) > f["co2_guard_ppm"]:
+        val, why = self.fan_floor()
+        if val is not None:
             self.st["fan_guard_until"] = now + 1800
-            return 100.0, f"CO2 {max(hi):.0f} ppm"
+            return val, why
         if now < self.st.get("fan_guard_until", 0):
             return 100.0, "nadraaien na bewaking"
         return None, None
+
+    def on_fan_floor(self, entity, attribute, old, new, kwargs):
+        """A demand/RH/CO2 sensor changed: check the floor soon (debounced), not at the next cycle."""
+        if self.mode() != "active" or not self.fan_active():
+            return
+        try:
+            if getattr(self, "_floor_timer", None) is not None and self.timer_running(self._floor_timer):
+                self.cancel_timer(self._floor_timer)
+        except Exception:
+            pass
+        self._floor_timer = self.run_in(self._fan_floor_now, int(self.fan_cfg.get("floor_debounce_s", 20)))
+
+    def _fan_floor_now(self, kwargs):
+        """Write the floor when a hard need is active. Only ever up, never down, and never during a
+        manual override: the MPC plan takes the fan back down once the need has passed."""
+        f = self.fan_cfg
+        now = time.time()
+        if now < self.st.get("fan_override", 0):
+            return
+        val, why = self.fan_floor()
+        if val is None:
+            return
+        cur = mc_float(self.get_state(f["entity"], attribute="percentage"), None)
+        if self.get_state(f["entity"]) == "off":
+            cur = 0.0
+        if cur is not None and cur >= val - 2:
+            return
+        self.st["fan_guard_until"] = now + 1800
+        self.written[f["entity"]] = (val, now)
+        self.call_service("fan/set_percentage", entity_id=f["entity"], percentage=int(val))
+        self.event(f"Ventilatie-vloer actief ({why}): fan naar {val:.0f} %; het MPC-plan neemt het weer "
+                   "over zodra de nood voorbij is")
+
+    def publish_fan_sp(self, opt, mode):
+        """sensor.ventilation_sp: the fan level MPC wants right now, including an active floor.
+
+        Args:
+            opt: Optimiser result with the ``fan`` plan (or None).
+            mode: Current mode ("active" / "shadow" / "fallback").
+        """
+        f = self.fan_cfg
+        if not f:
+            return
+        now = time.time()
+        plan = None if not opt or opt.get("fan") is None else [int(round(float(v))) for v in opt["fan"][:12]]
+        floor = None
+        if now < self.st.get("fan_override", 0):
+            floor = "handmatig gewijzigd"
+        else:
+            val, why = self.fan_floor()
+            if val is not None:
+                floor = why
+        want = None if plan is None else plan[0]
+        if floor is not None and floor != "handmatig gewijzigd":
+            want = 100
+        cur = mc_float(self.get_state(f["entity"], attribute="percentage"), None)
+        if self.get_state(f["entity"]) == "off":
+            cur = 0.0
+        if want is None:
+            want = int(cur) if cur is not None else 0
+        attrs = {
+            "friendly_name": "Ventilatie-setpoint (MPC)", "icon": "mdi:fan-chevron-up",
+            "unit_of_measurement": "%", "state_class": "measurement",
+            "plan_3h": plan, "vloer": floor,
+            "mpc_stuurt": bool(mode == "active" and self.fan_active()),
+            "uitleg": "MPC plant de ventilator; harde behoeften (douche, CO2, vocht) mogen hem alleen "
+                      "omhoog zetten en gelden 30 minuten",
+        }
+        self.set_state(f.get("sp_sensor") or "sensor.ventilation_sp", state=str(want), attributes=attrs)
 
     def fan_model(self, grid, inp, now, co2):
         """Fan model for the optimiser.

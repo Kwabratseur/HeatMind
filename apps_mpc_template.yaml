@@ -175,6 +175,25 @@ mpc_engine:
     night_closed: true        # 's nachts dicht (privacy)
     override_hours: 4
   # zones kunnen ook een eigen nachtgrens krijgen: {id: slaap, ..., night_min: 16}
+
+  # ---------------------------------------------------------------- zomer en koelen (null = nooit koelen)
+  # Robuuste seizoenschakelaar: weekloop (trm) van de daggemiddelde buitentemperatuur met hysteresis
+  # (aan 18 / uit 15 °C, beide 12 u bevestigd) én een kalendervenster: daarbuiten wordt nooit gekoeld.
+  # In de zomer pauzeert de verwarming; koelen is alleen niet-condenserend: aanvoer = binnendauwpunt
+  # + dew_margin_k, geklemd 12-20 °C. Dauwpunt te hoog → geblokkeerd (en draaiend: meteen gestopt).
+  cooling:
+    climate: null             # climate-entiteit met hvac_mode heat/cool/off
+    setpoint: null            # number met de koel-aanvoersetpoint
+    t_indoor: null            # binnentemperatuur (huisgemiddelde) voor het dauwpunt
+    rh_indoor: null           # binnenvocht (%) voor het dauwpunt
+    dew_margin_k: 3.0
+    supply_min: 12.0
+    supply_max: 20.0
+    summer_trm_on: 18.0
+    summer_trm_off: 15.0
+    persist_h: 12.0
+    months: [5, 6, 7, 8, 9]
+
   state_dir: /homeassistant/mpc
   json_path: /homeassistant/www/house/mpc.json
 

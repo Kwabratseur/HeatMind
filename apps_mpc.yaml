@@ -39,6 +39,19 @@ mpc_engine:
   #   rh_guard: sensor.delta_humidity_bathroom_indoor
   #   volume: 267.82
   # blinds: {entity: cover.blinds_cover, zone: living}
+  # Zomer en koelen (mpc_cooling.py): robuuste seizoenschakelaar (trm-hysteresis 18/15 °C + kalender mei-sep)
+  # en alleen niet-condenserend koelen: aanvoer = binnendauwpunt + 3 K (12-20 °C), in de zomer pauzeert de
+  # verwarming. Uitzetten: cooling: {enabled: false}. Standaardwaarden staan in mpc_cooling.py; dit zijn de
+  # entiteiten van Cromwijk 16 ( staan ook al in mpc_engine.py, hier alleen ter referentie):
+  # cooling:
+  #   climate: climate.heating_tuya_heat_pump_local_d0xizu        # hvac_mode heat/cool/off
+  #   setpoint: number.heating_tuya_heat_pump_local_d0xizu_cooling_setpoint
+  #   t_indoor: sensor.average_air_temperature                   # voor het binnendauwpunt
+  #   rh_indoor: sensor.average_house_humidity
+  #   dew_margin_k: 3.0          # aanvoer minimaal 3 K boven dauwpunt
+  #   summer_trm_on: 18.0        # weekloop buitentemperatuur die de zomer start
+  #   summer_trm_off: 15.0       # en beëindigt (beide na 12 u bevestigd)
+  #   months: [5, 6, 7, 8, 9]    # kalendervenster; daarbuiten wordt nooit gekoeld
   # supply_setpoint: number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint   # wordt geschreven
   # wake_entity: number.tuya_heat_pump_local_d0xizu_heating_temperature            # 1x wijzigen na herstart
   # wake_in_shadow: true          # ook in schaduwmodus wakker maken (+1 K, na 30 s teruggezet)
