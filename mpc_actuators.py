@@ -109,7 +109,8 @@ def fan_need_base(levels, a, b, E, target, qinf, cout):
     Returns:
         Array with a level per step (float), the minimum level where nothing is needed.
     """
-    qv = [float(a) + float(b) * float(x) for x in levels]
+    levels = sorted(float(x) for x in levels)          # searchsorted needs ascending qv
+    qv = [max(float(a), 0.0) + float(b) * float(x) for x in levels]
     need = np.asarray(E, float) / max(float(target) - float(cout), 100.0) - float(qinf)
     idx = np.clip(np.searchsorted(qv, need, side="left"), 0, len(levels) - 1)
     return np.asarray(levels, float)[idx]
@@ -305,8 +306,11 @@ class ActuatorMixin:
         if f.get("qv_per_pct"):
             return float(f.get("qv_offset") or 0.0), float(f["qv_per_pct"])
         fit = self.st.get("fan_fit")
-        if fit:
-            return fit["a"], fit["b"]
+        # a stored fit is only used when it is trustworthy: a bad fit (low r2 or a negative offset,
+        # which would mean flow with the fan off) distorts both the Qv per level and the back-calculated
+        # CO2 source, and has pushed the night plan to 100 % without any floor reason
+        if fit and float(fit.get("r2", 0.0)) >= 0.3 and float(fit.get("a", 0.0)) >= 0.0:
+            return float(fit["a"]), float(fit["b"])
         return 0.0, 1.89
 
     def fit_fan_curve(self, data):
@@ -322,6 +326,10 @@ class ActuatorMixin:
         r2 = 1 - np.sum((A @ [a, b] - y[ok]) ** 2) / max(np.sum((y[ok] - y[ok].mean()) ** 2), 1e-9)
         if b <= 0.2:
             return {"skipped": f"onaannemelijke helling {b:.2f} m³/h per %"}
+        if a < 0.0:
+            return {"skipped": f"negatieve kant {a:.1f} m³/h (fan uit zou zuigen)"}
+        if r2 < 0.3:
+            return {"skipped": f"curve verklaart bijna niks (r² {r2:.2f}), standaardcurve gehouden"}
         self.st["fan_fit"] = {"a": round(float(a), 1), "b": round(float(b), 3), "r2": round(float(r2), 3), "n": int(ok.sum())}
         return self.st["fan_fit"]
 

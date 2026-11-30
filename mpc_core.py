@@ -1348,7 +1348,10 @@ def optimise(sys, p, plant, x0, d0, inp, sp_base, sup_base, ctx, *,
         """Penalty for changes between blocks and for per-zone offsets (EUR)."""
         m = w["w_move"] * (np.abs(np.diff(d["sup"])).sum() + 5 * np.abs(np.diff(d["shift"])).sum() + 2 * np.abs(d["zoff"]).sum())
         if fan:
-            m += w["w_move_fan"] * np.abs(np.diff(d["fan"])).sum() / 20.0
+            # only increases are penalised: a level the plan comes DOWN from must not be sticky
+            # (the energy saved by lowering the fan is smaller than the move penalty, so a wrong
+            # high level would otherwise survive every warm start)
+            m += w["w_move_fan"] * float(np.maximum(np.diff(d["fan"]), 0.0).sum()) / 20.0
         if blind:
             m += w["w_move_blind"] * np.count_nonzero(np.diff(d["blind"]))
         return float(m)
