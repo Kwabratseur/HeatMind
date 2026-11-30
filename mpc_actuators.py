@@ -408,7 +408,7 @@ class ActuatorMixin:
         if val is not None:
             self.st["fan_guard_until"] = now + 1800
             return val, why
-        if now < self.st.get("fan_guard_until", 0):
+        if now < min(float(self.st.get("fan_guard_until", 0) or 0.0), now + 1800):
             return 100.0, "nadraaien na bewaking"
         return None, None
 
@@ -463,6 +463,8 @@ class ActuatorMixin:
             val, why = self.fan_floor()
             if val is not None:
                 floor = why
+            elif time.time() < min(float(self.st.get("fan_guard_until", 0) or 0.0), time.time() + 1800):
+                floor = "nadraaien na bewaking"
         want = None if plan is None else plan[0]
         if floor is not None and floor != "handmatig gewijzigd":
             want = 100
@@ -521,6 +523,10 @@ class ActuatorMixin:
             # nothing is written: the first hour stays what it is, like the setpoints in shadow mode
             if cur is not None:
                 fixed[:4] = cur
+        # the fan follows the CO2 need (the smallest level that covers it), the guards/floor may only push
+        # it UP. Left free, the optimiser used it as a cooling knob against its own predicted over-temperature
+        # (kh_warm), which blew heated air outside all night at 100 % without any floor reason.
+        fixed = np.where(np.isnan(fixed), base, fixed)
         return {"levels": [float(x) for x in f["levels"]], "base": base, "fixed": fixed, "qv_a": a, "qv_b": b,
                 "power_w": float(f["power_w"]), "current": cur}
 
