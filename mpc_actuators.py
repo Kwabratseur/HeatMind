@@ -361,7 +361,18 @@ class ActuatorMixin:
                 E2 = np.array([self.week_at("E", t - 86400 * math.ceil((t - now + DT) / 86400)) for t in grid], dtype=float)
                 E = np.where(np.isnan(E), E2, E)
             med = np.nanmedian(w["E"]) if np.isfinite(w["E"]).any() else 15000.0
-            E = np.where(np.isnan(E), med, E)
+            # steps without last-week data get the median of the SAME HOUR in the past week, not of the
+            # whole week: a whole-week median carries daytime occupancy (or a guest) into the night and
+            # drove the night fan to 100 % while the room itself needed nothing
+            gh = np.array([datetime.fromtimestamp(t).hour for t in grid], int)
+            med_h = np.full(24, med)
+            if len(w["grid"]):
+                wh = np.array([datetime.fromtimestamp(t).hour for t in w["grid"]], int)
+                for h in range(24):
+                    v = np.asarray(w["E"])[(wh == h) & np.isfinite(np.asarray(w["E"]))]
+                    if len(v):
+                        med_h[h] = float(np.median(v))
+            E = np.where(np.isnan(E), med_h[gh], E)
         if E is None:
             E = np.full(len(grid), 15000.0)
         return {"C0": C0, "E": E, "qinf": f["infiltration"], "V": f["volume"], "cout": f["co2_out"]}
