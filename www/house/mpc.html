@@ -234,6 +234,8 @@
         <button class="chip" id="copyReport">Kopieer diagnoserapport</button> <span class="note" id="copied"></span></div>
       <div><h2>Databronnen warmtestromen</h2><ul class="list" id="sources"></ul>
         <p class="note" id="srcNote"></p></div>
+      <div><h2>Apparaten-leermodus</h2><ul class="list" id="appliances"></ul>
+        <p class="note" id="appNote"></p></div>
     </div>
   </div>
   <div id="network" hidden>
@@ -300,6 +302,7 @@ function watchLive() {
   liveWatch.add("input_number.mpc_leermodus_schaal");
   liveWatch.add("input_number.mpc_leermodus_budget");
   liveWatch.add("sensor.hf_data_quality");
+  liveWatch.add("sensor.mpc_appliance_correlations");
   if (D && D.toggle) liveWatch.add(D.toggle);
   const h = hass();
   if (!h || !h.connection || h.__mpcLive) return;
@@ -1398,12 +1401,13 @@ function renderHealth() {
     }
   };
   renderSources();
+  renderAppliances();
 }
 
 // ---------- databronnen: welke sensor levert de zone-temperatuur (live uit HA, niet uit mpc.json)
 const SRC_TXT = { primary: "primaire sensor", fallback: "referentiesensor", "wall model": "muurdoosmodel" };
 const SRC_COL = { primary: "price", fallback: "sp", "wall model": "bad" };
-const ZONE_NL = { living: "woonkamer", kitchen: "keuken", bedroom: "slaapkamer", bath: "badkamer", guest: "gastenkamer", attic: "zolder" };
+const ZONE_NL = { living: "woonkamer", kitchen: "keuken", bedroom: "slaapkamer", moira: "moira", bath: "badkamer", guest: "gastenkamer", attic: "zolder (kantoor)" };
 function renderSources() {
   const h = hass(), s = h && h.states["sensor.hf_data_quality"], a = (s && s.attributes) || {};
   const zs = a.zone_sources || {}, err = a.estimated_error_w_per_zone || {};
@@ -1415,6 +1419,49 @@ function renderSources() {
   n.textContent = s == null ? "" : s.state === "ok" ? "Alle zones lezen hun primaire sensor."
     : `Fallback actief — extra meetfout ≈ ${String(a.estimated_error_w ?? "–").replace(".", ",")} W; er staat een notificatie in de HA-zijbalk.`;
   n.style.color = s && s.state !== "ok" ? C("bad") : "";
+}
+
+// ---------- apparaten-leermodus: welke apparaten verwarmen welke kamer (live + accepteer/verwerp)
+function corrCmd(data, label, btn) {
+  const h = hass();
+  if (!h) { toast("Bedienen werkt alleen binnen het HA-dashboard", "err"); return; }
+  if (btn) { btn.dataset.busy = "true"; btn.setAttribute("aria-disabled", "true"); }
+  toast(label + "…", "busy");
+  h.callWS({ type: "fire_event", event_type: "mpc_corr", event_data: data })
+    .then(() => {
+      toast("✓ " + label + " verstuurd", "ok");
+      if (btn) { delete btn.dataset.busy; btn.removeAttribute("aria-disabled"); }
+      [3000, 9000].forEach(ms => setTimeout(() => { if (ui.view === "health") renderAppliances(); }, ms));
+    })
+    .catch(e => {
+      toast("✗ Versturen mislukt: " + (e.message || e.code || e), "err");
+      if (btn) { delete btn.dataset.busy; btn.removeAttribute("aria-disabled"); }
+    });
+}
+function renderAppliances() {
+  const h = hass(), s = h && h.states["sensor.mpc_appliance_correlations"], a = (s && s.attributes) || {};
+  const ul = $("#appliances"), note = $("#appNote");
+  if (!s) {
+    ul.innerHTML = `<li><time>sensor.mpc_appliance_correlations nog niet beschikbaar<br><span style="color:${C("mute")};font-size:11px">plak het mpc_appliances-blok in apps.yaml en herlaad AppDaemon, dan start de leermodus</span></time></li>`;
+    note.textContent = "";
+    return;
+  }
+  const zl = z => ZONE_NL[z] || z;
+  const props = a.proposals || [], acc = a.accepted || {};
+  const gain = z => { const g = h.states["sensor.hf_gain_electric_" + z]; return g && isFinite(parseFloat(g.state)) ? num(parseFloat(g.state), 0) : null; };
+  let rows = props.map(p => `<li><time style="min-width:0;flex:1">${p.appliance} → ${zl(p.zone)}<br>` +
+    `<span style="color:${C("mute")};font-size:11px">${num(p.delta_k, 2)} K warmer als hij aan staat (${p.window}, t=${num(p.t, 1)}, gem. ${num(p.mean_w, 0)} W)</span></time>` +
+    `<span><button class="chip act" data-cmd="accept" data-appliance="${p.appliance}" data-zone="${p.zone}">accepteer</button> ` +
+    `<button class="chip" data-cmd="reject" data-appliance="${p.appliance}" data-zone="${p.zone}">verwerp</button></span></li>`).join("");
+  rows += Object.entries(acc).map(([ap, z]) => `<li><time style="min-width:0;flex:1">${ap} → ${zl(z)}<br>` +
+    `<span style="color:${C("price")};font-size:11px">geaccepteerd${gain(z) != null ? ` · winst nu ${gain(z)} W` : ""}</span></time>` +
+    `<span><button class="chip" data-cmd="reset" data-appliance="${ap}" data-zone="${z}">herstel</button></span></li>`).join("");
+  ul.innerHTML = rows || `<li><time>Nog geen voorstellen of koppelingen.<br><span style="color:${C("mute")};font-size:11px">de app meet elke 5 min; eerste voorstellen na een halve dag data</span></time></li>`;
+  note.innerHTML = `${s.state} · <button class="chip" id="corrScan">nu scannen</button>`;
+  $("#corrScan").onclick = () => corrCmd({ cmd: "scan" }, "Herscan apparaten", $("#corrScan"));
+  ul.querySelectorAll("button[data-cmd]").forEach(b => b.onclick = () =>
+    corrCmd({ cmd: b.dataset.cmd, appliance: b.dataset.appliance, zone: b.dataset.zone },
+      b.dataset.cmd === "accept" ? "Accepteren" : b.dataset.cmd === "reject" ? "Verwerpen" : "Herstellen", b));
 }
 
 // ---------- page

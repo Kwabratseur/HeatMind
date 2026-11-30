@@ -280,20 +280,22 @@ class ApplianceLearning(hass.Hass):
         key = f"{name}:{zone}"
         if cmd == "scan":
             self.run_in(self.scan, 1)
-        elif cmd == "accept" and key in getattr(self, "_results", {}):
+        elif cmd == "accept" and name in self.appliances and zone in self.zones:
             self.decisions[key] = "accepted"
             self._save_decisions()
             self.event_log(f"Apparaat-koppeling geaccepteerd: {name} verwarmt '{zone}'")
-            self._publish(proposals=self._results, info=None)
-        elif cmd == "reject" and key in getattr(self, "_results", {}):
+            self._publish(proposals=getattr(self, "_results", {}), info=None)
+            self._publish_gains(self._live_powers())
+        elif cmd == "reject" and name in self.appliances and zone in self.zones:
             self.decisions[key] = "rejected"
             self._save_decisions()
             self.event_log(f"Apparaat-koppeling verworpen: {name} -> '{zone}'")
-            self._publish(proposals=self._results, info=None)
+            self._publish(proposals=getattr(self, "_results", {}), info=None)
         elif cmd == "reset" and key in self.decisions:
             del self.decisions[key]
             self._save_decisions()
             self._publish(proposals=getattr(self, "_results", {}), info=None)
+            self._publish_gains(self._live_powers())
         elif cmd == "list":
             self.log(f"correlaties: {json.dumps(getattr(self, '_results', {}), default=str)[:2000]}")
         else:
@@ -384,6 +386,15 @@ class ApplianceLearning(hass.Hass):
         except Exception as err:
             self.log(f"persistent_notification failed: {err!r}", level="WARNING")
 
+    def _live_powers(self):
+        """Current power per appliance, so gains update immediately after accept/reset."""
+        powers = {}
+        for name, eid in self.appliances.items():
+            v = self.num(eid)
+            if v is not None:
+                powers[name] = v
+        return powers
+
     def _publish_gains(self, powers):
         """Per-zone live electric gains from the accepted appliances (EMA τ = 1 h), in W."""
         accepted = {}
@@ -392,7 +403,15 @@ class ApplianceLearning(hass.Hass):
                 name, zone = key.split(":")
                 accepted[name] = zone
         if not accepted:
+            for zone in getattr(self, "_gain_zones", set()):
+                self.set_state(f"sensor.hf_gain_electric_{zone}", state="0.0",
+                               attributes={"unit_of_measurement": "W", "device_class": "power",
+                                          "state_class": "measurement",
+                                          "friendly_name": f"Electricity gains {zone}",
+                                          "icon": "mdi:home-import-outline", "appliances": {}})
+            self._gain_zones = set()
             return
+        self._gain_zones = set()
         per_zone = {}
         for name, zone in accepted.items():
             v = powers.get(name)
@@ -405,6 +424,7 @@ class ApplianceLearning(hass.Hass):
             per_zone.setdefault(zone, {}).setdefault(name, self._ema[ema_key])
         for zone, parts in per_zone.items():
             total = sum(parts.values())
+            self._gain_zones.add(zone)
             self.set_state(f"sensor.hf_gain_electric_{zone}", state=str(round(total, 1)),
                            attributes={"unit_of_measurement": "W", "device_class": "power",
                                       "state_class": "measurement",
