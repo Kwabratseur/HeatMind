@@ -27,6 +27,13 @@ nav .scheiding{width:1px;height:18px;background:var(--rand);margin:0 4px}
 #sankeywrap{width:100%;max-width:1600px;overflow:auto;padding:0 18px 50px}
 #secwrap>svg{display:block;width:100%;max-width:1600px;min-width:1100px;height:auto}
 #sankeywrap>svg{display:block;width:100%;min-width:1100px;height:auto}
+#coolstrip{width:100%;max-width:1600px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;
+  font-size:11.5px;color:var(--mute);padding:8px 18px 0}
+#coolstrip.leeg{display:none}
+#coolstrip b{color:var(--lijn);font-weight:600}
+#coolstrip .naam{color:var(--dim);letter-spacing:.4px}
+#coolstrip [data-entity]{cursor:pointer}
+#coolstrip .koelt b{color:#4FB3D9}
 .skflow{animation:skstroom 1.15s linear infinite}
 @keyframes skstroom{to{stroke-dashoffset:-25}}
 #tip{position:fixed;pointer-events:none;background:#1B222A;border:1px solid var(--rand);border-radius:8px;
@@ -67,7 +74,7 @@ nav .scheiding{width:1px;height:18px;background:var(--rand);margin:0 4px}
 </head>
 <body>
 <div id="ctl"></div>
-<script src="huis_bediening.js?v=3" data-page="huis" data-other="regeling" data-other-label="Regeling"></script>
+<script src="huis_bediening.js?v=4" data-page="huis" data-other="regeling" data-other-label="Regeling"></script>
 <div class="kop">
   <h1>House overview</h1>
   <span class="sub">auto-generated from house.yaml + installation.yaml &middot; snapshot 2026-11-26 21:43</span>
@@ -358,7 +365,7 @@ nav .scheiding{width:1px;height:18px;background:var(--rand);margin:0 4px}
 <text x="212" y="230" text-anchor="start" font-size="12.5" fill="#EAF0F4" font-weight="normal" data-slot="46" class="klik" data-entity="sensor.hf_walls">walls 204 W</text>
 <text x="44" y="292" text-anchor="start" font-size="10.5" fill="#66727D" font-weight="normal">~ Rc estimated from bouwjaar typology · given Rc wins</text>
 <text x="44" y="307" text-anchor="start" font-size="10.5" fill="#66727D" font-weight="normal">→ UA in W/K · roof/floor from A/Rc · walls ≈ measured (loss/ΔT)</text>
-<text x="44" y="322" text-anchor="start" font-size="10.5" fill="#66727D" font-weight="normal">click a value for its history in Home Assistant</text></svg></div><div id="sankop">Heat balance &middot; Sankey</div><div id="sankeywrap"></div></div>
+<text x="44" y="322" text-anchor="start" font-size="10.5" fill="#66727D" font-weight="normal">click a value for its history in Home Assistant</text></svg></div><div id="coolstrip" class="leeg"><span class="naam">MPC &middot; cooling &amp; appliances</span></div><div id="sankop">Heat balance &middot; Sankey</div><div id="sankeywrap"></div></div>
 <div id="tip"></div>
 <div class="voet">Inside Home Assistant every value updates live every 2 seconds (rooms recolour by temperature, radiator glow follows the valve, sankey redraws from the measured heat flows); outside HA the page keeps showing the snapshot. Wall arrows are the only estimated flow (priority &times; measured &Delta;T); losses are measured. Click any pill, value or room for its details: inside Home Assistant the native popup opens (like house.html), outside HA the history page (ha_url in installation.yaml).</div>
 <script>
@@ -396,6 +403,30 @@ function sankeyLive() {                      // rebuild bronnen/takken from the 
   SANKEY_D.tapwater = v.dhw; SANKEY_D.balans = { opslag: v.sto };
   if (window.sankeyGetekend) tekenSankey();
 }
+function coolStrip() {                       // MPC cooling & appliance links, live under the section
+  const H = getHass(); if (!H) return;
+  const box = document.getElementById('coolstrip'); if (!box) return;
+  const cool = H.states['sensor.mpc_cooling'];
+  if (!cool || cool.state === 'unavailable' || cool.state === 'unknown') { box.classList.add('leeg'); return; }
+  const a = cool.attributes || {};
+  const cv = H.states['input_select.mpc_cv_modus'];
+  const lk = H.states['sensor.mpc_appliance_links'];
+  const links = (lk && lk.attributes && lk.attributes.links) || [];
+  const klep = Object.entries(a.kleppen || {}).filter(([, v]) => v).map(([k]) => k).join(', ');
+  box.classList.remove('leeg');
+  box.classList.toggle('koelt', String(cool.state).indexOf('koelt') === 0);
+  let h = '<span class="naam">MPC &middot; cooling &amp; appliances</span>' +
+    `<span data-entity="sensor.mpc_cooling"><b>${cool.state}</b>${a.modus_bron ? ' (' + a.modus_bron + ')' : ''}</span>`;
+  if (a.season) h += `<span data-entity="sensor.mpc_cooling">season ${a.season}</span>`;
+  if (a.dauwpunt != null) h += `<span data-entity="sensor.mpc_cooling">dew point ${lfmt(a.dauwpunt, 1)} &deg;C</span>`;
+  if (a.supply_target != null) h += `<span data-entity="sensor.mpc_cooling">supply target ${lfmt(a.supply_target, 1)} &deg;C</span>`;
+  if (klep) h += `<span data-entity="sensor.mpc_cooling">valves ${klep}</span>`;
+  if (a.wissels_vandaag != null) h += `<span data-entity="sensor.mpc_cooling">${a.wissels_vandaag} mode switches today</span>`;
+  if (cv) h += `<span data-entity="input_select.mpc_cv_modus">CV ${cv.state}</span>`;
+  if (lk) h += `<span data-entity="sensor.mpc_appliance_links"><b>${links.length}</b> appliance link${links.length === 1 ? '' : 's'}: ` +
+    (links.length ? links.map(l => `${l.appliance} ${l.dir === 'koel' ? '&#9660;' : '&#9650;'}${l.kind === 'power' && l.w != null ? ' ' + Math.round(l.w) + ' W' : ''}${l.on ? '' : ' (off)'}`).join(', ') : 'none yet (learning)') + '</span>';
+  box.innerHTML = h;
+}
 function liveUpdate() {
   const hass = getHass(); if (!hass) return;
   const st = id => hass.states[id];
@@ -431,6 +462,7 @@ function liveUpdate() {
     const s = st(c.dataset.rad);
     c.style.display = (s && s.state === 'on') ? '' : 'none';
   });
+  coolStrip();
   sankeyLive();
 }
 setInterval(liveUpdate, 2000);

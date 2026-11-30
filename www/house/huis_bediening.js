@@ -10,6 +10,7 @@
     status: "sensor.mpc_status",
     mpc: "input_boolean.mpc_active",
     profile: "input_select.mpc_profiel",
+    cv: "input_select.mpc_cv_modus",           // fase 3: Auto / Verwarmen / Koelen / Uit
     night: "input_boolean.mpc_nachtverlaging",
     visitors: "input_number.visitors",
     offset: "input_number.mpc_voorkeur_offset",
@@ -139,6 +140,18 @@
   more.onchange = () => { if (more.value) call("input_select", "select_option", { entity_id: E.profile, option: more.value }); };
   profGrp.append(more);
 
+  // CV-modus (fase 3): Auto / Verwarmen / Koelen / Uit, dezelfde chips als Regeling > Doelen
+  const CV = ["Auto", "Verwarmen", "Koelen", "Uit"];
+  const CVHINT = {
+    Auto: "MPC kiest zelf: verwarmen of zomerbeheersing, op seizoen en dauwpunt",
+    Verwarmen: "Altijd verwarmen, ook als het buiten warm is",
+    Koelen: "Zomerbeheersing: koelvloer, geen verwarmplan",
+    Uit: "Geen kleppen en geen koelen, de warmtepomp maakt alleen nog tapwater",
+  };
+  const cvGrp = el("div", { class: "grp", role: "group", "aria-label": "CV-modus" }, [el("span", { class: "lab", text: "CV" })]);
+  const cvBtns = CV.map(o => { const b = el("button", { "aria-pressed": "false", title: CVHINT[o] || "", text: o });
+    b.onclick = () => call("input_select", "select_option", { entity_id: E.cv, option: o }); cvGrp.append(b); return b; });
+
   const nightBtn = switchBtn("Nacht koeler", "'s Nachts mag het koeler worden (tijden en ondergrens: Regeling > Doelen)");
   nightBtn.onclick = () => call("input_boolean", "toggle", { entity_id: E.night });
 
@@ -157,7 +170,7 @@
   roomsBtn.onclick = () => { open = !open; store.set("mpc_rooms_open", open ? "1" : "0"); render(); };
 
   root.append(el("div", { class: "row" }, [msgBox, goBtn]),
-              el("div", { class: "row" }, [mpcBtn, offGrp, profGrp, nightBtn, visGrp, roomsBtn]), rooms);
+              el("div", { class: "row" }, [mpcBtn, offGrp, profGrp, cvGrp, nightBtn, visGrp, roomsBtn]), rooms);
 
   // --- per-room rows (built once per set of zones, updated every render)
   let roomRows = null, roomKey = "";
@@ -219,6 +232,7 @@
     if (!h) { msg.textContent = "Bediening werkt alleen binnen het Home Assistant-dashboard."; return; }
     const S = id => h.states[id];
     const stat = S(E.status), mpc = S(E.mpc), prof = S(E.profile), night = S(E.night), vis = S(E.visitors), offS = S(E.offset);
+    const cvm = S(E.cv);
     const a = (stat && stat.attributes) || {};
     msg.textContent = a.uitleg || (mpc && mpc.state === "on" ? "MPC regelt de verwarming." : "Gewone regeling.");
     dot.dataset.s = a.heat_pump === "vrij" ? "on" : a.heat_pump === "geblokkeerd" ? "off" : "";
@@ -238,6 +252,8 @@
       more.value = rest.includes(prof.state) ? prof.state : "";
       more.hidden = !rest.length;
     }
+    cvGrp.hidden = !cvm || !on;
+    if (cvm) cvBtns.forEach(b => b.setAttribute("aria-pressed", b.textContent === cvm.state));
     nightBtn.hidden = !night || !on; if (night) nightBtn.setAttribute("aria-checked", night.state === "on");
     visGrp.hidden = !vis; if (vis) vNum.textContent = Math.round(numVal(E.visitors) || 0);
     const zones = Array.isArray(a.zones) ? a.zones : [];

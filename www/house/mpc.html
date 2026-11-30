@@ -8,7 +8,7 @@
   :root {
     --bg: #1C2630; --panel: #22303B; --line: #33434F; --grid: #2B3944; --mute: #8FA5B4; --txt: #EAF0F4;
     --meas: #EAF0F4; --plan: #FF8A3D; --base: #8FA5B4; --pred: #B79CE0; --sp: #CFAE57; --price: #8CCB9B;
-    --pv: #CFAE57; --bad: #E2675A; --water: #4FB3D9; --air: #8CCB9B;
+    --pv: #CFAE57; --bad: #E2675A; --water: #4FB3D9; --air: #8CCB9B; --app: #D98CB3;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -671,6 +671,28 @@ function renderOverview() {
     el("path", { d: a.coast_curve.map((v, i) => (i ? "L" : "M") + xx(i) + "," + yy(v)).join(""), fill: "none", stroke: C("water"), "stroke-width": 1.8 }, svg);
     for (let dd = 1; dd < a.days; dd++) el("text", { x: xx(dd * 24), y: H - 2, "text-anchor": "middle", class: "ax" }, svg).textContent = dd + "d";
   }
+  // Zomer & koelen (fase 3): compacte live-kaart, volledige kaart met chips staat op het Doelen-tabblad
+  const cs = (hass() || { states: {} }).states["sensor.mpc_cooling"];
+  if (cs) {
+    const ca = cs.attributes || {};
+    const cvm = (hass() || { states: {} }).states["input_select.mpc_cv_modus"];
+    card({ title: "Zomer & koelen", tag: [cs.state + (ca.modus_bron === "hand" ? " (hand)" : ""), cs.state.startsWith("koelt") ? "mpc" : ""],
+      value: ca.dauwpunt != null ? num(ca.dauwpunt, 1) : "–", unit: "°C dauwpunt",
+      sub: `seizoen ${ca.season || "–"} · aanvoerdoel ${ca.supply_target != null ? num(ca.supply_target, 0) + " °C" : "–"} · kleppen ${Object.values(ca.kleppen || {}).some(v => v) ? Object.entries(ca.kleppen).filter(([, v]) => v).map(([k]) => k).join(", ") : "dicht"}` +
+        ` · wissels vandaag ${ca.wissels_vandaag ?? "–"}${cvm ? ` · CV ${cvm.state}` : ""}`,
+      open: () => { ui.view = "goals"; header(); render(); scrollTo(0, 0); } });
+  }
+  // Apparaat-koppelingen (fase 3): wat de leermodus heeft geaccepteerd en nu in het model meedoet
+  const lk = (hass() || { states: {} }).states["sensor.mpc_appliance_links"];
+  if (lk) {
+    const links = (lk.attributes || {}).links || [];
+    const corr = (hass() || { states: {} }).states["sensor.mpc_appliance_correlations"];
+    card({ title: "Apparaat-koppelingen", tag: [links.length ? links.length + " in model" : "leermodus", ""],
+      value: links.length, unit: "koppelingen",
+      sub: links.length ? links.map(l => `${l.appliance} ${l.dir === "koel" ? "▼" : "▲"}${l.kind === "power" && l.w != null ? " " + num(l.w, 0) + " W" : ""}${l.on ? " aan" : " uit"}`).join(" · ")
+        : (corr ? corr.state : "leermodus wacht op metingen"),
+      open: () => { ui.view = "health"; header(); render(); scrollTo(0, 0); } });
+  }
   const price = cat(D.past.price, D.future.price);
   card({ title: "Prijs (EnergyZero + voorspelling) en zon", value: "€ " + num(D.future.price[0], 3), unit: "/kWh nu", common, zero: true, fmt: v => num(v, 2),
     sub: "groen = prijs, geel = verwachte PV (op schaal)",
@@ -705,7 +727,7 @@ const ROUTES = {
   "5-6": { pts: [[570, 632], [570, 418]], r: [0, .3] },
   "5-out": { pts: [[600, 708], [600, 770]], side: "left" },
 };
-const SRC = [["radiator", "plan"], ["zon", "pv"], ["intern", "pred"], ["ventilatie", "air"], ["constant (b)", "base"], ["storing (Kalman)", "mute"]];
+const SRC = [["radiator", "plan"], ["zon", "pv"], ["intern", "pred"], ["apparaten", "app"], ["ventilatie", "air"], ["constant (b)", "base"], ["storing (Kalman)", "mute"]];
 
 function micro(svg, x, y, w, h, vals, color, label, zero, dashed) {
   const g = el("g", {}, svg);
@@ -1747,7 +1769,7 @@ let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(ren
 load();
 setInterval(load, 30000);
 </script>
-<script src="huis_bediening.js?v=3" data-page="regeling" data-other="huis" data-other-label="Huis"></script>
+<script src="huis_bediening.js?v=4" data-page="regeling" data-other="huis" data-other-label="Huis"></script>
 <script src="iframe_fit.js?v=3" data-fit="content" data-target=".wrap"></script>
 </body>
 </html>
