@@ -77,6 +77,8 @@ mpc_engine:
   solcast_now: null           # actuele PV-schatting (om zonnewinst aan de PV-verwachting te koppelen)
   solcast_days: []            # sensoren met detailedForecast: vandaag, morgen en (voor de 7-daagse band) dag 3 t/m 7
   internal_gains: []          # interne winst in W (apparaten, mensen)
+  appliance_links: sensor.mpc_appliance_links   # fase 3: geaccepteerde koppelingen als per-zone
+                              # warmtegift/koellast in watt (koelend = negatief); null = uit
   price: null                 # prijssensor met forecast-attribuut [{time, value}], bijv. HAEO
   price_fallback: null        # sensor met alleen de huidige prijs
 
@@ -250,6 +252,12 @@ mpc_updater:
 # Accepted pairs publish live per-zone electricity gains: sensor.hf_gain_electric_<zone>
 # (EMA tau=1 h) + sensor.mpc_appliance_correlations; new proposals give one persistent
 # notification. Discovery finds power sensors by itself; add or rename in apps.yaml.
+# Phase 3 (30-11-2026): accepted links also publish live on sensor.mpc_appliance_links
+# (kind, direction, delta_k, watts, on/off) and the MPC engine turns them into a per-zone
+# heat input in watts via the model's DC-gain (cooling appliances = negative internal gain;
+# power-link watts are subtracted from the house-total internal gains, no double counting).
+# A fan entity enables the fan-band analysis: per band (default 20/35/50/75/100 %) the
+# room-temperature-excess contrast against the lowest band, night window first, Welch t-test.
 mpc_appliances:
   module: mpc_appliances
   class: ApplianceLearning
@@ -258,3 +266,5 @@ mpc_appliances:
   #   apollo: sensor.apollo_electricity_power
   # zones:
   #   living: sensor.livingroom_air_temperature
+  # fan: fan.your_ventilation_fan        # fan.* (percentage attribute) or a 0-100 % sensor
+  # fan_bands: [20, 35, 50, 75, 100]    # bands of the analysis; lowest band = reference

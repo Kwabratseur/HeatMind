@@ -245,13 +245,23 @@ def test_accept_publishes_zone_gains_and_survives_restart():
         assert app.states["sensor.hf_gain_electric_z1"]["attributes"]["appliances"]["warm"] >= 299
         # the notification is dismissed once everything is handled
         assert any("persistent_notification/dismiss" in svc for svc in app.services)
-        # decision survives a restart (new instance, same state dir)
+        # decision survives a restart (new instance, same state dir); fase 3: the file now also
+        # carries the metadata (direction, contrast, kind) of the accepted link
         app2 = make_app(tmp)
-        assert json.loads(open(os.path.join(tmp, "appliances_state.json")).read()) == \
-            {"warm:z1": "accepted"}
+        data = json.loads(open(os.path.join(tmp, "appliances_state.json")).read())
+        assert data["decisions"] == {"warm:z1": "accepted"}
+        assert data["meta"]["warm:z1"]["dir"] == "warm"
+        assert data["meta"]["warm:z1"]["delta_k"] >= 0.25
         app2.all_states = {"sensor.warm_power": "300", "sensor.z1_temp": "21", "sensor.z2_temp": "21"}
         app2.record(None)
         assert "sensor.hf_gain_electric_z1" in app2.states
+        # fase 3: the accepted link is published live for the engine, with direction and watts
+        lk = app2.states["sensor.mpc_appliance_links"]
+        assert lk["state"] == "1 koppeling", lk["state"]
+        assert lk["attributes"]["links"] == [{"appliance": "warm", "zone": "z1", "kind": "power",
+                                               "dir": "warm", "delta_k": data["meta"]["warm:z1"]["delta_k"],
+                                               "window": "nacht", "w": 300.0, "on": True}], \
+            lk["attributes"]["links"]
 
 
 def test_reject_and_reset():
@@ -304,6 +314,89 @@ def test_prune_keeps_recent():
         app.record(None)                       # triggers the (hourly-capped) prune
         lines = open(os.path.join(tmp, "appliances.jsonl")).readlines()
         assert len(lines) == 2, lines          # old line pruned, new sample appended
+
+
+def test_fan_band_analysis_cooling_zone():
+    """Fan-banden (fase 3): band 50% koelt z1 t.o.v. de referentieband 20%; z2 spiegelt."""
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, args={"appliances": {}, "fan": "sensor.fan_pct",
+                                   "fan_bands": [20, 50]})
+        base = datetime(2026, 11, 25, 23, 0)
+        rows = []
+        for i in range(45):                       # nacht, band 20%: z1 loopt warm
+            t = time.mktime((base + timedelta(minutes=5 * i)).timetuple())
+            rows.append({"t": t, "p": {}, "fan": 20.0,
+                         "tz": {"z1": 21.2 + 0.02 * ((i % 5) - 2), "z2": 21.0}})
+        for i in range(45):                       # nacht, band 50%: z1 koelt af
+            t = time.mktime((base + timedelta(minutes=5 * (45 + i))).timetuple())
+            rows.append({"t": t, "p": {}, "fan": 50.0,
+                         "tz": {"z1": 20.0 + 0.02 * ((i % 5) - 2), "z2": 21.0}})
+        day = datetime(2026, 11, 25, 12, 0)
+        for i in range(100):                      # dag, band 20% (vult de scan-drempel)
+            t = time.mktime((day + timedelta(minutes=5 * i)).timetuple())
+            rows.append({"t": t, "p": {}, "fan": 20.0,
+                         "tz": {"z1": 21.0, "z2": 21.0}})
+        write_log(os.path.join(tmp, "appliances.jsonl"), rows)
+        app.scan(None)
+        bands = app.states["sensor.mpc_appliance_links"]["attributes"]["fan_bands"]
+        assert "z1" in bands and "50" in bands["z1"], bands
+        assert bands["z1"]["50"]["delta_k"] <= -0.5, bands["z1"]
+        assert bands["z1"]["50"]["window"] == "nacht"
+        assert bands["z1"]["50"]["n"] >= 40
+
+
+def test_record_logs_fan_percentage():
+    """record() schrijft de fanstand in de logrij zodra fan is geconfigureerd."""
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, args={"appliances": {}, "fan": "sensor.fan_pct"})
+        app.all_states = {"sensor.fan_pct": "35", "sensor.z1_temp": "21", "sensor.z2_temp": "21"}
+        app.record(None)
+        row = json.loads(open(os.path.join(tmp, "appliances.jsonl")).readlines()[-1])
+        assert row["fan"] == 35.0, row
+        app.all_states["sensor.fan_pct"] = "unavailable"
+        app.record(None)
+        row = json.loads(open(os.path.join(tmp, "appliances.jsonl")).readlines()[-1])
+        assert "fan" not in row, row
+
+
+def test_old_flat_decision_file_migrates():
+    """Een pre-fase-3 statefile (plat {key: verdict}) blijft gelden en krijgt metadata bij de scan."""
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, "appliances_state.json"), "w") as f:
+            json.dump({"warm:z1": "accepted"}, f)
+        app = make_app(tmp)
+        assert app.decisions == {"warm:z1": "accepted"}
+        write_log(os.path.join(tmp, "appliances.jsonl"), synthetic_rows())
+        app.scan(None)                       # ververs de metadata van de geaccepteerde koppeling
+        data = json.loads(open(os.path.join(tmp, "appliances_state.json")).read())
+        assert data["meta"]["warm:z1"]["delta_k"] >= 0.25, data
+        app.all_states = {"sensor.warm_power": "300", "sensor.z1_temp": "21", "sensor.z2_temp": "21"}
+        app.record(None)
+        lk = app.states["sensor.mpc_appliance_links"]
+        assert lk["state"] == "1 koppeling"
+        assert lk["attributes"]["links"][0]["on"] is True
+
+
+def test_cooling_switch_link_publishes_on_off():
+    """Een geaccepteerde schakelaar-koppeling publiceert aan/uit zonder wattage (fase 3)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, args={"appliances": {"raam_woonkamer": "binary_sensor.raam_contact"}})
+        app.kinds = {"raam_woonkamer": "switch"}
+        write_log(os.path.join(tmp, "appliances.jsonl"), switch_rows())
+        app.scan(None)
+        app.on_corr("mpc_corr", {"cmd": "accept", "appliance": "raam_woonkamer", "zone": "z1"}, None)
+        app.all_states = {"binary_sensor.raam_contact": "on",
+                          "sensor.z1_temp": "21", "sensor.z2_temp": "21"}
+        app.record(None)
+        lk = app.states["sensor.mpc_appliance_links"]
+        link = lk["attributes"]["links"][0]
+        assert link["kind"] == "switch" and link["dir"] == "koel" and link["on"] is True
+        assert link["w"] is None and link["delta_k"] <= -0.25, link
+        # raam dicht: on wordt False, de koppeling blijft bestaan
+        app.all_states = {"binary_sensor.raam_contact": "off",
+                          "sensor.z1_temp": "21", "sensor.z2_temp": "21"}
+        app.record(None)
+        assert app.states["sensor.mpc_appliance_links"]["attributes"]["links"][0]["on"] is False
 
 
 if __name__ == "__main__":

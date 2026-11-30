@@ -65,6 +65,12 @@ mpc_engine:
   #   summer_trm_on: 18.0        # weekloop buitentemperatuur die de zomer start
   #   summer_trm_off: 15.0       # en beëindigt (beide na 12 u bevestigd)
   #   months: [5, 6, 7, 8, 9]    # kalendervenster; daarbuiten wordt nooit gekoeld (hand-Koelen wél)
+  # Apparaat-koppelingen in het model (fase 3): mpc_appliances publiceert de geaccepteerde
+  # koppelingen op sensor.mpc_appliance_links; de engine rekent het geleerde contrast (delta_k)
+  # met de DC-gain van het fitted model om naar watt per zone. Koelende apparaten (fan, afzuigkap,
+  # raam) zijn een NEGATIEVE interne winst; de wattage van power-koppelingen wordt van de
+  # huis-totale internal gains afgetrokken (geen dubbeltelling). Uitzetten: appliance_links: null.
+  # appliance_links: sensor.mpc_appliance_links
   # supply_setpoint: number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint   # wordt geschreven
   # wake_entity: number.tuya_heat_pump_local_d0xizu_heating_temperature            # 1x wijzigen na herstart
   # wake_in_shadow: true          # ook in schaduwmodus wakker maken (+1 K, na 30 s teruggezet)
@@ -152,8 +158,12 @@ mpc_updater:
 # voorstellen geven één persistente notificatie. Discovery vindt vermogensensoren zelf
 # (device_class power, W) én schakelaars (binary_sensor device_class opening, switch.*; minus
 # PV/meters/verwarming/planner); eigen namen of extra apparaten in apps.yaml. Een geaccepteerde
-# schakelaar-koppeling is richting-metadata (net-effect in het model komt in fase 3): alleen
-# echte vermogensensoren tellen mee als elektrische warmtegift.
+# schakelaar-koppeling is richting-metadata voor fase 3: alleen echte vermogensensoren tellen
+# mee als elektrische warmtegift. FASE 3: geaccepteerde koppelingen worden live gepubliceerd op
+# sensor.mpc_appliance_links (richting, delta_k, wattage, aan/uit) en de engine rekent ze via de
+# DC-gain van het model om naar watt per zone (koelen = negatieve warmtegift). Met fan wordt de
+# Itho-ventilator per 5 min gelogd en per band (20/35/50/75/100 %) geanalyseerd: koel-/warmwinst
+# per kamer t.o.v. de laagste band ('s nachts eerst, Welch-t-toets).
 # Data: <state_dir>/appliances.jsonl (5-min, 30 dagen).
 mpc_appliances:
   module: mpc_appliances
@@ -163,5 +173,7 @@ mpc_appliances:
   #   apollo: sensor.apollo_electricity_power
   # zones:                       # zone -> temperatuursensor (standaard de 7 referentiesensoren)
   #   living: sensor.sonoff_snzb_02d_temperature
+  fan: fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan   # fan-bandenanalyse (fase 3)
+  # fan_bands: [20, 35, 50, 75, 100]   # banden van de analyse (default; laagste = referentie)
   # analysis_days: 14             # venster van de analyse (default)
   # analyze_hour: 4               # dagelijkse herscan (default 04:00)

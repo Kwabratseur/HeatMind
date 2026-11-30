@@ -201,6 +201,44 @@ MPC minimaliseert één totaalbedrag in euro's. Elke term heeft een gewicht dat 
   hand-CV-modus en de schakelaar voor koelen onder het dauwpunt. De twee helpers (`mpc_cv_modus` en
   `mpc_koelen_onder_dauwpunt`) staan in configuration_mpc.yaml: eenmalig aanmaken.
 
+## Apparaten-leermodus en koellast in het model (mpc_appliances.py)
+- **Leermodus**: elke 5 minuten worden alle plausibele apparaten (auto-discovery: vermogensensoren,
+  deurschakelaars en schakelaars, minus PV/meters/verwarming/planner) samen met de 7 kamertemperatuuren
+  gelogd (`<state_dir>/appliances.jsonl`, 30 dagen). De analyse (04:00 + handmatig via event
+  `mpc_corr {"cmd": "scan"}`) meet per apparaat en per kamer het contrast van het kamertemperatuur-
+  overschot t.o.v. het huisgemiddelde tussen aan en uit, 's nachts eerst (rustig venster), overdag als
+  fallback, met een Welch t-toets. BEIDE richtingen tellen: een apparaat kan een kamer verwarmen
+  ( ▲) of koelen ( ▼): ventilator, afzuigkap of een open raam.
+- **Voorstellen en beslissingen**: een paar wordt een voorstel bij |contrast| ≥ 0,25 K en |t| ≥ 3;
+  per apparaat wordt alleen de sterkste richting voorgesteld (het huisgemiddelde is zero-sum). Jij
+  accepteert of verwerpt met een HA-event `mpc_corr` (Ontwikkelaarstools > Events):
+  `{"cmd": "accept", "appliance": "apollo", "zone": "attic"}` (of reject / reset / scan / list).
+  Beslissingen én metadata (richting, contrast, soort) overleven herstarts in
+  `<state_dir>/appliances_state.json`.
+- **Twee publicaties**: geaccepteerde vermogens-apparaten geven live elektrische winst per kamer
+  (`sensor.hf_gain_electric_<zone>`, EMA τ = 1 u); alle geaccepteerde koppelingen staan live op
+  `sensor.mpc_appliance_links` (richting, delta_k, wattage, aan/uit). Schakelaar-koppelingen zijn
+  geen elektrische winst, alleen richting-metadata.
+- **Fase 3, in het model**: de engine leest `sensor.mpc_appliance_links` elke cyclus
+  (config `appliance_links`, standaard aan) en rekent het geleerde contrast om naar watt per zone via
+  de DC-gain van het fitted model (steady-state K per W, `mc.zone_dc_gain`): een koelend apparaat is
+  een NEGATIEVE interne winst voor die zone, en de optimalisator weegt die koellast mee tegen de
+  warmtepomp. De wattage van power-koppelingen zit al in de huis-totale internal gains (heat_flows
+  telt al het binnenlandse elektrische vermogen) en wordt daarvan afgetrokken: geen dubbeltelling.
+  Op het netwerk-tabblad staat de gift per kamer als "apparaten". Uitzetten: `appliance_links: null`.
+  Bekende beperking: het legerpad (de nachtelijke fit) kent de per-zone gift nog niet; het gemiddelde
+  deel van een koppeling zit daarom ook in de bias `b` en deeltjes boven het gemiddelde blijven aan
+  de engine zelf.
+- **Fan-bandenanalyse**: met `fan` (de Itho-ventilator, een continue regelaar) wordt de fanstand per
+  5 min gelogd en per band (`fan_bands`, standaard 20/35/50/75/100 %) geanalyseerd: hoeveel warmer of
+  kouder lokt elke kamer tegen de laagste band, 's nachts eerst, Welch t-toets. Een hogere stand kan
+  een kamer ook opwarmen (warmere lucht van boven): het teken per zone blijft bewust staan. De
+  uitslag staat in de attributen van `sensor.mpc_appliance_links` en op het Gezondheid-tabblad;
+  genoeg data per band duurt enkele dagen (MIN_ON monsters per band, 's nachts).
+- **Dashboard**: het Gezondheid-tabblad toont de voorstellen met richting (▲/▼, K warmer of kouder,
+  venster, t, wattage of schakelaar) met accepteer/verwerp-knoppen, de geaccepteerde koppelingen met
+  richting, live wattage en aan/uit, en (zodra berekend) de fan-banden per kamer.
+
 ## Zonwering als actuator
 - 's Nachts dicht voor privacy (`night_closed`).
 - Op een koude dag de hele dag open: dan is zonnewinst met goede planning altijd gunstig, en binnenzonwering isoleert nauwelijks (`dH_closed: 0`).
