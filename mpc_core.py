@@ -1428,6 +1428,22 @@ def optimise(sys, p, plant, x0, d0, inp, sp_base, sup_base, ctx, *,
                 n_eval += 1
                 if c < best - 1e-5:
                     best, dec, cur_res, changed = c, trial, res, True
+        if fan and pass_no == 0:
+            # a fan level that only pays off as a whole (coming down from a wrong 100 %, for
+            # instance) is never found block by block: every single block pays the move penalty
+            # at its borders. So try, for ALL blocks at once, the need-based base pattern and
+            # every constant level - exactly like the global sup / shift moves above.
+            base_blocks = np.asarray(fan["base"])[[min(b * bl, N - 1) for b in range(nb)]]
+            for cand in [base_blocks] + [np.full(nb, float(L)) for L in fan["levels"]]:
+                trial = {k: a.copy() for k, a in dec.items()}
+                trial["fan"] = np.array(cand, float)
+                if np.allclose(trial["fan"], dec["fan"]):
+                    continue
+                res = run(arrays(trial))
+                c = total(trial, res)[0]
+                n_eval += 1
+                if c < best - 1e-5:
+                    best, dec, cur_res, changed = c, trial, res, True
         for b in range(nb):
             k0 = b * bl
             for var in order:
