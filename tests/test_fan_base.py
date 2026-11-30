@@ -113,7 +113,7 @@ def test_fan_model_uses_the_need_base():
     grid = np.arange(8) * 900.0 + time.time()
     m = app.fan_model(grid, None, time.time(), co2_model([12500.0] * 8), 1200)
     assert list(m["base"]) == [20.0] * 8
-    assert np.isnan(m["fixed"]).all()               # active mode, no override, no guard: everything free
+    assert (m["fixed"] == 20.0).all()        # active mode, no override, no guard: follows the need base
 
 
 def test_fan_model_without_co2_starts_at_the_minimum():
@@ -130,8 +130,8 @@ def test_fan_model_manual_override_fixes_the_first_hour():
     app.st["fan_override"] = time.time() + 3600
     grid = np.arange(16) * 900.0 + time.time()
     m = app.fan_model(grid, None, time.time(), co2_model([80000.0] * 16), 1200)
-    assert m["fixed"][0] == 12.0 and np.isnan(m["fixed"][-1])
-    assert (m["fixed"][:4] == 12.0).all()           # only the first hour, the rest stays free
+    assert m["fixed"][0] == 12.0 and m["fixed"][-1] == 35.0
+    assert (m["fixed"][:4] == 12.0).all()           # only the first hour, the rest follows the need base
     assert m["base"][-1] == 35.0                    # and the free steps plan on need, not on habit
 
 
@@ -141,7 +141,7 @@ def test_fan_model_shadow_holds_the_current_level():
     app.mode = lambda: "shadow"
     grid = np.arange(8) * 900.0 + time.time()
     m = app.fan_model(grid, None, time.time(), co2_model([12500.0] * 8), 1200)
-    assert (m["fixed"][:4] == 75.0).all() and np.isnan(m["fixed"][4])
+    assert (m["fixed"][:4] == 75.0).all() and m["fixed"][4] == 20.0
 
 
 if __name__ == "__main__":

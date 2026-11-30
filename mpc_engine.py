@@ -197,7 +197,8 @@ DEFAULTS = {
     # blinds as an actuator (set to null to leave them alone)
     "blinds": {"entity": "cover.blinds_cover", "zone": "living"},
     # summer: robust season switch (running-mean outdoor with hysteresis + calendar window) and
-    # non-condensing floor cooling; in summer the heating plan is vetoed (see mpc_cooling.py)
+    # non-condensing floor cooling; in summer (or hand koelen/uit) the heating plan is vetoed, with
+    # hand verwarmen/koelen/uit via input_select.mpc_cv_modus (see mpc_cooling.py)
     "cooling": {
         "climate": "climate.heating_tuya_heat_pump_local_d0xizu",      # hvac_mode heat/cool/off
         "setpoint": "number.heating_tuya_heat_pump_local_d0xizu_cooling_setpoint",
@@ -1485,9 +1486,9 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             ring.setdefault(int(t0 + LEAD_SHORT * DT), {})["co2_pred1"] = round(float(opt["res"]["C"][LEAD_SHORT]))
         for lead, key in ((LEAD_SHORT, "pred1"), (LEAD_LONG, "pred6")):
             ring.setdefault(int(t0 + lead * DT), {})[key] = nan_list(running["res"]["T"][lead, :mc.NZ])
-        if m.get("bad") or self.summer:     # the measured T of this row and the predictions stored into the
+        if m.get("bad") or self.cool_heat_veto():     # the measured T of this row and the predictions stored into the
             for r in (row, ring.setdefault(int(t0 + LEAD_SHORT * DT), {}),   # future rows are garbage; in
-                      ring.setdefault(int(t0 + LEAD_LONG * DT), {})):        # summer the plan is not applied
+                      ring.setdefault(int(t0 + LEAD_LONG * DT), {})):        # summer or a hand mode the plan is not applied
                 r["bad"] = True
         self.st["ring"] = ring
 
@@ -1500,13 +1501,15 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             if reason:
                 self.enter_fallback(reason, sp_base, sup_base)
                 mode = "fallback"
-            elif self.summer:
-                # summer: the heating plan is vetoed; cooling valves and hvac instead (mpc_cooling.py)
+            elif self.cool_heat_veto():
+                # summer or a hand mode (koelen/uit): the heating plan is vetoed; cooling valves
+                # and hvac instead (mpc_cooling.py)
                 self.summer_control(opt, ctx, m, sp_base, overridden)
                 self.write_actuators(opt)
             else:
                 self.apply(opt, sp_base, overridden)
                 self.write_actuators(opt)
+                self.cool_hand_heat_write()
         elif mode == "fallback" and self.recovered(track):
             self.st["fallback"] = None
             self.event("Fouten weer klein: MPC neemt de regeling terug over")

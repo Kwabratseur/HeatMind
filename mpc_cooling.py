@@ -15,7 +15,9 @@ Mixed into MPCEngine as CoolingMixin. Three layers:
             keeps rooms under the band rather than rescuing an overheated house). Hysteresis per zone
             around the upper comfort band, compressor protection (min run / min idle / swaps per day).
 
-In summer the heating plan is vetoed: MPC writes no heating setpoints and no supply setpoint.
+In summer (and with the hand CV mode on Koelen or Uit) the heating plan is vetoed: MPC writes no
+heating setpoints and no supply setpoint. Hand Verwarmen does the opposite: the heating plan runs
+and the work mode stays on heating, also in summer.
 Night cooling in summer runs through the fan: the optimiser already weighs ventilation heat
 removal against the upper comfort band, price and CO2, so it vents cool night air when the model
 says it pays. The tracking rows of a summer cycle are flagged "bad": the heating plan is not
@@ -50,6 +52,20 @@ COOL_DEFAULTS = {
     "persist_h": 12.0,          # a flip must still hold after this many hours
     "months": [5, 6, 7, 8, 9],   # calendar window; cooling outside these months never runs
     "sensor": "sensor.mpc_cooling",
+    # how the heat pump is actually switched: the Tuya work-mode select is the primary route (the climate
+    # entity alongside it keeps hvac_mode heat/cool/off as a best-effort fallback)
+    "work_mode": "select.tuya_heat_pump_local_d0xizu_work_mode",
+    "work_heat": "Hot Water + Heating",
+    "work_cool": "Hot Water + Cooling",
+    "work_off": "Hot Water",          # handmatig Uit: de warmtepomp doet dan alleen nog tapwater
+    # sub-dew-point cooling (convector fans): the dew point no longer blocks, the supply follows the cooling
+    # demand down to this floor; it never goes below the machine's own supply_min unless set here explicitly
+    "sub_dew_floor": 12.0,
+    "fans": None,                     # optional: entity of the convector fans (switch.* or a power sensor);
+                                      # sub-dew cooling then requires it to actually run
+    "fans_min_w": 5.0,
+    "cv_modus": "input_select.mpc_cv_modus",                      # Auto / Verwarmen / Koelen / Uit (optional)
+    "sub_dew_helper": "input_boolean.mpc_koelen_onder_dauwpunt",  # optional helper, default off
 }
 
 
@@ -76,7 +92,107 @@ class CoolingMixin:
             self.cool_cfg = None
         self.summer = bool(self.st.get("cool_summer")) if self.cool_cfg else False
         if self.cool_cfg:
+            self._cool_helper_init()
             self.log("cooling: non-condensing floor cooling armed (only in a robust summer)")
+
+    # ------------------------------------------- helpers, hand mode and sub-dew cooling
+    def _cool_helper_init(self):
+        """Lees de koelmodus-helpers eenmalig en houd ze daarna bij via events.
+
+        AppDaemon vult zijn state-cache alleen bij de start van het proces: helpers die later worden
+        aangemaakt geeft get_state() voor altijd None, terwijl listen_state gewoon werkt (hetzelfde
+        patroon als de leermodus-helpers in mpc_learn.py)."""
+        f = self.cool_cfg
+        self._cool_vals = {}
+        for eid in (f.get("cv_modus"), f.get("sub_dew_helper")):
+            if not eid:
+                continue
+            try:
+                v = self.get_state(eid)
+            except Exception:
+                v = None
+            if v not in (None, "", "unavailable", "unknown"):
+                self._cool_vals[eid] = v
+            try:
+                self.listen_state(self._cool_helper_cb, eid)
+            except Exception:
+                pass
+
+    def _cool_helper_cb(self, entity, attribute, old, new, kwargs):
+        """Live update van een koelmodus-helper (zie _cool_helper_init)."""
+        vals = getattr(self, "_cool_vals", None)
+        if vals is None:
+            return
+        if new in (None, "", "unavailable", "unknown"):
+            vals.pop(entity, None)
+        else:
+            vals[entity] = new
+
+    def cool_override(self):
+        """The hand CV mode: (modus, bron) with modus in auto/heat/cool/off; without the helper "auto".
+
+        Returns:
+            ("auto"|"heat"|"cool"|"off", "auto"|"hand"); an unknown option falls back to auto.
+        """
+        f = self.cool_cfg
+        if not f:
+            return "auto", "auto"
+        v = getattr(self, "_cool_vals", {}).get(f.get("cv_modus"))
+        if v is None:
+            return "auto", "auto"
+        return {"auto": "auto", "verwarmen": "heat", "koelen": "cool", "uit": "off"}.get(str(v).lower(), "auto"), "hand"
+
+    def cool_heat_veto(self):
+        """True when the heating plan must NOT be applied this cycle (robust summer, or hand cool/off)."""
+        ov = self.cool_override()[0]
+        if ov in ("cool", "off"):
+            return True
+        if ov == "heat":
+            return False
+        return bool(self.summer)
+
+    def sub_dew_allowed(self):
+        """(allowed, fans_ok) for cooling below the indoor dew point.
+
+        The helper must be on; when apps.yaml names a convector-fans entity, it must also actually run
+        (a switch that is on, or a power above ``fans_min_w``), otherwise the control falls back to
+        non-condensing cooling."""
+        f = self.cool_cfg
+        if not f:
+            return False, None
+        on = str(getattr(self, "_cool_vals", {}).get(f.get("sub_dew_helper")) or "off") == "on"
+        fans_ok = None
+        ent = f.get("fans")
+        if ent:
+            cur = self.get_state(ent)
+            if cur in (None, "", "unavailable", "unknown"):
+                fans_ok = False
+            elif cur == "on":
+                fans_ok = True
+            else:
+                try:
+                    fans_ok = float(cur) >= float(f.get("fans_min_w", 5.0))
+                except (TypeError, ValueError):
+                    fans_ok = cur == "on"
+        return on and fans_ok is not False, fans_ok
+
+    def cool_hand_heat_write(self):
+        """Hand heat mode: the work mode sits on heating, also in the middle of summer."""
+        if self.cool_cfg and self.cool_override()[0] == "heat":
+            self._write_hvac("heat")
+
+    def _hand_note(self, key, text, hours=6.0):
+        """One event + notification per hand-mode period (debounced like the dew-point note)."""
+        now = time.time()
+        tkey = "cool_hand_note_" + key
+        if now - self.st.get(tkey, 0) > hours * 3600:
+            self.st[tkey] = now
+            self.event(text)
+            try:
+                self.call_service("persistent_notification/create", notification_id="mpc_cooling_" + key,
+                                  title="MPC: CV-modus", message=text)
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------ season
     def season(self, t_out, now):
@@ -156,14 +272,28 @@ class CoolingMixin:
         return dew_point(t, rh)
 
     def cool_supply(self, dp):
-        """Non-condensing cooling supply temperature (°C), or None when the dew point blocks cooling."""
+        """Cooling supply temperature (°C), or None when cooling is blocked.
+
+        Without sub-dew permission the supply stays at least ``dew_margin_k`` above the indoor dew
+        point; a missing dew point, or one that would push the supply above ``supply_max``, blocks
+        cooling completely. With the sub-dew helper on (and the convector fans, when configured,
+        actually running) the dew point no longer blocks and the supply follows the cooling demand
+        down to ``sub_dew_floor``."""
         f = self.cool_cfg
+        if not f:
+            return None
+        if self.sub_dew_allowed()[0]:
+            return round(min(max(f["sub_dew_floor"], f["supply_min"]), f["supply_max"]), 1)
         if dp is None or dp + f["dew_margin_k"] > f["supply_max"] + 0.05:
             return None
         return round(min(max(dp + f["dew_margin_k"], f["supply_min"]), f["supply_max"]), 1)
 
     def summer_control(self, opt, ctx, m, sp_base, overridden):
-        """Summer branch of an active cycle: no heating writes, cooling valves and hvac instead.
+        """Cooling branch of an active cycle: no heating writes, cooling valves and hvac instead.
+
+        Runs in robust summer (hand mode auto), but also on request with the hand CV mode on
+        Koelen; hand Uit turns everything down here and returns. Hand Verwarmen never reaches this
+        branch (the engine then applies the normal heating plan).
 
         Args:
             opt: Optimiser result (unused here, kept for symmetry with ``apply``).
@@ -174,11 +304,31 @@ class CoolingMixin:
         """
         f = self.cool_cfg
         now = time.time()
-        if not f or not self.summer:
+        if not f:
             return
+        ov = self.cool_override()[0]
+        if ov == "off":
+            # handmatig Uit: geen kleppen, geen koelmodus, de warmtepomp doet alleen nog tapwater
+            dp = self.indoor_dew_point()
+            self.st["cool_valves"] = {z["id"]: False for z in self.zones}
+            self.st["cool_running"] = False
+            self.st["cool_need"] = False
+            self.st["cool_sub"] = False
+            self.st["cool_fans_ok"] = None
+            self.st["cool_dp"] = None if dp is None else round(dp, 1)
+            self.st["cool_supply"] = None
+            self._write_hvac("off")
+            self._hand_note("uit", "CV-modus staat handmatig op Uit: de warmtepomp doet alleen nog tapwater")
+            return
+        if not self.summer and ov != "cool":
+            return
+        if ov == "cool" and not self.summer:
+            self._hand_note("koelenwinter",
+                            "CV-modus staat handmatig op Koelen, buiten het zomerseizoen: op eigen verzoek")
         upper = np.asarray(ctx["upper"], float)[0]
         Tz = np.asarray(m["Tz"], float)[:mc.NC]
         dp = self.indoor_dew_point()
+        sub, fans_ok = self.sub_dew_allowed()
         supply = self.cool_supply(dp)
         blocked = supply is None
 
@@ -229,6 +379,12 @@ class CoolingMixin:
         self.st["cool_need"] = bool(need)
         self.st["cool_dp"] = None if dp is None else round(dp, 1)
         self.st["cool_supply"] = supply
+        self.st["cool_sub"] = bool(sub)
+        self.st["cool_fans_ok"] = fans_ok
+        if running and sub:
+            self._hand_note("subdew",
+                            f"Koelt onder het dauwpunt (aanvoer tot {supply:.1f} °C): "
+                            "veronderstelt draaiende ventilatoren op de convectoren")
 
         # zone setpoints: a valve opens above the room temperature (ceiling 25), other zones follow
         # the normal plan; heating never comes from the heat pump in summer (hvac cool or off)
@@ -252,47 +408,79 @@ class CoolingMixin:
                 self.call_service("number/set_value", entity_id=f["setpoint"], value=supply)
 
     def _write_hvac(self, hvac):
-        """Switch the heat pump climate mode when the entity is available."""
+        """Switch the heat pump to heating, cooling or off.
+
+        The Tuya work-mode select is the primary route: the climate entity beside it is often
+        unavailable, while the select keeps working. The climate entity stays in as a best-effort
+        second route; True is returned as soon as one route could write (False: both unavailable)."""
         f = self.cool_cfg
-        if not f or not f.get("climate"):
+        if not f:
             return False
-        cur = self.get_state(f["climate"])
-        if cur in (None, "unavailable", "unknown"):
-            return False
-        if cur != hvac:
-            self.written[f["climate"]] = (hvac, time.time())
-            self.call_service("climate/set_hvac_mode", entity_id=f["climate"], hvac_mode=hvac)
-        return True
+        target = {"heat": f.get("work_heat"), "cool": f.get("work_cool"), "off": f.get("work_off")}.get(hvac)
+        ok = False
+        sel = f.get("work_mode")
+        if sel and target:
+            cur = self.get_state(sel)
+            if cur not in (None, "", "unavailable", "unknown"):
+                ok = True
+                if cur != target:
+                    self.written[sel] = (target, time.time())
+                    self.call_service("select/select_option", entity_id=sel, option=target)
+                    self.event(f"Warmtepomp work mode: {cur} -> {target}")
+        clim = f.get("climate")
+        if clim:
+            cur = self.get_state(clim)
+            if cur not in (None, "", "unavailable", "unknown"):
+                ok = True
+                if cur != hvac:
+                    self.written[clim] = (hvac, time.time())
+                    self.call_service("climate/set_hvac_mode", entity_id=clim, hvac_mode=hvac)
+        return ok
 
     # ------------------------------------------------------------------ publish
     def publish_cooling(self):
-        """sensor.mpc_cooling: what the summer module is doing and why."""
+        """sensor.mpc_cooling: what the summer module is doing and why (dew point also in winter)."""
         f = self.cool_cfg
         if not f:
             return
         s = f.get("sensor") or "sensor.mpc_cooling"
         st = self.st
-        if not self.summer:
-            state = "winter"
+        ov, bron = self.cool_override()
+        dp = st.get("cool_dp")
+        if dp is None:
+            dp = self.indoor_dew_point()
+            dp = None if dp is None else round(dp, 1)
+        if ov == "off":
+            state = "uit (hand)"
+        elif ov == "heat" or (ov == "auto" and not self.summer):
+            state = "verwarmen (hand)" if ov == "heat" else "winter"
         elif st.get("cool_running"):
-            state = "koelt"
+            state = "koelt (onder dauwpunt)" if st.get("cool_sub") else "koelt"
         elif st.get("cool_need"):
             state = "dauwpunt-blokkade"
         elif any((st.get("cool_valves") or {}).values()):
             state = "wacht op compressor"
-        else:
+        elif self.summer:
             state = "zomer (geen vraag)"
+        else:
+            state = "koelen (hand, geen vraag)"
         trm = getattr(self, "cool_trm", None)
         attrs = {
             "friendly_name": "MPC koelmodus", "icon": "mdi:snowflake-thermometer",
             "season": "zomer" if self.summer else "winter",
             "trm": None if trm is None else round(float(trm), 1),
-            "dauwpunt": st.get("cool_dp"),
+            "dauwpunt": dp,
             "supply_target": st.get("cool_supply"),
             "kleppen": st.get("cool_valves") or {},
             "wissels_vandaag": (st.get("cool_swaps") or {}).get("n"),
             "zomer_sinds": None if not st.get("cool_flip_t") else int(st["cool_flip_t"]),
-            "uitleg": "zomer = verwarming gepauzeerd; koelt alleen niet-condenserend, "
-                      "vloerwater minimaal 3 K boven het dauwpunt",
+            "modus": {"auto": "auto", "heat": "verwarmen", "cool": "koelen", "off": "uit"}[ov],
+            "modus_bron": bron,
+            "sub_dew": bool(st.get("cool_sub")),
+            "fans_ok": st.get("cool_fans_ok"),
+            "uitleg": "handmodus via input_select.mpc_cv_modus (verwarmen/koelen/uit); "
+                      "koelen onder het dauwpunt alleen met input_boolean.mpc_koelen_onder_dauwpunt "
+                      "aan (en draaiende convector-ventilatoren); zonder die toestemming koelt MPC "
+                      "niet-condenserend, vloerwater minimaal 3 K boven het dauwpunt",
         }
         self.set_state(s, state=state, attributes=attrs)

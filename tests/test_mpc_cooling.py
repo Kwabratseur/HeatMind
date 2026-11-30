@@ -40,7 +40,7 @@ class FakeBase:
         self.services.append((service, kw))
 
     def set_state(self, eid, state, attributes=None):
-        self.states[eid] = {"state": state}
+        self.states[eid] = {"state": state, "attributes": attributes or {}}
 
     def run_in(self, cb, delay, **kw):
         self.timers.append(("in", delay, cb, kw))
@@ -260,6 +260,139 @@ def test_publish_fan_sp():
     print("test_publish_fan_sp: ok")
 
 
+def test_cool_override_and_veto():
+    # no helper: always auto, the season decides
+    app = FakeCool()
+    app.summer = False
+    assert app.cool_override() == ("auto", "auto")
+    assert app.cool_heat_veto() is False
+    app.summer = True
+    assert app.cool_heat_veto() is True
+    # the helper decides; unknown or Dutch options are mapped
+    for val, want in [("Auto", "auto"), ("Koelen", "cool"), ("Uit", "off"),
+                      ("verwarmen", "heat"), ("onbekend", "auto")]:
+        app = FakeCool(states={"input_select.mpc_cv_modus": val})
+        app.summer = False
+        assert app.cool_override() == (want, "hand"), val
+        assert app.cool_heat_veto() == (want in ("cool", "off")), val
+    # hand Verwarmen beats even the summer veto
+    app = FakeCool(states={"input_select.mpc_cv_modus": "Verwarmen"})
+    app.summer = True
+    assert app.cool_heat_veto() is False
+    assert app.cool_hand_heat_write() is None            # just writes, no crash
+    print("test_cool_override_and_veto: ok")
+
+
+def test_sub_dew_and_fans_interlock():
+    # helper off: the dew point blocks as before
+    app = FakeCool(states={"input_boolean.mpc_koelen_onder_dauwpunt": "off"})
+    hot = mcc.dew_point(23.0, 85.0)                      # > 20 °C: impossible without fans
+    assert app.sub_dew_allowed() == (False, None)
+    assert app.cool_supply(hot) is None
+    # helper on without a fans entity: allowed, the supply follows the demand to the floor
+    app = FakeCool(states={"input_boolean.mpc_koelen_onder_dauwpunt": "on"})
+    assert app.sub_dew_allowed() == (True, None)
+    assert app.cool_supply(hot) == 12.0
+    assert app.cool_supply(None) == 12.0
+    # with a fans entity: it has to actually run
+    app = FakeCool(states={"input_boolean.mpc_koelen_onder_dauwpunt": "on"}, cool={"fans": "switch.convectoren"})
+    app.states["switch.convectoren"] = "on"
+    assert app.sub_dew_allowed() == (True, True)
+    assert app.cool_supply(hot) == 12.0
+    app.states["switch.convectoren"] = "off"
+    assert app.sub_dew_allowed() == (False, False)
+    assert app.cool_supply(hot) is None                 # falls back to non-condensing
+    app.states["switch.convectoren"] = "8.0"            # a power sensor above fans_min_w
+    assert app.sub_dew_allowed() == (True, True)
+    app.states["switch.convectoren"] = "3.0"            # below it
+    assert app.sub_dew_allowed() == (False, False)
+    app.states["switch.convectoren"] = "unavailable"
+    assert app.sub_dew_allowed() == (False, False)
+    print("test_sub_dew_and_fans_interlock: ok")
+
+
+def test_write_hvac_via_select():
+    # climate unavailable, select available: the select is the real switch
+    app = FakeCool(states={"select.tuya_heat_pump_local_d0xizu_work_mode": "Hot Water + Heating",
+                           "climate.heating_tuya_heat_pump_local_d0xizu": "unavailable"})
+    assert app._write_hvac("cool") is True
+    assert ("select/select_option", {"entity_id": "select.tuya_heat_pump_local_d0xizu_work_mode",
+                                     "option": "Hot Water + Cooling"}) in app.services
+    assert any("work mode" in e for e in app.events)
+    # heat and off map to their own work modes
+    app2 = FakeCool(states={"select.tuya_heat_pump_local_d0xizu_work_mode": "Hot Water + Cooling"})
+    assert app2._write_hvac("heat") is True
+    assert ("select/select_option", {"entity_id": "select.tuya_heat_pump_local_d0xizu_work_mode",
+                                     "option": "Hot Water + Heating"}) in app2.services
+    assert app2._write_hvac("off") is True
+    assert ("select/select_option", {"entity_id": "select.tuya_heat_pump_local_d0xizu_work_mode",
+                                     "option": "Hot Water"}) in app2.services
+    # both unavailable: no write at all
+    app3 = FakeCool(states={"climate.heating_tuya_heat_pump_local_d0xizu": "unavailable"})
+    assert app3._write_hvac("cool") is False
+    # no duplicate write when the select already sits on the target
+    app4 = FakeCool(states={"select.tuya_heat_pump_local_d0xizu_work_mode": "Hot Water + Cooling"})
+    assert app4._write_hvac("cool") is True
+    assert app4.services == []
+    print("test_write_hvac_via_select: ok")
+
+
+def test_publish_winter_with_dew_point():
+    app = FakeCool(states={"sensor.average_air_temperature": "22.0", "sensor.average_house_humidity": "50"})
+    app.summer = False
+    app.publish_cooling()
+    s = app.states["sensor.mpc_cooling"]
+    assert s["state"] == "winter"
+    assert 10.5 < s["attributes"]["dauwpunt"] < 11.5    # dew point of 22 °C / 50 %: now also in winter
+    assert s["attributes"]["modus"] == "auto" and s["attributes"]["modus_bron"] == "auto"
+    assert s["attributes"]["sub_dew"] is False and s["attributes"]["fans_ok"] is None
+    # hand modes show up in the state and attributes
+    app = FakeCool(states={"input_select.mpc_cv_modus": "Koelen"})
+    app.summer = False
+    app.publish_cooling()
+    s = app.states["sensor.mpc_cooling"]
+    assert s["state"] == "koelen (hand, geen vraag)"
+    assert s["attributes"]["modus"] == "koelen" and s["attributes"]["modus_bron"] == "hand"
+    app = FakeCool(states={"input_select.mpc_cv_modus": "Uit"})
+    app.publish_cooling()
+    assert app.states["sensor.mpc_cooling"]["state"] == "uit (hand)"
+    print("test_publish_winter_with_dew_point: ok")
+
+
+def test_summer_control_hand_modes():
+    # hand Uit in winter: everything off except hot water, with a one-time note
+    app = FakeCool(states={"input_select.mpc_cv_modus": "Uit",
+                           "select.tuya_heat_pump_local_d0xizu_work_mode": "Hot Water + Heating"})
+    app.summer = False
+    ctx = {"upper": np.array([[25.5, 25.5]])}
+    app.summer_control(None, ctx, {"Tz": np.array([26.0, 26.0])}, np.array([[20.0, 20.0]]), np.zeros(2, bool))
+    assert app.st["cool_valves"] == {"living": False, "bedroom": False}
+    assert app.st["cool_running"] is False and app.st["cool_need"] is False
+    assert ("select/select_option", {"entity_id": "select.tuya_heat_pump_local_d0xizu_work_mode",
+                                     "option": "Hot Water"}) in app.services
+    assert any("handmatig op Uit" in e for e in app.events)
+    assert not any(s == "climate/set_temperature" for s, kw in app.services)   # no valve writes
+    # hand Koelen in winter: the cooling regime runs on request, with a one-time note
+    app2 = FakeCool(states={"input_select.mpc_cv_modus": "Koelen",
+                            "select.tuya_heat_pump_local_d0xizu_work_mode": "Hot Water + Heating",
+                            "sensor.average_air_temperature": "22.0",
+                            "sensor.average_house_humidity": "50",
+                            "climate.living": {"state": "25.1", "temperature": 25.0},
+                            "climate.bedroom": {"state": "23.0", "temperature": 19.0}})
+    app2.summer = False
+    app2.st["cool_off_t"] = 0
+    app2.summer_control(None, ctx, {"Tz": np.array([25.1, 23.0])}, np.array([[20.0, 19.0]]), np.zeros(2, bool))
+    assert app2.st["cool_running"] is True and app2.st["cool_valves"]["living"] is True
+    assert ("select/select_option", {"entity_id": "select.tuya_heat_pump_local_d0xizu_work_mode",
+                                     "option": "Hot Water + Cooling"}) in app2.services
+    assert any("buiten het zomerseizoen" in e for e in app2.events)
+    # a second cycle does not repeat the notes (6 h debounce)
+    n = len([e for e in app2.events if "buiten het zomerseizoen" in e])
+    app2.summer_control(None, ctx, {"Tz": np.array([25.1, 23.0])}, np.array([[20.0, 19.0]]), np.zeros(2, bool))
+    assert len([e for e in app2.events if "buiten het zomerseizoen" in e]) == n
+    print("test_summer_control_hand_modes: ok")
+
+
 if __name__ == "__main__":
     test_season_hysteresis()
     test_season_calendar_window()
@@ -272,4 +405,9 @@ if __name__ == "__main__":
     test_floor_triggers_and_soft_demand()
     test_floor_respects_manual_override()
     test_publish_fan_sp()
-    print("11/11 ok")
+    test_cool_override_and_veto()
+    test_sub_dew_and_fans_interlock()
+    test_write_hvac_via_select()
+    test_publish_winter_with_dew_point()
+    test_summer_control_hand_modes()
+    print("16/16 ok")
