@@ -1495,7 +1495,7 @@ function renderSources() {
   n.style.color = s && s.state !== "ok" ? C("bad") : "";
 }
 
-// ---------- apparaten-leermodus: welke apparaten verwarmen welke kamer (live + accepteer/verwerp)
+// ---------- apparaten-leermodus: welke apparaten welke kamer verwarmen of koelen (live + accepteer/verwerp)
 function corrCmd(data, label, btn) {
   const h = hass();
   if (!h) { toast("Bedienen werkt alleen binnen het HA-dashboard", "err"); return; }
@@ -1524,7 +1524,9 @@ function renderAppliances() {
   const props = a.proposals || [], acc = a.accepted || {};
   const gain = z => { const g = h.states["sensor.hf_gain_electric_" + z]; return g && isFinite(parseFloat(g.state)) ? num(parseFloat(g.state), 0) : null; };
   let rows = props.map(p => `<li><time style="min-width:0;flex:1">${p.appliance} → ${zl(p.zone)}<br>` +
-    `<span style="color:${C("mute")};font-size:11px">${num(p.delta_k, 2)} K warmer als hij aan staat (${p.window}, t=${num(p.t, 1)}, gem. ${num(p.mean_w, 0)} W)</span></time>` +
+    `<span style="color:${C("mute")};font-size:11px">${p.delta_k >= 0 ? "▲" : "▼"} ${num(Math.abs(p.delta_k), 2)} K ` +
+    `${p.delta_k >= 0 ? "warmer" : "kouder"} als hij aan staat (${p.window}, t=${num(p.t, 1)}` +
+    `${p.kind === "switch" ? ", schakelaar" : `, gem. ${num(p.mean_w, 0)} W`})</span></time>` +
     `<span><button class="chip act" data-cmd="accept" data-appliance="${p.appliance}" data-zone="${p.zone}">accepteer</button> ` +
     `<button class="chip" data-cmd="reject" data-appliance="${p.appliance}" data-zone="${p.zone}">verwerp</button></span></li>`).join("");
   rows += Object.entries(acc).map(([ap, z]) => `<li><time style="min-width:0;flex:1">${ap} → ${zl(z)}<br>` +

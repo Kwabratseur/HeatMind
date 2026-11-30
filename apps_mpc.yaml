@@ -140,16 +140,21 @@ mpc_updater:
 #     bedroom: [sensor.bedroom_aht_temperature, 1.759, 0.5522, -0.0907]
 
 # Apparaten-leermodus (aparte leermodus, 29-11-2026): kijkt automatisch naar alle elektrische
-# apparaten in huis en leert welke kamer elk apparaat opwarmt. Meet per apparaat-zonepaar het
+# apparaten in huis en leert welke kamer elk apparaat VERWARMT of KOELT (30-11-2026: ook de
+# koelende richting: ventilator, afzuigkap, raam/deur-contact). Meet per apparaat-zonepaar het
 # aan/uit-contrast van het kamertemperatuuroverschot t.o.v. het huisgemiddelde (nachtvenster
-# eerst, t-toets, alleen de verwarmende richting) en doet daarvoorstellen: accepteren/verwerpen
+# eerst, t-toets; per apparaat telt alleen de richting van de sterkste zone, spiegelzones van
+# het huisgemiddelde worden onderdrukt) en doet daarvoorstellen: accepteren/verwerpen
 # doet de gebruiker met een HA-event "mpc_corr" (Ontwikkelaarstools > Events):
 #   {"cmd": "accept", "appliance": "apollo", "zone": "attic"}   (of reject / reset / scan / list)
 # Geaccepteerde koppelingen publiceren live electrische warmtewinst per kamer:
 # sensor.hf_gain_electric_<zone> (EMA τ=1 u) + sensor.mpc_appliance_correlations; nieuwe
 # voorstellen geven één persistente notificatie. Discovery vindt vermogensensoren zelf
-# (device_class power, W, minus PV/meters/verwarming/planner); eigen namen of extra apparaten
-# in apps.yaml. Data: <state_dir>/appliances.jsonl (5-min, 30 dagen).
+# (device_class power, W) én schakelaars (binary_sensor device_class opening, switch.*; minus
+# PV/meters/verwarming/planner); eigen namen of extra apparaten in apps.yaml. Een geaccepteerde
+# schakelaar-koppeling is richting-metadata (net-effect in het model komt in fase 3): alleen
+# echte vermogensensoren tellen mee als elektrische warmtegift.
+# Data: <state_dir>/appliances.jsonl (5-min, 30 dagen).
 mpc_appliances:
   module: mpc_appliances
   class: ApplianceLearning

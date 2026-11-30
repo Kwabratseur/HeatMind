@@ -52,7 +52,7 @@ def make_app(tmp, args=None):
     args = dict(args or {})
     args["state_dir"] = tmp
     args["discover"] = False
-    args["appliances"] = {"warm": "sensor.warm_power"}
+    args.setdefault("appliances", {"warm": "sensor.warm_power"})
     args["zones"] = {"z1": "sensor.z1_temp", "z2": "sensor.z2_temp"}
     app = FakeApp(args)
     app.all_states = {}
@@ -86,6 +86,48 @@ def synthetic_rows():
     return rows
 
 
+def cooling_rows():
+    """A 40 W fan that runs at night and COOLS z1 (the extraction-hood case); z2 stays constant."""
+    base = datetime(2026, 11, 25, 23, 0)
+    rows = []
+    for i in range(45):                       # night, fan ON: z1 runs cool
+        t = time.mktime((base + timedelta(minutes=5 * i)).timetuple())
+        jitter = 0.04 * ((i % 5) - 2)
+        rows.append({"t": t, "p": {"vent": 40.0 + jitter},
+                     "tz": {"z1": 20.0 + jitter, "z2": 21.0 + jitter}})
+    for i in range(45):                       # night, fan OFF: z1 recovers
+        t = time.mktime((base + timedelta(minutes=5 * (45 + i))).timetuple())
+        jitter = 0.04 * ((i % 5) - 2)
+        rows.append({"t": t, "p": {"vent": 1.0},
+                     "tz": {"z1": 21.2 + jitter, "z2": 21.0 + jitter}})
+    day = datetime(2026, 11, 25, 12, 0)
+    for i in range(100):                      # day, fan OFF
+        t = time.mktime((day + timedelta(minutes=5 * i)).timetuple())
+        rows.append({"t": t, "p": {"vent": 1.0}, "tz": {"z1": 20.9, "z2": 21.0}})
+    return rows
+
+
+def switch_rows():
+    """An open window (kind switch, 1.0/0.0) that cools z1 at night."""
+    base = datetime(2026, 11, 25, 23, 0)
+    rows = []
+    for i in range(45):                       # night, window OPEN: z1 runs cool
+        t = time.mktime((base + timedelta(minutes=5 * i)).timetuple())
+        jitter = 0.04 * ((i % 5) - 2)
+        rows.append({"t": t, "p": {"raam_woonkamer": 1.0},
+                     "tz": {"z1": 20.0 + jitter, "z2": 21.0 + jitter}})
+    for i in range(45):                       # night, window CLOSED
+        t = time.mktime((base + timedelta(minutes=5 * (45 + i))).timetuple())
+        jitter = 0.04 * ((i % 5) - 2)
+        rows.append({"t": t, "p": {"raam_woonkamer": 0.0},
+                     "tz": {"z1": 21.2 + jitter, "z2": 21.0 + jitter}})
+    day = datetime(2026, 11, 25, 12, 0)
+    for i in range(100):                      # day, window closed
+        t = time.mktime((day + timedelta(minutes=5 * i)).timetuple())
+        rows.append({"t": t, "p": {"raam_woonkamer": 0.0}, "tz": {"z1": 20.9, "z2": 21.0}})
+    return rows
+
+
 def test_welch():
     a = [21.5] * 50 + [21.4] * 10
     b = [20.3] * 50 + [20.4] * 10
@@ -111,6 +153,71 @@ def test_scan_proposes_warming_room_only():
         assert all(p["zone"] == "z1" for p in s["attributes"]["proposals"])
         # a persistent notification was created for the new proposal
         assert any("persistent_notification/create" in svc for svc in app.services)
+
+
+def test_scan_proposes_cooling_room_only():
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, args={"appliances": {"vent": "sensor.vent_power"}})
+        write_log(os.path.join(tmp, "appliances.jsonl"), cooling_rows())
+        app.scan(None)
+        s = app.states["sensor.mpc_appliance_correlations"]
+        assert "1 voorstellen" in s["state"], s["state"]
+        p = s["attributes"]["proposals"][0]
+        assert p["appliance"] == "vent" and p["zone"] == "z1"
+        assert p["delta_k"] <= -0.25, p                # the cooling direction is a proposal too
+        assert p["dir"] == "koel", p
+        # the attribute text and the notification mention the direction
+        assert "koelt" in s["attributes"]["vent->z1"], s["attributes"]["vent->z1"]
+        assert any("koelt" in str(kw) for svc, kw in app.services if "create" in svc), app.services
+
+
+def test_switch_kind_discovery_record_scan():
+    with tempfile.TemporaryDirectory() as tmp:
+        args = {"state_dir": tmp, "discover": True, "appliances": {},
+                "zones": {"z1": "sensor.z1_temp", "z2": "sensor.z2_temp"}}
+        app = FakeApp(args)
+        app.all_states = {
+            "binary_sensor.raam_woonkamer_contact": "off",
+            "switch.afzuigkap": "off",
+            "switch.heat_pump_pompje": "on",            # excluded: the heating itself
+            "sensor.humidity_thing": "55"}
+        app.all_attrs = {
+            "binary_sensor.raam_woonkamer_contact": {"device_class": "opening",
+                                                     "friendly_name": "Raam woonkamer"},
+            "switch.afzuigkap": {"friendly_name": "Afzuigkap"},
+            "switch.heat_pump_pompje": {"friendly_name": "Warmtepomp pompje"},
+            "sensor.humidity_thing": {"device_class": "humidity", "unit_of_measurement": "%"}}
+        app.initialize()
+        assert app.appliances == {"raam_woonkamer": "binary_sensor.raam_woonkamer_contact",
+                                  "afzuigkap": "switch.afzuigkap"}, app.appliances
+        assert app.kinds == {"raam_woonkamer": "switch", "afzuigkap": "switch"}, app.kinds
+        # record: on/open -> 1.0, closed -> 0.0, unavailable -> no sample at all
+        app.all_states = {"binary_sensor.raam_woonkamer_contact": "on",
+                           "switch.afzuigkap": "unavailable",
+                           "sensor.z1_temp": "20", "sensor.z2_temp": "21"}
+        app.record(None)
+        row = json.loads(open(os.path.join(tmp, "appliances.jsonl")).readlines()[-1])
+        assert row["p"] == {"raam_woonkamer": 1.0}, row
+        app.all_states["binary_sensor.raam_woonkamer_contact"] = "off"
+        app.record(None)
+        row = json.loads(open(os.path.join(tmp, "appliances.jsonl")).readlines()[-1])
+        assert row["p"] == {"raam_woonkamer": 0.0}, row
+        # scan: the open window cools z1 -> a proposal with kind switch, no p95 threshold
+        app.appliances = {"raam_woonkamer": "binary_sensor.raam_woonkamer_contact"}
+        app.kinds = {"raam_woonkamer": "switch"}
+        write_log(os.path.join(tmp, "appliances.jsonl"), switch_rows())
+        app.scan(None)
+        s = app.states["sensor.mpc_appliance_correlations"]
+        assert "1 voorstellen" in s["state"], s["state"]
+        p = s["attributes"]["proposals"][0]
+        assert p["kind"] == "switch" and p["p95_w"] is None and p["dir"] == "koel", p
+        # an accepted switch link publishes NO electric gain (that is fase 3 metadata)
+        app.on_corr("mpc_corr", {"cmd": "accept", "appliance": "raam_woonkamer", "zone": "z1"}, None)
+        app.all_states["binary_sensor.raam_woonkamer_contact"] = "on"
+        app.record(None)
+        assert "sensor.hf_gain_electric_z1" not in app.states
+        # the accept event text mentions the cooling direction
+        assert any("koelt 'z1'" in str(kw) for svc, kw in app.services if "logbook" in svc), app.services
 
 
 def test_scan_too_little_data():

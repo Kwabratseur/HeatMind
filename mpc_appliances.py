@@ -13,11 +13,11 @@ How it works, per appliance and per zone, on its own 5-minute log (appliances.js
                     separately for night (23:00-07:00, the clean window: no sun, little heating)
                     and day; the night value wins when both exist.
   r_dt            = corr(appliance power, excess change over the next 30 min)
-A pair becomes a PROPOSAL when the room runs at least 0.25 K warmer with the appliance on
-(positive direction only: the excess over the house mean is zero-sum, so one room warming shows
-up as the others cooling), |t| >= 3, and there are enough on- and off-samples. Correlation is
-not attribution: a desk lamp "correlates" with the bedroom because both follow the sun. That is
-why proposals are only applied after the user accepts them.
+A pair becomes a PROPOSAL when the room runs at least 0.25 K warmer OR COOLER with the appliance
+on (|contrast| in K, both directions: a fan, an extraction hood or an open window COOLS a room),
+|t| >= 3, and there are enough on- and off-samples. Correlation is not attribution: a desk lamp
+"correlates" with the bedroom because both follow the sun. That is why proposals are only applied
+after the user accepts them.
 
 Controls (HA event "mpc_corr", so the engine's own "mpc_command" stays untouched):
   {"cmd": "scan"}                                        re-run the analysis now
@@ -31,9 +31,14 @@ Published:
   sensor.hf_gain_electric_<zone>      accepted appliances' live power per zone (EMA, τ = 1 h)
   persistent notification             new proposals (created once per change, dismissed when none)
 
-Auto-discovery: at startup every sensor with device_class power and unit W is a candidate, minus
-the exclude patterns (PV, grid, meters, heat pump, forecasts, planner templates, radiators = the
-heating itself). Extra or renamed appliances go in apps.yaml; discovery never removes config.
+Auto-discovery: at startup every sensor with device_class power and unit W is a candidate, plus
+every binary_sensor with device_class opening (window/door switches) and every switch.* entity,
+minus the exclude patterns (PV, grid, meters, heat pump, forecasts, planner templates, radiators =
+the heating itself). Extra or renamed appliances go in apps.yaml; discovery never removes config.
+Power sensors have kind "power" (a real wattage); switches and opening sensors have kind "switch"
+(recorded as 1.0 when on/open, 0.0 when closed): a state switch that cools a room, exactly the
+device class the direction analysis is looking for. Accepted switch links are metadata for the
+engine integration (phase 3): the published per-zone gains stay electric watts.
 """
 import json
 import math
@@ -98,6 +103,9 @@ class ApplianceLearning(hass.Hass):
         self.zones = self.args.get("zones") or DEFAULT_ZONES
         self.cfg_appliances = self.args.get("appliances") or {}
         self.appliances = dict(self.cfg_appliances)
+        self.kinds = {name: ("switch" if str(eid).split(".")[0] in
+                             ("switch", "binary_sensor", "input_boolean") else "power")
+                      for name, eid in self.appliances.items()}
         self.decisions = self._load_decisions()          # {"appliance:zone": "accepted"/"rejected"}
         self._ema = {}
         self._notified = None
@@ -113,14 +121,18 @@ class ApplianceLearning(hass.Hass):
 
     # ------------------------------------------------------------------ discovery
     def _discover(self):
-        """Add every plausible power sensor to the appliance list (config entries win, never removed)."""
+        """Add every plausible appliance to the list (config entries win, never removed).
+
+        Power sensors (device_class power, unit W), opening sensors (binary_sensor with
+        device_class opening: a window or door) and plain switch.* entities are candidates,
+        minus the exclude patterns."""
         try:
             all_states = self.get_state() or {}
         except Exception as err:
             self.log(f"discovery skipped, get_state failed: {err!r}", level="WARNING")
             return
         for eid in sorted(all_states):
-            if not eid.startswith("sensor.") or eid in self.appliances.values():
+            if eid in self.appliances.values():
                 continue
             if any(p in eid for p in EXCLUDE) or any(e in self.zones.values() for e in (eid,)):
                 continue
@@ -130,21 +142,38 @@ class ApplianceLearning(hass.Hass):
                 continue
             unit = (attrs or {}).get("unit_of_measurement")
             device_class = (attrs or {}).get("device_class")
-            if device_class == "power" and unit in ("W", "w"):
-                name = re.sub(r"[^a-z0-9]+", "_",
-                              ((attrs or {}).get("friendly_name") or eid[7:]).lower()) \
-                    .strip("_").replace("sensor_", "")
-                self.appliances[name] = eid
+            if eid.startswith("sensor.") and device_class == "power" and unit in ("W", "w"):
+                kind = "power"
+            elif eid.startswith("binary_sensor.") and device_class == "opening":
+                kind = "switch"
+            elif eid.startswith("switch."):
+                kind = "switch"
+            else:
+                continue
+            name = re.sub(r"[^a-z0-9]+", "_",
+                          ((attrs or {}).get("friendly_name") or eid.split(".", 1)[1]).lower()) \
+                .strip("_").replace("sensor_", "")
+            self.appliances[name] = eid
+            self.kinds[name] = kind
 
     # ------------------------------------------------------------------ recording
     def record(self, kwargs):
-        """Sample every appliance power and zone temperature and append one line to the log."""
+        """Sample every appliance power and zone temperature and append one line to the log.
+
+        Power appliances record their wattage; switches and opening sensors record 1.0 when
+        on/open and 0.0 when closed (an unavailable switch records nothing at all)."""
         try:
             powers, temps = {}, {}
             for name, eid in self.appliances.items():
-                v = self.num(eid)
-                if v is not None:
-                    powers[name] = v
+                if self.kinds.get(name, "power") == "switch":
+                    st = self.get_state(eid)
+                    if st in (None, "", "unavailable", "unknown"):
+                        continue
+                    powers[name] = 1.0 if st in ("on", "open") else 0.0
+                else:
+                    v = self.num(eid)
+                    if v is not None:
+                        powers[name] = v
             for zone, eid in self.zones.items():
                 v = self.num(eid)
                 if v is not None:
@@ -243,27 +272,35 @@ class ApplianceLearning(hass.Hass):
                 ok = np.isfinite(power)
                 if ok.sum() < 4 * MIN_ON:
                     continue
-                p95 = float(np.nanpercentile(power, 95))
-                if p95 < MIN_W:
-                    continue
-                on_all = ok & (power >= max(0.4 * p95, MIN_W))
-                off_all = ok & (power <= max(0.15 * p95, 5.0))
+                kind = self.kinds.get(name, "power")
+                if kind == "power":
+                    p95 = float(np.nanpercentile(power, 95))
+                    if p95 < MIN_W:
+                        continue
+                    on_all = ok & (power >= max(0.4 * p95, MIN_W))
+                    off_all = ok & (power <= max(0.15 * p95, 5.0))
+                else:       # a switch: 1.0 = on/open, 0.0 = closed, no minimum power to check
+                    p95 = None
+                    on_all = ok & (power >= 0.5)
+                    off_all = ok & (power <= 0.5)
                 if on_all.sum() < MIN_ON or off_all.sum() < MIN_ON:
                     continue  # always-on or never-on: no contrast to measure
                 for z in temp:
                     ex = temp[z] - mean_t
                     pair_ok = ok & np.isfinite(ex)
-                    res = {"appliance": name, "zone": z, "p95_w": round(p95, 1),
+                    res = {"appliance": name, "zone": z, "kind": kind,
+                           "p95_w": None if p95 is None else round(p95, 1),
                            "mean_w": round(float(np.nanmean(power)), 1),
-                           "delta_k": None, "t": None, "window": None, "n_on": 0, "n_off": 0}
+                           "delta_k": None, "dir": None, "t": None, "window": None, "n_on": 0, "n_off": 0}
                     for label, mask in (("nacht", night), ("dag", ~night)):
                         on_m, off_m = pair_ok & on_all & mask, pair_ok & off_all & mask
                         if on_m.sum() < MIN_ON or off_m.sum() < MIN_ON:
                             continue
                         delta, t_stat = self._welch(ex[on_m], ex[off_m])
                         if math.isfinite(delta):
-                            res.update(delta_k=round(delta, 2), t=round(t_stat, 1),
-                                       window=label, n_on=int(on_m.sum()), n_off=int(off_m.sum()))
+                            res.update(delta_k=round(delta, 2), dir="warm" if delta >= 0 else "koel",
+                                       t=round(t_stat, 1), window=label,
+                                       n_on=int(on_m.sum()), n_off=int(off_m.sum()))
                             break
                     results[f"{name}:{z}"] = res
             self._publish(proposals=results, info=None)
@@ -283,7 +320,9 @@ class ApplianceLearning(hass.Hass):
         elif cmd == "accept" and name in self.appliances and zone in self.zones:
             self.decisions[key] = "accepted"
             self._save_decisions()
-            self.event_log(f"Apparaat-koppeling geaccepteerd: {name} verwarmt '{zone}'")
+            res = (getattr(self, "_results", {}) or {}).get(key) or {}
+            richt = "koelt" if res.get("dir") == "koel" else "verwarmt"
+            self.event_log(f"Apparaat-koppeling geaccepteerd: {name} {richt} '{zone}'")
             self._publish(proposals=getattr(self, "_results", {}), info=None)
             self._publish_gains(self._live_powers())
         elif cmd == "reject" and name in self.appliances and zone in self.zones:
@@ -345,12 +384,25 @@ class ApplianceLearning(hass.Hass):
         accepted = {k.split(":")[0]: k.split(":")[1] for k, v in self.decisions.items()
                     if v == "accepted"}
         proposed = []
+        qualifying = {}
         for key, res in proposals.items():
-            if self.decisions.get(key) == "rejected" or res.get("delta_k") is None:
+            if res.get("delta_k") is None:
                 continue
-            if self.decisions.get(key) != "accepted" and res["delta_k"] >= DELTA_K \
-                    and abs(res["t"] or 0) >= T_STAT:
-                proposed.append(res)
+            if abs(res["delta_k"]) >= DELTA_K and abs(res["t"] or 0) >= T_STAT:
+                qualifying.setdefault(res["appliance"], []).append(res)
+        for name, rs in qualifying.items():
+            # the excess over the house mean is zero-sum: one zone warming shows up as the others
+            # "cooling". Per appliance only the direction of the STRONGEST zone is proposed
+            # (also when that pair is already accepted or rejected); opposite-direction mirrors
+            # are an artefact of the mean, not a real effect.
+            lead = max(rs, key=lambda r: (abs(r["delta_k"]), abs(r["t"] or 0)))
+            warm = lead["delta_k"] >= 0
+            for res in rs:
+                key = f"{res['appliance']}:{res['zone']}"
+                if self.decisions.get(key) in ("rejected", "accepted"):
+                    continue
+                if (res["delta_k"] >= 0) == warm:
+                    proposed.append(res)
         proposed.sort(key=lambda r: -abs((r["delta_k"] or 0) * (r["t"] or 0)))
         state = info or f"{len(proposed)} voorstellen · {len(accepted)} geaccepteerd"
         attrs = {
@@ -360,8 +412,10 @@ class ApplianceLearning(hass.Hass):
             "how_to": "event mpc_corr: {cmd: accept|reject|scan|list|reset, appliance, zone}"}
         for key, res in proposals.items():
             if res.get("delta_k") is not None:
+                richt = "verwarmt" if res["delta_k"] >= 0 else "koelt"
                 attrs[f"{res['appliance']}->{res['zone']}"] = (
-                    f"{self.decisions.get(key, 'voorgesteld')}: Δ{res['delta_k']} K, t={res['t']}")
+                    f"{self.decisions.get(key, 'voorgesteld')}: {richt} {res['delta_k']:+.2f} K, "
+                    f"t={res['t']}")
         self.set_state("sensor.mpc_appliance_correlations", state=state, attributes=attrs)
         if bool(proposed) != bool(getattr(self, "_notified", False)):
             self._notify(bool(proposed), proposed)
@@ -371,7 +425,8 @@ class ApplianceLearning(hass.Hass):
         self._notified = active
         try:
             if active:
-                lines = [f"• {r['appliance']} -> {r['zone']}: {r['delta_k']:+.2f} K "
+                lines = [f"• {r['appliance']} -> {r['zone']}: "
+                         f"{'verwarmt' if r['delta_k'] >= 0 else 'koelt'} {r['delta_k']:+.2f} K "
                          f"(t={r['t']}, {r.get('window', '')}, gem. {r['mean_w']:.0f} W)"
                          for r in proposed[:5]]
                 self.call_service("persistent_notification/create",
@@ -414,6 +469,8 @@ class ApplianceLearning(hass.Hass):
         self._gain_zones = set()
         per_zone = {}
         for name, zone in accepted.items():
+            if self.kinds.get(name, "power") != "power":
+                continue        # a switch or window is not an electric heat gain; fase 3 picks it up
             v = powers.get(name)
             if v is None:
                 continue
