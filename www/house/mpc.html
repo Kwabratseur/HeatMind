@@ -209,7 +209,18 @@
   </div>
   <div id="health" hidden>
     <div id="ladder" class="ladder"></div>
-    <section class="ctl"><h2>Bediening</h2>
+    <div class="cols">
+      <div><h2>Controles</h2><ul class="list checks" id="checks"></ul></div>
+      <div><h2>Entiteiten</h2><ul class="list" id="ents"></ul>
+        <p class="note">Wil je hulp bij de configuratie? Kopieer het rapport en plak het in een AI-assistent of op een forum:
+          het bevat de gemeten feiten, zodat er niet gegokt hoeft te worden.</p>
+        <button class="chip" id="copyReport">Kopieer diagnoserapport</button> <span class="note" id="copied"></span></div>
+      <div><h2>Databronnen warmtestromen</h2><ul class="list" id="sources"></ul>
+        <p class="note" id="srcNote"></p></div>
+    </div>
+  </div>
+  <div id="learn" hidden>
+    <section class="ctl"><h2>Model-leermodus</h2>
       <div class="ctlrow">
         <button class="chip act" id="cmdRefit">Fit nu</button>
         <button class="chip act" id="cmdRestore">Vorig model terugzetten</button>
@@ -226,23 +237,22 @@
         <div><h2>Leermodus &amp; autoleermodus</h2><ul class="list" id="learnlist"></ul></div>
       </div>
     </section>
-    <div class="cols">
-      <div><h2>Controles</h2><ul class="list checks" id="checks"></ul></div>
-      <div><h2>Entiteiten</h2><ul class="list" id="ents"></ul>
-        <p class="note">Wil je hulp bij de configuratie? Kopieer het rapport en plak het in een AI-assistent of op een forum:
-          het bevat de gemeten feiten, zodat er niet gegokt hoeft te worden.</p>
-        <button class="chip" id="copyReport">Kopieer diagnoserapport</button> <span class="note" id="copied"></span></div>
-      <div><h2>Databronnen warmtestromen</h2><ul class="list" id="sources"></ul>
-        <p class="note" id="srcNote"></p></div>
-      <div><h2>Apparaten-leermodus</h2><ul class="list" id="appliances"></ul>
-        <p class="note" id="appNote"></p></div>
-    </div>
+    <section class="ctl"><h2>Apparaten-leermodus &amp; ventilator-banden</h2>
+      <ul class="list" id="appliances"></ul>
+      <p class="note" id="appNote"></p>
+    </section>
   </div>
-  <div id="network" hidden>
-    <p class="note" id="netnote"></p>
-    <div class="chart" id="netwrap"></div>
+  <div id="params" hidden>
+    <p class="note" id="parnote"></p>
+    <div class="cols" style="margin-top:4px">
+      <div><h2>Weerstanden (R)</h2><table class="tbl" id="ptabR"></table>
+        <p class="note">R = 1/G in K/W; de laatste kolom is de warmtestroom nu (+ = de eerste knoop warmt de tweede op).</p></div>
+      <div><h2>Capaciteiten (C) per knoop</h2><table class="tbl" id="ptabC"></table>
+        <p class="note">C in MJ/K; τ = tijdconstante C/H in uren, ingedeeld zoals bij de prestatiebullets (licht/middel/zwaar).</p></div>
+    </div>
     <div class="cols" style="margin-top:8px">
-      <div><h2 id="selTitle">Klik op een knoop</h2><ul class="list" id="selList"></ul></div>
+      <div><h2>Sleutelgetallen model</h2><table class="tbl" id="ptabK"></table>
+        <p class="note">H_tr = transmissie (schil), H_vent = ventilatie, beide W/K; de gemeten referentie komt uit de energiemonitor.</p></div>
       <div><h2>Verloop gefitte parameters</h2><div id="phist" class="phist"></div></div>
     </div>
     <section><h2>Prestatie: waar staat dit huis?</h2>
@@ -250,6 +260,14 @@
         streepjes = eerdere fits, open rondje = opgegeven waarde (label/blad). Een energielabel zegt weinig over de schil
         omdat de installatie meetelt; de schilbanden volgen daarom de Rc-eisen per bouwperiode.</p>
       <div id="perf" class="perfgrid"></div></section>
+  </div>
+  <div id="network" hidden>
+    <p class="note" id="netnote"></p>
+    <div class="chart" id="netwrap"></div>
+    <div class="cols" style="margin-top:8px">
+      <div><h2 id="selTitle">Klik op een knoop</h2><ul class="list" id="selList"></ul>
+        <p class="note">Alle parameters, R's en C's staan in tabvorm op het tabblad Parameters.</p></div>
+    </div>
   </div>
   <div id="detail">
     <div class="bar" id="zones" aria-label="Zone"></div>
@@ -701,7 +719,7 @@ function renderOverview() {
       value: links.length, unit: "koppelingen",
       sub: links.length ? links.map(l => `${l.appliance} ${l.dir === "koel" ? "▼" : "▲"}${l.kind === "power" && l.w != null ? " " + num(l.w, 0) + " W" : ""}${l.on ? " aan" : " uit"}`).join(" · ")
         : (corr ? corr.state : "leermodus wacht op metingen"),
-      open: () => { ui.view = "health"; header(); render(); scrollTo(0, 0); } });
+      open: () => { ui.view = "learn"; header(); render(); scrollTo(0, 0); } });
   }
   const price = cat(D.past.price, D.future.price);
   card({ title: "Prijs (EnergyZero + voorspelling) en zon", value: "€ " + num(D.future.price[0], 3), unit: "/kWh nu", common, zero: true, fmt: v => num(v, 2),
@@ -1025,7 +1043,48 @@ function renderNetwork() {
   const net = rows.reduce((a, r) => a + r[1], 0);
   rows.push(["netto (opwarmen +, afkoelen −)", net]);
   $("#selList").innerHTML = rows.map(([a, v]) => `<li><time style="min-width:0;flex:1">${a}</time><span style="color:${v >= 0 ? C("plan") : C("water")};font-weight:600">${v >= 0 ? "+" : "−"}${fmtW(Math.abs(v))}</span></li>`).join("");
-  // aggregate parameter history
+}
+
+// ---------- parameters-tab: het hele RC-netwerk in tabelvorm + prestatiebullets (fase 3-uitbreiding)
+const KIND_NL = { "gevel/ramen": "gevel / ramen", "lucht-massa": "lucht-massa", "plafond": "plafond naar zolder",
+  "dak": "dak (buiten)", "binnen": "binnenmuur", "vloer/plafond": "vloer / plafond", "vloer tussen": "vloer tussen massa's",
+  "kruipruimte": "kruipruimte" };
+function netName(N, n) { return n === "out" ? "buiten" : n === "attic" ? (N.attic === false ? "dak (buiten)" : "zolder") : (N.nodes[n] || {}).name || n; }
+function renderParams() {
+  const N = D.network;
+  if (!N) {
+    $("#parnote").textContent = "Nog geen netwerkdata; wacht op de eerste kwartiercyclus.";
+    $("#ptabR").innerHTML = ""; $("#ptabC").innerHTML = ""; $("#ptabK").innerHTML = "";
+    $("#phist").innerHTML = ""; $("#perf").innerHTML = "";
+    return;
+  }
+  $("#parnote").textContent = `Alle gefitte weerstanden en capaciteiten van het RC-model, met de warmtestroom nu ` +
+    `(buiten ${num(N.T_out, 1)} °C). Hetzelfde model als op het tabblad RC-netwerk, maar dan in tabelvorm.`;
+  $("#ptabR").innerHTML = `<tr><th>verbinding</th><th>G W/K</th><th>R K/W</th><th>nu W</th></tr>` +
+    N.edges.map(e => `<tr><td>${netName(N, e.a)} → ${netName(N, e.b)}` +
+      `<br><span style="color:var(--mute);font-size:11px">${KIND_NL[e.kind] || e.kind}</span></td>` +
+      `<td>${num(e.G, e.G < 10 ? 2 : 1)}</td><td>${e.G > 0 ? num(1 / e.G, 2) : "–"}</td>` +
+      `<td style="color:${e.flow >= 0 ? C("plan") : C("water")}">${e.flow >= 0 ? "+" : "−"}${fmtW(Math.abs(e.flow))}</td></tr>`).join("");
+  const tauCls = t => t == null ? ["var(--mute)", "–"] : t < 30 ? ["var(--bad)", "licht"] : t < 80 ? ["var(--pv)", "middel"] : ["var(--price)", "zwaar"];
+  $("#ptabC").innerHTML = `<tr><th>knoop</th><th>C MJ/K</th><th>τ uur</th><th>klasse</th></tr>` +
+    N.nodes.map(nd => { const mass = String(nd.zid).startsWith("mass"), [col, lab] = tauCls(nd.tau_h);
+      return `<tr><td>${nd.name}${mass ? "" : nd.controlled ? "" : " · ongestuurd"}</td>` +
+        `<td>${num(nd.C, 1)}</td><td>${num(nd.tau_h, 1)}</td><td style="color:${col}">${lab}</td></tr>`; }).join("");
+  const P = N.perf || {};
+  $("#ptabK").innerHTML = `<tr><th>sleutelgetal</th><th>waarde</th><th></th></tr>` + [
+    ["Transmissie H_tr", P.H_tr, "W/K"],
+    ["Ventilatie H_vent", P.H_vent, "W/K"],
+    ["Totaal incl. ventilatie", P.H_tot, "W/K"],
+    ["Capaciteit C (som)", P.C_MJ, "MJ/K"],
+    ["Tijdconstante τ C/H", P.tau_h, "uur"],
+    ["Gevelfactor k_env", P.k_env, "×"],
+    ["η Carnot warmtepomp", P.eta, ""],
+    ["Validatiefout 24 u", P.val, "K"],
+    ["Vloeroppervlak", P.area, "m²"],
+    ["Gemeten H (referentie)", P.h_reference, "W/K"],
+  ].map(([a, v, u]) => `<tr><td>${a}</td><td>${v != null && Math.abs(v) < 10 ? num(v, 2) : num(v, 1)}</td><td>${u}</td></tr>`).join("");
+  // verloop gefitte parameters + prestatiebullets staan sinds de Leren/Parameters-indeling hier
+  const hist = N.history || [];
   const spec = [["H_tr", "Transmissie", "W/K"], ["k_env", "Gevelfactor k", ""], ["Cz", "C lucht (gem.)", "MJ/K"], ["Cm0", "C massa bg", "MJ/K"],
     ["Cm1", "C massa verd.", "MJ/K"], ["g", "Zonfactor (som)", ""], ["kI", "Interne winst", "×"], ["eta", "η Carnot", ""], ["val", "Validatiefout", "K"]];
   $("#phist").innerHTML = "";
@@ -1039,6 +1098,12 @@ function renderNetwork() {
     $("#phist").append(box);
   }
   renderPerf(N);
+}
+
+// ---------- leren-tab: model-leermodus + apparaten-leermodus bij elkaar
+function renderLearn() {
+  renderControls();
+  renderAppliances();
 }
 
 // ---------- health: level ladder, checks with advice, entity map, copyable report
@@ -1490,7 +1555,6 @@ function renderControls() {
 }
 
 function renderHealth() {
-  renderControls();
   const lv = D.level || { level: -1, level_text: {}, level_gains: {}, next: [], entities: [] };
   $("#ladder").innerHTML = [0, 1, 2, 3, 4].map(i => `<div class="step ${i <= lv.level ? "on" : i === lv.level + 1 ? "next" : ""}">
       <b>Niveau ${i}</b>${lv.level_text[i] || ""}<br><span>${lv.level_gains[i] || ""}</span>
@@ -1508,7 +1572,6 @@ function renderHealth() {
     }
   };
   renderSources();
-  renderAppliances();
 }
 
 // ---------- databronnen: welke sensor levert de zone-temperatuur (live uit HA, niet uit mpc.json)
@@ -1538,7 +1601,7 @@ function corrCmd(data, label, btn) {
     .then(() => {
       toast("✓ " + label + " verstuurd", "ok");
       if (btn) { delete btn.dataset.busy; btn.removeAttribute("aria-disabled"); }
-      [3000, 9000].forEach(ms => setTimeout(() => { if (ui.view === "health") renderAppliances(); }, ms));
+      [3000, 9000].forEach(ms => setTimeout(() => { if (ui.view === "learn") renderAppliances(); }, ms));
     })
     .catch(e => {
       toast("✗ Versturen mislukt: " + (e.message || e.code || e), "err");
@@ -1629,6 +1692,8 @@ function render() {
   $("#overview").hidden = ui.view !== "overview";
   $("#detail").hidden = ui.view !== "detail";
   $("#network").hidden = ui.view !== "network";
+  $("#params").hidden = ui.view !== "params";
+  $("#learn").hidden = ui.view !== "learn";
   $("#health").hidden = ui.view !== "health";
   $("#goals").hidden = ui.view !== "goals";
   $("#outlook").hidden = ui.view !== "outlook";
@@ -1636,7 +1701,9 @@ function render() {
   if (ui.view === "overview") return renderOverview();
   if (ui.view === "goals") return renderGoals();
   if (ui.view === "health") return renderHealth();
+  if (ui.view === "learn") return renderLearn();
   if (ui.view === "network") return renderNetwork();
+  if (ui.view === "params") return renderParams();
   const t = axis();
   const iNow = D.n_past;
   const i0 = Math.max(0, iNow - ui.range * 4), i1 = Math.min(t.length - 1, iNow + Math.min(36, Math.max(ui.range, 12)) * 4);
@@ -1746,7 +1813,7 @@ function header() {
   const age = Math.round((Date.now() - new Date(D.generated)) / 60000);
   $("#statusText").textContent = txt + (D.learning?.active ? " · leermodus" : "") + (D.learning?.auto?.active ? " · autoleermodus" : "") + (age > 5 ? ` (data ${age} min oud, verversen elke 30 s)` : "");
   const vb = $("#views"); vb.innerHTML = "";
-  [["overview", "Alle regelingen"], ["goals", "Doelen"], ["outlook", "7 dagen"], ["detail", "Per zone in detail"], ["network", "RC-netwerk"], ["health", "Gezondheid"]].forEach(([v, l]) => {
+  [["overview", "Alle regelingen"], ["goals", "Doelen"], ["outlook", "7 dagen"], ["detail", "Per zone in detail"], ["network", "RC-netwerk"], ["params", "Parameters"], ["learn", "Leren"], ["health", "Gezondheid"]].forEach(([v, l]) => {
     const b = document.createElement("button");
     b.className = "chip"; b.textContent = l; b.setAttribute("aria-pressed", ui.view === v);
     b.onclick = () => { ui.view = v; header(); render(); };

@@ -239,9 +239,9 @@ MPC minimaliseert één totaalbedrag in euro's. Elke term heeft een gewicht dat 
   5 min gelogd en per band (`fan_bands`, standaard 20/35/50/75/100 %) geanalyseerd: hoeveel warmer of
   kouder lokt elke kamer tegen de laagste band, 's nachts eerst, Welch t-toets. Een hogere stand kan
   een kamer ook opwarmen (warmere lucht van boven): het teken per zone blijft bewust staan. De
-  uitslag staat in de attributen van `sensor.mpc_appliance_links` en op het Gezondheid-tabblad;
+  uitslag staat in de attributen van `sensor.mpc_appliance_links` en op het Leren-tabblad (en per kamer in Detail);
   genoeg data per band duurt enkele dagen (MIN_ON monsters per band, 's nachts).
-- **Dashboard**: het Gezondheid-tabblad toont de voorstellen met richting (▲/▼, K warmer of kouder,
+- **Dashboard**: het Leren-tabblad toont de voorstellen met richting (▲/▼, K warmer of kouder,
   venster, t, wattage of schakelaar) met accepteer/verwerp-knoppen, de geaccepteerde koppelingen met
   richting, live wattage en aan/uit, en (zodra berekend) de fan-banden per kamer. Sinds fase 3 als
   mini-grafiek: één balkje per Itho-stand per kamer, warm (rood) omhoog en koel (blauw) omlaag,
@@ -316,10 +316,11 @@ mpc/
 ```
 Nieuwe bestanden komen op dezelfde plek erbij; de structuur verandert niet.
 
-## Bediening en leermodus (tabblad Gezondheid)
+## Bediening en leermodus (tabblad Leren)
+Sinds `mpc.html` `?v=38` staat alles wat leert op één tabblad: de model-leermodus (knoppen en schuiven hieronder) én de apparaten-leermodus met voorstellen, geaccepteerde koppelingen, fan-banden en het voortgangslijntje van de metingenteller. **Gezondheid** houdt alleen het niveau, de controles, de entiteiten en de databronnen over.
 - **Fit nu**: een extra fit met dezelfde regels als 's nachts. Hij wordt alleen overgenomen als hij de laatste 2 dagen
   minstens 5 % beter voorspelt, of 10 % in de gesloten lus. Thermostaat-offsets en zonverhouding worden ook bij een
-  afgewezen fit bijgewerkt. De laatste poging staat met reden op Gezondheid. **Vorig model terugzetten** wisselt naar het model van vóór de laatste geaccepteerde fit
+  afgewezen fit bijgewerkt. De laatste poging staat met reden op Leren. **Vorig model terugzetten** wisselt naar het model van vóór de laatste geaccepteerde fit
   (nogmaals drukken wisselt terug). De knoppen sturen een HA-event `mpc_command` (`{cmd: refit | restore |
   learn_on | learn_off, days: 3}`); dat kan ook vanuit een automation of script. Vanuit het dashboard is een
   HA-gebruiker met beheerrechten nodig.
@@ -344,6 +345,13 @@ Nieuwe bestanden komen op dezelfde plek erbij; de structuur verandert niet.
   Tado-setpoint af op 0,5 K naar boven, schrijft verhogen direct, verlagen pas bij ≥ `master_lower_k` (1 K) en
   minimaal een uur na de vorige keer, en nooit meer dan `master_max_writes` (30) keer per dag.
 
+## Parameters-tabblad: het RC-netwerk in tabelvorm
+Sinds `mpc.html` `?v=38` staat naast het RC-netwerk een tabblad **Parameters**:
+- **Weerstanden (R)**: per verbinding de soort (gevel/ramen, binnenmuur, lucht-massa, vloer tussen massa's, ...), de geleidbaarheid G in W/K, R = 1/G in K/W en de warmtestroom op dit moment.
+- **Capaciteiten (C)**: per knoop de warmtecapaciteit in MJ/K en de tijdconstante τ in uren, ingedeeld in licht (< 30 u), middel (30 t/m 80 u) en zwaar (> 80 u): dezelfde klassen als bij de prestatiebullets.
+- **Sleutelgetallen**: H_tr (transmissie), H_vent (ventilatie), totale C, τ, gevelfactor k_env, η Carnot, validatiefout, vloeroppervlak en de gemeten referentie-H.
+- **Verloop gefitte parameters** (voorheen bij het RC-netwerk) en **Prestatie: waar staat dit huis?** (voorheen onderaan het RC-netwerk): bullets met referentiebanden per bouwperiode en glassoort.
+
 ## Je eigen automations naast MPC (automations_mpc.yaml)
 - `House thermostat`: `sensor.boiler_setpoint` is de stooklijn van de warmtepomp (template: T_binnen + 5 +
   (T_binnen − T_buiten)), ondanks de naam. De automation zet de aanvoer alleen nog op die waarde als MPC niet stuurt (en alleen bij
@@ -358,7 +366,7 @@ Nieuwe bestanden komen op dezelfde plek erbij; de structuur verandert niet.
 ## Instellingen op het dashboard
 - **Doelen**: met de nachtschakelaar aan verschijnen begin, eind en ondergrens. Bij profiel Eigen verschijnen de
   zes schuiven met uitleg. Een waarschuwing verschijnt als schuiven nog op hun beginwaarde (minimum) staan.
-- **Gezondheid → Instellingen die meedoen**: helpers die je zelf schakelt en die de verwarming beïnvloeden
+- **Leren → Instellingen die meedoen**: helpers die je zelf schakelt en die de verwarming beïnvloeden
   (`panel_helpers` in apps.yaml; standaard noodketel, bezoekers, vaste energiekosten).
 - Aanpassen werkt binnen het HA-dashboard; daarbuiten zie je de waarden alleen.
 
@@ -384,7 +392,7 @@ flowcharts in `docs/flowcharts/*.mmd` opnieuw getekend; daarvoor is de Mermaid C
   handmatige wijzigingen in op "tot ik het wijzig", dan gebeurt dat niet.
 - Lekafgifte: zolang de warmtepomp levert, geven convectoren in zones zonder warmtevraag een deel van hun
   vermogen af (ventilator uit, klep niet dicht). Dat deel (`leak`) wordt bij de fit samen met het
-  radiatorvermogen in gesloten lus bepaald en staat op het tabblad Gezondheid.
+  radiatorvermogen in gesloten lus bepaald (te zien in de Modellijst onderaan elk tabblad).
 
 ## Geen verrassingen voor de bewoners
 
@@ -410,14 +418,15 @@ Nieuwe bestanden in `www/house/`:
 - `huis_bediening.js`: die balk, met Slim regelen, Stand, Nacht koeler, Bezoek en een zin waarom de warmtepomp aan of uit is.
 - `iframe_fit.js`: past de hoogte van de kaarten aan het scherm aan.
 
-Neem `view_huis.yaml` over: daarin `?v=3` en op de telefoon een hogere kaart (210 %) voor de balk. De Regeling-view (`view_mpc.yaml`, `?v=37`) groeit nu mee met de inhoud.
+Neem `view_huis.yaml` over: daarin `?v=3` en op de telefoon een hogere kaart (210 %) voor de balk. De Regeling-view (`view_mpc.yaml`, `?v=38`) groeit nu mee met de inhoud.
 
 
-Sinds de koelfase (mpc_cooling.py + mpc_appliances.py) neemt de UI die data overal mee (huis_bediening.js `?v=4`, house.html `?v=3`, house_overview.html `?v=7`, mpc.html `?v=37`):
+Sinds de koelfase (mpc_cooling.py + mpc_appliances.py) neemt de UI die data overal mee (huis_bediening.js `?v=4`, house.html `?v=3`, house_overview.html `?v=7`, mpc.html `?v=38`):
 - De bedieningsbalk krijgt een groep **CV** met de chips Auto / Verwarmen / Koelen / Uit (`input_select.mpc_cv_modus`), dezelfde als Regeling > Doelen; de tooltips verklaren per stand wat MPC doet. De groep staat er alleen als MPC aan staat en de helper bestaat.
 - `house.html` toont in de linkerkolom drie pills extra: **cool** (wat het koelmodus nu doet), **dew** (binnensdauwpunt in °C) en **links** (aantal apparaat-koppelingen). Klik opent de popup.
 - `house_overview.html` heeft tussen doorsnede en sankey een live **MPC · cooling & appliances**-strip: koelstatus met bron, seizoen, dauwpunt, aanvoerdoel, open kleppen, wissels vandaag, CV-modus en de geaccepteerde apparaat-koppelingen (richting, wattage, aan/uit). Elke waarde opent de HA-popup; zonder de sensoren verbergt de strip zich.
-- `mpc.html` krijgt op het Overzicht de kaarten **Zomer & koelen** (dauwpunt als hoofdwaarde) en **Apparaat-koppelingen** (stand van de leermodus of de links; klik door naar Gezondheid). Op de koelkaart staan sinds `?v=37` ook de chips Auto / Verwarmen / Koelen / Uit voor een directe moduswissel (de kaart zelf klikt nog steeds door naar Doelen). Het RC-netwerk toont "apparaten" als extra bron in de zone-balken en de legenda: roze, positief = verwarmt de kamer, negatief = koelt (de engine levert dit als Iz, omgezet via het gefitte model). Het Detail-tabblad toont per kamer een blok **Apparaten & ventilator** met de koppelingen en de fan-bandgrafiek van die ene kamer, naast de warmtegrafieken.
+- `mpc.html` krijgt op het Overzicht de kaarten **Zomer & koelen** (dauwpunt als hoofdwaarde) en **Apparaat-koppelingen** (stand van de leermodus of de links; klik door naar Leren). Op de koelkaart staan sinds `?v=37` ook de chips Auto / Verwarmen / Koelen / Uit voor een directe moduswissel (de kaart zelf klikt nog steeds door naar Doelen). Het RC-netwerk toont "apparaten" als extra bron in de zone-balken en de legenda: roze, positief = verwarmt de kamer, negatief = koelt (de engine levert dit als Iz, omgezet via het gefitte model). Het Detail-tabblad toont per kamer een blok **Apparaten & ventilator** met de koppelingen en de fan-bandgrafiek van die ene kamer, naast de warmtegrafieken.
+- Sinds `mpc.html` `?v=38` zijn er twee extra tabbladen. **Leren**: alle leermodi bij elkaar (Fit nu, Vorig model terugzetten, Huis scannen, leermodus-start met aantal dagen, autoleermodus-schakelaar en schuiven, en de apparaten-leermodus met voorstellen, koppelingen, fan-banden, voortgangslijntje en de nu-scannen-knop). **Parameters**: het RC-model in tabelvorm (R's, C's, sleutelgetallen) plus de verplaatste prestatiebullets.
 - De doorsnede op het huisoverzicht pakt de interactie van house.html over: slepen pannen, scrollwiel of twee vingers zoomen (geklemd op 250..1600 eenheden breed). Een klik vlak na een sleep opent geen popup; de zoomknoppen zetten een preset terug (Overview/Info/Attic/verdiepingen) en de Sankey-knop blijft gewoon naar de sankey scrollen.
 
 ## Voorkeur instellen terwijl MPC stuurt
@@ -445,7 +454,7 @@ Na de gepubliceerde dagprijzen voorspelt MPC de stroomprijs uit wind, zon, buite
 De voorspelling wordt gebruikt:
 - in het MPC-plan voor de uren na de bekende prijzen;
 - in de 7-daagse vooruitblik, met een prijsgrafiek en band;
-- op Gezondheid, met de R² en de geleerde effecten.
+- op de 7-daagse vooruitblik, met de R² en de geleerde effecten.
 
 De bekende dagprijzen komen van EnergyZero via de nieuwe trigger-template `sensor.mpc_energy_prices` in `configuration_mpc.yaml`. Neem die op onder je `template:`-sleutel en herlaad de template-entiteiten. Zonder die sensor valt MPC terug op de HAEO-verwachting. Zet `wind_speed` in het `daily`-attribuut van de weer-template (staat in `configuration_mpc.yaml`). Anders gebruikt de voorspeller na 48 uur de gemiddelde wind. Andere entiteiten stel je in met een `price_model:`-blok in `apps_mpc.yaml` (`actual`, `wind`, `train_days`).
 
@@ -481,7 +490,7 @@ Nieuw bestand `house_discovery.py` (AppDaemon-appsmap) plus het blok `house_disc
 
 - **Wat het doet:** loopt de verdiepingen, ruimtes en entiteiten in HA langs en schrijft `huis.yaml` naast de apps. Per ruimte: rol, thermostaat, de beste kamertemperatuursensor (met alle kandidaten erbij), vocht, CO2, ramen, radiatorschakelaar en zonwering.
 - **Rollen:** `controlled` (heeft een thermostaat), `uncontrolled` (geen thermostaat, wel een kamertemperatuur: MPC gaat hem voorspellen en meenemen voor de buren), `zolder`, `buiten`, en `overgeslagen` (technische ruimtes zoals Heating en meter).
-- **Wanneer:** bij de eerste start als `huis.yaml` ontbreekt, en met **Huis scannen** op Gezondheid. Het resultaat staat bij Gebeurtenissen.
+- **Wanneer:** bij de eerste start als `huis.yaml` ontbreekt, en met **Huis scannen** op Leren. Het resultaat staat bij Gebeurtenissen.
 - **Jij beslist:** kijk `huis.yaml` na. Werk vooral `controleer` en `let_op` af, vul `buren` aan (zeker bij ongestuurde ruimtes; één kant noemen is genoeg) en eventueel `oppervlak_m2`. Een volgende scan laat bestaande kamers staan. De lijst `bekend` onthoudt welke ruimtes al gezien zijn: alleen echt nieuwe ruimtes komen erbij met `nieuw: true`, en wat je weghaalt (zoals de zolder) komt niet terug.
 - Een voorbeeld van de scanuitkomst voor dit huis staat in `tests/huis_voorbeeld.yaml`.
 - Dashboard: `view_mpc.yaml` gebruikt nu `mpc.html?v=25`.
