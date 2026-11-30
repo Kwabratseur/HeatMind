@@ -303,6 +303,7 @@ function watchLive() {
   liveWatch.add("input_number.mpc_leermodus_budget");
   liveWatch.add("sensor.hf_data_quality");
   liveWatch.add("sensor.mpc_appliance_correlations");
+  liveWatch.add("sensor.mpc_appliance_links");
   liveWatch.add("sensor.mpc_cooling");
   liveWatch.add("input_select.mpc_cv_modus");
   liveWatch.add("input_boolean.mpc_koelen_onder_dauwpunt");
@@ -1521,6 +1522,8 @@ function renderAppliances() {
     return;
   }
   const zl = z => ZONE_NL[z] || z;
+  const lk = h.states["sensor.mpc_appliance_links"], la = (lk && lk.attributes) || {};
+  const links = la.links || [];
   const props = a.proposals || [], acc = a.accepted || {};
   const gain = z => { const g = h.states["sensor.hf_gain_electric_" + z]; return g && isFinite(parseFloat(g.state)) ? num(parseFloat(g.state), 0) : null; };
   let rows = props.map(p => `<li><time style="min-width:0;flex:1">${p.appliance} → ${zl(p.zone)}<br>` +
@@ -1529,9 +1532,19 @@ function renderAppliances() {
     `${p.kind === "switch" ? ", schakelaar" : `, gem. ${num(p.mean_w, 0)} W`})</span></time>` +
     `<span><button class="chip act" data-cmd="accept" data-appliance="${p.appliance}" data-zone="${p.zone}">accepteer</button> ` +
     `<button class="chip" data-cmd="reject" data-appliance="${p.appliance}" data-zone="${p.zone}">verwerp</button></span></li>`).join("");
-  rows += Object.entries(acc).map(([ap, z]) => `<li><time style="min-width:0;flex:1">${ap} → ${zl(z)}<br>` +
+  rows += links.length ? links.map(l => `<li><time style="min-width:0;flex:1">${l.appliance} → ${zl(l.zone)}<br>` +
+    `<span style="color:${C("price")};font-size:11px">${l.dir === "koel" ? "▼ koelt" : "▲ verwarmt"} ${num(Math.abs(l.delta_k || 0), 2)} K als hij aan staat` +
+    `${l.kind === "power" && l.w != null ? ` · nu ${num(l.w, 0)} W` : " · schakelaar"} · nu ${l.on ? "aan" : "uit"}` +
+    ` · telt mee in het model</span></time>` +
+    `<span><button class="chip" data-cmd="reset" data-appliance="${l.appliance}" data-zone="${l.zone}">herstel</button></span></li>`).join("") :
+    Object.entries(acc).map(([ap, z]) => `<li><time style="min-width:0;flex:1">${ap} → ${zl(z)}<br>` +
     `<span style="color:${C("price")};font-size:11px">geaccepteerd${gain(z) != null ? ` · winst nu ${gain(z)} W` : ""}</span></time>` +
     `<span><button class="chip" data-cmd="reset" data-appliance="${ap}" data-zone="${z}">herstel</button></span></li>`).join("");
+  const bands = la.fan_bands || {};
+  rows += Object.entries(bands).map(([z, bs]) => `<li><time style="min-width:0;flex:1">Ventilator-banden · ${zl(z)}<br>` +
+    `<span style="color:${C("mute")};font-size:11px">${Object.entries(bs).map(([b, r]) =>
+      `${b}%: ${r.delta_k >= 0 ? "▲" : "▼"} ${num(Math.abs(r.delta_k), 2)} K ${r.delta_k >= 0 ? "warmer" : "kouder"} t.o.v. de laagste band (t=${num(r.t, 1)}, n=${r.n})`
+    ).join(" · ")}</span></time></li>`).join("");
   ul.innerHTML = rows || `<li><time>Nog geen voorstellen of koppelingen.<br><span style="color:${C("mute")};font-size:11px">de app meet elke 5 min; eerste voorstellen na een halve dag data</span></time></li>`;
   note.innerHTML = `${s.state} · <button class="chip" id="corrScan">nu scannen</button>`;
   $("#corrScan").onclick = () => corrCmd({ cmd: "scan" }, "Herscan apparaten", $("#corrScan"));

@@ -116,6 +116,10 @@ DEFAULTS = {
     "dhw_tank": "sensor.tuya_heat_pump_local_d0xizu_water_tank_temperature",
     "solar_gain": "sensor.hf_gain_solar",
     "internal_gains": ["sensor.hf_gain_electric", "sensor.hf_gain_people"],
+    # fase 3: de geaccepteerde apparaat-koppelingen (mpc_appliances) als per-zone warmtegift:
+    # de engine zet het geleerde contrast (delta_k) met de DC-gain van het model om naar watt,
+    # koelende apparaten (fan, afzuigkap, raam) als NEGATIEVE interne winst. None/leeg = uit.
+    "appliance_links": "sensor.mpc_appliance_links",
     "ventilation": "sensor.ventilation_rate",
     "solcast_now": "sensor.solcast_pv_forecast_power_now",
     # today/tomorrow drive the plan; day 3-7 (disabled by default in the Solcast integration) feed the 7-day outlook
@@ -1362,6 +1366,46 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         usable = max(m["Qhp"] - self.plant["q_loss"] * (tot > 0), 0)
         return w / tot * usable if tot > 0 else np.zeros(mc.NC)
 
+    def appliance_effects(self):
+        """Live per-zone warmte-effect (W) van de geaccepteerde apparaat-koppelingen (fase 3).
+
+        Elke geaccepteerde koppeling (attribuut ``links`` op sensor.mpc_appliance_links, gevuld
+        door mpc_appliances) levert een gemeten contrast delta_k in een zone: warm of koel. De
+        DC-gain van het fitted model (K per W in steady state, mc.zone_dc_gain) zet dat om naar
+        een warmtestroom in watt: een koelend apparaat is een NEGATIEVE interne winst voor die
+        zone. De elektrische watts van power-koppelingen zitten al in de huis-totale internal
+        gains (heat_flows telt al het binnenlandse elektrische vermogen) en worden van m["I"]
+        afgetrokken: geen dubbeltelling, de warmte zelf telt via Iz per zone. Switch-koppelingen
+        (raam, afzuigkap) hebben geen wattage: alleen het teken-effect via delta_k.
+
+        Returns (Iz (NZ,) W per zone, E_own W af te trekken van de huis-totale winst, n actief).
+        """
+        iz = np.zeros(mc.NZ)
+        e_own = 0.0
+        eid = self.cfg.get("appliance_links")
+        if not eid or getattr(self.est, "Ad", None) is None:
+            return iz, e_own, 0
+        try:
+            links = self.get_state(eid, attribute="links")
+        except Exception:
+            return iz, e_own, 0
+        if not isinstance(links, list):
+            return iz, e_own, 0
+        zidx = {zid: i for i, zid in enumerate(mc.ZONES)}
+        dc = mc.zone_dc_gain((self.est.Ad, self.est.Bd))
+        n = 0
+        for lk in links:
+            if not isinstance(lk, dict) or not lk.get("on") or lk.get("delta_k") is None:
+                continue
+            i = zidx.get(lk.get("zone"))
+            if i is None or i >= mc.NZ or not dc[i] > 1e-9:
+                continue
+            iz[i] += float(lk["delta_k"]) / float(dc[i])
+            if lk.get("kind") == "power" and lk.get("w"):
+                e_own += float(lk["w"])
+            n += 1
+        return iz, e_own, n
+
     # ------------------------------------------------------------------ main loop
     def cycle(self, kwargs):
         """Scheduled 15-minute callback; skipped while another long job (fit, outlook) runs."""
@@ -1399,11 +1443,19 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             return
         self.summer = self.season(m["T_o"], now)
 
+        # fase 3: geaccepteerde apparaat-koppelingen (fan, afzuigkap, raam, ...) als per-zone
+        # warmtegift/koellast; de elektrische watts ervan zijn al in de huis-totale winst
+        iz_links, e_own, n_links = self.appliance_effects()
+        self.last_iz = iz_links
+        if e_own:
+            m["I"] = max(m["I"] - e_own, 0.0)
+
         # 1. state estimation (Kalman, with the disturbance per zone)
         if self.est.x is None:
             self.est.init(m["Tz"])
         else:
-            known, hv = mc.zone_heat_inputs(self.p, m["S"], m["I"], m["Qv"], self.est.T[:mc.NZ])
+            known, hv = mc.zone_heat_inputs(self.p, m["S"], m["I"], m["Qv"], self.est.T[:mc.NZ],
+                                            Iz=iz_links)
             q = mc.pad_q(self.emitter_split(m)) + known + hv * (m["T_o"] - self.est.T[:mc.NZ])
             innov = self.est.step(m["T_o"], m["T_att"], q, m["Tz"])
             self.st["last_innovation"] = nan_list(innov, 3)
@@ -1418,6 +1470,11 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         self.expire_overrides(now)
         sp_base, sup_base = self.baseline(grid, now, mode)
         inp, price, pv = self.forecast_inputs(grid, now)
+        if np.any(iz_links) or e_own:
+            # de koppeling geldt als constant over de horizon (live stand); de watts van
+            # power-koppelingen zitten ook in de verwachte internal gains: aftrekken
+            inp["I"] = np.maximum(np.asarray(inp["I"], float) - e_own, 0.0)
+            inp["Iz"] = np.tile(iz_links, (len(inp["I"]), 1))
 
         # 3. goals and optimisation
         sysd = (self.est.Ad, self.est.Bd)
@@ -1469,6 +1526,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             "cop": self.measured_cop(m),
             "cop_pred": round(float(mc.cop(self.plant, (base if mode != "active" else opt["res"])["Tw"][0], m["T_o"])), 2),
             "d": nan_list(self.est.d, 0),
+            "iz": nan_list(iz_links, 1), "e_own": round(e_own),
             "flows": self.edge_flows(m),
             "master": m["master"], "master_plan": self.master_value(opt["sp"][0], live=True, demand=self.plan_demand(opt), peek=True),
             "master_T": to_float(self.get_state(self.cfg["master"], attribute="current_temperature")) if self.cfg.get("master") else None,
@@ -2326,7 +2384,8 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         edges = []
         for a, b, G, kind in mc.network_edges(self.p):
             edges.append({"a": a, "b": b, "G": round(G, 1), "kind": kind, "flow": round(G * (temp(a) - temp(b)))})
-        known, hv = mc.zone_heat_inputs(self.p, m["S"], m["I"], m["Qv"], T[:mc.NZ])
+        known, hv = mc.zone_heat_inputs(self.p, m["S"], m["I"], m["Qv"], T[:mc.NZ],
+                                        Iz=getattr(self, "last_iz", None))
         Cs = np.concatenate([self.p["Cz"], self.p["Cm"]])
         gsum = np.zeros(mc.NX)
         for a, b, G, _ in mc.network_edges(self.p):
@@ -2346,12 +2405,15 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                   "name": self.room_names[i] if room else ("Massa begane grond" if lvl[f] == 0 else
                                                            f"Massa verdieping {lvl[f]}" if mc.NF > 2 else "Massa verdieping")}
             if room:
+                iz = getattr(self, "last_iz", None)
                 nd["inputs"] = {"radiator": round(float(rad[i])),
                                 "zon": round(float(self.p["g"][i] * m["S"])),
                                 "intern": round(float(self.p["kI"][0] * mc.INT_SHARE[i] * m["I"])),
                                 "ventilatie": round(float(hv * (T_o - T[i]))),
                                 "constant (b)": round(float(self.p["b"][i])),
                                 "storing (Kalman)": round(float(self.est.d[i]))}
+                if iz is not None and iz[i]:
+                    nd["inputs"]["apparaten"] = round(float(iz[i]))
                 if i >= mc.NC:
                     nd["inputs"].pop("radiator")
                     meas = self.last_m["Tz"][i] if len(self.last_m["Tz"]) > i else np.nan

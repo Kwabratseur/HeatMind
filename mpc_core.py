@@ -351,10 +351,29 @@ def cop(plant, tw, t_out):
     return np.clip(plant["eta"] * (np.asarray(tw) + 273.15) / lift, 1.3, 8.0)
 
 
-def zone_heat_inputs(p, S, I, Qv, Tz):
-    """Known heat inputs (W) per zone except emitters: ventilation, sun, internal gains, bias."""
+def zone_heat_inputs(p, S, I, Qv, Tz, Iz=None):
+    """Known heat inputs (W) per zone except emitters: ventilation, sun, internal gains, bias.
+
+    ``Iz`` (NZ,) zijn per-zone warmtegiften van geaccepteerde apparaat-koppelingen (fase 3):
+    warme apparaten positief, koelende (fan, afzuigkap, raam) negatief. Ze worden OPgeteld
+    bij de vaste verdeling, zodat een koelend apparaat de effectieve warmtevraag van die
+    zone verlaagt."""
     vent = RHO_C * Qv / NZ
-    return p["g"] * S + p["kI"][0] * INT_SHARE * I + p["b"], vent
+    known = p["g"] * S + p["kI"][0] * INT_SHARE * I + p["b"]
+    if Iz is not None:
+        known = known + np.asarray(Iz, float)
+    return known, vent
+
+
+def zone_dc_gain(sys):
+    """Steady-state temperatuurstijging per zone per watt warmte in die zone zelf (K/W).
+
+    x_ss = (I - Ad)^-1 Bd u; per zone de eigen warmte-inbreng-kolom. De inverse
+    1/dc_gain is de effectieve watt-per-kelvin (H_eff) waarmee de engine een geleerd
+    apparaat-contrast (delta_k in K) terugrekenen naar warmtestroom in W."""
+    Ad, Bd = sys
+    M = np.linalg.inv(np.eye(Ad.shape[0]) - Ad) @ Bd
+    return np.array([float(M[z, 2 + z]) for z in range(NZ)])
 
 
 # ----------------------------------------------------------------------------- simulation (prediction mode)
@@ -372,7 +391,8 @@ def simulate(sys, p, plant, x0, d0, inp, sp, sup, tau_d=6 * 3600.0):
         d0: Start disturbance per zone (W).
         inp: dict of arrays of length N: T_o, T_att (°C), S (W solar into the house), I (W internal),
             Qv (m³/h mechanical ventilation); optional Fsol (N, NZ) solar factor per zone and
-            dH (N, NZ) reduction of the heat-loss coefficient (W/K), both for blinds.
+            dH (N, NZ) reduction of the heat-loss coefficient (W/K), both for blinds, and Iz (N, NZ)
+            per-zone heat in W from accepted appliance links (fase 3; cooling appliances negative).
         sp: Zone setpoints (N, NC), controlled zones only.
         sup: Supply setpoints (N,).
         tau_d: Fade-out time constant of the disturbance (s).
@@ -399,6 +419,8 @@ def simulate(sys, p, plant, x0, d0, inp, sp, sup, tau_d=6 * 3600.0):
     if inp.get("Fsol") is not None:                      # shading per zone (blinds), 1 = no shading
         S = S * np.asarray(inp["Fsol"][:N], float)
     known = p["g"] * S + p["kI"][0] * INT_SHARE * np.asarray(inp["I"][:N], float)[:, None] + p["b"]
+    if inp.get("Iz") is not None:            # per-zone apparaat-giften (fase 3), (N, NZ) W
+        known = known + np.asarray(inp["Iz"][:N], float)
     known = known + np.outer(dec ** np.arange(N), np.asarray(d0, float))        # disturbance fades out
     # heat-loss coefficient per zone that is not in the matrix: ventilation (+), closed blinds (-)
     hv = np.repeat((RHO_C * np.asarray(inp["Qv"][:N], float) / NZ)[:, None], NZ, axis=1)

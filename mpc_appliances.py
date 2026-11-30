@@ -28,8 +28,18 @@ Fire them from Developer tools > Events, or from an automation/script (see apps_
 
 Published:
   sensor.mpc_appliance_correlations   state "N proposals · M accepted", attributes with the full table
+  sensor.mpc_appliance_links          the ACCEPTED links live (kind, direction, delta_k, watts, on/off)
+                                      plus the fan-band analysis; the MPC engine (fase 3) reads this
+                                      sensor and turns each link into a per-zone heat input in watts
+                                      (cooling appliances negative) via the model's DC-gain
   sensor.hf_gain_electric_<zone>      accepted appliances' live power per zone (EMA, τ = 1 h)
   persistent notification             new proposals (created once per change, dismissed when none)
+
+Fan bands (fase 3): a continuous controller such as the Itho ventilation fan is logged per
+5-min sample (config "fan") and analysed per band (config "fan_bands", default 20/35/50/75/100%):
+per zone the temperature-excess contrast of each band against the lowest band, night window
+first, Welch t-statistic. A higher fan stand can also WARM a room (warm air from above): the
+sign per zone is exactly what the analysis keeps.
 
 Auto-discovery: at startup every sensor with device_class power and unit W is a candidate, plus
 every binary_sensor with device_class opening (window/door switches) and every switch.* entity,
@@ -106,7 +116,10 @@ class ApplianceLearning(hass.Hass):
         self.kinds = {name: ("switch" if str(eid).split(".")[0] in
                              ("switch", "binary_sensor", "input_boolean") else "power")
                       for name, eid in self.appliances.items()}
-        self.decisions = self._load_decisions()          # {"appliance:zone": "accepted"/"rejected"}
+        self.decisions, self.meta = self._load_decisions()   # {"appliance:zone": verdict} + fase-3 metadata
+        self.fan_eid = self.args.get("fan")          # fan entity (percentage) or a 0-100 % sensor
+        self.fan_bands = [float(b) for b in (self.args.get("fan_bands") or [20, 35, 50, 75, 100])]
+        self._fan_bands = {}
         self._ema = {}
         self._notified = None
         if self.args.get("discover", True):
@@ -118,6 +131,7 @@ class ApplianceLearning(hass.Hass):
         self.run_daily(self.scan, f"{hour:02d}:00")
         self.run_in(self.scan, 120)
         self.listen_event(self.on_corr, "mpc_corr")
+        self._publish_links()
 
     # ------------------------------------------------------------------ discovery
     def _discover(self):
@@ -180,13 +194,31 @@ class ApplianceLearning(hass.Hass):
                     temps[zone] = v
             if not temps:
                 return
+            row = {"t": time.time(), "p": powers, "tz": temps}
+            fan = self._fan_pct()
+            if fan is not None:
+                row["fan"] = fan
             with open(self.log_path, "a") as f:
-                f.write(json.dumps({"t": time.time(), "p": powers, "tz": temps}) + "\n")
+                f.write(json.dumps(row) + "\n")
             self._prune()
             self._publish_gains(powers)
+            self._publish_links()
             self._publish_count()
         except Exception as err:  # keep the app alive whatever happens
             self.log(f"record failed: {err!r}", level="ERROR")
+
+    def _fan_pct(self):
+        """Fan stand in % (fase 3): het percentage-attribuut van een fan.* entiteit, of de
+        numerieke state van een 0-100 % sensor. None = niet geconfigureerd of onleesbaar."""
+        if not self.fan_eid:
+            return None
+        try:
+            v = self.get_state(self.fan_eid, attribute="percentage") \
+                if self.fan_eid.startswith("fan.") else self.get_state(self.fan_eid)
+            v = float(v)
+            return v if math.isfinite(v) else None
+        except (TypeError, ValueError):
+            return None
 
     def _prune(self):
         """Keep the log to KEEP_DAYS days (rewritten at most once an hour)."""
@@ -216,7 +248,7 @@ class ApplianceLearning(hass.Hass):
             if getattr(self, "_results", None):
                 return  # er is al een analyse: scan() bepaalt de state
             days = float(self.args.get("analysis_days", 14))
-            _, zones = self._load_log(time.time() - days * 86400)
+            _, zones, _ = self._load_log(time.time() - days * 86400)
             n = len({t for vals in zones.values() for t, _ in vals})
             if n >= 4 * MIN_ON:
                 return
@@ -231,6 +263,7 @@ class ApplianceLearning(hass.Hass):
         """Read the log into {name: [(t, v), ...]} for appliances and zones, from `since` on."""
         apps = {name: [] for name in self.appliances}
         zones = {z: [] for z in self.zones}
+        fan = []
         try:
             with open(self.log_path) as f:
                 for ln in f:
@@ -244,9 +277,11 @@ class ApplianceLearning(hass.Hass):
                         apps.setdefault(name, []).append((row["t"], v))
                     for z, v in (row.get("tz") or {}).items():
                         zones.setdefault(z, []).append((row["t"], v))
+                    if row.get("fan") is not None:
+                        fan.append((row["t"], float(row["fan"])))
         except OSError:
             pass
-        return apps, zones
+        return apps, zones, fan
 
     @staticmethod
     def _welch(a, b):
@@ -271,7 +306,7 @@ class ApplianceLearning(hass.Hass):
         try:
             days = float(self.args.get("analysis_days", 14))
             since = time.time() - days * 86400
-            apps, zones = self._load_log(since)
+            apps, zones, fan = self._load_log(since)
             t_keys = sorted({t for vals in zones.values() for t, _ in vals})
             if len(t_keys) < 4 * MIN_ON:
                 self._publish(proposals={},
@@ -326,9 +361,52 @@ class ApplianceLearning(hass.Hass):
                             break
                     results[f"{name}:{z}"] = res
             self._publish(proposals=results, info=None)
-            self.log(f"scan klaar: {len(results)} apparaat-zone combinaties beoordeeld")
+            self._fan_bands = self._analyse_fan_bands(grid, temp, mean_t, night, fan)
+            self._publish_links()
+            self.log(f"scan klaar: {len(results)} apparaat-zone combinaties beoordeeld, "
+                     f"{len(self._fan_bands)} zones met fan-banden")
         except Exception as err:
             self.log(f"scan failed: {err!r}", level="ERROR")
+
+    def _analyse_fan_bands(self, grid, temp, mean_t, night, fan):
+        """Fan-bandenanalyse (fase 3): per band en per zone het excess-contrast tegen de laagste band.
+
+        De Itho-ventilator is een continue regelaar, maar draait in de praktijk op vaste banden
+        (standaard 20/35/50/75/100 %). Elke 5-min meting wordt aan de dichtstbijzijnde band
+        toegewezen; per band geldt het contrast van het kamertemperatuuroverschot t.o.v. de
+        laagste band (referentie), 's nachts eerst (rustig venster), overdag als fallback,
+        Welch t-toets. Een hogere band kan een kamer ook OPWARMEN (warmere lucht van boven,
+        zon via de ventilatie): het teken per zone is precies wat bewaard blijft."""
+        if np is None or not self.fan_eid or len(self.fan_bands) < 2 or len(fan) < 4 * MIN_ON:
+            return {}
+        fs = dict(fan)
+        pct = np.array([fs.get(t, np.nan) for t in grid])
+        ok = np.isfinite(pct)
+        if ok.sum() < 4 * MIN_ON:
+            return {}
+        bands = sorted(self.fan_bands)
+        idx = np.abs(pct[:, None] - np.asarray(bands)[None, :]).argmin(axis=1)
+        idx[~ok] = -1
+        out = {}
+        for z, tv in temp.items():
+            ex = tv - mean_t
+            zres = {}
+            for bi in range(1, len(bands)):          # bands[0] is de referentieband
+                for label, mask in (("nacht", night), ("dag", ~night)):
+                    on_m = (idx == bi) & mask
+                    off_m = (idx == 0) & mask
+                    if on_m.sum() < MIN_ON or off_m.sum() < MIN_ON:
+                        continue
+                    delta, t_stat = self._welch(ex[on_m], ex[off_m])
+                    if math.isfinite(delta):
+                        b = bands[bi]
+                        zres[str(int(b) if float(b).is_integer() else b)] = {
+                            "delta_k": round(delta, 2), "t": round(t_stat, 1),
+                            "n": int(on_m.sum()), "window": label}
+                        break
+            if zres:
+                out[z] = zres
+        return out
 
     # ------------------------------------------------------------------ decisions
     def on_corr(self, event_name, data, kwargs):
@@ -341,11 +419,16 @@ class ApplianceLearning(hass.Hass):
             self.run_in(self.scan, 1)
         elif cmd == "accept" and name in self.appliances and zone in self.zones:
             self.decisions[key] = "accepted"
-            self._save_decisions()
             res = (getattr(self, "_results", {}) or {}).get(key) or {}
-            richt = "koelt" if res.get("dir") == "koel" else "verwarmt"
+            self.meta[key] = {"dir": res.get("dir"), "delta_k": res.get("delta_k"),
+                              "kind": res.get("kind") or self.kinds.get(name, "power"),
+                              "window": res.get("window"), "mean_w": res.get("mean_w"),
+                              "p95_w": res.get("p95_w")}
+            self._save_decisions()
+            richt = "koelt" if (res.get("dir") or "warm") == "koel" else "verwarmt"
             self.event_log(f"Apparaat-koppeling geaccepteerd: {name} {richt} '{zone}'")
             self._publish(proposals=getattr(self, "_results", {}), info=None)
+            self._publish_links()
             self._publish_gains(self._live_powers())
         elif cmd == "reject" and name in self.appliances and zone in self.zones:
             self.decisions[key] = "rejected"
@@ -354,8 +437,10 @@ class ApplianceLearning(hass.Hass):
             self._publish(proposals=getattr(self, "_results", {}), info=None)
         elif cmd == "reset" and key in self.decisions:
             del self.decisions[key]
+            self.meta.pop(key, None)
             self._save_decisions()
             self._publish(proposals=getattr(self, "_results", {}), info=None)
+            self._publish_links()
             self._publish_gains(self._live_powers())
         elif cmd == "list":
             self.log(f"correlaties: {json.dumps(getattr(self, '_results', {}), default=str)[:2000]}")
@@ -371,19 +456,28 @@ class ApplianceLearning(hass.Hass):
             pass
 
     def _load_decisions(self):
-        """Read the accepted/rejected pairs from disk (empty dict when missing or damaged)."""
+        """Lees de beslissingen + fase-3 metadata van disk (leeg bij afwezig of beschadigd).
+
+        Oud (pre-fase-3) plat formaat {"key": verdict} migreert automatisch: de beslissingen
+        blijven gelden, metadata groeit bij bij de eerstvolgende scan."""
         try:
             with open(self.dec_path) as f:
                 data = json.load(f)
-            return {k: v for k, v in data.items() if v in ("accepted", "rejected")}
         except Exception:
-            return {}
+            return {}, {}
+        if isinstance(data, dict) and isinstance(data.get("decisions"), dict):
+            dec = {k: v for k, v in data["decisions"].items() if v in ("accepted", "rejected")}
+            meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+            return dec, meta
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if v in ("accepted", "rejected")}, {}
+        return {}, {}
 
     def _save_decisions(self):
-        """Write the accepted/rejected pairs atomically."""
+        """Write the accepted/rejected pairs + metadata atomically."""
         tmp = self.dec_path + ".tmp"
         with open(tmp, "w") as f:
-            json.dump(self.decisions, f, indent=1)
+            json.dump({"decisions": self.decisions, "meta": self.meta}, f, indent=1)
         os.replace(tmp, self.dec_path)
 
     # ------------------------------------------------------------------ publishing
@@ -403,6 +497,22 @@ class ApplianceLearning(hass.Hass):
             info: Override text for the state while there is not enough data yet.
         """
         self._results = proposals
+        # fase 3: metadata (richting, delta_k, kind) van geaccepteerde koppelingen bijwerken
+        # met de verse scanresultaten, zodat de links-sensor en de engine actuele getallen zien
+        changed = False
+        for key, verdict in self.decisions.items():
+            if verdict != "accepted" or key not in proposals:
+                continue
+            res = proposals[key]
+            if res.get("delta_k") is None:
+                continue
+            m = {"dir": res.get("dir"), "delta_k": res.get("delta_k"), "kind": res.get("kind"),
+                 "window": res.get("window"), "mean_w": res.get("mean_w"), "p95_w": res.get("p95_w")}
+            if self.meta.get(key) != m:
+                self.meta[key] = m
+                changed = True
+        if changed:
+            self._save_decisions()
         accepted = {k.split(":")[0]: k.split(":")[1] for k, v in self.decisions.items()
                     if v == "accepted"}
         proposed = []
@@ -462,6 +572,45 @@ class ApplianceLearning(hass.Hass):
                                   notification_id="mpc_appliance_proposals")
         except Exception as err:
             self.log(f"persistent_notification failed: {err!r}", level="WARNING")
+
+    def _publish_links(self):
+        """Publiceer sensor.mpc_appliance_links: de geaccepteerde koppelingen live (fase 3).
+
+        Attribuut ``links`` is een lijst met per koppeling: appliance, zone, kind (power/switch),
+        dir (warm/koel), delta_k (K, het geleerd contrast), window, w (live vermogen, alleen
+        power-kind) en on (draait nu). De MPC-engine leest dit elke cyclus en zet delta_k met
+        de DC-gain van het fitted model om naar een per-zone warmtestroom in watt: koelende
+        apparaten zijn een NEGATIEVE interne winst. Attribuut ``fan_bands`` bevat de
+        fan-bandenanalyse per zone en band."""
+        try:
+            links = []
+            for key, verdict in sorted(self.decisions.items()):
+                if verdict != "accepted":
+                    continue
+                name, zone = key.split(":", 1)
+                meta = dict(self.meta.get(key) or {})
+                kind = meta.get("kind") or self.kinds.get(name, "power")
+                w, on = None, False
+                eid = self.appliances.get(name)
+                if kind == "power":
+                    w = self.num(eid) if eid else None
+                    thr = max(0.2 * float(meta.get("p95_w") or MIN_W), 5.0)
+                    on = bool(w is not None and w >= thr)
+                elif eid:
+                    on = bool(self.get_state(eid) in ("on", "open"))
+                links.append({"appliance": name, "zone": zone, "kind": kind,
+                              "dir": meta.get("dir"), "delta_k": meta.get("delta_k"),
+                              "window": meta.get("window"),
+                              "w": None if w is None else round(w, 1), "on": on})
+            state = (f"{len(links)} koppeling" if len(links) == 1 else
+                     f"{len(links)} koppelingen") if links else "geen koppelingen"
+            attrs = {"friendly_name": "Apparaat-koppelingen", "icon": "mdi:link-variant",
+                     "links": links, "fan_bands": getattr(self, "_fan_bands", {}) or {},
+                     "how_to": "accepteer/verwerp via event mpc_corr (sensor.mpc_appliance_correlations); "
+                               "fan-banden: dagelijkse scan om 04:00"}
+            self.set_state("sensor.mpc_appliance_links", state=state, attributes=attrs)
+        except Exception as err:
+            self.log(f"links publiceren mislukt: {err!r}", level="WARNING")
 
     def _live_powers(self):
         """Current power per appliance, so gains update immediately after accept/reset."""
