@@ -23,6 +23,7 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--base); }
   .status[data-mode=active] .dot { background: var(--plan); }
   .status[data-mode=fallback] .dot { background: var(--bad); }
+  .livestatus { color: var(--mute); font-size: 11px; opacity: .85; white-space: nowrap; }
   .switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; user-select: none; margin-left: auto;
     background: none; border: 0; color: var(--txt); font: inherit; padding: 4px 0; }
   .switch .track { width: 42px; height: 24px; border-radius: 12px; background: #3B4955; position: relative; transition: background .2s; }
@@ -173,7 +174,7 @@
 <div class="wrap">
   <header>
     <h1>Regelstrategie</h1>
-    <span class="status" id="status" data-mode="shadow"><span class="dot"></span><span id="statusText">laden…</span></span>
+    <span class="status" id="status" data-mode="shadow"><span class="dot"></span><span id="statusText">laden…</span><span id="liveStatus" class="livestatus"></span></span>
     <button class="switch" id="toggle" role="switch" aria-checked="false" aria-label="MPC stuurt de verwarming">
       <span class="track"></span><span>MPC stuurt</span>
     </button>
@@ -291,6 +292,7 @@ const css = getComputedStyle(document.documentElement);
 const C = k => css.getPropertyValue("--" + k).trim();
 const ui = { view: "overview", zone: 0, node: 0, range: innerWidth < 700 ? 12 : 48 };
 let D = null;
+let L = null;   // live.json: near-realtime meetwaarden (engine schrijft elke live_interval_s, pagina pollt elke 5 s)
 
 function hass() { try { return parent.document.querySelector("home-assistant").hass; } catch (e) { return null; } }
 
@@ -633,8 +635,8 @@ function renderOverview() {
     const inf = GB.info || {}, cy = D.cycles || {};
     const runs = (D.past.dhw || []).reduce((a, v, i, arr) => a + ((v || 0) > .5 && !((arr[i - 1] || 0) > .5) ? 1 : 0), 0);
     card({ title: "Boiler (tapwater)", tag: GB.active && D.mode === "active" ? ["MPC", "mpc"] : ["advies", ""],
-      value: num(last(D.past.tank), 0), unit: "°C in de boiler", common,
-      sub: `setpoint ${num(inf.current ?? last(D.past.tank_sp), 0)} °C · MPC ${GB.active ? "stuurt" : "adviseert"} ${num(inf.sp, 0)} °C: ${inf.why || "–"}` +
+      value: num(nv.tank ?? last(D.past.tank), 0), unit: "°C in de boiler", common,
+      sub: `setpoint ${num(inf.current ?? nv.tank_sp ?? last(D.past.tank_sp), 0)} °C · MPC ${GB.active ? "stuurt" : "adviseert"} ${num(inf.sp, 0)} °C: ${inf.why || "–"}` +
         ` · ${runs}× geladen in de getoonde periode` + (inf.old != null ? ` · oude formule ${num(inf.old, 0)} °C` : ""),
       series: [{ name: "setpoint", data: pastOnly(D.past.tank_sp), color: C("sp"), step: true, width: 1.2 },
                { name: "plan", data: futOnly(D.future.dhw_sp), color: C("plan"), step: true, width: 2 },
@@ -1974,6 +1976,28 @@ $("#toggle").onclick = () => {
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
 load();
 setInterval(load, 30000);
+
+// near-realtime meetwaarden: live.json wijzigt elke live_interval_s (standaard 60 s), mpc.json pas per
+// 15-min cyclus. Poll elke 5 s, maar herteken alleen als de waarden echt anders zijn (~1x per minuut).
+async function loadLive() {
+  try {
+    const r = await fetch("live.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok || !D) return;
+    const j = await r.json();
+    L = j;
+    const ls = $("liveStatus");
+    if (ls && j.t) ls.textContent = "live " + Math.max(0, Math.round((Date.now() - j.t * 1000) / 1000)) + " s geleden" +
+      (j.cycle && j.cycle.next_in_s != null ? " · volgende cyclus over " + Math.round(j.cycle.next_in_s / 60) + " min" : "");
+    const nv = j.now_values || {};
+    if (JSON.stringify(nv) !== JSON.stringify(D.now_values)) {
+      D.now_values = nv;
+      if (j.mode) D.mode = j.mode;
+      header(); render();
+    }
+  } catch (e) { /* geen live.json (nog niet geschreven of live_interval_s=0): de 30 s-poll van mpc.json blijft leidend */ }
+}
+loadLive();
+setInterval(loadLive, 5000);
 </script>
 <script src="huis_bediening.js?v=4" data-page="regeling" data-other="huis" data-other-label="Huis"></script>
 <script src="iframe_fit.js?v=3" data-fit="content" data-target=".wrap"></script>

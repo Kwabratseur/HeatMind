@@ -101,6 +101,8 @@ their meaning and default in the tables below.
 | `survival_supply` | `35.0` |  |
 | `state_dir` | `"/homeassistant/mpc"` |  |
 | `json_path` | `"/homeassistant/www/house/mpc.json"` |  |
+| `live_path` | `"/homeassistant/www/house/live.json"` | near-realtime measured values for the dashboard (written every `live_interval_s`; the page polls it every 5 s) |
+| `live_interval_s` | `60` | `0` = off; `mpc.json` (plan + history) still only changes once per 15-min cycle |
 | `fit_days` | `10` |  |
 | `fit_time` | `"03:20:00"` |  |
 | `learn_probe_target` | `40` | learning mode probes a thermostat at night until it has this many cycling quarters |

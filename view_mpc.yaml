@@ -7,6 +7,7 @@
 # v=38: nieuw tabblad Leren (alle leermodi bij elkaar) en Parameters (R/C-tabel, prestatiebullets verplaatst).
 # v=39: dynamische horizon in de kengetallen (72 u bij een koufront), sparklines in de Parameters-tabellen.
 # v=40: sparks bij geleerde data en in het Model-blok (validatiefout, Kalman), compactere leermodus-spark, sleutelgetallen met verloop.
+# v=41: near-realtime meetwaarden via live.json (poll 5 s, herteken bij wijziging ~1x/min); boilerkaart toont live tanktemperatuur.
 title: Regeling
 path: regeling
 icon: mdi:brain
@@ -15,13 +16,13 @@ cards:
   - type: vertical-stack
     cards:
       - type: iframe
-        url: /local/house/mpc.html?v=40
+        url: /local/house/mpc.html?v=41
         aspect_ratio: 130%
         visibility:
           - condition: screen
             media_query: "(min-width: 768px)"
       - type: iframe
-        url: /local/house/mpc.html?v=40
+        url: /local/house/mpc.html?v=41
         aspect_ratio: 520%
         visibility:
           - condition: screen

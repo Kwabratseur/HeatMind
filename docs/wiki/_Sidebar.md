@@ -15,3 +15,4 @@
 - [Configuration reference](Configuration-reference.md)
 - [House description (huis.yaml)](House-description.md)
 - [Generated house overview (house_render)](House-render.md)
+- [Roadmap (delen/HACS)](../ROADMAP.md)

@@ -12,7 +12,9 @@ predictor, 7-day outlook, profile comparison) run each in at most one background
 (`run_background`); the new model and JSON are swapped under `_model_lock`, never mid-cycle.
 `DEFAULTS` (98 keys) holds every setting; your `apps.yaml` wins and survives file updates.
 State (model + logbook) is persisted to `/homeassistant/mpc/state.json`; `MODEL_VERSION` forces a
-refit when raised.
+refit when raised. Each 15-min cycle writes the full `mpc.json` for the dashboard; a separate 60 s
+timer (`publish_live`, `live_interval_s`) writes a tiny `live.json` with live measured values, so the
+overview cards (e.g. boiler temperature) are near-realtime while the plan itself refreshes per cycle.
 
 ## mpc_core.py — model, fit and optimiser (pure numpy)
 

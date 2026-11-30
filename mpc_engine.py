@@ -143,6 +143,8 @@ DEFAULTS = {
     "survival_supply": 35.0,
     "state_dir": "/homeassistant/mpc",
     "json_path": "/homeassistant/www/house/mpc.json",
+    "live_path": "/homeassistant/www/house/live.json",   # near-realtime meetwaarden voor het dashboard (elke live_interval_s)
+    "live_interval_s": 60,                                # 0 = uit; mpc.json wijzigt nog steeds alleen per 15-min cyclus
     "fit_days": 10,
     "fit_time": "03:20:00",
     "learn_probe_target": 40,           # learning mode probes a thermostat at night until it has this many cycling quarters
@@ -333,6 +335,9 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             self.listen_state(self.on_setpoint, z["climate"], attribute="temperature", zone=z["id"])
         start = datetime.fromtimestamp(floor_step(time.time()) + DT + 60, timezone.utc)
         self.run_every(self.cycle, start, DT)
+        live_s = int(self.cfg.get("live_interval_s") or 0)
+        if live_s > 0 and self.cfg.get("live_path"):
+            self.run_every(self.publish_live, datetime.fromtimestamp(floor_step(time.time()) + live_s, timezone.utc), live_s)
         self.run_daily(self.nightly_fit, self.cfg["fit_time"])
         self.run_in(lambda kw: self.run_background("bootstrap", self.bootstrap, {}), 15)
         self.log(f"MPC engine started, mode {self.mode()}, model from {self.st.get('fit', {}).get('time', 'defaults')}")
@@ -2309,13 +2314,22 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         self.set_state("sensor.mpc_learning", state=staat, attributes=attrs)
 
     def now_values(self):
-        """Latest measured values for the overview cards on the dashboard."""
+        """Latest measured values for the overview cards on the dashboard. The ring values come from the
+        last 15-min cycle; the extra keys read the sensors directly, so live.json stays fresher than mpc.json."""
         c = self.cfg
-        r = self.st["ring"].get(self.last_plan["t0"], {})
+        r = self.st["ring"].get(self.last_plan["t0"], {}) if self.last_plan else {}
+
+        def live(key, ent, attr=None):
+            v = to_float(self.get_state(ent, attribute=attr)) if ent else None
+            return v if v is not None else r.get(key)
+
         return {"ev_soc": to_float(self.get_state(c["ev_soc"])),
                 "fan": to_float(self.get_state(c["ventilation_fan"], attribute="percentage")),
                 "T": r.get("T"), "sp": r.get("sp"), "sup": r.get("sup"), "P": r.get("P"), "Qv": r.get("Qv"),
-                "master": r.get("master"), "ev": r.get("ev"), "bat_soc": r.get("bat_soc"), "price": r.get("price")}
+                "master": r.get("master"), "ev": r.get("ev"), "bat_soc": r.get("bat_soc"), "price": r.get("price"),
+                "tank": live("tank", c.get("dhw_tank")), "tank_sp": live("tank_sp", c.get("dhw_setpoint")),
+                "t_out": live("To", c.get("t_out")), "hp_outlet": live("sup", c.get("hp_outlet")),
+                "hp_power": live("P", c.get("hp_power")), "price_live": live("price", c.get("price"))}
 
     @staticmethod
     def param_summary(p, plant, sc, t):
@@ -2618,6 +2632,29 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         with open(tmp, "w") as f:
             json.dump(data, f, separators=(",", ":"))
         os.replace(tmp, path)
+
+    def publish_live(self, kwargs):
+        """Write live.json: a tiny near-realtime snapshot (measured values, mode, countdown to the next
+        cycle) that the dashboard polls every few seconds. The full mpc.json still only changes once per
+        15-min cycle, because the plan itself is re-optimised there."""
+        try:
+            now = time.time()
+            lp = self.last_plan or {}
+            t0 = lp.get("t0")
+            data = {"t": int(now), "generated": datetime.fromtimestamp(now, timezone.utc).isoformat(),
+                    "mode": self.mode(),
+                    "cycle": {"t0": t0, "dt": DT, "next_in_s": None if t0 is None else max(0, int(t0 + DT - now))},
+                    "now_values": self.now_values()}
+            path = self.cfg.get("live_path")
+            if not path:
+                return
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(data, f, separators=(",", ":"))
+            os.replace(tmp, path)
+        except Exception as err:
+            self.log(f"live.json schrijven mislukt: {err!r}", level="WARNING")
 
     def backfill(self):
         """Fill the log with measured values of the last 48 h so the dashboard is not empty on day one."""
