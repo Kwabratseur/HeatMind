@@ -89,6 +89,32 @@ def _merge(defaults, user):
     return out
 
 
+def fan_need_base(levels, a, b, E, target, qinf, cout):
+    """Planning base for the fan: the smallest level whose flow keeps last week's CO2 source under the target.
+
+    The base used to be last week's fan level at the same time, which made the plan copy whatever the guards
+    did a week earlier: a 100 % night under the old regime came back every week, now that the plan (not the
+    guards) rules the fan. The need-based base starts from the air instead: the CO2 production E of the same
+    hours last week needs Qv = E / (target - cout) - qinf to stay under the target, so the base is the
+    smallest configured level that delivers that.
+
+    Args:
+        levels: Allowed fan percentages, ascending.
+        a, b: Ventilation curve Qv = a + b·pct.
+        E: CO2 source per step (ppm·m³/h), from the week loop (gap-filled by the co2 model).
+        target: CO2 target (ppm).
+        qinf: Infiltration (m³/h).
+        cout: Outdoor CO2 (ppm).
+
+    Returns:
+        Array with a level per step (float), the minimum level where nothing is needed.
+    """
+    qv = [float(a) + float(b) * float(x) for x in levels]
+    need = np.asarray(E, float) / max(float(target) - float(cout), 100.0) - float(qinf)
+    idx = np.clip(np.searchsorted(qv, need, side="left"), 0, len(levels) - 1)
+    return np.asarray(levels, float)[idx]
+
+
 class ActuatorMixin:
 
     # ------------------------------------------------------------------ configuration
@@ -264,7 +290,7 @@ class ActuatorMixin:
                "price_eff": mc.effective_price(price, w, pv, self.cfg.get("base_load_w", 400.0), export),
                "co2_target": cr["co2_target"], "co2_max": cr["co2_max"], "trm": trm, "night": night}
         ctx["co2"] = self.co2_model(grid, inp, now)
-        ctx["fan"] = self.fan_model(grid, inp, now, ctx["co2"])
+        ctx["fan"] = self.fan_model(grid, inp, now, ctx["co2"], cr["co2_target"])
         ctx["blind"] = self.blind_model(grid, inp, now, upper)
         return ctx
 
@@ -436,17 +462,20 @@ class ActuatorMixin:
         }
         self.set_state(f.get("sp_sensor") or "sensor.ventilation_sp", state=str(want), attributes=attrs)
 
-    def fan_model(self, grid, inp, now, co2):
+    def fan_model(self, grid, inp, now, co2, target=1000.0):
         """Fan model for the optimiser.
 
-        The normal fan level is last week's level at the same time. Steps covered by a guard or a manual change
-        are fixed; in shadow mode (or with the fan switch off) the first hour is fixed at the current level.
+        The planning base is the smallest level that keeps last week's CO2 production under the target
+        (see :meth:`fan_need_base`): the plan starts from what the air needs, not from a copy of last
+        week's fan level. Steps covered by a guard or a manual change are fixed; in shadow mode (or with
+        the fan switch off) the first hour is fixed at the current level.
 
         Args:
             grid: Interval start times (epoch s).
             inp: Forecast inputs (unused).
             now: Current time (epoch s).
-            co2: CO2 model or None (unused here; the optimiser combines them).
+            co2: CO2 model or None (its E drives the base).
+            target: CO2 target (ppm) of the active air-quality setting.
 
         Returns:
             dict with levels, base, fixed (NaN = free), qv_a, qv_b, power_w and current, or None without a fan.
@@ -458,9 +487,11 @@ class ActuatorMixin:
         cur = mc_float(self.get_state(f["entity"], attribute="percentage"), None)
         if self.get_state(f["entity"]) == "off":
             cur = 0.0
-        base = np.array([self.week_at("fan", t - WEEK) if self.week is not None and "fan" in self.week else None
-                         for t in grid], dtype=float)
-        base = np.where(np.isnan(base), cur if cur is not None else 35.0, base)
+        if co2 is not None:
+            E = np.where(np.isfinite(co2["E"]), co2["E"], 15000.0)
+            base = fan_need_base(f["levels"], a, b, E, target, co2["qinf"], co2["cout"])
+        else:
+            base = np.full(len(grid), float(min(f["levels"])))
         fixed = np.full(len(grid), np.nan)
         val, why = self.fan_guard(now)
         self.fan_guard_reason = why
@@ -553,7 +584,7 @@ class ActuatorMixin:
                 "min_day": float(bc["min_day"]), "current": cur}
 
     def blind_active(self):
-        """True when blinds are configured and their MPC switch is on (or they have no switch)."""
+        """True when blinds are configured and their MPC switch is on (or it has no switch)."""
         b = self.blind_cfg
         return bool(b) and (not b.get("toggle") or self.get_state(b["toggle"]) == "on")
 
