@@ -41,17 +41,30 @@ mpc_engine:
   # blinds: {entity: cover.blinds_cover, zone: living}
   # Zomer en koelen (mpc_cooling.py): robuuste seizoenschakelaar (trm-hysteresis 18/15 °C + kalender mei-sep)
   # en alleen niet-condenserend koelen: aanvoer = binnendauwpunt + 3 K (12-20 °C), in de zomer pauzeert de
-  # verwarming. Uitzetten: cooling: {enabled: false}. Standaardwaarden staan in mpc_cooling.py; dit zijn de
-  # entiteiten van Cromwijk 16 ( staan ook al in mpc_engine.py, hier alleen ter referentie):
+  # verwarming. Handstanden via input_select.mpc_cv_modus (Auto/Verwarmen/Koelen/Uit; verwarmen dwingt ook
+  # midden in de zomer verwarming af, koelen/uit pauzeren de verwarming ook in de winter). Sub-dauwpunt-
+  # koeling (ventilatoren op de convectoren) via input_boolean.mpc_koelen_onder_dauwpunt: dan blokkeert het
+  # dauwpunt niet meer en volgt de aanvoer de vraag tot sub_dew_floor; met fans-entiteit moet die ook echt
+  # draaien (switch aan of vermogen >= fans_min_w). Uitzetten: cooling: {enabled: false}. Standaardwaarden
+  # staan in mpc_cooling.py; dit zijn de entiteiten van Cromwijk 16 ( staan ook al in mpc_engine.py, hier
+  # alleen ter referentie):
   # cooling:
-  #   climate: climate.heating_tuya_heat_pump_local_d0xizu        # hvac_mode heat/cool/off
+  #   climate: climate.heating_tuya_heat_pump_local_d0xizu        # hvac_mode heat/cool/off (fallback)
+  #   work_mode: select.tuya_heat_pump_local_d0xizu_work_mode    # de echte schakelaar (primair)
+  #   work_heat: Hot Water + Heating      # winter/work_off: Hot Water = alleen tapwater
+  #   work_cool: Hot Water + Cooling      # zomer
   #   setpoint: number.heating_tuya_heat_pump_local_d0xizu_cooling_setpoint
   #   t_indoor: sensor.average_air_temperature                   # voor het binnendauwpunt
   #   rh_indoor: sensor.average_house_humidity
-  #   dew_margin_k: 3.0          # aanvoer minimaal 3 K boven dauwpunt
+  #   dew_margin_k: 3.0          # aanvoer minimaal 3 K boven dauwpunt (zonder sub-dauwpunt-toestemming)
+  #   sub_dew_floor: 12.0        # met toestemming: aanvoer volgt de vraag tot hier
+  #   fans: null                 # evt. switch/vermogenssensor van de convector-ventilatoren
+  #   fans_min_w: 5.0
+  #   cv_modus: input_select.mpc_cv_modus                 # Auto / Verwarmen / Koelen / Uit
+  #   sub_dew_helper: input_boolean.mpc_koelen_onder_dauwpunt
   #   summer_trm_on: 18.0        # weekloop buitentemperatuur die de zomer start
   #   summer_trm_off: 15.0       # en beëindigt (beide na 12 u bevestigd)
-  #   months: [5, 6, 7, 8, 9]    # kalendervenster; daarbuiten wordt nooit gekoeld
+  #   months: [5, 6, 7, 8, 9]    # kalendervenster; daarbuiten wordt nooit gekoeld (hand-Koelen wél)
   # supply_setpoint: number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint   # wordt geschreven
   # wake_entity: number.tuya_heat_pump_local_d0xizu_heating_temperature            # 1x wijzigen na herstart
   # wake_in_shadow: true          # ook in schaduwmodus wakker maken (+1 K, na 30 s teruggezet)

@@ -176,9 +176,30 @@ MPC minimaliseert één totaalbedrag in euro's. Elke term heeft een gewicht dat 
   oververhit huis redden. Kamers zonder vraag volgen in de zomer het normale weekpatroon.
 - **Compressorbescherming**: minimaal `min_run_min` (30 min) aan en `min_idle_min` (30 min) uit, hoogstens
   `max_swaps_per_day` (6) wissels per dag.
-- `sensor.mpc_cooling` toont de stand ("winter" / "zomer (geen vraag)" / "koelt" / "dauwpunt-blokkade" /
-  "wacht op compressor") met trm, dauwpunt, aanvoerdoel en de kleppen als attributen. Uitzetten met
+- `sensor.mpc_cooling` publiceert het dauwpunt inmiddels ook in de winter en toont de stand ("winter" /
+  "verwarmen (hand)" / "zomer (geen vraag)" / "koelt" / "koelt (onder dauwpunt)" / "dauwpunt-blokkade" /
+  "wacht op compressor" / "uit (hand)" / "koelen (hand, geen vraag)") met trm, dauwpunt, aanvoerdoel,
+  kleppen, `modus`, `modus_bron`, `sub_dew` en `fans_ok` als attributen. Uitzetten met
   `cooling: {enabled: false}` of `cooling: null`.
+- **De warmtepomp wordt via de werkmodus-select geschakeld** (`work_mode`, bijv.
+  `select.tuya_heat_pump_local_d0xizu_work_mode`): `work_heat` (bijv. "Hot Water + Heating") in de winter,
+  `work_cool` ("Hot Water + Cooling") als er gekoeld moet worden, `work_off` ("Hot Water") als de CV uit is
+  (dan alleen tapwater). De climate-entiteit ernaast (hvac_mode heat/cool/off) blijft als fallback
+  meeschrijven, maar is vaak unavailable: de select is de echte schakelaar.
+- **Hand-CV-modus** via `input_select.mpc_cv_modus` (options Auto / Verwarmen / Koelen / Uit; zonder helper:
+  Auto). Verwarmen dwingt ook midden in de zomer het verwarmingsplan af (en de werkmodus op verwarmen);
+  Koelen pauzeert de verwarming ook buiten de zomer en zet het koelregime aan (bewust, met notificatie);
+  Uit zet alles uit behalve tapwater.
+- **Koelen onder het dauwpunt** (sub-dauwpunt, voor als er ventilatoren op de convectoren liggen): zet
+  `input_boolean.mpc_koelen_onder_dauwpunt` aan. Dan blokkeert het dauwpunt niet meer en volgt de
+  koel-aanvoer de vraag tot `sub_dew_floor` (12 °C). Staat er bij `fans` een entiteit (switch of
+  vermogenssensor van de convector-ventilatoren), dan moet die ook echt draaien (aan, of ten minste
+  `fans_min_w`), anders valt MPC terug op niet-condenserend koelen. Zonder de helper wordt nooit onder
+  het dauwpunt gekoeld.
+- **Dashboard**: de kaart "Zomer & koelen" op het Regeling-tabblad (mpc.html) toont de seizoensstatus met
+  trm-balk (markers 15/18 °C), dauwpunt, aanvoerdoel, werkmodus, kleppen en wissels, plus de chips voor de
+  hand-CV-modus en de schakelaar voor koelen onder het dauwpunt. De twee helpers (`mpc_cv_modus` en
+  `mpc_koelen_onder_dauwpunt`) staan in configuration_mpc.yaml: eenmalig aanmaken.
 
 ## Zonwering als actuator
 - 's Nachts dicht voor privacy (`night_closed`).

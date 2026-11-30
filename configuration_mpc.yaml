@@ -23,6 +23,13 @@ input_boolean:
     # Zet hem een keer aan; daarna onthoudt HA de stand. Zonder deze helper valt de
     # autoleermodus terug op apps.yaml (learn_auto aan, schaal 0,25, budget € 0,15) en
     # blijven de schuiven hieronder op die waarden staan (ze zijn informatief voor MPC).
+  mpc_koelen_onder_dauwpunt:
+    name: MPC koelen onder dauwpunt
+    icon: mdi:water-thermometer
+    # Standaard uit: MPC koelt alleen niet-condenserend (aanvoer minimaal 3 K boven het
+    # binnendauwpunt). Aan: MPC mag onder het dauwpunt koelen tot sub_dew_floor (12 °C);
+    # alleen bedoeld mét ventilatoren op de convectoren (condensvocht!). Zonder deze
+    # helper koelt MPC nooit onder het dauwpunt.
 
 # 2) Doelen: wat MPC optimaliseert
 #    Zonder `initial` onthoudt HA je keuze na een herstart. Nieuwe schuiven beginnen op hun minimum:
@@ -48,6 +55,13 @@ input_select:
     name: MPC comfortklasse (ATG)
     icon: mdi:thermometer-lines
     options: ["II", "I", "III"]           # NEN-EN 16798-1: bovengrens +2/+3/+4 K boven de comforttemperatuur
+  mpc_cv_modus:
+    name: MPC CV-modus
+    icon: mdi:hvac
+    options: [Auto, Verwarmen, Koelen, Uit]
+    # Auto = MPC beslist zelf (zomer/winter via de seizoenschakelaar). Verwarmen = ook midden in
+    # de zomer verwarmen. Koelen = ook buiten de zomer het koelregime (op eigen verzoek, met
+    # notificatie). Uit = warmtepomp alleen tapwater. Zonder deze helper valt MPC terug op Auto.
 
 input_datetime:
   mpc_nacht_start:

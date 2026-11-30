@@ -303,6 +303,9 @@ function watchLive() {
   liveWatch.add("input_number.mpc_leermodus_budget");
   liveWatch.add("sensor.hf_data_quality");
   liveWatch.add("sensor.mpc_appliance_correlations");
+  liveWatch.add("sensor.mpc_cooling");
+  liveWatch.add("input_select.mpc_cv_modus");
+  liveWatch.add("input_boolean.mpc_koelen_onder_dauwpunt");
   if (D && D.toggle) liveWatch.add(D.toggle);
   const h = hass();
   if (!h || !h.connection || h.__mpcLive) return;
@@ -1168,6 +1171,77 @@ function renderGoals() {
     ["CO2", `doel ${G.co2_target} ppm, max ${G.co2_max} ppm · € ${num(w.w_iaq, 2)} per 100 ppm·u`],
     ["Ventilatorcurve", G.fan ? (G.fan.curve && G.fan.curve.b ? `${num(G.fan.curve.a, 0)} + ${num(G.fan.curve.b, 2)}·% m³/u${G.fan.curve.prior ? " (aanname)" : ` (gefit, R² ${num(G.fan.curve.r2, 2)})`}` : "–") : "geen ventilator"],
   ].map(([a, b]) => `<li><time style="min-width:170px">${a}</time><span>${b}</span></li>`).join("");
+  renderCooling();
+}
+
+// ---------- zomer & koelen: seizoensstatus, dauwpunt, handstanden en sub-dauwpunt (fase 1)
+function renderCooling() {
+  const gs = $("#goalset");
+  const CV = "input_select.mpc_cv_modus", SD = "input_boolean.mpc_koelen_onder_dauwpunt",
+        WM = "select.tuya_heat_pump_local_d0xizu_work_mode";
+  const card = document.createElement("div");
+  card.style.marginTop = "12px";
+  const h3 = document.createElement("h3"); h3.textContent = "Zomer & koelen"; card.append(h3);
+  const row = (label) => { const r = document.createElement("div"); r.className = "goalrow"; r.innerHTML = `<span>${label}</span>`;
+    const c = document.createElement("div"); r.append(c); card.append(r); return c; };
+  const st = (hass() || { states: {} }).states["sensor.mpc_cooling"], a = (st && st.attributes) || {};
+  if (!st) {
+    const p = document.createElement("p"); p.className = "note";
+    p.textContent = "sensor.mpc_cooling nog niet beschikbaar: plak het cooling-blok in apps.yaml en herlaad AppDaemon.";
+    card.append(p); gs.append(card); return;
+  }
+  // statuschip: wat het koelmodus nu doet en waar dat vandaan komt
+  const head = document.createElement("p");
+  head.innerHTML = `<b>${st.state}</b>` +
+    (a.modus_bron === "hand" ? ` <span class="note">(hand: ${a.modus})</span>` : ` <span class="note">(auto: ${a.modus || "auto"})</span>`) +
+    ` <span class="note">· seizoen ${a.season}</span>`;
+  card.append(head);
+  // trm-balk met de seizoensmarkers (zomer aan/uit)
+  if (a.trm != null) {
+    const lo = 8, hi = 25, W = 200, H = 26;
+    const x = v => Math.max(0, Math.min(W, (v - lo) / (hi - lo) * W));
+    const bar = document.createElementNS(NS, "svg");
+    bar.setAttribute("viewBox", `0 0 ${W} ${H}`); bar.setAttribute("height", H); bar.style.width = "100%"; bar.style.maxWidth = "420px";
+    el("rect", { x: 0, y: 10, width: W, height: 6, rx: 3, fill: C("mute"), opacity: .25 }, bar);
+    el("line", { x1: x(15), y1: 4, x2: x(15), y2: 22, stroke: C("water"), "stroke-width": 1.5, "stroke-dasharray": "3 2" }, bar);
+    el("line", { x1: x(18), y1: 4, x2: x(18), y2: 22, stroke: C("price"), "stroke-width": 1.5, "stroke-dasharray": "3 2" }, bar);
+    el("circle", { cx: x(a.trm), cy: 13, r: 5, fill: a.season === "zomer" ? C("price") : C("water") }, bar);
+    el("text", { x: x(a.trm) + 7, y: 16, class: "ax" }, bar).textContent = num(a.trm, 1) + " °C";
+    el("text", { x: x(15) + 3, y: 8, class: "ax" }, bar).textContent = "15";
+    el("text", { x: x(18) + 3, y: 8, class: "ax" }, bar).textContent = "18";
+    const wrap = row("Lopend gemiddeld buiten"); wrap.append(bar);
+  }
+  // feitenrij: dauwpunt, aanvoerdoel, work mode, kleppen, wissels
+  const kleppen = Object.entries(a.kleppen || {}).filter(([, v]) => v).map(([k]) => k).join(", ");
+  const facts = row("Dauwpunt / aanvoer");
+  facts.innerHTML = `<span class="note">${a.dauwpunt != null ? num(a.dauwpunt, 1) + " °C" : "onbekend"} · aanvoerdoel ${a.supply_target != null ? num(a.supply_target, 1) + " °C" : "–"}` +
+    ` · kleppen ${kleppen || "geen"} · wissels vandaag ${a.wissels_vandaag ?? "–"}</span>`;
+  const wrow = row("Warmtepomp work mode");
+  const wmode = liveState(WM);
+  wrow.innerHTML = wmode ? `<span class="note">${wmode}</span>` : `<span class="note">onbekend</span>`;
+  // hand-CV-modus: Auto / Verwarmen / Koelen / Uit
+  const cvState = liveState(CV);
+  const cRow = row("CV-modus");
+  if (cvState != null) {
+    chips(cRow, ["Auto", "Verwarmen", "Koelen", "Uit"], cvState,
+      o => callHA("input_select", "select_option", { entity_id: CV, option: o }, "CV-modus: " + o));
+  } else {
+    cRow.innerHTML = `<span class="note">helper ${CV} ontbreekt (eenmalig aanmaken; tot dan: auto)</span>`;
+  }
+  // sub-dauwpunt-koeling: alleen met de helper (en dan nog: ventilatoren op de convectoren)
+  const sdState = liveState(SD);
+  const sRow = row("Koelen onder dauwpunt");
+  if (sdState != null) {
+    sw(sRow, sdState === "on" ? "toegestaan (vereist ventilatoren op de convectoren)" : "uit", SD, sdState === "on", "Koelen onder dauwpunt");
+    if (sdState === "on" && a.fans_ok === false) {
+      const w = document.createElement("p"); w.className = "warnline";
+      w.textContent = "Sub-dauwpunt staat aan maar de convector-ventilatoren lijken uit: MPC valt terug op niet-condenserend koelen.";
+      sRow.append(w);
+    }
+  } else {
+    sRow.innerHTML = `<span class="note">helper ${SD} ontbreekt (eenmalig aanmaken; tot dan: koelt MPC nooit onder het dauwpunt)</span>`;
+  }
+  gs.append(card);
 }
 
 // ---------- 7-day outlook with uncertainty band
