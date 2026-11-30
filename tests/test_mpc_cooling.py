@@ -268,12 +268,12 @@ def test_cool_override_and_veto():
     assert app.cool_heat_veto() is False
     app.summer = True
     assert app.cool_heat_veto() is True
-    # the helper decides; unknown or Dutch options are mapped
-    for val, want in [("Auto", "auto"), ("Koelen", "cool"), ("Uit", "off"),
-                      ("verwarmen", "heat"), ("onbekend", "auto")]:
+    # the helper decides; unknown or Dutch options are mapped; Auto is NOT a hand mode
+    for val, want, bron in [("Auto", "auto", "auto"), ("Koelen", "cool", "hand"), ("Uit", "off", "hand"),
+                            ("verwarmen", "heat", "hand"), ("onbekend", "auto", "auto")]:
         app = FakeCool(states={"input_select.mpc_cv_modus": val})
         app.summer = False
-        assert app.cool_override() == (want, "hand"), val
+        assert app.cool_override() == (want, bron), val
         assert app.cool_heat_veto() == (want in ("cool", "off")), val
     # hand Verwarmen beats even the summer veto
     app = FakeCool(states={"input_select.mpc_cv_modus": "Verwarmen"})

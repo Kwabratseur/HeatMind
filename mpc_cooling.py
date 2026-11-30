@@ -140,7 +140,8 @@ class CoolingMixin:
         v = getattr(self, "_cool_vals", {}).get(f.get("cv_modus"))
         if v is None:
             return "auto", "auto"
-        return {"auto": "auto", "verwarmen": "heat", "koelen": "cool", "uit": "off"}.get(str(v).lower(), "auto"), "hand"
+        ov = {"auto": "auto", "verwarmen": "heat", "koelen": "cool", "uit": "off"}.get(str(v).lower(), "auto")
+        return ov, ("hand" if ov != "auto" else "auto")
 
     def cool_heat_veto(self):
         """True when the heating plan must NOT be applied this cycle (robust summer, or hand cool/off)."""
