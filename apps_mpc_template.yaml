@@ -209,3 +209,21 @@ mpc_updater:
 #       - [sensor.living_room_thermostat_current_temperature]
 #   wall_model:                 # zone -> [box_entity, a, b, c]; omit a zone to disable its wall model
 #     kitchen: [sensor.kitchen_wall_box_temperature, 19.457, 0.0902, -0.0604]
+
+
+# Appliance learning mode (separate learning mode, 29-11-2026): automatically watches all
+# electrical appliances and learns which room each one warms (on/off contrast of the room
+# temperature excess vs the house mean, night window first, t-test, warming direction only).
+# The user accepts or rejects proposals with an HA event "mpc_corr":
+#   {"cmd": "accept", "appliance": "apollo", "zone": "attic"}   (or reject / reset / scan / list)
+# Accepted pairs publish live per-zone electricity gains: sensor.hf_gain_electric_<zone>
+# (EMA tau=1 h) + sensor.mpc_appliance_correlations; new proposals give one persistent
+# notification. Discovery finds power sensors by itself; add or rename in apps.yaml.
+mpc_appliances:
+  module: mpc_appliances
+  class: ApplianceLearning
+  # discover: true
+  # appliances:
+  #   apollo: sensor.apollo_electricity_power
+  # zones:
+  #   living: sensor.livingroom_air_temperature

@@ -112,3 +112,25 @@ mpc_updater:
 #   wall_model:                 # zone -> [doos-entiteit, a, b, c]; zone weglaten = geen muurmodel
 #     kitchen: [sensor.kitchen_aht_temperature, 19.457, 0.0902, -0.0604]
 #     bedroom: [sensor.bedroom_aht_temperature, 1.759, 0.5522, -0.0907]
+
+# Apparaten-leermodus (aparte leermodus, 29-11-2026): kijkt automatisch naar alle elektrische
+# apparaten in huis en leert welke kamer elk apparaat opwarmt. Meet per apparaat-zonepaar het
+# aan/uit-contrast van het kamertemperatuuroverschot t.o.v. het huisgemiddelde (nachtvenster
+# eerst, t-toets, alleen de verwarmende richting) en doet daarvoorstellen: accepteren/verwerpen
+# doet de gebruiker met een HA-event "mpc_corr" (Ontwikkelaarstools > Events):
+#   {"cmd": "accept", "appliance": "apollo", "zone": "attic"}   (of reject / reset / scan / list)
+# Geaccepteerde koppelingen publiceren live electrische warmtewinst per kamer:
+# sensor.hf_gain_electric_<zone> (EMA τ=1 u) + sensor.mpc_appliance_correlations; nieuwe
+# voorstellen geven één persistente notificatie. Discovery vindt vermogensensoren zelf
+# (device_class power, W, minus PV/meters/verwarming/planner); eigen namen of extra apparaten
+# in apps.yaml. Data: <state_dir>/appliances.jsonl (5-min, 30 dagen).
+mpc_appliances:
+  module: mpc_appliances
+  class: ApplianceLearning
+  # discover: true                # auto-discovery aan (standaard)
+  # appliances:                  # extra/vaste apparaten (naam -> entiteit); discovery voegt toe
+  #   apollo: sensor.apollo_electricity_power
+  # zones:                       # zone -> temperatuursensor (standaard de 7 referentiesensoren)
+  #   living: sensor.sonoff_snzb_02d_temperature
+  # analysis_days: 14             # venster van de analyse (default)
+  # analyze_hour: 4               # dagelijkse herscan (default 04:00)
