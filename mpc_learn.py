@@ -435,7 +435,8 @@ class LearnMixin:
                 "last_command": self.st.get("last_command"),
                 "tado_gate": self.st.get("tado_gate"),
                 "th_offset": self.plant.get("th_offset"),
-                "th_offset_n": ((self.st.get("fit_last") or self.st.get("fit") or {}).get("plant_info") or {}).get("th_offset_n")}
+                "th_offset_n": ((self.st.get("fit_last") or self.st.get("fit") or {}).get("plant_info") or {}).get("th_offset_n"),
+                "learn_hist": self.st.get("learn_hist", [])[-60:]}
 
     def _auto_json(self):
         """Auto-learning block for the dashboard JSON: amplitude, budget and today's counters."""

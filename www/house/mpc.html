@@ -1094,18 +1094,30 @@ function renderParams() {
     sparkTitle(sv, vals);
   });
   const P = N.perf || {};
-  $("#ptabK").innerHTML = `<tr><th>sleutelgetal</th><th>waarde</th><th></th></tr>` + [
-    ["Transmissie H_tr", P.H_tr, "W/K"],
-    ["Ventilatie H_vent", P.H_vent, "W/K"],
-    ["Totaal incl. ventilatie", P.H_tot, "W/K"],
-    ["Capaciteit C (som)", P.C_MJ, "MJ/K"],
-    ["Tijdconstante τ C/H", P.tau_h, "uur"],
-    ["Gevelfactor k_env", P.k_env, "×"],
-    ["η Carnot warmtepomp", P.eta, ""],
-    ["Validatiefout 24 u", P.val, "K"],
-    ["Vloeroppervlak", P.area, "m²"],
-    ["Gemeten H (referentie)", P.h_reference, "W/K"],
-  ].map(([a, v, u]) => `<tr><td>${a}</td><td>${v != null && Math.abs(v) < 10 ? num(v, 2) : num(v, 1)}</td><td>${u}</td></tr>`).join("");
+  // sleutelgetallen met spark over de fits: C-som en τ zijn per fit berekenbaar uit de param_history
+  const nIn = N.nodes.filter(nd => nd.inputs).length;
+  const cSum = h => h.Cz != null ? h.Cz * nIn + (h.Cm0 || 0) + (h.Cm1 || 0) : null;
+  const KROWS = [
+    ["Transmissie H_tr", P.H_tr, "W/K", h => h.H_tr],
+    ["Ventilatie H_vent", P.H_vent, "W/K", null],
+    ["Totaal incl. ventilatie", P.H_tot, "W/K", null],
+    ["Capaciteit C (som)", P.C_MJ, "MJ/K", cSum],
+    ["Tijdconstante τ C/H", P.tau_h, "uur", h => cSum(h) != null && h.H_tr != null && P.H_vent ? cSum(h) * 1e6 / (h.H_tr + P.H_vent) / 3600 : null],
+    ["Gevelfactor k_env", P.k_env, "×", h => h.k_env],
+    ["η Carnot warmtepomp", P.eta, "", h => h.eta],
+    ["Validatiefout 24 u", P.val, "K", h => h.val],
+    ["Vloeroppervlak", P.area, "m²", null],
+    ["Gemeten H (referentie)", P.h_reference, "W/K", null],
+  ];
+  $("#ptabK").innerHTML = `<tr><th>sleutelgetal</th><th>waarde</th><th></th><th>verloop</th></tr>` +
+    KROWS.map(([a, v, u]) => `<tr><td>${a}</td><td>${v != null && Math.abs(v) < 10 ? num(v, 2) : num(v, 1)}</td><td>${u}</td><td class="spk"></td></tr>`).join("");
+  $("#ptabK").querySelectorAll("tr").forEach((tr, k) => {
+    if (!k || !KROWS[k - 1][3]) return;
+    const vals = hist0.map(h => KROWS[k - 1][3](h));
+    const sv = el("svg", { width: 92, height: 22, viewBox: "0 0 92 22" }, tr.lastElementChild);
+    micro(sv, 1, 3, 90, 16, vals, C("water"), "", false, false);
+    sparkTitle(sv, vals);
+  });
   // verloop gefitte parameters als compacte tabel met inline sparks (elke nacht + "Fit nu")
   const hist = N.history || [];
   const spec = [["H_tr", "Transmissie H_tr", "W/K"], ["H_floor", "Vloer naar kruipruimte H_floor", "W/K"],
@@ -1139,6 +1151,14 @@ function sparkTitle(sv, vals) {
   const step = v.length > 1 ? v[v.length - 1] - v[0] : 0;
   el("title", {}, sv).textContent = `${v.length} fits · van ${num(v[0], 2)} naar ${num(v[v.length - 1], 2)}` +
     (v.length > 1 ? ` (${step >= 0 ? "+" : "−"}${num(Math.abs(step), 2)})` : "") + ` · bereik ${num(Math.min(...v), 2)} t/m ${num(Math.max(...v), 2)}`;
+}
+// compacte spark als extra cel in een bestaande <li> van een .list-rij (Leren-tab, Model-blok)
+function liSpark(li, vals, color) {
+  if (!li || !vals.filter(v => v != null && isFinite(v)).length) return;
+  const sv = el("svg", { width: 92, height: 22, viewBox: "0 0 92 22" }, li);
+  micro(sv, 1, 3, 90, 16, vals, color || C("water"), "", false, false);
+  sparkTitle(sv, vals);
+  li.style.alignItems = "center";
 }
 
 // ---------- leren-tab: model-leermodus + apparaten-leermodus bij elkaar
@@ -1557,6 +1577,11 @@ function renderControls() {
     ...D.zones.map((z, i) => [`Thermostaat ${z.name}`, thn[i] != null && thn[i] < 40 ? `standaard ${num(th[i] ?? .15, 2)} K onder setpoint (pas ${thn[i]} kwartieren waarin hij schakelt, 40 nodig)`
       : th[i] != null ? `houdt ${num(th[i], 2)} K onder setpoint${thn[i] != null ? ` (${thn[i]} kwartieren)` : ""}` : "–"]),
   ].map(([a, b]) => `<li><time style="min-width:150px">${a}</time><span>${b}</span></li>`).join("");
+  // sparks bij de geleerde data: Tado-vrijgave (x90) en thermostaat-offset per zone, over alle fitpogingen
+  const lh = Lr.learn_hist || [];
+  const lis = $("#learned").querySelectorAll("li");
+  if (lis[0]) liSpark(lis[0], lh.map(h => h.x90), C("pv"));
+  D.zones.forEach((z, i) => liSpark(lis[2 + i], lh.map(h => h.th && h.th[i] != null ? h.th[i] : null), C("pv")));
   const hist = (Lr.history || []).slice().reverse();
   const Au = Lr.auto || {};
   const auRows = Au.active ? [
@@ -1666,7 +1691,7 @@ function fanBandSvg(bs) {
 }
 // fase 3: leermodus-voortgang als historielijntje van de metingenteller, stippellijn = analysedrempel (4*MIN_ON = 160)
 function histSvg(pts) {
-  const thr = 160, W = 210, H = 44;
+  const thr = 160, W = 150, H = 60;   // compact blokje in plaats van een lange smalle strook
   const t0 = pts[0][0], t1 = Math.max(pts[pts.length - 1][0], t0 + 1);
   const nMax = Math.max(thr, ...pts.map(p => p[1])) * 1.1;
   const xx = t => 4 + (t - t0) / (t1 - t0) * (W - 8), yy = n => 4 + (1 - n / nMax) * (H - 20);
@@ -1918,6 +1943,13 @@ function header() {
     ["Storing in deze zone", `${z.d > 0 ? "+" : ""}${z.d} W (Kalman)`],
     ["Handmatige overrides", ov.length ? ov.join(", ") : "geen"],
   ].map(([a, b]) => `<li><time>${a}</time><span>${b}</span></li>`).join("");
+  // sparks in het Model-blok: validatiefout, H_tr en eta over de fits; Kalman-storing van deze zone over 48 u
+  const Nh = (D.network || {}).history || [];
+  const mlis = $("#model").querySelectorAll("li");
+  if (mlis[1]) liSpark(mlis[1], Nh.map(h => h.val));
+  if (mlis[5]) liSpark(mlis[5], Nh.map(h => h.H_tr));
+  if (mlis[6]) liSpark(mlis[6], Nh.map(h => h.eta));
+  if (mlis[8] && z.d_hist) liSpark(mlis[8], z.d_hist, C("plan"));
 }
 
 async function load() {

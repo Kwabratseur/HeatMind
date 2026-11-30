@@ -981,6 +981,12 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                 if k in plant:
                     self.plant[k] = plant[k]
             self.st["plant"] = {k: v for k, v in self.plant.items()}
+        # learned behaviour per fit attempt (accepted or not): feeds the sparklines on the Leren-tab
+        gate = self.st.get("tado_gate") or {}
+        self.st.setdefault("learn_hist", []).append({
+            "t": int(t0), "x50": gate.get("x50"), "x90": gate.get("x90"),
+            "th": [round(float(v), 2) if v is not None else None for v in (self.plant.get("th_offset") or [])]})
+        self.st["learn_hist"] = self.st["learn_hist"][-60:]
         # every attempt, accepted or not, with what it measured: the dashboard and the learning mode read this
         self.st["fit_last"] = {"time": datetime.now().isoformat(timespec="minutes"), "epoch": int(t0), "reason": reason,
                                "accepted": bool(accepted), "val_new": round(new, 3),
@@ -2524,6 +2530,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                 "rmse_1h": (self.st["track"].get("rmse_1h") or [None] * mc.NC)[z],
                 "rmse_6h": (self.st["track"].get("rmse_6h") or [None] * mc.NC)[z],
                 "d": round(float(self.est.d[z])),
+                "d_hist": col("d", z, 0),          # Kalman-storing per zone over 48 u, voor de spark in het Model-blok
             })
         # uncontrolled rooms: measured and predicted only (no setpoint, no comfort band)
         uncontrolled = []
@@ -2538,6 +2545,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                 "neighbours": [self.room_names[j] for a, b in mc.NEIGH + mc.NEIGH_V for j in (a, b)
                                if i in (a, b) and j != i],
                 "d": round(float(self.est.d[i])),
+                "d_hist": col("d", i, 0),          # Kalman-storing ook voor de ongestuurde kamers
             })
         fit = self.st.get("fit", {})
         data = {
