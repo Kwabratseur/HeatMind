@@ -179,7 +179,10 @@ MPC minimaliseert één totaalbedrag in euro's. Elke term heeft een gewicht dat 
 - `sensor.mpc_cooling` publiceert het dauwpunt inmiddels ook in de winter en toont de stand ("winter" /
   "verwarmen (hand)" / "zomer (geen vraag)" / "koelt" / "koelt (onder dauwpunt)" / "dauwpunt-blokkade" /
   "wacht op compressor" / "uit (hand)" / "koelen (hand, geen vraag)") met trm, dauwpunt, aanvoerdoel,
-  kleppen, `modus`, `modus_bron`, `sub_dew` en `fans_ok` als attributen. Uitzetten met
+  kleppen, `modus`, `modus_bron`, `sub_dew` en `fans_ok` als attributen. Draait de compressor, dan staat
+  er ook het gemeten koelvermogen in (`cool_w`, W, absoluut, uit de `capacity`-sensor, alleen bij
+  `cool_running` en vanaf 50 W): de sankey op het huisoverzicht tekent dat als eigen "Cooling"-baan,
+  buiten het massa-residu zodat de balans sluit. Uitzetten met
   `cooling: {enabled: false}` of `cooling: null`.
 - **De warmtepomp wordt via de werkmodus-select geschakeld** (`work_mode`, bijv.
   `select.tuya_heat_pump_local_d0xizu_work_mode`): `work_heat` (bijv. "Hot Water + Heating") in de winter,
@@ -214,7 +217,10 @@ MPC minimaliseert één totaalbedrag in euro's. Elke term heeft een gewicht dat 
   accepteert of verwerpt met een HA-event `mpc_corr` (Ontwikkelaarstools > Events):
   `{"cmd": "accept", "appliance": "apollo", "zone": "attic"}` (of reject / reset / scan / list).
   Beslissingen én metadata (richting, contrast, soort) overleven herstarts in
-  `<state_dir>/appliances_state.json`.
+  `<state_dir>/appliances_state.json`. De metingenteller wordt bovendien elk half uur gesampled als
+  `n_hist` (lijst [tijd, n]-paren, 4 dagen terug) in dat bestand en in de attributen van
+  `sensor.mpc_appliance_correlations`, zodat de UI de voortgang richting de analysedrempel
+  (4 x MIN_ON = 160 metingen) als lijntje kan tekenen.
 - **Twee publicaties**: geaccepteerde vermogens-apparaten geven live elektrische winst per kamer
   (`sensor.hf_gain_electric_<zone>`, EMA τ = 1 u); alle geaccepteerde koppelingen staan live op
   `sensor.mpc_appliance_links` (richting, delta_k, wattage, aan/uit). Schakelaar-koppelingen zijn
@@ -237,7 +243,10 @@ MPC minimaliseert één totaalbedrag in euro's. Elke term heeft een gewicht dat 
   genoeg data per band duurt enkele dagen (MIN_ON monsters per band, 's nachts).
 - **Dashboard**: het Gezondheid-tabblad toont de voorstellen met richting (▲/▼, K warmer of kouder,
   venster, t, wattage of schakelaar) met accepteer/verwerp-knoppen, de geaccepteerde koppelingen met
-  richting, live wattage en aan/uit, en (zodra berekend) de fan-banden per kamer.
+  richting, live wattage en aan/uit, en (zodra berekend) de fan-banden per kamer. Sinds fase 3 als
+  mini-grafiek: één balkje per Itho-stand per kamer, warm (rood) omhoog en koel (blauw) omlaag,
+  ±1,5 K = volle balk, hover voor t en n. Vooraan staat het leermodus-voortgangslijntje
+  (metingenteller met stippellijn op 160 en groeisnelheid per uur) zodra er `n_hist`-punten zijn.
 
 ## Zonwering als actuator
 - 's Nachts dicht voor privacy (`night_closed`).
@@ -401,14 +410,14 @@ Nieuwe bestanden in `www/house/`:
 - `huis_bediening.js`: die balk, met Slim regelen, Stand, Nacht koeler, Bezoek en een zin waarom de warmtepomp aan of uit is.
 - `iframe_fit.js`: past de hoogte van de kaarten aan het scherm aan.
 
-Neem `view_huis.yaml` over: daarin `?v=3` en op de telefoon een hogere kaart (210 %) voor de balk. De Regeling-view (`view_mpc.yaml`, `?v=36`) groeit nu mee met de inhoud.
+Neem `view_huis.yaml` over: daarin `?v=3` en op de telefoon een hogere kaart (210 %) voor de balk. De Regeling-view (`view_mpc.yaml`, `?v=37`) groeit nu mee met de inhoud.
 
 
-Sinds de koelfase (mpc_cooling.py + mpc_appliances.py) neemt de UI die data overal mee (huis_bediening.js `?v=4`, house.html `?v=3`, house_overview.html `?v=6`, mpc.html `?v=36`):
+Sinds de koelfase (mpc_cooling.py + mpc_appliances.py) neemt de UI die data overal mee (huis_bediening.js `?v=4`, house.html `?v=3`, house_overview.html `?v=7`, mpc.html `?v=37`):
 - De bedieningsbalk krijgt een groep **CV** met de chips Auto / Verwarmen / Koelen / Uit (`input_select.mpc_cv_modus`), dezelfde als Regeling > Doelen; de tooltips verklaren per stand wat MPC doet. De groep staat er alleen als MPC aan staat en de helper bestaat.
 - `house.html` toont in de linkerkolom drie pills extra: **cool** (wat het koelmodus nu doet), **dew** (binnensdauwpunt in °C) en **links** (aantal apparaat-koppelingen). Klik opent de popup.
 - `house_overview.html` heeft tussen doorsnede en sankey een live **MPC · cooling & appliances**-strip: koelstatus met bron, seizoen, dauwpunt, aanvoerdoel, open kleppen, wissels vandaag, CV-modus en de geaccepteerde apparaat-koppelingen (richting, wattage, aan/uit). Elke waarde opent de HA-popup; zonder de sensoren verbergt de strip zich.
-- `mpc.html` krijgt op het Overzicht de kaarten **Zomer & koelen** (dauwpunt als hoofdwaarde; klik door naar Doelen) en **Apparaat-koppelingen** (stand van de leermodus of de links; klik door naar Gezondheid). Het RC-netwerk toont "apparaten" als extra bron in de zone-balken en de legenda: roze, positief = verwarmt de kamer, negatief = koelt (de engine levert dit als Iz, omgezet via het gefitte model).
+- `mpc.html` krijgt op het Overzicht de kaarten **Zomer & koelen** (dauwpunt als hoofdwaarde) en **Apparaat-koppelingen** (stand van de leermodus of de links; klik door naar Gezondheid). Op de koelkaart staan sinds `?v=37` ook de chips Auto / Verwarmen / Koelen / Uit voor een directe moduswissel (de kaart zelf klikt nog steeds door naar Doelen). Het RC-netwerk toont "apparaten" als extra bron in de zone-balken en de legenda: roze, positief = verwarmt de kamer, negatief = koelt (de engine levert dit als Iz, omgezet via het gefitte model). Het Detail-tabblad toont per kamer een blok **Apparaten & ventilator** met de koppelingen en de fan-bandgrafiek van die ene kamer, naast de warmtegrafieken.
 - De doorsnede op het huisoverzicht pakt de interactie van house.html over: slepen pannen, scrollwiel of twee vingers zoomen (geklemd op 250..1600 eenheden breed). Een klik vlak na een sleep opent geen popup; de zoomknoppen zetten een preset terug (Overview/Info/Attic/verdiepingen) en de Sankey-knop blijft gewoon naar de sankey scrollen.
 
 ## Voorkeur instellen terwijl MPC stuurt

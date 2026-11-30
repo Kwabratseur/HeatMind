@@ -359,6 +359,26 @@ def test_publish_winter_with_dew_point():
     print("test_publish_winter_with_dew_point: ok")
 
 
+def test_publish_cool_w_while_running():
+    # fase 3: while the compressor cools, the measured capacity lands in attribute cool_w (abs W);
+    # without a run, or with an invalid reading, the lane stays away (None)
+    cap = "sensor.tuya_heat_pump_local_d0xizu_heating_cooling_capacity"
+    app = FakeCool(states={"sensor.average_air_temperature": "24.0",
+                           "sensor.average_house_humidity": "50", cap: "-820"})
+    app.summer = True
+    app.st["cool_running"] = True
+    app.publish_cooling()
+    assert app.states["sensor.mpc_cooling"]["attributes"]["cool_w"] == 820
+    app.st["cool_running"] = False                 # geen compressor: geen baan
+    app.publish_cooling()
+    assert app.states["sensor.mpc_cooling"]["attributes"]["cool_w"] is None
+    app.st["cool_running"] = True
+    app.states[cap] = "unavailable"                # ongeldige meting: geen baan
+    app.publish_cooling()
+    assert app.states["sensor.mpc_cooling"]["attributes"]["cool_w"] is None
+    print("test_publish_cool_w_while_running: ok")
+
+
 def test_summer_control_hand_modes():
     # hand Uit in winter: everything off except hot water, with a one-time note
     app = FakeCool(states={"input_select.mpc_cv_modus": "Uit",

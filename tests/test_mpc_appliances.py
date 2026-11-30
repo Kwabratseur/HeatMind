@@ -399,6 +399,33 @@ def test_cooling_switch_link_publishes_on_off():
         assert app.states["sensor.mpc_appliance_links"]["attributes"]["links"][0]["on"] is False
 
 
+def test_n_hist_progress_points():
+    """n_hist (fase 3): metingenteller wordt elk half uur gesampled, bewaard en gepubliceerd."""
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp)
+        assert app.n_hist == []
+        app._sample_hist(10)
+        assert len(app.n_hist) == 1 and app.n_hist[-1][1] == 10
+        app._sample_hist(12)                    # binnen 30 min: geen nieuw punt
+        assert len(app.n_hist) == 1
+        app.n_hist[-1] = [app.n_hist[-1][0] - 1800, 10]
+        app._sample_hist(14)
+        assert app.n_hist[-1][1] == 14 and len(app.n_hist) == 2
+        data = json.loads(open(os.path.join(tmp, "appliances_state.json")).read())
+        assert [p[1] for p in data["n_hist"]] == [10, 14], data["n_hist"]
+        app._publish(proposals={}, info="verzamelt (14 metingen)")
+        attrs = app.states["sensor.mpc_appliance_correlations"]["attributes"]
+        assert [p[1] for p in attrs["n_hist"]] == [10, 14], attrs["n_hist"]
+        # herstart: de reeks komt terug uit appliances_state.json
+        app2 = make_app(tmp)
+        assert [p[1] for p in app2.n_hist] == [10, 14], app2.n_hist
+        # en blijft beperkt tot HIST_KEEP punten
+        app2.n_hist = [[int(time.time()) - i * 3600, 5] for i in range(ma.HIST_KEEP + 5)]
+        app2._sample_hist(7)
+        assert len(app2.n_hist) == ma.HIST_KEEP and app2.n_hist[-1][1] == 7
+        print("test_n_hist_progress_points: ok")
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):

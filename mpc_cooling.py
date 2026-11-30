@@ -64,6 +64,10 @@ COOL_DEFAULTS = {
     "fans": None,                     # optional: entity of the convector fans (switch.* or a power sensor);
                                       # sub-dew cooling then requires it to actually run
     "fans_min_w": 5.0,
+    "capacity": "sensor.tuya_heat_pump_local_d0xizu_heating_cooling_capacity",
+                                      # measured heating/cooling capacity of the heat pump; while
+                                      # cool_running this becomes attribute cool_w (W, abs) so the
+                                      # sankey can draw a "Cooling" lane next to the other heat flows
     "cv_modus": "input_select.mpc_cv_modus",                      # Auto / Verwarmen / Koelen / Uit (optional)
     "sub_dew_helper": "input_boolean.mpc_koelen_onder_dauwpunt",  # optional helper, default off
 }
@@ -466,11 +470,22 @@ class CoolingMixin:
         else:
             state = "koelen (hand, geen vraag)"
         trm = getattr(self, "cool_trm", None)
+        # fase 3: measured cooling power (W) while the compressor cools; the sankey draws this
+        # as its own "Cooling" lane, taken out of the thermal-mass residual so the balance closes
+        cool_w = None
+        if st.get("cool_running") and f.get("capacity"):
+            try:
+                cw = float(self.get_state(f["capacity"]))
+            except (TypeError, ValueError):
+                cw = None
+            if cw is not None and math.isfinite(cw) and abs(cw) >= 50.0:
+                cool_w = round(abs(cw))
         attrs = {
             "friendly_name": "MPC koelmodus", "icon": "mdi:snowflake-thermometer",
             "season": "zomer" if self.summer else "winter",
             "trm": None if trm is None else round(float(trm), 1),
             "dauwpunt": dp,
+            "cool_w": cool_w,
             "supply_target": st.get("cool_supply"),
             "kleppen": st.get("cool_valves") or {},
             "wissels_vandaag": (st.get("cool_swaps") or {}).get("n"),

@@ -192,6 +192,9 @@ The generated page is **generated once, then live** — exactly like the static 
   supply target, open valves, mode switches today, the hand CV mode and the accepted appliance
   links (direction, watts, on/off). Every value opens the HA popup; without `sensor.mpc_cooling`
   the strip hides itself.
+- While the heat pump actually cools (`cool_w` attribute on `sensor.mpc_cooling`, W, abs), the
+  Sankey draws a separate blue **Cooling (floor water)** lane: the measured cooling power is
+  taken out of the thermal-mass residual so the in/out balance keeps closing.
 - Outside Home Assistant (plain browser tab, exported HTML) there is no `hass` object: the
   page then simply keeps showing the snapshot values it was generated with. No polling, no
   errors, no degradation.

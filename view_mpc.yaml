@@ -3,6 +3,7 @@
 # v=29: snelle feedback (toasts, live standen), hover op alle grafieken; v=28: leermodus-kaart met schakelaar en schuiven.
 # v=33: koelmodus-kaart (seizoen, dauwpunt, CV-modus, koelen onder dauwpunt); v=34: apparaatrichting (▲/▼);
 # v=35: fase 3: koppelingen met richting en live wattage, fan-banden per kamer.
+# v=37: fan-banden als grafiek, leermodus-voortgangslijntje, CV-chips op de overzichtskaart, apparaten per kamer in Detail.
 title: Regeling
 path: regeling
 icon: mdi:brain
@@ -11,13 +12,13 @@ cards:
   - type: vertical-stack
     cards:
       - type: iframe
-        url: /local/house/mpc.html?v=36
+        url: /local/house/mpc.html?v=37
         aspect_ratio: 130%
         visibility:
           - condition: screen
             media_query: "(min-width: 768px)"
       - type: iframe
-        url: /local/house/mpc.html?v=36
+        url: /local/house/mpc.html?v=37
         aspect_ratio: 520%
         visibility:
           - condition: screen

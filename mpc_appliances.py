@@ -72,6 +72,7 @@ except ImportError:  # outside AppDaemon (tests): minimal stand-in
 INTERVAL_S = 300
 TAU_GAIN_S = 3600
 KEEP_DAYS = 30
+HIST_KEEP = 192            # n_hist-punten (30-min) die bewaard en gepubliceerd blijven (4 dagen)
 NIGHT = (23, 7)
 
 # rooms and their reference temperature sensors (the physical source of the air-temperature templates)
@@ -117,6 +118,7 @@ class ApplianceLearning(hass.Hass):
                              ("switch", "binary_sensor", "input_boolean") else "power")
                       for name, eid in self.appliances.items()}
         self.decisions, self.meta = self._load_decisions()   # {"appliance:zone": verdict} + fase-3 metadata
+        self.n_hist = getattr(self, "n_hist", [])            # leermodus-voortgang: [t, n]-punten (30-min)
         self.fan_eid = self.args.get("fan")          # fan entity (percentage) or a 0-100 % sensor
         self.fan_bands = [float(b) for b in (self.args.get("fan_bands") or [20, 35, 50, 75, 100])]
         self._fan_bands = {}
@@ -250,6 +252,7 @@ class ApplianceLearning(hass.Hass):
             days = float(self.args.get("analysis_days", 14))
             _, zones, _ = self._load_log(time.time() - days * 86400)
             n = len({t for vals in zones.values() for t, _ in vals})
+            self._sample_hist(n)
             if n >= 4 * MIN_ON:
                 return
             self._publish(proposals={},
@@ -308,6 +311,7 @@ class ApplianceLearning(hass.Hass):
             since = time.time() - days * 86400
             apps, zones, fan = self._load_log(since)
             t_keys = sorted({t for vals in zones.values() for t, _ in vals})
+            self._sample_hist(len(t_keys))
             if len(t_keys) < 4 * MIN_ON:
                 self._publish(proposals={},
                               info=f"verzamelt ({len(t_keys)} metingen, analyse vanaf "
@@ -459,12 +463,22 @@ class ApplianceLearning(hass.Hass):
         """Lees de beslissingen + fase-3 metadata van disk (leeg bij afwezig of beschadigd).
 
         Oud (pre-fase-3) plat formaat {"key": verdict} migreert automatisch: de beslissingen
-        blijven gelden, metadata groeit bij bij de eerstvolgende scan."""
+        blijven gelden, metadata groeit bij bij de eerstvolgende scan. ``n_hist`` (de
+        leermodus-voortgang) staat in hetzelfde bestand, zodat een herstart het lijntje behoudt."""
+        self.n_hist = []
         try:
             with open(self.dec_path) as f:
                 data = json.load(f)
         except Exception:
             return {}, {}
+        if isinstance(data, dict) and isinstance(data.get("n_hist"), list):
+            hist = []
+            for pt in data["n_hist"]:
+                try:
+                    hist.append([int(pt[0]), int(pt[1])])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self.n_hist = hist[-HIST_KEEP:]
         if isinstance(data, dict) and isinstance(data.get("decisions"), dict):
             dec = {k: v for k, v in data["decisions"].items() if v in ("accepted", "rejected")}
             meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
@@ -473,11 +487,25 @@ class ApplianceLearning(hass.Hass):
             return {k: v for k, v in data.items() if v in ("accepted", "rejected")}, {}
         return {}, {}
 
+    def _sample_hist(self, n):
+        """Fase 3: hooguit elk half uur een (t, n)-punt van de metingenteller bijschrijven,
+        zodat de UI een voortgangslijntje kan tekenen richting de analysedrempel (4*MIN_ON)."""
+        now = time.time()
+        if self.n_hist and now - self.n_hist[-1][0] < 1800:
+            return
+        self.n_hist.append([int(now), int(n)])
+        self.n_hist = self.n_hist[-HIST_KEEP:]
+        try:
+            self._save_decisions()
+        except Exception as err:
+            self.log(f"n_hist opslaan mislukt: {err!r}", level="WARNING")
+
     def _save_decisions(self):
         """Write the accepted/rejected pairs + metadata atomically."""
         tmp = self.dec_path + ".tmp"
         with open(tmp, "w") as f:
-            json.dump({"decisions": self.decisions, "meta": self.meta}, f, indent=1)
+            json.dump({"decisions": self.decisions, "meta": self.meta,
+                       "n_hist": getattr(self, "n_hist", [])}, f, indent=1)
         os.replace(tmp, self.dec_path)
 
     # ------------------------------------------------------------------ publishing
@@ -541,6 +569,7 @@ class ApplianceLearning(hass.Hass):
             "friendly_name": "Apparaat-kamer correlaties", "icon": "mdi:lightning-bolt-circle",
             "proposals": proposed[:10], "accepted": accepted,
             "checked": len(proposals),
+            "n_hist": getattr(self, "n_hist", []),
             "how_to": "event mpc_corr: {cmd: accept|reject|scan|list|reset, appliance, zone}"}
         for key, res in proposals.items():
             if res.get("delta_k") is not None:
