@@ -676,11 +676,21 @@ function renderOverview() {
   if (cs) {
     const ca = cs.attributes || {};
     const cvm = (hass() || { states: {} }).states["input_select.mpc_cv_modus"];
-    card({ title: "Zomer & koelen", tag: [cs.state + (ca.modus_bron === "hand" ? " (hand)" : ""), cs.state.startsWith("koelt") ? "mpc" : ""],
+    const cCool = card({ title: "Zomer & koelen", tag: [cs.state + (ca.modus_bron === "hand" ? " (hand)" : ""), cs.state.startsWith("koelt") ? "mpc" : ""],
       value: ca.dauwpunt != null ? num(ca.dauwpunt, 1) : "–", unit: "°C dauwpunt",
       sub: `seizoen ${ca.season || "–"} · aanvoerdoel ${ca.supply_target != null ? num(ca.supply_target, 0) + " °C" : "–"} · kleppen ${Object.values(ca.kleppen || {}).some(v => v) ? Object.entries(ca.kleppen).filter(([, v]) => v).map(([k]) => k).join(", ") : "dicht"}` +
-        ` · wissels vandaag ${ca.wissels_vandaag ?? "–"}${cvm ? ` · CV ${cvm.state}` : ""}`,
+        ` · wissels vandaag ${ca.wissels_vandaag ?? "–"}`,
       open: () => { ui.view = "goals"; header(); render(); scrollTo(0, 0); } });
+    // fase 3: directe moduswissel op de overzichtskaart zelf (de kaart klikt door naar Doelen)
+    if (cvm) {
+      const wrap = document.createElement("div");
+      wrap.style.margin = "8px 0 2px";
+      wrap.onclick = e => e.stopPropagation();
+      wrap.onkeydown = e => e.stopPropagation();
+      cCool.append(wrap);
+      chips(wrap, ["Auto", "Verwarmen", "Koelen", "Uit"], cvm.state,
+        o => callHA("input_select", "select_option", { entity_id: "input_select.mpc_cv_modus", option: o }, "CV-modus: " + o));
+    }
   }
   // Apparaat-koppelingen (fase 3): wat de leermodus heeft geaccepteerd en nu in het model meedoet
   const lk = (hass() || { states: {} }).states["sensor.mpc_appliance_links"];
@@ -1535,6 +1545,38 @@ function corrCmd(data, label, btn) {
       if (btn) { delete btn.dataset.busy; btn.removeAttribute("aria-disabled"); }
     });
 }
+// fase 3: fan-banden als mini-balkjes, warm (plan) omhoog en koel (water) omlaag; 1,5 K = volle balk
+function fanBandSvg(bs) {
+  const keys = Object.keys(bs).map(Number).sort((a, b) => a - b);
+  const bw = 22, gap = 10, W = Math.max(keys.length * (bw + gap) - gap, 30), H = 50, mid = 20, scale = 16 / 1.5;
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="ventilator-banden">`;
+  s += `<line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="${C("mute")}" stroke-opacity=".6"/>`;
+  keys.forEach((b, i) => {
+    const r = bs[b] || {}, dk = r.delta_k || 0, up = dk >= 0;
+    const h = Math.max(Math.min(Math.abs(dk) * scale, mid - 2), 1), x = i * (bw + gap);
+    s += `<g><title>${b}%: ${up ? "▲" : "▼"} ${num(Math.abs(dk), 2)} K ${up ? "warmer" : "kouder"} t.o.v. de laagste band (t=${num(r.t, 1)}, n=${r.n ?? "–"})</title>` +
+      `<rect x="${x}" y="${up ? mid - h : mid}" width="${bw}" height="${h}" rx="1.5" fill="${up ? C("plan") : C("water")}" opacity=".9"/>` +
+      `<text x="${x + bw / 2}" y="${H - 2}" text-anchor="middle" class="ax">${b}%</text></g>`;
+  });
+  return s + "</svg>";
+}
+// fase 3: leermodus-voortgang als historielijntje van de metingenteller, stippellijn = analysedrempel (4*MIN_ON = 160)
+function histSvg(pts) {
+  const thr = 160, W = 210, H = 44;
+  const t0 = pts[0][0], t1 = Math.max(pts[pts.length - 1][0], t0 + 1);
+  const nMax = Math.max(thr, ...pts.map(p => p[1])) * 1.1;
+  const xx = t => 4 + (t - t0) / (t1 - t0) * (W - 8), yy = n => 4 + (1 - n / nMax) * (H - 20);
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="metingenteller voortgang">`;
+  s += `<line x1="4" x2="${W - 4}" y1="${yy(thr)}" y2="${yy(thr)}" stroke="${C("bad")}" stroke-dasharray="3 3"/>`;
+  s += `<text x="${W - 4}" y="${yy(thr) - 2.5}" text-anchor="end" class="ax">${thr}</text>`;
+  s += `<path d="${pts.map((p, i) => (i ? "L" : "M") + xx(p[0]).toFixed(1) + "," + yy(p[1]).toFixed(1)).join("")}" fill="none" stroke="${C("plan")}" stroke-width="1.8"/>`;
+  const lp = pts[pts.length - 1];
+  s += `<circle cx="${xx(lp[0]).toFixed(1)}" cy="${yy(lp[1]).toFixed(1)}" r="2.4" fill="${C("plan")}"/>`;
+  s += "</svg>";
+  const base = pts.filter(p => p[0] >= lp[0] - 86400)[0] || pts[0];
+  const rate = (lp[1] - base[1]) / Math.max((lp[0] - base[0]) / 3600, .5);
+  return { svg: s, last: lp[1], rate };
+}
 function renderAppliances() {
   const h = hass(), s = h && h.states["sensor.mpc_appliance_correlations"], a = (s && s.attributes) || {};
   const ul = $("#appliances"), note = $("#appNote");
@@ -1548,7 +1590,15 @@ function renderAppliances() {
   const links = la.links || [];
   const props = a.proposals || [], acc = a.accepted || {};
   const gain = z => { const g = h.states["sensor.hf_gain_electric_" + z]; return g && isFinite(parseFloat(g.state)) ? num(parseFloat(g.state), 0) : null; };
-  let rows = props.map(p => `<li><time style="min-width:0;flex:1">${p.appliance} → ${zl(p.zone)}<br>` +
+  let rows = "";
+  // fase 3: leermodus-voortgang vooraan in de lijst (metingenteller + groeisnelheid richting 160)
+  const hist = a.n_hist || [];
+  if (hist.length >= 2) {
+    const hv = histSvg(hist);
+    rows += `<li><time style="min-width:0;flex:1">Leermodus-voortgang<br>` +
+      `<span style="color:${C("mute")};font-size:11px">${hv.last} metingen · ${hv.rate >= 0 ? "+" : ""}${num(hv.rate, 0)}/uur · analyse vanaf 160</span></time>${hv.svg}</li>`;
+  }
+  rows += props.map(p => `<li><time style="min-width:0;flex:1">${p.appliance} → ${zl(p.zone)}<br>` +
     `<span style="color:${C("mute")};font-size:11px">${p.delta_k >= 0 ? "▲" : "▼"} ${num(Math.abs(p.delta_k), 2)} K ` +
     `${p.delta_k >= 0 ? "warmer" : "kouder"} als hij aan staat (${p.window}, t=${num(p.t, 1)}` +
     `${p.kind === "switch" ? ", schakelaar" : `, gem. ${num(p.mean_w, 0)} W`})</span></time>` +
@@ -1564,9 +1614,7 @@ function renderAppliances() {
     `<span><button class="chip" data-cmd="reset" data-appliance="${ap}" data-zone="${z}">herstel</button></span></li>`).join("");
   const bands = la.fan_bands || {};
   rows += Object.entries(bands).map(([z, bs]) => `<li><time style="min-width:0;flex:1">Ventilator-banden · ${zl(z)}<br>` +
-    `<span style="color:${C("mute")};font-size:11px">${Object.entries(bs).map(([b, r]) =>
-      `${b}%: ${r.delta_k >= 0 ? "▲" : "▼"} ${num(Math.abs(r.delta_k), 2)} K ${r.delta_k >= 0 ? "warmer" : "kouder"} t.o.v. de laagste band (t=${num(r.t, 1)}, n=${r.n})`
-    ).join(" · ")}</span></time></li>`).join("");
+    `<span style="color:${C("mute")};font-size:11px">balk = effect per Itho-stand t.o.v. de laagste stand (±1,5 K vol), hover voor t en n</span></time>${fanBandSvg(bs)}</li>`).join("");
   ul.innerHTML = rows || `<li><time>Nog geen voorstellen of koppelingen.<br><span style="color:${C("mute")};font-size:11px">de app meet elke 5 min; eerste voorstellen na een halve dag data</span></time></li>`;
   note.innerHTML = `${s.state} · <button class="chip" id="corrScan">nu scannen</button>`;
   $("#corrScan").onclick = () => corrCmd({ cmd: "scan" }, "Herscan apparaten", $("#corrScan"));
@@ -1668,6 +1716,23 @@ function render() {
       tipFmt: i => num(pv[i], 2) + " kW" },
     { name: "Prijs €/kWh (HAEO)", data: price, color: C("price"), step: true, width: 1.8, tipFmt: i => "€ " + num(price[i], 3) },
   ]});
+  // fase 3: koppelingen en fan-band van deze kamer, direct naast de warmtegrafieken
+  if (!unc) {
+    const h = hass(), lk = h && h.states["sensor.mpc_appliance_links"], la = (lk && lk.attributes) || {};
+    const zlinks = (la.links || []).filter(l => l.zone === z.id);
+    const bs = (la.fan_bands || {})[z.id];
+    if (zlinks.length || bs) {
+      const box = document.createElement("div");
+      box.className = "card";
+      box.style.margin = "8px 0";
+      box.innerHTML = `<div class="top"><h3>Apparaten &amp; ventilator in ${z.name}</h3></div>` +
+        (zlinks.length ? `<ul class="list">` + zlinks.map(l => `<li><time style="min-width:0;flex:1">${l.appliance}<br>` +
+          `<span style="color:${C("mute")};font-size:11px">${l.dir === "koel" ? "▼ koelt" : "▲ verwarmt"} ${num(Math.abs(l.delta_k || 0), 2)} K als hij aan staat` +
+          `${l.kind === "power" && l.w != null ? ` · nu ${num(l.w, 0)} W` : " · schakelaar"} · nu ${l.on ? "aan" : "uit"} · telt mee in het model</span></time></li>`).join("") + `</ul>` : "") +
+        (bs ? `<div class="sub" style="margin-top:6px">Ventilator-banden · ${ZONE_NL[z.id] || z.name}</div>` + fanBandSvg(bs) : "");
+      $("#charts").append(box);
+    }
+  }
 }
 
 function header() {

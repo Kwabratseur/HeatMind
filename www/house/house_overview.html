@@ -392,15 +392,23 @@ function sankeyLive() {                      // rebuild bronnen/takken from the 
    ['inf', 'Infiltration'], ['rw', 'Roof windows'], ['wal', 'Walls'], ['sto', 'storage'], ['dhw', 'Hot water']]
     .forEach(([k, n]) => { v[k] = num(E[n]); if (v[k] === null) ok = false; });
   if (!ok) return;
+  // fase 3: measured cooling power (sensor.mpc_cooling attr cool_w) gets its own "Cooling" lane;
+  // it is taken out of the thermal-mass residual (the balance remainder) so the sankey closes
+  let sto = v.sto;
+  const coolS = H.states['sensor.mpc_cooling'];
+  const coolW = coolS && parseFloat((coolS.attributes || {}).cool_w);
+  const coolOn = coolW !== null && !isNaN(coolW) && coolW >= 50;
+  if (coolOn) sto -= coolW;
   const bronnen = [['Heat pump', v.gh, '#FF8A3D'], ['Internal electricity', v.ge, '#7FB0C4'],
                    ['Sun through windows', v.gs, '#F7C948'], ['Persons', v.gp, '#C9A0DC']];
-  if (v.sto < 0) bronnen.push(['Thermal mass (discharge)', -v.sto, '#8A97A3']);
+  if (sto < 0) bronnen.push(['Thermal mass (discharge)', -sto, '#8A97A3']);
   const takken = [['Windows & doors', v.win, '#E0705F'], ['Ventilation', v.vent, '#5FA8C7'],
                   ['Roof', v.roof, '#C98A5F'], ['Floor / crawl space', v.floor, '#9A8F7A'],
                   ['Infiltration', v.inf, '#7F95A8'], ['Roof windows', v.rw, '#E09A6F'], ['Walls', v.wal, '#B08898']];
-  if (v.sto > 0) takken.push(['Thermal mass (stored)', v.sto, '#8A97A3']);
+  if (coolOn) takken.push(['Cooling (floor water)', coolW, '#4FB3D9']);
+  if (sto > 0) takken.push(['Thermal mass (stored)', sto, '#8A97A3']);
   SANKEY_D.bronnen = bronnen; SANKEY_D.takken = takken;
-  SANKEY_D.tapwater = v.dhw; SANKEY_D.balans = { opslag: v.sto };
+  SANKEY_D.tapwater = v.dhw; SANKEY_D.balans = { opslag: sto };
   if (window.sankeyGetekend) tekenSankey();
 }
 function coolStrip() {                       // MPC cooling & appliance links, live under the section
