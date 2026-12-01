@@ -1,0 +1,13 @@
+{
+  "services": {
+    "refresh": { "service": "mdi:refresh" },
+    "fit_now": { "service": "mdi:brain" }
+  },
+  "entity": {
+    "switch": { "mpc_heating_active": { "default": "mdi:heat-pump" } },
+    "sensor": {
+      "mpc_heating_status": { "default": "mdi:brain" },
+      "mpc_heating_plan": { "default": "mdi:chart-timeline-variant" }
+    }
+  }
+}
