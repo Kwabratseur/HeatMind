@@ -1,5 +1,8 @@
 # HeatMind — MoPreCont
 
+<img src="logo.svg" alt="HeatMind" width="120">
+
+
 **Mo**del-**Pre**dictive **Cont**rol for heating, for **Home Assistant**: a suite of AppDaemon apps that
 optimizes per-room setpoints against weather and energy-price forecasts, learns the thermal
 behaviour of your house from measurements, and renders a fully generated, interactive house
