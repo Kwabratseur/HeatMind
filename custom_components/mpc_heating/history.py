@@ -86,17 +86,30 @@ def build_fit_data(rows_by_entity, grid, zones, uncontrolled, t_att_default=None
 # ---------------------------------------------------------------- HA side
 async def async_fetch_rows(hass, entity_ids, start, end):
     """Fetch state rows per entity from the recorder: {key: [(epoch, state, attributes)]}."""
+    import inspect
+
     from homeassistant.components.recorder import get_instance
     from homeassistant.components.recorder.history import state_changes_during_period
     from homeassistant.util import dt as dt_util
+
+    # HA 2026.x renamed the 4th arg to a singular entity_id (str); older versions take
+    # entity_ids (list). Passing a list positionally crashes 2026.x with
+    # "'list' object has no attribute 'lower'", so pick the keyword by signature.
+    params = inspect.signature(state_changes_during_period).parameters
 
     def _fetch():
         out = {}
         for eid in entity_ids:
             if not eid:
                 continue
-            res = state_changes_during_period(hass, dt_util.utc_from_timestamp(start),
-                                              dt_util.utc_from_timestamp(end), [eid])
+            s_dt = dt_util.utc_from_timestamp(start)
+            e_dt = dt_util.utc_from_timestamp(end)
+            if "entity_ids" in params:
+                res = state_changes_during_period(hass, s_dt, e_dt, entity_ids=[eid])
+            elif "entity_id" in params:
+                res = state_changes_during_period(hass, s_dt, e_dt, entity_id=eid)
+            else:
+                res = state_changes_during_period(hass, s_dt, e_dt, [eid])
             out[eid] = [(s.last_updated.timestamp(), s.state, dict(s.attributes))
                         for s in (res.get(eid) or [])]
         return out
