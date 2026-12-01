@@ -12,7 +12,8 @@ inspectable in dashboards served straight from `/local/house/`.
 
 > **Status:** public repo with a generic **demo house** — zones, entity ids and dashboards are
 > placeholders; fill in your own in `apps.yaml` (start from `apps_mpc_template.yaml`).
-> Licensed under **MIT** (see `LICENSE`). `PUBLIC_FLIP.md` documents what was neutralized
+> Licensed under **MIT** (see `LICENSE`). AI assistance in development is disclosed in
+> [AI_USAGE.md](AI_USAGE.md) (EU AI Act Art. 50 style). `PUBLIC_FLIP.md` documents what was neutralized
 > before publishing.
 >
 > **Stable line:** the AppDaemon apps on `main` are classified **stable v1.x** (CI green on
