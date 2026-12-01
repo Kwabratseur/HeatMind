@@ -14,6 +14,20 @@ Huidige staat (na PR #1 en de realtime-UI PR):
 
 ---
 
+## Stabiele lijn — AppDaemon v1.x ✅ (geclassificeerd 2026-12-01)
+
+Criteria, alle gehaald: CI groen op `main` (tests + package), 14 offline testbestanden, geen open
+issues, en de app draait sinds PR #1 t/m #6 in productie bij de auteur.
+
+**Beleid dubbele onderhoudslijn:**
+
+- `main` = stabiele AppDaemon-lijn: alleen bugfixes en backward-compatible wijzigingen. Breaking
+  changes alleen met migratiepad (`tools/export_config.py` exporteert de oude DEFAULTS).
+- `vibe/hacs-transition-b12d9f` (PR #7) = fases 2–3: HACS-integratie, generalisatie, wizard, card.
+  Merge naar `main` pas als fase 2 daar stable is.
+
+---
+
 ## Fase 0 — Must-haves vóór delen ✅ (geregeld)
 
 Gedaan: MIT-licentie (`LICENSE`), alle persoonlijke data uit code/voorbeeldbestanden/docs
@@ -110,7 +124,7 @@ Dit is een **rewrite van de I/O-laag**, niet van de kern:
 | Fase 0 must-haves | vóór publiceren | lek van persoonlijke data (checklist!) |
 | Fase 1 HACS appdaemon | eerste gedeelde versie | HACS-conventies verifiëren; www/-assets apart |
 | Fase 2 generalisatie | direct na fase 1 | DEFAULTS-verwijdering is breaking voor huidige apps.yaml — documenteer migratie |
-| Fase 3 integratie | als er vraag naar is | dubbele onderhoudslijn; begin pas als AppDaemon-versie stabiel is |
+| Fase 3 integratie | gestart (PR #7) | dubbele onderhoudslijn loopt nu: AppDaemon v1.x is stabiel, fase 3 bouwt op de HACS-branch — zie [HACS.md](HACS.md) §8 voor de werkverdeling |
 
 ## Open vragen voor later
 

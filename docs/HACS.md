@@ -105,6 +105,35 @@ Migratie apps.yaml → config entry: mappingtabel in §5.
 
 ## 7. Roadmap-koppeling (zie docs/ROADMAP.md)
 
-- Fase 1 (HACS appdaemon + hacs.json): gestart op deze branch — skeleton + coexistence-protocol.
-- Fase 2 (generalisatie): wizard-stappen 4–8, state-import, demo-config in CI.
-- Fase 3 (volledige integratie): I/O-rewrite (coordinator met 15-min + 60-s live update, entities i.p.v. input_*, services i.p.v. events, Lovelace-card). Kern (`mpc_core.py`, `mpc_learn.py`, `mpc_trust.py`, `mpc_price.py`, `heat_flows.py`, `house_render/`) blijft herbruikbaar.
+De AppDaemon-lijn op `main` is sinds 2026-12-01 geclassificeerd als **stabiel v1.x**; dit project
+werkt daarom met een **dubbele onderhoudslijn**: `main` krijgt alleen bugfixes/backward-compatible
+wijzigingen, deze branch draagt fases 2–3.
+
+- **Fase 1** (HACS + hacs.json): gedaan op deze branch — skeleton + coexistence-protocol (§1).
+- **Fase 2** (generalisatie) — gestart op deze branch:
+  - ✅ startup-validatie: lege `zones` zonder bruikbare `house_file` → ERROR-log + fail-entry in het Health-tab (`mpc_engine.initialize`);
+  - ✅ "kaal" demo-config in CI: `tests/test_minimal_config.py` — level 0/−1 detectie en `mc.configure` met alleen zones + t_out, en DEFAULTS shippert een demo-huis;
+  - ⬜ wizard-stappen 4–8 (§3), state-import uit `state.json`, demo-config bestanden compleet (`installation_demo.yaml`, `snapshot_demo.json`, `apps_mpc_demo.yaml`);
+  - ⬜ zones **verplicht** in apps.yaml (DEFAULTS-demo-huis eruit) — breaking, alleen ná migratiepad-documentatie.
+- **Fase 3** (volledige integratie) — ontwerp in §8.
+
+## 8. Fase 3 — werkverdeling I/O-rewrite (AppDaemon → custom integration)
+
+Kern blijft herbruikbaar (pure numpy, geen HA-afhankelijkheden); alleen de I/O-laag wordt herschreven:
+
+| AppDaemon (nu) | custom_components/mpc_heating (fase 3) | Opmerking |
+|---|---|---|
+| `mpc_core.py` | hergebruik, package `mpc_heating.core` | model/optimizer/Kalman, puur numpy |
+| `mpc_learn.py`, `mpc_trust.py`, `mpc_price.py`, `heat_flows.py`, `house_render/` | hergebruik | ~70% van de logica |
+| `mpc_engine.py` + mixins (`mpc_actuators`, `mpc_cooling`, `mpc_outlook`, `mpc_health`) | `coordinator.py` (DataUpdateCoordinator: 15-min cyclus + 60-s live) + `engine.py` (pure orchestratie, HA-vrij waar kan) | `run_every` → coordinator; `hass()` calls → state machine |
+| `get_history` (AppDaemon) | `homeassistant.components.recorder` queries (async) | wrapper `history.py` |
+| `mpc.json`/`live.json` naar `www/house/` | coordinator data + attributen; dashboards via Lovelace-card (zie §4) of integratie-served static path | `write_json`/`publish_live` → coordinator update |
+| `input_*` helpers (`toggle`, panel_helpers, ...) | `switch`/`number`/`select`/`input_*`-vervangende entities per config entry | `toggle` → eigen switch; `hacs_marker` vervalt t.z.t. (coördinator decides) |
+| `mpc_command` events (fit nu, leermodus, update) | services (`mpc_heating.fit_now`, `mpc_heating.set_mode`, ...) | `services.yaml` + `__init__.py` registratie |
+| `state.json` in `state_dir` | `hass.data` + Storage-collectie (`Store`) met migratie/import uit AppDaemon-state | importstap in wizard (§3 stap 8) |
+| `house_discovery.py` (scan) | service `mpc_heating.discover_house` + gegenereerde `huis.yaml` | house_render blijft |
+| `mpc_updater.py` + `pull_mpc.sh`/`update_mpc.sh` | vervalt: updates via HACS | scripts blijven voor de AppDaemon-lijn |
+| `mpc_appliances.py` | `appliances.py` (leerlaag op coordinator-data) | energie-sensoren als candidates (branch appliances-energy) |
+
+Schatting: I/O-rewrite ~1500–2500 regels nieuw; kern hergebruik. Volgorde: coordinator+entities
+→ services → card → state-import → AppDaemon-lijn afbouwen (marker-protocol §1 als tussenstap).

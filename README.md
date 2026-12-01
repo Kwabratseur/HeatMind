@@ -14,6 +14,12 @@ inspectable in dashboards served straight from `/local/house/`.
 > placeholders; fill in your own in `apps.yaml` (start from `apps_mpc_template.yaml`).
 > Licensed under **MIT** (see `LICENSE`). `PUBLIC_FLIP.md` documents what was neutralized
 > before publishing.
+>
+> **Stable line:** the AppDaemon apps on `main` are classified **stable v1.x** (CI green on
+> main, full offline test suite, no open issues, running in production since PR #1–#6).
+> `main` receives bugfixes and backward-compatible changes only; new development (HACS
+> integration, roadmap fases 2–3) happens on `vibe/hacs-transition-b12d9f` (PR #7).
+> See [Roadmap](docs/ROADMAP.md) and [HACS transition plan](docs/HACS.md).
 
 ## Screenshots
 

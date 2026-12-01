@@ -281,6 +281,14 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             self.cfg[k] = [] if not v else ([v] if isinstance(v, str) else list(v))
         self.zones = self.cfg["zones"]
         rooms = self.load_house_file()
+        if not self.zones:
+            self.log("FOUT: geen zones geconfigureerd (apps.yaml 'zones' leeg en geen bruikbare house_file) - "
+                     "MPC kan niet draaien; vul zones in of controleer house_file", level="ERROR")
+            self.health = [{"id": "zones", "status": "fail", "title": "Geen zones geconfigureerd",
+                            "detail": "Zowel 'zones' in apps.yaml als house_file zijn leeg of ongeldig.",
+                            "advice": "Vul 'zones' in apps.yaml in of controleer 'house_file'."}]
+        else:
+            self.health = []
         info = mc.configure({"zones": rooms, "floor_envelope": self.cfg["floor_envelope"],
                              "calibration": self.cfg["calibration"], "attic": not self.attic_outdoor})
         self.log(f"building: {info}" + (f" from {self.house['path']}" if self.house else " from the zones config"))
