@@ -11,10 +11,16 @@ jobs:
         with:
           python-version: "3.12"
       - name: dependencies
-        run: pip install numpy pyyaml
+        run: pip install numpy pyyaml pyflakes
       - name: all offline tests
         run: |
           for t in tests/test_*.py; do
             echo "== $t"
             python3 "$t" || exit 1
           done
+      - name: pyflakes undefined-name guard (a missing import, e.g. `callback` in
+        # config_flow, only fails at runtime on the HA host as 'Invalid handler specified')
+        run: |
+          out=$(python3 -m pyflakes custom_components/mpc_heating/*.py custom_components/mpc_heating/core/*.py || true)
+          echo "$out"
+          if echo "$out" | grep -q "undefined name"; then exit 1; fi
