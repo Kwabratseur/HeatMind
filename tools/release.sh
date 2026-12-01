@@ -16,7 +16,7 @@ case "$V" in v*) V="${V#v}";; esac
 sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$V\"/" custom_components/mpc_heating/manifest.json
 grep '"version"' custom_components/mpc_heating/manifest.json
 git add custom_components/mpc_heating/manifest.json
-git -c commit.gpgsign=false -c user.name="HeatMind" -c user.email="mpc@users.noreply.github.com" \
+git -c commit.gpgsign=false -c user.name="Kwabratseur" -c user.email="Kwabratseur@users.noreply.github.com" \
     commit -q -m "release v$V (manifest version bump)"
 git -c tag.gpgsign=false tag -a "v$V" -m "HeatMind v$V"
 git push origin release
