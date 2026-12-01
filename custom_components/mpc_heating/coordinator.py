@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from .actuators import async_apply_plan
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
 from .engine import ShadowEngine
 from .house import build_house, effective_config
@@ -32,10 +33,17 @@ class MPCCoordinator(DataUpdateCoordinator):
         )
         self.entry = entry
         self.engine = ShadowEngine(hass, entry)
+        self._loaded = False
 
     async def _async_update_data(self) -> dict:
+        if not self._loaded:
+            await self.engine.async_load()
+            self._loaded = True
         data = {"shadow": True, "zones": {}, "sensors": {}, "plan": None}
         data["plan"] = await self.hass.async_add_executor_job(self.engine.run_cycle)
+        # actuator writes ONLY when the marker switch is on (AppDaemon then sits in shadow)
+        data["wrote"] = await async_apply_plan(
+            self.hass, self.engine.house.get("zones", []), data["plan"], effective_config(self.entry))
         zone_entities = [z["climate"] for z in build_house(effective_config(self.entry)).get("zones", [])
                          if z.get("climate")]
         for entity_id in zone_entities:

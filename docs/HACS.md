@@ -147,10 +147,10 @@ wijzigingen, deze branch draagt fases 2–3.
 - **Fase 3** (volledige integratie) — gestart: ✅ vendored pure core in `custom_components/mpc_heating/core/`
   (`mpc_core`, `mpc_learn`, `mpc_trust` — alleen de import is naar try/except relative), ✅ `plan.py`
   (pure shadow-planner: `build_model` uit de wizard-kamers → `mc.configure`, Kalman-estimator,
-  `mc.optimise` over een horizon; fallback = baseline-simulatie), ✅ `engine.py` (HA-adapter, mantenimiento
-  van de estimator tussen cycli,raint nooit — shadow only), ✅ coordinator runt de engine elke 15 min,
+  `mc.optimise` over een horizon; fallback = baseline-simulatie), ✅ `engine.py` (HA-adapter, houdt de
+  estimator bij tussen cycli, schrijft nooit — shadow only), ✅ coordinator draait de engine elke 15 min,
   ✅ `sensor.mpc_heating_plan` + plan-attributes op `sensor.mpc_heating_status`, ✅ `tests/test_hacs_plan.py`.
-  ⬜ következő: recorder-history (fit), forecast-inputs (weer/prijs/solcast), actuator-writes achter de
+  ⬜ nog te doen: recorder-history (fit), forecast-inputs (weer/prijs/solcast), actuator-writes achter de
   marker switch, services (fit nu), Lovelace-card data. Zie §9 voor de volledige werkverdeling.
 
 ## 8. Upgrades & migratie (wizard niet opnieuw nodig)

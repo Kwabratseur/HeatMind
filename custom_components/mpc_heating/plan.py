@@ -36,19 +36,23 @@ def make_inputs(n, t_out, t_att, solar=0.0, internal=0.0, ventilation=0.0):
 
 
 def build_ctx(n, setpoints, band=1.0, price=0.30, warm_k=1.0):
-    """Optimiser context: comfort band around the current setpoints + effective price."""
+    """Optimiser context: comfort band around the current setpoints + effective price (scalar or per-step)."""
     sp = np.asarray(setpoints, float)[:mc.NC]
+    price = np.asarray(price, float)
+    price_eff = price if price.ndim and len(price) == n else np.full(n, float(price))
     return {"pref": np.tile(sp, (n, 1)), "lower": np.tile(sp - band, (n, 1)),
             "upper": np.tile(sp + band, (n, 1)), "warm": np.tile(sp + warm_k, (n, 1)),
-            "price_eff": np.full(n, float(price))}
+            "price_eff": price_eff}
 
 
 def run_shadow_plan(house, floor_envelope, calibration, zone_temps, zone_setpoints,
-                    t_out, t_att, price=0.30, horizon_h=24, est=None, p=None, plant=None):
+                    t_out, t_att, price=0.30, horizon_h=24, est=None, p=None, plant=None,
+                    inp=None, grid=None):
     """One shadow cycle: estimator step + MPC optimisation. Pure; keeps state via est/p/plant.
 
-    Returns {"est", "p", "plant", "n", "plan"} where plan is the raw optimise() result, or a
-    baseline simulation with "optimised": False when the optimiser could not run.
+    ``inp`` (per-step forecast inputs, see forecast.make_forecast_inputs) and ``grid`` override
+    the constant-input default. Returns {"est", "p", "plant", "n", "plan"} where plan is the
+    raw optimise() result, or a baseline simulation with "optimised": False on failure.
     """
     if p is None or plant is None:
         p, plant = build_model(house, floor_envelope, calibration)
@@ -60,10 +64,12 @@ def run_shadow_plan(house, floor_envelope, calibration, zone_temps, zone_setpoin
         est.init(tz[:mc.NZ])
     else:
         est.step(float(t_out), float(t_att), np.zeros(mc.NZ), tz[:mc.NZ])
-    inp = make_inputs(n, t_out, t_att)
+    if inp is None:
+        inp = make_inputs(n, t_out, t_att)
+    price_arr = inp.get("price") if inp else None
     sp_base = np.tile(np.asarray(zone_setpoints, float)[:mc.NC], (n, 1))
     sup_base = np.full(n, DEFAULT_SUPPLY)
-    ctx = build_ctx(n, zone_setpoints, price=price)
+    ctx = build_ctx(n, zone_setpoints, price=price_arr if price_arr is not None else price)
     sysd = (est.Ad, est.Bd)
     try:
         opt = mc.optimise(sysd, p, plant, est.T, est.d, inp, sp_base, sup_base, ctx,
@@ -87,5 +93,7 @@ def plan_summary(out, zone_names):
         zones[name] = {"sp_now": None if sp is None or len(sp) == 0 else round(float(sp[0][i]), 2),
                        "sp_end": None if sp is None or len(sp) == 0 else round(float(sp[-1][i]), 2)}
     terms = plan.get("terms", {})
+    sup = plan.get("sup")
     return {"optimised": bool(plan.get("optimised", False)), "steps": out["n"],
-            "kwh": terms.get("kwh"), "cost": terms.get("energie"), "zones": zones}
+            "kwh": terms.get("kwh"), "cost": terms.get("energie"), "zones": zones,
+            "sup_now": None if sup is None or len(sup) == 0 else round(float(sup[0]), 1)}

@@ -1,0 +1,136 @@
+"""Recorder history for the HACS integration (fase 3).
+
+The HA side (async_fetch_rows) pulls state rows from the recorder; the pure part
+(series_from_rows / build_fit_data) turns rows into the DT-grid arrays mpc_core expects
+for fitting (Tz, T_o, T_att, S, I, Qv, Qrad). Pure functions take plain rows
+(ts_epoch, state, attributes) so the offline tests need no Home Assistant.
+"""
+import time
+
+import numpy as np
+
+try:
+    from .core import mpc_core as mc
+except ImportError:  # offline tests
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "core"))
+    import mpc_core as mc
+
+DT = mc.DT
+MAX_AGE_S = 2 * 3600          # a sample older than this no longer counts for a grid point
+
+
+def _to_float(v):
+    try:
+        f = float(v)
+        return f if np.isfinite(f) else np.nan
+    except (TypeError, ValueError):
+        return np.nan
+
+
+def series_from_rows(rows, grid, mapper=None, max_age=MAX_AGE_S):
+    """One entity's rows -> values on the grid (last sample within max_age, else NaN)."""
+    arr = np.full(len(grid), np.nan)
+    rows = sorted(rows or [], key=lambda r: r[0])
+    if not rows:
+        return arr
+    ts = np.array([r[0] for r in rows], float)
+    vals = np.array([_to_float(mapper(r) if mapper else r[1]) for r in rows])
+    idx = np.searchsorted(ts, grid, side="right") - 1
+    ok = idx >= 0
+    ok[ok] &= (grid[ok] - ts[idx[ok]]) <= max_age
+    arr[ok] = vals[idx[ok]]
+    return arr
+
+
+def build_fit_data(rows_by_entity, grid, zones, uncontrolled, t_att_default=None):
+    """Recorder rows -> fit dataset for mc.fit_building / segment_sim.
+
+    zones: engine zones (climate entity); uncontrolled: {"sensor": ...}. Qrad is approximated
+    from the valve state (heating/not) times a nominal emitter power; the Kalman disturbance
+    absorbs the rest. Returns None when there is too little outdoor data.
+    """
+    t_out = series_from_rows(rows_by_entity.get("t_out"), grid)
+    t_att = series_from_rows(rows_by_entity.get("t_att"), grid)
+    if t_att_default is not None:
+        t_att = np.where(np.isnan(t_att), t_att_default, t_att)
+    tz_cols = [series_from_rows(rows_by_entity.get(z["climate"]),
+                                grid, mapper=lambda r: (r[2] or {}).get("current_temperature"))
+               for z in zones]
+    tz_cols += [series_from_rows(rows_by_entity.get(u.get("sensor")), grid) for u in uncontrolled]
+    if not tz_cols:
+        return None
+    tz = np.column_stack(tz_cols)
+    valve = np.column_stack([
+        series_from_rows(rows_by_entity.get(z["climate"]), grid,
+                         mapper=lambda r: 1.0 if (r[2] or {}).get("hvac_action") == "heating"
+                         else (0.0 if r[1] != "off" else np.nan))
+        for z in zones])
+    qrad = np.zeros((len(grid), mc.NZ))
+    n_c = min(len(zones), mc.NC)
+    qrad[:, :n_c] = np.nan_to_num(valve) * 1500.0      # nominal emitter W while heating
+    data = {"grid": grid, "Tz": tz, "T_o": t_out, "T_att": t_att,
+            "S": series_from_rows(rows_by_entity.get("solar"), grid),
+            "I": series_from_rows(rows_by_entity.get("internal"), grid),
+            "Qv": series_from_rows(rows_by_entity.get("ventilation"), grid),
+            "Qrad": qrad}
+    for k in ("S", "I", "Qv"):
+        if np.isnan(data[k]).all():
+            data[k] = np.zeros(len(grid))
+    if np.isnan(t_out).mean() > 0.5:
+        return None
+    return data
+
+
+# ---------------------------------------------------------------- HA side
+async def async_fetch_rows(hass, entity_ids, start, end):
+    """Fetch state rows per entity from the recorder: {key: [(epoch, state, attributes)]}."""
+    from homeassistant.components.recorder import get_instance
+    from homeassistant.components.recorder.history import state_changes_during_period
+    from homeassistant.util import dt as dt_util
+
+    def _fetch():
+        out = {}
+        for eid in entity_ids:
+            if not eid:
+                continue
+            res = state_changes_during_period(hass, dt_util.utc_from_timestamp(start),
+                                              dt_util.utc_from_timestamp(end), [eid])
+            out[eid] = [(s.last_updated.timestamp(), s.state, dict(s.attributes))
+                        for s in (res.get(eid) or [])]
+        return out
+
+    return await get_instance(hass).async_add_executor_job(_fetch)
+
+
+async def async_fetch_fit_data(hass, cfg, house, days=8):
+    """Convenience: fetch all configured entities and build the fit dataset (or None)."""
+    zones = house.get("zones", [])
+    unc = house.get("uncontrolled", [])
+    ids = {"t_out": cfg.get("t_out"), "solar": cfg.get("solar_gain"),
+           "internal": next(iter(cfg.get("internal_gains") or []), None),
+           "ventilation": cfg.get("ventilation")}
+    for z in zones:
+        ids[z["climate"]] = z["climate"]
+    for u in unc:
+        if u.get("sensor"):
+            ids[u["sensor"]] = u["sensor"]
+    t_att_ids = cfg.get("t_attic") or []
+    attic = t_att_ids[0] if t_att_ids else None
+    if attic:
+        ids["t_att"] = attic
+    end = int(time.time())
+    start = end - days * 86400
+    rows = await async_fetch_rows(hass, list(ids.values()), start, end)
+    # remap entity-id keys to logical keys
+    logical = {v: k for k, v in ids.items()}
+    rows_by_entity = {}
+    for eid, rws in rows.items():
+        key = logical.get(eid, eid)
+        rows_by_entity[key] = rws
+        rows_by_entity[eid] = rws
+    grid = np.arange(end - days * 86400, end, DT, dtype=float)
+    grid = grid[grid % DT == 0] if len(grid) else grid
+    return build_fit_data(rows_by_entity, grid, zones, unc,
+                          t_att_default=None if attic else (rows and 10.0))

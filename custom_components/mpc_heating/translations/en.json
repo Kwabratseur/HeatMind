@@ -59,7 +59,11 @@
   "services": {
     "refresh": {
       "name": "Refresh",
-      "description": "Force a refresh of the shadow-mode snapshot of all Home Heating MPC entries."
+      "description": "Force a refresh of the MPC cycle (plan + snapshot) of all HeatMind entries."
+    },
+    "fit_now": {
+      "name": "Fit model now",
+      "description": "Fit the thermal house model on the last days of recorder history and persist it."
     }
   },
   "options": {

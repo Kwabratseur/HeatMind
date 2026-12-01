@@ -26,7 +26,13 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         for coordinator in hass.data.get(DOMAIN, {}).values():
             await coordinator.async_request_refresh()
 
+    async def _fit_now(call: ServiceCall) -> None:
+        for coordinator in hass.data.get(DOMAIN, {}).values():
+            result = await coordinator.engine.run_fit()
+            coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
+
     hass.services.async_register(DOMAIN, "refresh", _refresh)
+    hass.services.async_register(DOMAIN, "fit_now", _fit_now)
     return True
 
 

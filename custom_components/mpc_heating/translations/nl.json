@@ -59,7 +59,11 @@
   "services": {
     "refresh": {
       "name": "Verversen",
-      "description": "Forceer een verversing van de shadow-mode snapshot van alle Home Heating MPC entries."
+      "description": "Forceer een verversing van de MPC-cyclus (plan + snapshot) van alle HeatMind entries."
+    },
+    "fit_now": {
+      "name": "Model nu fitten",
+      "description": "Fit het thermische huismodel op de laatste dagen recorder-geschiedenis en bewaar het."
     }
   },
   "options": {
