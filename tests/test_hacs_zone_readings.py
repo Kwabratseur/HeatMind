@@ -157,6 +157,50 @@ def test_run_cycle_never_touches_event_loop_api():
     assert not eng._dirty
 
 
+EXTRAS_DATA = {
+    **DATA,
+    "extras": {
+        "fan": {"entity": "fan.vent", "co2": "sensor.co2", "co2_guard": ["sensor.co2_room"],
+                "levels": [20, 50, 100], "qv_per_pct": 2.0},
+        "blinds": {"entity": "cover.blinds"},
+        "cooling": {"climate": "climate.hp", "t_indoor": "sensor.t_in", "rh_indoor": "sensor.rh_in"},
+        "boiler": {"entity": "number.dhw_sp", "tank": "sensor.tank"},
+        "ev": {"plan": "sensor.ev_plan"},
+    },
+}
+
+EXTRAS_TABLE = {
+    **TABLE,
+    "fan.vent": FakeState("on", percentage=35),
+    "sensor.co2": FakeState("800"),
+    "sensor.co2_room": FakeState("750"),
+    "cover.blinds": FakeState("open", current_position=100),
+    "sensor.t_in": FakeState("21.0"),
+    "sensor.rh_in": FakeState("45"),
+    "number.dhw_sp": FakeState("48"),
+    "sensor.tank": FakeState("52"),
+    "sensor.ev_plan": FakeState("unknown", forecast=[
+        {"time": "2026-12-01T22:00:00+01:00", "value": 3.7},
+        {"time": "2026-12-01T23:00:00+01:00", "value": 0.0}]),
+}
+
+
+def test_run_cycle_with_extras():
+    eng = engine.ShadowEngine(FakeHass(EXTRAS_TABLE), FakeEntry(EXTRAS_DATA))
+    summary = eng.run_cycle()
+    assert "error" not in summary, summary.get("error")
+    ex = summary["extras"]
+    assert set(("fan", "blinds", "cooling", "boiler", "ev")) <= set(ex), list(ex)
+    assert ex["fan"]["level"] in (20.0, 50.0, 100.0), ex["fan"]
+    assert ex["fan"]["current"] == 35.0
+    assert ex["blinds"]["position"] is not None, ex["blinds"]
+    assert ex["cooling"]["active"] is False, ex["cooling"]   # december: geen zomer
+    assert ex["boiler"]["sp"] is not None and 45.0 <= ex["boiler"]["sp"] <= 60.0, ex["boiler"]
+    assert ex["boiler"]["tank"] == 52.0
+    assert isinstance(ex["ev"]["plan"], list) and ex["ev"]["plan"], ex["ev"]
+    assert eng._act["dhw_comfort_until"] == 0.0   # tank stabiel, geen comfortvloer
+
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_") and callable(fn):

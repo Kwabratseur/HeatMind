@@ -13,6 +13,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
+from . import blinds as blinds_mod
+from . import cooling as cool_mod
+from . import dhw as dhw_mod
+from . import ev as ev_mod
+from . import fan as fan_mod
 from . import forecast as fc
 from . import history as hist
 from . import learn as learn_mod
@@ -56,6 +61,14 @@ class ShadowEngine:
         self.last_fit = None
         self._track = {"rmse_1h": [], "rmse_1h_n": 0, "holds": {}, "probes": {}, "fitted": False}
         self._dirty = False  # set from the executor thread; saved on the event loop (see coordinator)
+        # persisted actuator state for the extras (fan/blinds/cooling/DHW): overrides, hysteresis,
+        # season bookkeeping, comfort floor, write throttles
+        self._act = {"fan_override": 0.0, "fan_guard_until": 0.0, "fan_E": None,
+                     "blind_override": 0.0, "blind_last_move": 0.0,
+                     "cool_summer": False, "cool_pending": None, "cool_daily": {},
+                     "cool_valves": {}, "cool_running": False, "cool_on_t": 0.0,
+                     "cool_off_t": 0.0, "cool_swaps": {},
+                     "dhw_comfort_until": 0.0, "dhw_last_write": 0.0, "tank_hist": []}
 
     async def async_load(self):
         """Load fitted params + trust track from storage (once per setup)."""
@@ -67,10 +80,12 @@ class ShadowEngine:
             self.last_fit = d.get("fit")
         if d and d.get("track"):
             self._track.update(d["track"])
+        if d and d.get("act"):
+            self._act.update(d["act"])
 
     async def _save(self, extra=None):
         from .core import mpc_core as mc
-        d = {"track": self._track}
+        d = {"track": self._track, "act": self._act}
         if self._p is not None:
             d["params"] = mc.params_to_json(self._p)
         if self.last_fit:
@@ -138,9 +153,142 @@ class ShadowEngine:
                             "setpoints": {z["name"]: (round(s, 2) if s is not None else None) for z, s in zip(self.house["zones"], sps)},
                             "fit": self.last_fit})
             self._update_trust(out, temps, sps, names, cfg, summary)
+            summary["extras"] = self._extras(cfg, inp, grid, temps, sps)
+            self._dirty = True
             return summary
         except Exception as err:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
+
+    def _snum(self, entity, attr=None):
+        st = self.hass.states.get(entity) if entity else None
+        if st is None:
+            return None
+        return _numv(st.attributes.get(attr)) if attr else _num(st)
+
+    def _sstate(self, entity):
+        st = self.hass.states.get(entity) if entity else None
+        return None if st is None else st.state
+
+    def _extras(self, cfg, inp, grid, temps, sps):
+        """Fan/blinds/cooling/DHW/EV decisions for this cycle (parity with the AppDaemon app).
+
+        Pure decision cores live in fan.py / blinds.py / cooling.py / dhw.py / ev.py; this
+        method only feeds live HA readings in and keeps the actuator state in self._act.
+        Writes happen in actuators.py, gated by the marker switch.
+        """
+        import datetime as _dt
+        ex = cfg.get("extras") or {}
+        out = {}
+        now = time.time()
+        act = self._act
+        zone_ids = [z["id"] for z in self.house["zones"]]
+
+        fcfg = fan_mod.merge_fan(ex.get("fan"))
+        if fcfg:
+            cur = self._snum(fcfg["entity"], "percentage")
+            if self._sstate(fcfg["entity"]) == "off":
+                cur = 0.0
+            toggle_on = not fcfg.get("toggle") or self._sstate(fcfg["toggle"]) == "on"
+            lvl, why = fan_mod.fan_decision(
+                fcfg, now=now, cur=cur, demand=self._snum(fcfg.get("demand")),
+                rh=self._snum(fcfg.get("rh_guard")),
+                co2_vals=[self._snum(e) for e in fcfg.get("co2_guard") or []],
+                E=act.get("fan_E"), override_until=act.get("fan_override", 0.0),
+                active=toggle_on)
+            if lvl == 100.0 and why and why != "handmatig gewijzigd":
+                act["fan_guard_until"] = now + 1800
+            out["fan"] = {"level": lvl, "reason": why, "current": cur, "toggle_on": toggle_on}
+
+        bcfg = blinds_mod.merge_blinds(ex.get("blinds"))
+        if bcfg:
+            day = bool(blinds_mod.daylight([now], lat=float(ex.get("latitude") or 52.2),
+                                           lon=float(ex.get("longitude") or 6.9))[0])
+            t_o_raw = (inp or {}).get("T_o")
+            t_o = np.asarray(t_o_raw if t_o_raw is not None else [10.0], float)
+            today = _dt.date.fromtimestamp(now)
+            dates = [_dt.date.fromtimestamp(float(t)) for t in np.asarray(grid, float)]
+            tmax = max([float(v) for d, v in zip(dates, t_o) if d == today] or [None])
+            cur = self._snum(bcfg["entity"], "current_position")
+            toggle_on = not bcfg.get("toggle") or self._sstate(bcfg["toggle"]) == "on"
+            pos, fixed, why = blinds_mod.blind_decision(
+                bcfg, now=now, day=day, tmax_today=tmax, cur=cur,
+                override_until=act.get("blind_override", 0.0),
+                last_move=act.get("blind_last_move", 0.0), active=toggle_on)
+            if pos is not None and not fixed:
+                act["blind_last_move"] = now
+            out["blinds"] = {"position": pos, "fixed": fixed, "reason": why, "current": cur,
+                             "day": day, "tmax_today": tmax}
+
+        ccfg = cool_mod.merge_cooling(ex.get("cooling"))
+        if ccfg:
+            t_out = self._snum(cfg.get("t_out"))
+            if t_out is not None:
+                key = _dt.date.fromtimestamp(now).isoformat()
+                daily = act.setdefault("cool_daily", {})
+                day = daily.setdefault(key, [0.0, 0])
+                day[0] += float(t_out)
+                day[1] += 1
+                for k in sorted(daily)[:-10]:
+                    daily.pop(k, None)
+            summer, pending, trm = cool_mod.season_update(
+                act.get("cool_daily") or {}, now, ccfg,
+                summer=bool(act.get("cool_summer")), pending=act.get("cool_pending"))
+            act["cool_summer"], act["cool_pending"] = summer, pending
+            dp = cool_mod.dew_point(self._snum(ccfg.get("t_indoor")), self._snum(ccfg.get("rh_indoor")))
+            ccfg["_summer"] = summer
+            ccfg["_zone_ids"] = zone_ids
+            dec = cool_mod.cooling_decision(
+                ccfg, now=now, Tz=list(temps[:len(zone_ids)]),
+                upper=[float(s) + 1.0 for s in sps], dp=dp,
+                sub_dew=self._sstate(ccfg.get("sub_dew_helper")) == "on",
+                valves=act.get("cool_valves"), running=bool(act.get("cool_running")),
+                on_t=act.get("cool_on_t", 0.0), off_t=act.get("cool_off_t", 0.0),
+                swaps=act.get("cool_swaps"), sp_base=list(sps),
+                cv_mode=self._sstate(ccfg.get("cv_modus")) or "auto")
+            act["cool_valves"] = dec["valves"]
+            act["cool_running"] = dec["running"]
+            act["cool_swaps"] = dec["swaps"]
+            act["cool_on_t"] = dec.get("on_t", 0.0)
+            act["cool_off_t"] = dec.get("off_t", 0.0)
+            out["cooling"] = {k: dec[k] for k in ("active", "hvac", "running", "supply", "blocked",
+                                                  "valves", "setpoints", "reason")}
+            out["cooling"].update({"summer": summer, "trm": trm, "dp": None if dp is None else round(dp, 1)})
+
+        bcfg2 = dhw_mod.merge_dhw(ex.get("boiler"))
+        if bcfg2:
+            tank = self._snum(bcfg2.get("tank"))
+            hist = act.setdefault("tank_hist", [])
+            hist.append((now, tank))
+            cutoff = now - float(bcfg2["comfort_watch_h"]) * 3600 - 900
+            act["tank_hist"] = [h for h in hist if h[0] >= cutoff and h[1] is not None]
+            until, drop = dhw_mod.comfort_until(
+                [h[0] for h in act["tank_hist"]], [h[1] for h in act["tank_hist"]],
+                bcfg2, now, act.get("dhw_comfort_until", 0.0))
+            act["dhw_comfort_until"] = until
+            price_series = (inp or {}).get("price")
+            if price_series is None:
+                price_series = np.full(len(grid), self._snum(cfg.get("price")) or 0.30)
+            plan = dhw_mod.boiler_plan(grid, price_series, bcfg2, until)
+            cur = self._snum(bcfg2["entity"])
+            sp, why, allowed = dhw_mod.boiler_write(
+                plan, bcfg2, now=now, last_write=act.get("dhw_last_write", 0.0),
+                comfort_until_ts=until, cur=cur)
+            if allowed and sp is not None:
+                act["dhw_last_write"] = now
+            out["boiler"] = {"sp": sp, "reason": why, "allowed": allowed, "current": cur,
+                             "tank": tank, "comfort_until": until, "drop": drop,
+                             "plan": [{"t": int(t), "sp": s, "rank": r} for t, s, r in plan[:8]]}
+
+        evcfg = ex.get("ev") or {}
+        ev_ent = evcfg.get("plan") or evcfg.get("entity")
+        if ev_ent:
+            st = self.hass.states.get(ev_ent)
+            arr = ev_mod.ev_plan(st.attributes.get("forecast") if st else None, grid)
+            now_w = None if not len(arr) or not np.isfinite(arr[0]) else round(float(arr[0]), 0)
+            out["ev"] = {"now_w": now_w,
+                         "plan": [{"t": int(grid[i]), "w": None if not np.isfinite(arr[i]) else round(float(arr[i]), 0)}
+                                  for i in range(0, min(len(arr), 96), 4)]}
+        return out
 
     def _update_trust(self, out, temps, sps, names, cfg, summary):
         """Prediction-error tracking, authority (trust gating), fallback safety-net, learn probe."""
