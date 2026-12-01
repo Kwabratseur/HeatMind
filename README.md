@@ -1,6 +1,6 @@
 # HeatMind — MoPreCont
 
-<img src="logo.svg" alt="HeatMind" width="120">
+<img src="logo.png" alt="HeatMind" width="120">
 
 
 **Mo**del-**Pre**dictive **Cont**rol for heating, for **Home Assistant**: a suite of AppDaemon apps that
