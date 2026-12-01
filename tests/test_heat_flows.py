@@ -221,6 +221,32 @@ def test_quality_sensor_wall_model_error_estimate():
     assert any(s[0] == "persistent_notification/create" for s in app.services), app.services
 
 
+def test_entities_override_and_t_out_list():
+    st = base_states()
+    st["sensor.outdoor_temperature"] = UNAVAIL           # default t_out is dead
+    st["sensor.b_tweede"] = "6.5"                       # only the second t_out candidate has a value
+    args = {"entities": {"t_out": "sensor.mijn_buiten"}, "t_out": ["sensor.a_eerste", "sensor.b_tweede"]}
+    app = FakeApp(st, args)
+    app.initialize()
+    assert app.ent["t_out"] == "sensor.mijn_buiten"      # entities-override gelesen
+    assert app.t_out_cfg == ["sensor.a_eerste", "sensor.b_tweede"]
+    app._update()
+    assert not any("outdoor" in m for m in app.logs), app.logs   # t_out gevonden via de lijst
+    assert any(e == "sensor.hf_loss_living" for e in app.published), list(app.published)
+
+
+def test_unknown_zone_ids_do_not_crash():
+    # a house with its own zone ids (not the demo ENVELOPE/FLOORS keys) must still publish
+    st = {"sensor.kamer_temp": "20.0", "sensor.outdoor_temperature": "5.0", "sensor.ventilation_rate": "189.0"}
+    args = {"temps": {"moira": [["sensor.kamer_temp"]]}}
+    app = FakeApp(st, args)
+    app.initialize()
+    app._update()                                        # mag niet KeyError gooien
+    state, attrs = app.published["sensor.hf_loss_moira"]
+    assert state is not None and attrs["temperature_source"] == "primary"
+    assert float(app.published["sensor.hf_ground_to_first"][0]) == 0.0   # FLOORS past niet -> 0
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

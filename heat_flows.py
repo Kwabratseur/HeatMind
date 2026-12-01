@@ -51,6 +51,29 @@ except ImportError:  # outside AppDaemon (tests): minimal stand-in
 
 UPDATE_S = 60
 DHW_TANK = "sensor.heat_pump_water_tank_temperature"
+
+# Entity ids the update loop reads. Override any of them via `entities:` in apps.yaml (and `t_out`
+# separately: a single entity or a list, first one with a value wins). The defaults are generic
+# placeholders — fill in your own in apps.yaml.
+ENTITIES = {
+    "t_out": "sensor.outdoor_temperature",                  # outdoor temperature
+    "t_out_fallback": "sensor.heat_pump_ambient_temperature",  # used when t_out has no value (minus 1.7 K)
+    "dhw_tank": DHW_TANK,
+    "hp_outlet": "sensor.heat_pump_water_outlet_temperature",
+    "hp_setpoint": "number.heat_pump_heating_temperature",
+    "hp_compressor": "sensor.heat_pump_compressor_frequency",
+    "hp_capacity": "sensor.heat_pump_heating_cooling_capacity",
+    "hp_power": "sensor.heat_pump_machine_power",
+    "ventilation": "sensor.ventilation_rate",
+    "infiltration": "sensor.infiltration_rate",
+    "solar_gain": "input_number.ga_house",
+    "visitors": "input_number.visitors",
+    "persons": ["person.resident_1", "person.resident_2"],
+    "meter_in": "sensor.electricity_meter_power_consumption",
+    "meter_out": "sensor.electricity_meter_power_production",
+    "pv": "sensor.pv_inverter_inverter_ac_power",
+    "ev": "sensor.ev_charger_power",
+}
 DHW_WINDOW_S = 600             # tank rise measured over the last 10 minutes
 DHW_RISE_K_H = 3.0             # °C/h: faster than this = the heat pump is loading the boiler
 DHW_OUTLET_K = 8.0             # outlet more than this above the space-heating setpoint = loading the boiler
@@ -107,6 +130,8 @@ WALL_RMSE_K = {"living": 1.5, "kitchen": 0.75, "bedroom": 0.54, "office": 0.52, 
 UNKNOWN_ERR_K = 1.5            # any source the tables above do not know about
 
 FLOORS = {"ground": ["living", "kitchen"], "first": ["bedroom", "office", "bath", "guest"], "attic": ["attic"]}
+# fallback envelope for zones that have no entry in ENVELOPE (element, area m², U, b)
+ENVELOPE_DEFAULT = [("wall", 8.0, U_WALL, 1), ("glass", 2.0 * GLASS_FRAME, U_GLASS, 1)]
 
 # envelope per zone: (element, area m², U, b)
 ENVELOPE = {
@@ -137,6 +162,8 @@ class HeatFlows(hass.Hass):
         self.ema = {}
         self.tiers = self.args.get("temps") or T
         self.wall = self.args.get("wall_model") or WALL
+        self.ent = dict(ENTITIES, **(self.args.get("entities") or {}))
+        self.t_out_cfg = self.args.get("t_out") or self.ent["t_out"]
         self.run_in(self.update, 5)
         self.run_every(self.update, f"now+{UPDATE_S}", UPDATE_S)
 
@@ -148,7 +175,7 @@ class HeatFlows(hass.Hass):
         catches the start before the first degree shows. After it ends it is held for DHW_HOLD_S.
         """
         now = datetime.now().timestamp()
-        tank = self.num(DHW_TANK)
+        tank = self.num(self.ent["dhw_tank"])
         hist = getattr(self, "_tank_hist", [])
         if tank is not None:
             hist.append((now, tank))
@@ -158,8 +185,8 @@ class HeatFlows(hass.Hass):
         if len(hist) >= 2 and hist[-1][0] - hist[0][0] >= DHW_WINDOW_S / 2:
             rate = (hist[-1][1] - hist[0][1]) / (hist[-1][0] - hist[0][0]) * 3600
             rising = rate > DHW_RISE_K_H
-        outlet = self.num("sensor.heat_pump_water_outlet_temperature")
-        sp = self.num("number.heat_pump_heating_temperature")
+        outlet = self.num(self.ent["hp_outlet"])
+        sp = self.num(self.ent["hp_setpoint"])
         hot = running and outlet is not None and sp is not None and outlet - sp > DHW_OUTLET_K
         if running and (rising or hot):
             self._dhw_until = now + DHW_HOLD_S
@@ -297,9 +324,10 @@ class HeatFlows(hass.Hass):
         """Compute and publish all heat flows from the current indoor, outdoor and attic temperatures,
         ventilation rate, solar gains and electricity use.
         """
-        t_out = self.num("sensor.outdoor_temperature")
+        ids = self.t_out_cfg if isinstance(self.t_out_cfg, list) else [self.t_out_cfg]
+        t_out = self.mean(ids)
         if t_out is None:
-            hp = self.num("sensor.heat_pump_ambient_temperature")
+            hp = self.num(self.ent["t_out_fallback"])
             t_out = hp - 1.7 if hp is not None and -30 < hp < 45 else None
         temps, sources = {}, {}
         for z in self.tiers:
@@ -311,15 +339,17 @@ class HeatFlows(hass.Hass):
         if sources != getattr(self, "_sources", None):
             self.log(f"Zone temperature sources: {sources}")
             self._sources = sources
-        t_in = sum(temps[z] for z in ("living", "kitchen", "bedroom", "office", "bath", "guest")) / 6
+        zs_in = [z for z in temps if z != "attic"]
+        t_in = sum(temps[z] for z in zs_in) / len(zs_in) if zs_in else None
 
-        # transmission per zone and element (uncalibrated)
-        raw = {z: {el: u * a * b * (temps[z] - t_out) for el, a, u, b in parts} for z, parts in ENVELOPE.items()}
-        h_t = sum(u * a * b for parts in ENVELOPE.values() for _, a, u, b in parts)
+        # transmission per zone and element (uncalibrated); unknown zones get ENVELOPE_DEFAULT
+        env = {z: ENVELOPE.get(z, ENVELOPE_DEFAULT) for z in temps}
+        raw = {z: {el: u * a * b * (temps[z] - t_out) for el, a, u, b in parts} for z, parts in env.items()}
+        h_t = sum(u * a * b for parts in env.values() for _, a, u, b in parts)
 
         # ventilation and infiltration (smoothed flows)
-        qv = self.smooth("qv", self.num("sensor.ventilation_rate", 0.0))
-        qinf_now = self.num("sensor.infiltration_rate")
+        qv = self.smooth("qv", self.num(self.ent["ventilation"], 0.0))
+        qinf_now = self.num(self.ent["infiltration"])
         qinf = self.smooth("qinf", qinf_now if qinf_now is not None and 0 <= qinf_now < 400 else INFILTRATION_DEFAULT)
         h_v, h_inf = RHO_C * qv, RHO_C * qinf
         k = max(0.5, min(2.5, (H_REFERENCE - h_v - h_inf) / h_t))
@@ -341,12 +371,12 @@ class HeatFlows(hass.Hass):
         self.publish("infiltration", q_inf, "infiltration", "mdi:weather-windy")
         for key, el in (("walls", "Walls"), ("windows", "Windows & doors"), ("roof", "Roof"),
                         ("roof_windows", "Roof windows"), ("floor", "Floor / crawl space")):
-            self.publish(key, by_group[el], el.lower())
+            self.publish(key, by_group.get(el, 0.0), el.lower())
 
         # data-quality feedback: which tier each zone runs on and what that costs in accuracy.
         # The numbers are published as strings: the AppDaemon set_state chain drops attributes
         # whose value is 0.0 (exactly the all-primary case), strings always survive.
-        hz = {z: sum(u * a * b for _, a, u, b in parts) for z, parts in ENVELOPE.items()}
+        hz = {z: sum(u * a * b for _, a, u, b in parts) for z, parts in env.items()}
         err_k = {z: (WALL_RMSE_K.get(z, UNKNOWN_ERR_K) if s == "wall model"
                      else SOURCE_ERR_K.get(s, UNKNOWN_ERR_K)) for z, s in sources.items()}
         err_w = {z: err_k[z] * hz.get(z, 0.0) * k for z in err_k}
@@ -364,27 +394,34 @@ class HeatFlows(hass.Hass):
             self._notify(bool(degraded), sources, degraded, total_err)
 
         # between floors, positive = upward
-        t_floor = {f: sum(temps[z] for z in zs) / len(zs) for f, zs in FLOORS.items()}
-        up1 = U_SLAB * A_SLAB * (t_floor["ground"] - t_floor["first"])
-        up2 = U_SLAB * A_SLAB * (t_floor["first"] - t_floor["attic"])
+        t_floor = {}
+        for f, zs in FLOORS.items():
+            known = [temps[z] for z in zs if z in temps]
+            if known:
+                t_floor[f] = sum(known) / len(known)
+        if {"ground", "first", "attic"} <= set(t_floor):
+            up1 = U_SLAB * A_SLAB * (t_floor["ground"] - t_floor["first"])
+            up2 = U_SLAB * A_SLAB * (t_floor["first"] - t_floor["attic"])
+        else:   # zone ids in FLOORS do not match the configured temps: keep the sensors alive at 0
+            up1 = up2 = 0.0
         self.publish("ground_to_first", up1, "ground floor to first floor", "mdi:arrow-up-down")
         self.publish("first_to_attic", up2, "first floor to attic", "mdi:arrow-up-down")
 
         # gains (smoothed)
-        running = (self.num("sensor.heat_pump_compressor_frequency", 0) or 0) > 0
+        running = (self.num(self.ent["hp_compressor"], 0) or 0) > 0
         dhw = self.producing_dhw(running)
-        q_hp = self.num("sensor.heat_pump_heating_cooling_capacity", 0) * 1000 if running else 0.0
+        q_hp = self.num(self.ent["hp_capacity"], 0) * 1000 if running else 0.0
         heat = 0.0 if dhw else q_hp
         self.publish("to_dhw", q_hp if dhw else 0.0, "heat pump to boiler (tap water)", "mdi:water-boiler")
-        grid = (self.num("sensor.electricity_meter_power_consumption", 0) - self.num("sensor.electricity_meter_power_production", 0)) * 1000
-        electric = max(0.0, grid + self.num("sensor.pv_inverter_inverter_ac_power", 0)
-                       - self.num("sensor.ev_charger_power", 0)
-                       - self.num("sensor.heat_pump_machine_power", 0))
+        grid = (self.num(self.ent["meter_in"], 0) - self.num(self.ent["meter_out"], 0)) * 1000
+        electric = max(0.0, grid + self.num(self.ent["pv"], 0)
+                       - self.num(self.ent["ev"], 0)
+                       - self.num(self.ent["hp_power"], 0))
         hour = datetime.now().hour
-        adults = int(self.num("input_number.visitors", 0)) + sum(
-            self.get_state(p) == "home" for p in ("person.resident_2", "person.resident_1"))
+        adults = int(self.num(self.ent["visitors"], 0)) + sum(
+            self.get_state(p) == "home" for p in self.ent["persons"])
         people = adults * (60 if hour >= 23 or hour < 7 else 70) + 20
-        solar = self.num("input_number.ga_house", 0)
+        solar = self.num(self.ent["solar_gain"], 0)
         gains = {"Heat pump": self.smooth("heat", heat), "Electricity indoors": self.smooth("el", electric),
                  "Sun through windows": self.smooth("solar", solar), "People": self.smooth("people", people)}
         for key, name in (("gain_heating", "Heat pump"), ("gain_electric", "Electricity indoors"),

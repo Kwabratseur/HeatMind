@@ -39,32 +39,32 @@ their meaning and default in the tables below.
 |---|---|---|
 | `zones` | `[
         {"id": "living", "name": "Woonkamer", "climate": "climate.livingroom", "floor…` | per zone: id, name, climate; optional building fields (see mpc_core.configure): floor, envelope (W/K), solar, internal (shares), emitter (W/K), neighbours (ids) |
-| `floor_envelope` | `2.9` | W/K ground floor to crawl space: ±52 m², Rc 8,6, b ≈ 0,5 |
-| `calibration` | `1.47` | prior: label U·A -> reality |
+| `floor_envelope` | `3.0` | W/K ground floor to crawl space (example value; measure or estimate yours) |
+| `calibration` | `1.0` | prior: label U·A -> reality (1.0 = no correction) |
 | `heat_nominal_w` | `6000` | level 0 only: heat output when the thermostat calls for heat |
 | `toggle` | `"input_boolean.mpc_active"` |  |
-| `master` | `"climate.master_thermostat"` | set to null if it does not gate the heat pump |
+| `master` | `null` | a master thermostat that gates the heat pump, e.g. `climate.master_thermostat`; null = none |
 | `master_offset` | `0.5` |  |
-| `master_mode` | `"gate"` | gate:   (default) MPC decides whether the heat pump runs: the plan's heat need (which already weighs the ATG limits, the comfort band and your preferences) switches the Tado clearly on (above max(Tado, house average) + max(x90, 0.5) + 0.3) or off (1 K under min(Tado, house average)), with hysteresis. Outside active control (shadow, fallback, switch off) the Tado gets the house temperature as below. house:  the Tado is the house thermostat it always was: its temperature is calibrated to the house average (House thermostat automation) and its setpoint becomes the planned house temperature (mean of the planned zone setpoints, corrected by the learned release threshold). Pre-heating raises it; otherwise the Tado's own switching stops the heat pump when the house is warm enough. follow: Tado setpoint = highest zone setpoint + offset (once its release curve is learned: just enough above its own temperature to release, but never above that cap) gate:   as follow while the plan needs heat, otherwise 1 K under the Tado's own temperature, so the heat pump stops (no buffer losses and no passive emission of the convectors) |
-| `master_ref` | `"sensor.average_house_temperature"` | fresh house average (the Tado reading arrives only at polls) |
+| `master_mode` | `"gate"` | gate:   (default) MPC decides whether the heat pump runs: the plan's heat need (which already weighs the ATG limits, the comfort band and your preferences) switches the master thermostat clearly on (above max(master thermostat, house average) + max(x90, 0.5) + 0.3) or off (1 K under min(master thermostat, house average)), with hysteresis. Outside active control (shadow, fallback, switch off) the master thermostat gets the house temperature as below. house:  the master thermostat is the house thermostat it always was: its temperature is calibrated to the house average (House thermostat automation) and its setpoint becomes the planned house temperature (mean of the planned zone setpoints, corrected by the learned release threshold). Pre-heating raises it; otherwise the master thermostat's own switching stops the heat pump when the house is warm enough. follow: master thermostat setpoint = highest zone setpoint + offset (once its release curve is learned: just enough above its own temperature to release, but never above that cap) gate:   as follow while the plan needs heat, otherwise 1 K under the master thermostat's own temperature, so the heat pump stops (no buffer losses and no passive emission of the convectors) |
+| `master_ref` | `null` | fresh house-average temperature sensor (the master's own reading often arrives only at polls) |
 | `gate_on_w` | `400` | gate: release when the plan needs at least this much heat in the next 30 min |
 | `gate_off_w` | `100` |  |
 | `gate_warm_k` | `0.5` | gate veto: house average this much above the preferred temperature |
 | `gate_hot_k` | `0.5` | gate veto: a room this much above preference + warm_k (default 1 K) |
 | `gate_sun_w` | `1500` | gate veto: expected window gain in the next hour (W), house not cold |
 | `gate_cold_k` | `0.5` | a room this far under its lower limit lifts the room and sun veto                  # gate: block below this (in between the last state stays: hysteresis) |
-| `master_max_writes` | `30` | Tado cloud quota: at most this many setpoint writes per day |
+| `master_max_writes` | `30` | master thermostat cloud quota: at most this many setpoint writes per day |
 | `master_lower_k` | `0.3` |  |
-| `master_override_hours` | `3` | Tado set by someone else: MPC leaves it alone this long |
-| `master_house_offset` | `0.0` | house mode: extra K on the planned house temperature              # lower the Tado only when at least this much lower (and an hour after the last write) |
+| `master_override_hours` | `3` | master thermostat set by someone else: MPC leaves it alone this long |
+| `master_house_offset` | `0.0` | house mode: extra K on the planned house temperature              # lower the master thermostat only when at least this much lower (and an hour after the last write) |
 | `supply_setpoint` | `"number.heat_pump_heating_setpoint"` | the real heating setpoint; it goes unavailable after a restart until the heat-pump-local value below is changed once |
 | `supply_readback` | `["number.heat_pump_heating_setpoint",
                        …` |  |
 | `wake_entity` | `"number.heat_pump_heating_temperature"` |  |
 | `wake_in_shadow` | `True` | also wake the integration in shadow mode (setpoint +1 K for 30 s, then restored) |
-| `h_reference` | `190.0` | W/K, measured heat-loss coefficient incl. ventilation (heat_flows.py) |
-| `floor_area` | `105` | m² gebruiksoppervlak, voor kentallen per m² |
-| `elements` | `{"wall_rc": 6.34, "roof_rc": 3.0, "floor_rc": 8.6, "window_u": 2.9}` | opgegeven schilwaarden (energielabel/blad); het model rekent er een effectieve waarde uit terug |
+| `h_reference` | `null` | W/K, measured heat-loss coefficient incl. ventilation (heat_flows.py) |
+| `floor_area` | `100` | m² gebruiksoppervlak, voor kentallen per m² |
+| `elements` | `{"wall_rc": 6.0, "roof_rc": 4.0, "floor_rc": 8.0, "window_u": 2.9}` | opgegeven schilwaarden (energielabel/blad); het model rekent er een effectieve waarde uit terug |
 | `supply_limits` | `[28, 50]` |  |
 | `supply_baseline` | `"sensor.supply_setpoint_baseline"` | your weather-compensated supply setpoint = what "normal" would do |
 | `t_out` | `"sensor.outdoor_temperature"` |  |
