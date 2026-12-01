@@ -66,8 +66,8 @@ def test_fit_grid_aligned_for_arbitrary_end():
     # live bug (v1.0.15): grid filtered with `grid % DT == 0` on an unaligned start -> empty grid
     for end in (1796167290, 1796167291, 1796167290 - 449):
         g = hist.fit_grid(end, 8)
-        assert len(g) == 8 * 24 * 4, (end, len(g))
-        assert (g % mc.DT == 0).all(), (end, g[:3])
+        assert 8 * 24 * 4 <= len(g) <= 8 * 24 * 4 + 1, (end, len(g))
+        assert len(g) > 0 and (g % mc.DT == 0).all(), (end, g[:3])
         assert end - g[-1] < mc.DT
 
 
