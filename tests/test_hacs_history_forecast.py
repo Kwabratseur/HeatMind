@@ -62,6 +62,15 @@ def test_build_fit_data_shapes():
     assert not np.isnan(data["T_o"]).all()
 
 
+def test_fit_grid_aligned_for_arbitrary_end():
+    # live bug (v1.0.15): grid filtered with `grid % DT == 0` on an unaligned start -> empty grid
+    for end in (1796167290, 1796167291, 1796167290 - 449):
+        g = hist.fit_grid(end, 8)
+        assert len(g) == 8 * 24 * 4, (end, len(g))
+        assert (g % mc.DT == 0).all(), (end, g[:3])
+        assert end - g[-1] < mc.DT
+
+
 def test_build_fit_data_rejects_without_outdoor():
     grid = np.arange(0, 3600, mc.DT, dtype=float)
     rows = {"climate.living": [(0, "heat", {"current_temperature": 20.0})]}

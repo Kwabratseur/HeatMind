@@ -53,13 +53,25 @@ def build_fit_data(rows_by_entity, grid, zones, uncontrolled, t_att_default=None
     from the valve state (heating/not) times a nominal emitter power; the Kalman disturbance
     absorbs the rest. Returns None when there is too little outdoor data.
     """
-    t_out = series_from_rows(rows_by_entity.get("t_out"), grid, max_age=FIT_MAX_AGE_S)
+    def _t_out(r):
+        v = _to_float(r[1])
+        return v if -40.0 <= v <= 45.0 else np.nan   # sensor glitches out
+
+    t_out = series_from_rows(rows_by_entity.get("t_out"), grid, mapper=_t_out, max_age=FIT_MAX_AGE_S)  # noqa: E501
     t_att = series_from_rows(rows_by_entity.get("t_att"), grid, max_age=FIT_MAX_AGE_S)
     if t_att_default is not None:
         t_att = np.where(np.isnan(t_att), t_att_default, t_att)
+    def _cur_t(r):
+        # climate glitches report current_temperature 0.0; anything outside 5..40 C is no reading
+        v = (r[2] or {}).get("current_temperature")
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return np.nan
+        return v if 5.0 <= v <= 40.0 else np.nan
+
     tz_cols = [series_from_rows(rows_by_entity.get(z["climate"]), grid,
-                                mapper=lambda r: (r[2] or {}).get("current_temperature"),
-                                max_age=FIT_MAX_AGE_S)
+                                mapper=_cur_t, max_age=FIT_MAX_AGE_S)
                for z in zones]
     tz_cols += [series_from_rows(rows_by_entity.get(u.get("sensor")), grid, max_age=FIT_MAX_AGE_S)
                 for u in uncontrolled]
@@ -86,6 +98,14 @@ def build_fit_data(rows_by_entity, grid, zones, uncontrolled, t_att_default=None
     if np.isnan(t_out).mean() > 0.5:
         return None
     return data
+
+
+def fit_grid(end, days):
+    """DT-aligned grid of interval starts for the fit window. The start is FLOORED to a DT
+    boundary; filtering `grid % DT == 0` on an unaligned start yields an EMPTY grid, which
+    surfaced live as 'too little data for a fit (0 segments of 24 h)' (v1.0.15)."""
+    start = (int(end) - days * 86400) // DT * DT
+    return np.arange(start, int(end), DT, dtype=float)
 
 
 # ---------------------------------------------------------------- HA side
@@ -163,7 +183,6 @@ async def async_fetch_fit_data(hass, cfg, house, days=8):
         key = logical.get(eid, eid)
         rows_by_entity[key] = rws
         rows_by_entity[eid] = rws
-    grid = np.arange(end - days * 86400, end, DT, dtype=float)
-    grid = grid[grid % DT == 0] if len(grid) else grid
+    grid = fit_grid(end, days)
     return build_fit_data(rows_by_entity, grid, zones, unc,
                           t_att_default=None if attic else (rows and 10.0))
