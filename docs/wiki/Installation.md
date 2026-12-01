@@ -1,9 +1,27 @@
 # Installation
 
-From a clean Home Assistant to a running MPC. The whole install is one package at the repo root:
-`git clone` (or download) and `bash update_mpc.sh` does the copying for you.
+Two ways to run HeatMind, both from this one repository:
 
-## Prerequisites
+- **Option A — HACS integration** (recommended for new installs): native config-flow wizard,
+  options flow, services, marker switch, Lovelace card. See [HACS integration](HACS-integration.md).
+- **Option B — AppDaemon apps**: the classic package at the repo root; `git clone` (or download)
+  and `bash update_mpc.sh` does the copying for you. Continue below.
+
+Both can even run side by side during a transition — the marker switch
+`switch.mpc_heating_active` decides who is in charge ([HACS integration](HACS-integration.md#coexistence-with-the-appdaemon-line-the-marker-switch)).
+
+## Option A: HACS integration (short)
+
+1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category **Integration** → Add (or the README badge).
+2. Install **HeatMind (MoPreCont)**, restart Home Assistant.
+3. Settings → Devices & services → **Add integration** → "Home Heating MPC" → wizard: name → rooms → house → sensors.
+4. Optional native view: `view_mpc_hacs.yaml` (raw editor) + the `heatmind-card` resource.
+
+Details: [HACS integration](HACS-integration.md).
+
+## Option B: AppDaemon apps
+
+### Prerequisites
 
 - Home Assistant with the **AppDaemon add-on** (or a stand-alone AppDaemon pointed at HA).
 - One `climate` entity per room you want to control, and an outdoor temperature sensor. Everything
@@ -97,10 +115,22 @@ Watch the prediction error per zone (1 h and 6 h) for a few days. Only then swit
 
 ## Updating
 
-Run `bash update_mpc.sh` again. It backs up the replaced files, copies apps + dashboards and
-regenerates the house overview. Your own values live in `apps.yaml` (which is never overwritten)
-and in `/homeassistant/mpc/state.json` (model + logbook: do not delete it, that would mean
-learning again). Raising `MODEL_VERSION` in the config forces a fresh fit.
+- **One-click from HA**: the `input_button.mpc_update` button (app `mpc_updater.py`) runs
+  `pull_mpc.sh`, which pulls the latest release from GitHub and installs it with
+  `update_mpc.sh`. All output lands in the AppDaemon log; a failed update explains itself there.
+  (`pull_mpc.sh` reads a read-only token from `$GITHUB_TOKEN`, `$MPC_TOKEN_FILE`,
+  `~/.mpc_github_token` or `/homeassistant/.mpc_github_token`; without git it falls back to the
+  zipball, so it also works in the HA-core container.)
+- **Manually**: `bash pull_mpc.sh [--ref vX.Y.Z] [--dry-run] [--yes]` or just
+  `bash update_mpc.sh` again on an already-cloned repo. It backs up the replaced files
+  (`backup_<date>/`), copies apps + dashboards and regenerates the house overview.
+- **HACS line**: update via HACS (release tags); maintainers release with
+  `bash tools/release.sh <version>` (see [Releasing](https://github.com/Kwabratseur/HeatMind/blob/release/docs/RELEASING.md)).
+
+Your own values live in `apps.yaml` (which is never overwritten) and in
+`/homeassistant/mpc/state.json` (model + logbook: do not delete it, that would mean learning
+again). Raising `MODEL_VERSION` in the config forces a fresh fit. Before updating to a version
+whose defaults changed, snapshot them with `python3 tools/export_config.py` (see the tip below).
 
 ## Capability levels
 
@@ -125,8 +155,9 @@ installation keeps its own zones/entities instead of inheriting the built-in (de
 ## Tests
 
 ```
-for t in tests/test_*.py; do python3 "$t" || break; done   # full suite; runs in CI (GitHub Actions)
+for t in tests/test_*.py; do python3 "$t" || break; done   # full suite (20 files); runs in CI (GitHub Actions)
 python3 tests/test_house_render.py     # stdlib only
 python3 tests/test_house_discovery.py  # stdlib
 python3 tests/test_network.py          # needs numpy + PyYAML
+python3 tests/test_hacs_imports.py     # HACS integration imports (stdlib + shims)
 ```

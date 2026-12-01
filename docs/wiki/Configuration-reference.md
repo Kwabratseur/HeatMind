@@ -250,3 +250,32 @@ sensors carry a `forecast` attribute with hourly values.
 |---|---|---|
 | `mpc_command` | HA → engine | `cmd`: `refit`, `restore`, `learn_on` (`days` 0.5–14, default 3), `learn_off`, `clear_override` (`zone`), plus `discover` (goes to the house scan) |
 | `mpc_house_scanned` | house scan → HA | fired after a discovery scan finishes |
+
+## Cooling (`cooling:` block, mpc_cooling.py COOL_DEFAULTS)
+
+`null` disables cooling entirely. Keys: `summer_trm_on` (18.0 °C running-mean outdoor temperature
+that starts summer), `summer_trm_off` (15.0), `persist_h` (12 h confirmation before a flip),
+`months` ([5,6,7,8,9] calendar window — outside it cooling never runs), `dew_margin_k` (3.0 K
+above the indoor dew point), `supply_max` (20.0 °C, hard block above it), `valve_sp_k` (1.5 K
+above room temperature opens the zone valve), plus compressor protection limits. See
+[How it works](How-it-works.md#summer-cooling-mpc_coolingpy-coolingmixin).
+
+## Appliance learning (`appliances:` block, mpc_appliances.py)
+
+Watches the configured appliance switches/plugs and proposes per-room heat attribution
+(|contrast| ≥ 0.25 K, |t| ≥ 3, night window preferred); proposals are applied only after you
+accept them in the UI. `null` disables it.
+
+## Updater (mpc_updater.py)
+
+`input_button.mpc_update` (default entity) runs `pull_mpc.sh`; optional keys: the button
+entity, the clone path, the token file. Token lookup order: `$GITHUB_TOKEN`,
+`$MPC_TOKEN_FILE`, `~/.mpc_github_token`, `/homeassistant/.mpc_github_token`.
+
+## HACS integration settings
+
+The integration does not read `apps.yaml`: its config lives in the config entry (wizard) and
+the options flow — rooms (name/climate/sensor), house (floor envelope, calibration, attic),
+optional sensors (`t_out`, `hp_power`, `price`). The one bridge key is `hacs_marker`
+(see the engine table above): while `switch.mpc_heating_active` is on, the AppDaemon engine
+stays in shadow. See [HACS integration](HACS-integration.md).

@@ -1,8 +1,21 @@
 # User guide
 
-The deep manual for daily use. Screenshots are in
-[`docs/screenshots/`](https://github.com/Kwabratseur/HeatMind/tree/main/docs/screenshots)
-in the repository.
+The deep manual for daily use. A rendered example of the generated house overview is
+[`www/house/house_section.svg`](https://github.com/Kwabratseur/HeatMind/blob/release/www/house/house_section.svg)
+in the repository; the live pages are the dashboards below.
+
+## Native entities (HACS integration)
+
+If you installed the integration ([HACS integration](HACS-integration.md)), you also get:
+
+- `switch.mpc_heating_active` — marker switch: **on** hands control from the AppDaemon line to
+  the integration (the AppDaemon engine goes to shadow via `hacs_marker`), **off** hands it
+  back. Default off = safe.
+- `sensor.mpc_heating_status` — the 15-minute diagnostic snapshot (zones, sensors, rooms, marker
+  state) as attributes; render it in any Lovelace card.
+- Services `mpc_heating.refresh` (force a new plan cycle) and `mpc_heating.fit_now` (fit the
+  model now). Call them from Developer tools → Services or an automation.
+- `custom:heatmind-card` via `view_mpc_hacs.yaml` for a native Lovelace view next to the iframes.
 
 ## Two pages, one product
 

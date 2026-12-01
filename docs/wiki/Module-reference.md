@@ -131,9 +131,62 @@ temperature, €/kWh, sun, Rc values, watts through walls/roof/floor), recolours
 glows radiators with the valve state and rebuilds the Sankey from the measured `sensor.hf_*`.
 Outside HA it shows the snapshot. Details: [House render](House-render.md).
 
+## mpc_cooling.py — summer cooling (mixin)
+
+Robust season switch (running-mean outdoor temperature with hysteresis + `persist_h`
+confirmation + calendar `months`), non-condensing floor cooling above the indoor dew point
+(`dew_margin_k`, hard block above `supply_max`), per-zone valve opening via
+`setpoint = room + valve_sp_k`, compressor protection. Vetoes heating in summer; see
+[How it works](How-it-works.md#summer-cooling-mpc_coolingpy-coolingmixin). `COOL_DEFAULTS` holds
+the settings (also in the [Configuration reference](Configuration-reference.md)).
+
+## mpc_appliances.py — appliance-to-room learning
+
+Watches electrical appliances and learns which room each one warms (on/off contrast with a
+Welch t-test on the room's excess temperature, night window preferred, plus power↔ΔT
+correlation). Proposals only; the user accepts them before they change the internal-gain
+split. See [How it works](How-it-works.md#appliance-learning-mpc_appliancespy).
+
+## mpc_updater.py — one-click updates (stand-alone app)
+
+`input_button.mpc_update` runs `pull_mpc.sh` (git pull of the latest release, or zipball
+fallback without git), which installs via `update_mpc.sh`; output goes to the AppDaemon log.
+The app updates itself like every other `.py`, and refreshes `pull_mpc.sh` after a successful
+run. Token comes from `$GITHUB_TOKEN` / `$MPC_TOKEN_FILE` / `~/.mpc_github_token` /
+`/homeassistant/.mpc_github_token` (read-only fine-grained PAT; the token is scrubbed from
+`.git/config` after the pull).
+
+## custom_components/mpc_heating/ — the HACS integration
+
+Native packaging of the same core: `config_flow.py` + `options_flow.py` (wizard: name, rooms,
+house, sensors; schema-versioned with migration), `coordinator.py` (15-min snapshot, never
+writes while in shadow), `engine.py` (shadow engine with Kalman + fitted params in HA Store),
+`plan.py`, `forecast.py`, `history.py`, `house.py`, `actuators.py` (writes only when the marker
+switch is on), `sensor.py` (`sensor.mpc_heating_status`), `switch.py`
+(`switch.mpc_heating_active`, restore-state, default off), `services.yaml` (`refresh`,
+`fit_now`), `core/` (vendored `mpc_core.py`, `mpc_learn.py`, `mpc_trust.py`),
+`manifest.json` (domain `mpc_heating`, version = release version), `translations/`
+(en/nl). See [HACS integration](HACS-integration.md).
+
+## Tools and scripts
+
+- `update_mpc.sh` — installer/updater on the HA host: copies apps + dashboards with backups,
+  installs/regenerates the house overview, checks `apps.yaml` and `configuration.yaml`.
+  `--dry-run`, `--yes`, `--no-regen`, `--ha-dir`, `--apps-dir`.
+- `pull_mpc.sh` — pulls the latest release from GitHub (git or zipball) and runs
+  `update_mpc.sh`; used by `mpc_updater.py`.
+- `tools/export_config.py` — exports the built-in `DEFAULTS` of the current (or `--engine`
+  old) modules as a ready-to-paste `apps.yaml` block; run before updates that change defaults.
+- `tools/release.sh <version>` — maintainer release: manifest bump → commit → tag `vX.Y.Z` →
+  push; a tag workflow builds `mpc_verwarming.zip` as a release asset.
+
 ## tests/
 
-`test_house_render.py` (stdlib), `test_house_discovery.py` (stdlib, scans a registry
-snapshot fixture), `test_network.py` (numpy + PyYAML: builds the network from a house file, fits on
-8 days of simulated data, checks simulation, optimisation, Kalman filter and parameter carry-over).
-The full suite (`tests/test_*.py`) runs in CI on every push.
+20 offline test files: `test_house_render.py` (stdlib), `test_house_discovery.py` (stdlib, scans
+a registry snapshot fixture), `test_network.py` (numpy + PyYAML: builds the network from a
+house file, fits on 8 days of simulated data, checks simulation, optimisation, Kalman filter
+and parameter carry-over), `test_mpc_core.py`, `test_mpc_cooling.py`, `test_mpc_appliances.py`,
+`test_heat_flows.py`, `test_live_json.py`, `test_export_config.py`, `test_minimal_config.py`,
+`test_dhw_comfort.py`, `test_fan_base.py`, `test_tracking_badrows.py`, and `test_hacs_*.py`
+(imports, marker logic, control, history/forecast, house, plan, HA-compat). The full suite
+(`for t in tests/test_*.py; do python3 "$t"; done`) runs in CI on every push.

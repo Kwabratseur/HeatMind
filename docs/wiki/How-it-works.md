@@ -238,3 +238,48 @@ then the predictor): <15 % cheaper hours ahead → 60 °C, <35 % → 55 °C, <65
 47 °C, else 45 °C; at ≤ 0.05 €/kWh always maximum. The advice is always published
 (`sensor.mpc_dhw_setpoint` with the 24 h plan); written to the heat pump only when
 `input_boolean.mpc_boiler_actief` is on and MPC is steering, at most once per hour.
+
+## Summer cooling (mpc_cooling.py, CoolingMixin)
+
+Three layers, all veto-first:
+
+- **Season switch** — robust summer/winter detection: the EN 16798-1 running mean of the daily
+  mean outdoor temperature with hysteresis (summer on at `summer_trm_on` = 18 °C, off at
+  `summer_trm_off` = 15 °C), a `persist_h` (12 h) confirmation window before either flip, and a
+  calendar window (`months`, default May–September). A single warm December day can never
+  trigger cooling.
+- **Non-condensing only** — the cooling supply temperature follows the indoor dew point plus
+  `dew_margin_k` (3 K). No dew-point reading, or a dew point that would push the supply above
+  `supply_max` (20 °C), blocks cooling completely — and stops it at once while running.
+- **Valves** — per zone, a zone valve opens by writing the zone setpoint `valve_sp_k` (1.5 K)
+  above the room temperature (ceiling 25 °C), with per-zone hysteresis around the upper comfort
+  band and compressor protection (min run / min idle / max swaps per day). Cooling is
+  preventive: it keeps rooms under the band rather than rescuing an overheated house.
+
+In summer the heating plan is vetoed (no heating setpoints, no supply setpoint); the hand mode
+*Verwarmen* does the opposite. Night cooling runs through the fan — the optimiser already
+weighs ventilation heat, so "fan high on a cool night" wins the trade-off by itself.
+
+## Appliance learning (mpc_appliances.py)
+
+The engine normally splits measured internal gains over the zones with fixed shares. This
+module learns which room each appliance actually warms: per appliance and per zone it computes
+the room's excess temperature (vs the house mean) with the appliance on vs off (Welch
+t-statistic, night window 23:00–07:00 preferred) and the correlation between appliance power
+and the room's temperature change. A pair becomes a **proposal** only at |contrast| ≥ 0.25 K,
+|t| ≥ 3 with enough samples — and is applied only after you accept it, because correlation is
+not attribution (a desk lamp "correlates" with the bedroom via the sun). Accepted pairs make
+per-zone electric gains (`sensor.hf_gain_electric_<zone>`) measurable, which the engine then
+credits to the right room. Logs: `appliances.jsonl` (~30 days).
+
+## The HACS integration (custom_components/mpc_heating)
+
+Same core, native packaging: `config_flow`/`options_flow` wizard (name → rooms → house →
+sensors), a `DataUpdateCoordinator` (15 min) that keeps the Kalman estimator and fitted
+params in HA's `Store`, `engine.py` (shadow engine: live states → forecast inputs → vendored
+core in `core/`), `sensor.py` (`sensor.mpc_heating_status`), `switch.py` (the marker switch
+`switch.mpc_heating_active`), and services `mpc_heating.refresh` / `mpc_heating.fit_now`.
+The AppDaemon engine and the integration never write at once: while the marker is on, the
+AppDaemon side forces shadow mode (`hacs_marker` in `apps.yaml`). See
+[HACS integration](HACS-integration.md) and
+[docs/HACS.md](https://github.com/Kwabratseur/HeatMind/blob/release/docs/HACS.md).

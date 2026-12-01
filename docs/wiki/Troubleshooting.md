@@ -75,10 +75,27 @@ automation can too.
 - Values not updating: the controls page reads `mpc.json`; if it stalls, check that AppDaemon can
   write to `/homeassistant/www/house/` and reload the page.
 
+## HACS integration
+
+- **Import errors after an update** (`Unexpected exception importing platform ...` in
+  Settings → System → Logs): broken `config_flow`/`__init__`. `tests/test_hacs_imports.py`
+  and `test_hacs_ha_compat.py` cover this offline; fix the import and reinstall via HACS.
+- **Marker switch missing**: the integration creates `switch.mpc_heating_active` on setup; if
+  it is gone after a restart, check that the config entry is still enabled (Settings → Devices
+  & services). It restores its previous state; default is **off**.
+- **Both systems write at once**: that cannot happen by design — while the marker is on, the
+  AppDaemon engine forces shadow (`hacs_marker`). If you disabled the check with
+  `hacs_marker: ""`, you own the coordination.
+- **Services do nothing**: `mpc_heating.refresh` / `mpc_heating.fit_now` need the integration
+  loaded; check the domain is `mpc_heating` and the entry is enabled.
+- **No HACS update offered**: HACS compares the installed manifest version with the latest
+  release **tag**. Releases are made with `bash tools/release.sh <version>` — a manifest bump
+  alone does nothing (see [Releasing](https://github.com/Kwabratseur/HeatMind/blob/release/docs/RELEASING.md)).
+
 ## Tests (offline sanity check)
 
 ```
-python3 tests/test_house_render.py
-python3 tests/test_house_discovery.py
-python3 tests/test_network.py        # numpy + PyYAML
+for t in tests/test_*.py; do python3 "$t" || break; done   # full suite (20 files); also in CI
+python3 tests/test_house_render.py     # stdlib only
+python3 tests/test_network.py          # numpy + PyYAML
 ```
