@@ -20,7 +20,7 @@ async def async_setup_entry(
 ) -> None:
     """Add the status sensor for this config entry."""
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([MPCStatusSensor(coordinator, entry)])
+    async_add_entities([MPCStatusSensor(coordinator, entry), MPCPlanSensor(coordinator, entry)])
 
 
 class MPCStatusSensor(CoordinatorEntity, SensorEntity):
@@ -54,4 +54,29 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "zones": data.get("zones", {}),
             "sensors": data.get("sensors", {}),
             "shadow": self.native_value == "shadow",
+            "plan": data.get("plan"),
         }
+
+
+class MPCPlanSensor(CoordinatorEntity, SensorEntity):
+    """The shadow MPC plan: per-zone planned setpoints + energy/cost of the plan."""
+
+    _attr_has_entity_name = False
+    _attr_name = "MPC heating plan"
+    _attr_icon = "mdi:chart-timeline-variant"
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_plan"
+
+    @property
+    def native_value(self) -> str:
+        plan = (self.coordinator.data or {}).get("plan") or {}
+        if plan.get("error"):
+            return "error"
+        return "ok" if plan.get("optimised") else "baseline"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return (self.coordinator.data or {}).get("plan") or {}

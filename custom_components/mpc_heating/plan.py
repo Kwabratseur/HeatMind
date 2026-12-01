@@ -1,0 +1,91 @@
+"""Shadow planning for the HACS integration (fase 3) — pure python, no Home Assistant imports.
+
+Wraps the vendored core (core/mpc_core.py): build the thermal network from the wizard rooms,
+run the Kalman estimator on live measurements and optimise setpoints + supply temperature over
+a horizon. Shadow mode only — the plan is published via the coordinator/sensors, never written
+to climate entities (that is a later fase-3 step; until then the marker switch protocol in
+docs/HACS.md keeps the AppDaemon app in control).
+"""
+import numpy as np
+
+try:
+    from .core import mpc_core as mc
+except ImportError:  # offline tests: core/ dir on sys.path
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "core"))
+    import mpc_core as mc
+
+STEPS_PER_H = mc.STEPS_PER_H
+DEFAULT_SUPPLY = 35.0
+SUPPLY_LIMITS = (28.0, 50.0)
+
+
+def build_model(house, floor_envelope=3.0, calibration=1.0):
+    """house dict (house.build_house output) -> (params p, plant dict)."""
+    mc.configure({"zones": house["rooms"], "floor_envelope": float(floor_envelope),
+                  "calibration": float(calibration), "attic": bool(house.get("attic_sensors"))})
+    return mc.default_params(), dict(mc.DEFAULT_PLANT)
+
+
+def make_inputs(n, t_out, t_att, solar=0.0, internal=0.0, ventilation=0.0):
+    """Constant-over-horizon disturbance inputs (N steps). Real forecasts plug in here later."""
+    return {"T_o": np.full(n, float(t_out)), "T_att": np.full(n, float(t_att)),
+            "S": np.full(n, float(solar)), "I": np.full(n, float(internal)),
+            "Qv": np.full(n, float(ventilation)), "Iz": np.zeros((n, mc.NZ))}
+
+
+def build_ctx(n, setpoints, band=1.0, price=0.30, warm_k=1.0):
+    """Optimiser context: comfort band around the current setpoints + effective price."""
+    sp = np.asarray(setpoints, float)[:mc.NC]
+    return {"pref": np.tile(sp, (n, 1)), "lower": np.tile(sp - band, (n, 1)),
+            "upper": np.tile(sp + band, (n, 1)), "warm": np.tile(sp + warm_k, (n, 1)),
+            "price_eff": np.full(n, float(price))}
+
+
+def run_shadow_plan(house, floor_envelope, calibration, zone_temps, zone_setpoints,
+                    t_out, t_att, price=0.30, horizon_h=24, est=None, p=None, plant=None):
+    """One shadow cycle: estimator step + MPC optimisation. Pure; keeps state via est/p/plant.
+
+    Returns {"est", "p", "plant", "n", "plan"} where plan is the raw optimise() result, or a
+    baseline simulation with "optimised": False when the optimiser could not run.
+    """
+    if p is None or plant is None:
+        p, plant = build_model(house, floor_envelope, calibration)
+    if est is None:
+        est = mc.Estimator(p)
+    n = max(1, int(horizon_h * STEPS_PER_H))
+    tz = np.asarray(zone_temps, float)
+    if est.x is None:
+        est.init(tz[:mc.NZ])
+    else:
+        est.step(float(t_out), float(t_att), np.zeros(mc.NZ), tz[:mc.NZ])
+    inp = make_inputs(n, t_out, t_att)
+    sp_base = np.tile(np.asarray(zone_setpoints, float)[:mc.NC], (n, 1))
+    sup_base = np.full(n, DEFAULT_SUPPLY)
+    ctx = build_ctx(n, zone_setpoints, price=price)
+    sysd = (est.Ad, est.Bd)
+    try:
+        opt = mc.optimise(sysd, p, plant, est.T, est.d, inp, sp_base, sup_base, ctx,
+                          sup_limits=SUPPLY_LIMITS)
+        opt = dict(opt)
+        opt["optimised"] = True
+    except Exception:
+        res = mc.simulate(sysd, p, plant, est.T, est.d, inp, sp_base, sup_base)
+        opt = {"res": res, "terms": mc.plan_terms(res, ctx, dict(mc.DEFAULT_WEIGHTS)),
+               "sp": sp_base, "sup": sup_base, "optimised": False}
+    return {"est": est, "p": p, "plant": plant, "n": n, "plan": opt, "ctx": ctx}
+
+
+def plan_summary(out, zone_names):
+    """Coordinator/sensor-friendly summary of a run_shadow_plan result."""
+    plan = out["plan"]
+    res = plan.get("res", {})
+    sp = plan.get("sp", res.get("sp"))
+    zones = {}
+    for i, name in enumerate(zone_names[:mc.NC]):
+        zones[name] = {"sp_now": None if sp is None or len(sp) == 0 else round(float(sp[0][i]), 2),
+                       "sp_end": None if sp is None or len(sp) == 0 else round(float(sp[-1][i]), 2)}
+    terms = plan.get("terms", {})
+    return {"optimised": bool(plan.get("optimised", False)), "steps": out["n"],
+            "kwh": terms.get("kwh"), "cost": terms.get("energie"), "zones": zones}

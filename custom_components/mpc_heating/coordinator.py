@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
+from .engine import ShadowEngine
 from .house import build_house, effective_config
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,9 +31,11 @@ class MPCCoordinator(DataUpdateCoordinator):
             update_interval=SCAN_INTERVAL,
         )
         self.entry = entry
+        self.engine = ShadowEngine(hass, entry)
 
     async def _async_update_data(self) -> dict:
-        data = {"shadow": True, "zones": {}, "sensors": {}}
+        data = {"shadow": True, "zones": {}, "sensors": {}, "plan": None}
+        data["plan"] = await self.hass.async_add_executor_job(self.engine.run_cycle)
         zone_entities = [z["climate"] for z in build_house(effective_config(self.entry)).get("zones", [])
                          if z.get("climate")]
         for entity_id in zone_entities:
