@@ -74,7 +74,8 @@
         "menu_options": {
           "add_room": "Add / edit a room",
           "remove_room": "Remove a room",
-          "finish_rooms": "Done with rooms, continue"
+          "finish_rooms": "Done with rooms, continue",
+          "extras": "Actuators (fan/blinds/cooling/boiler/EV)"
         }
       },
       "room": {
@@ -116,6 +117,19 @@
           "t_out": "Outdoor temperature sensor",
           "hp_power": "Heat-pump power sensor",
           "price": "Energy price sensor"
+        }
+      },
+      "extras": {
+        "title": "Actuators (optional)",
+        "description": "One JSON block with optional fan, blinds, cooling, boiler and ev blocks — same shape as the AppDaemon apps.yaml keys. Leave empty to disable all extras. Writes only happen while switch.mpc_heating_active is on.",
+        "data": {
+          "extras": "Extras JSON (fan / blinds / cooling / boiler / ev)"
+        },
+        "data_description": {
+          "extras": "Example: {\"fan\": {\"entity\": \"fan.x\", \"co2\": \"sensor.co2\"}, \"blinds\": {\"entity\": \"cover.y\"}, \"cooling\": {\"climate\": \"climate.hp\"}, \"boiler\": {\"entity\": \"number.dhw\", \"tank\": \"sensor.tank\"}, \"ev\": {\"plan\": \"sensor.ev\"}}"
+        },
+        "errors": {
+          "invalid_json": "Not valid JSON — expected an object like {\"fan\": {...}}."
         }
       }
     }

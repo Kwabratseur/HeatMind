@@ -74,7 +74,8 @@
         "menu_options": {
           "add_room": "Kamer toevoegen / bewerken",
           "remove_room": "Kamer verwijderen",
-          "finish_rooms": "Klaar met kamers, doorgaan"
+          "finish_rooms": "Klaar met kamers, doorgaan",
+          "extras": "Actuatoren (ventilator/jaloezieën/koeling/boiler/EV)"
         }
       },
       "room": {
@@ -116,6 +117,19 @@
           "t_out": "Buitentemperatuursensor",
           "hp_power": "Vermogenssensor warmtepomp",
           "price": "Energieprijssensor"
+        }
+      },
+      "extras": {
+        "title": "Actuatoren (optioneel)",
+        "description": "Eén JSON-blok met optionele fan-, blinds-, cooling-, boiler- en ev-blokken — dezelfde vorm als de apps.yaml-sleutels in AppDaemon. Leeg laten = alle extra's uit. Schrijft alleen terwijl switch.mpc_heating_active aan staat.",
+        "data": {
+          "extras": "Extras JSON (fan / blinds / cooling / boiler / ev)"
+        },
+        "data_description": {
+          "extras": "Voorbeeld: {\"fan\": {\"entity\": \"fan.x\", \"co2\": \"sensor.co2\"}, \"blinds\": {\"entity\": \"cover.y\"}, \"cooling\": {\"climate\": \"climate.wp\"}, \"boiler\": {\"entity\": \"number.dhw\", \"tank\": \"sensor.tank\"}, \"ev\": {\"plan\": \"sensor.ev\"}}"
+        },
+        "errors": {
+          "invalid_json": "Geen geldige JSON — verwacht een object zoals {\"fan\": {...}}."
         }
       }
     }

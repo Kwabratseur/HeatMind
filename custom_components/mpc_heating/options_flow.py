@@ -49,6 +49,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         """Menu; async_show_menu dispatches options to async_step_<option>."""
         menu = ["add_room", "remove_room"] if self._rooms else ["add_room"]
         menu.append("finish_rooms")
+        menu.append("extras")
         return self.async_show_menu(step_id="rooms_menu", menu_options=menu)
 
     async def async_step_add_room(self, user_input=None):
@@ -117,17 +118,60 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_sensors(self, user_input=None):
         if user_input is not None:
-            data = {**self._entry.data, **self._entry.options,
-                    CONF_ROOMS: self._rooms, CONF_HOUSE: self._house}
             for key in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE):
                 if user_input.get(key):
-                    data[key] = user_input[key]
+                    self._sensors[key] = user_input[key]
                 else:
-                    data.pop(key, None)
-            return self.async_create_entry(title="", data=data)
+                    self._sensors.pop(key, None)
+            return await self.async_step_extras()
         schema = vol.Schema({
             vol.Optional(CONF_T_OUT, description={"suggested_value": self._sensors.get(CONF_T_OUT)}): _single_selector(self.hass, "sensor"),
             vol.Optional(CONF_HP_POWER, description={"suggested_value": self._sensors.get(CONF_HP_POWER)}): _single_selector(self.hass, "sensor"),
             vol.Optional(CONF_PRICE, description={"suggested_value": self._sensors.get(CONF_PRICE)}): _single_selector(self.hass, "sensor"),
         })
         return self.async_show_form(step_id="sensors", data_schema=schema)
+
+    _EXTRAS_EXAMPLE = (
+        '{\n  "fan": {"entity": "fan.ventilation", "co2": "sensor.co2", "co2_guard": ["sensor.co2"],\n'
+        '           "demand": "sensor.fan_demand", "rh_guard": "sensor.rh_delta"},\n'
+        '  "blinds": {"entity": "cover.blinds", "zone": "living"},\n'
+        '  "cooling": {"climate": "climate.heat_pump", "setpoint": "number.hp_cooling_setpoint",\n'
+        '              "t_indoor": "sensor.avg_air", "rh_indoor": "sensor.avg_humidity"},\n'
+        '  "boiler": {"entity": "number.hp_dhw_setpoint", "tank": "sensor.hp_tank",\n'
+        '             "toggle": "input_boolean.mpc_boiler_actief"},\n'
+        '  "ev": {"plan": "sensor.ev_charger_power"}\n}'
+    )
+
+    def _extras_schema(self):
+        import json
+        cur = {**self._entry.data, **self._entry.options}.get("extras")
+        suggested = json.dumps(cur, indent=2) if cur else self._EXTRAS_EXAMPLE
+        return vol.Schema({
+            vol.Optional("extras", description={"suggested_value": suggested}):
+                selector.TextSelector(selector.TextSelectorConfig(
+                    type=selector.TextSelectorType.TEXT, multiline=True)),
+        })
+
+    async def async_step_extras(self, user_input=None):
+        """Optional actuator blocks (fan/blinds/cooling/boiler/ev) as one JSON dict."""
+        import json
+        if user_input is not None:
+            data = {**self._entry.data, **self._entry.options,
+                    CONF_ROOMS: self._rooms, CONF_HOUSE: self._house}
+            for key, val in self._sensors.items():
+                data[key] = val
+            raw = (user_input.get("extras") or "").strip()
+            if raw:
+                try:
+                    parsed = json.loads(raw)
+                except ValueError:
+                    return self.async_show_form(step_id="extras", data_schema=self._extras_schema(),
+                                                errors={"extras": "invalid_json"})
+                if not isinstance(parsed, dict):
+                    return self.async_show_form(step_id="extras", data_schema=self._extras_schema(),
+                                                errors={"extras": "invalid_json"})
+                data["extras"] = parsed
+            else:
+                data.pop("extras", None)
+            return self.async_create_entry(title="", data=data)
+        return self.async_show_form(step_id="extras", data_schema=self._extras_schema())
