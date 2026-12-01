@@ -13,7 +13,7 @@
 # controleer / let_op: punten om na te kijken; haal ze weg als het klopt
 
 versie: 1
-gescand: 2026-12-01T21:57
+gescand: 2026-12-01T21:37
 verdiepingen:
 - id: ground_level
   naam: ground level
