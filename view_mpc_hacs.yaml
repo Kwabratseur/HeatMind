@@ -22,7 +22,7 @@ cards:
   - type: horizontal-stack
     title: Bediening
     cards:
-      - type: switch
+      - type: toggle
         entity: input_boolean.mpc_nachtverlaging
       - type: select
         entity: input_select.mpc_profiel
