@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- HeatMind logo: brain (control/MPC) + flame (heating) on a dark tile -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B2233"/>
+      <stop offset="1" stop-color="#0D111A"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#FF7A28"/>
+      <stop offset="1" stop-color="#FFD66E"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="110" fill="url(#bg)"/>
+  <!-- brain: cluster of bumps -->
+  <g fill="#AEBFFF">
+    <circle cx="130" cy="230" r="62"/><circle cx="200" cy="195" r="66"/><circle cx="270" cy="225" r="60"/>
+    <circle cx="115" cy="295" r="58"/><circle cx="180" cy="275" r="66"/><circle cx="245" cy="275" r="62"/>
+    <circle cx="292" cy="315" r="52"/><circle cx="155" cy="340" r="55"/><circle cx="220" cy="342" r="54"/>
+  </g>
+  <g stroke="#788AD2" stroke-width="10" fill="none" stroke-linecap="round">
+    <path d="M170 250 q30 -25 60 0"/><path d="M225 235 q25 -20 50 5"/><path d="M195 290 q25 20 50 0"/>
+  </g>
+  <!-- flame -->
+  <path fill="url(#flame)" d="M352 400
+    C 300 340, 285 300, 310 250 C 330 215, 350 200, 352 160
+    C 380 210, 430 250, 420 320 C 412 370, 385 390, 352 400 Z"/>
+  <path fill="#FFD66E" d="M352 400 C 325 365, 320 340, 335 305 C 345 280, 352 270, 352 245
+    C 370 280, 395 305, 390 345 C 386 375, 368 392, 352 400 Z"/>
+</svg>
