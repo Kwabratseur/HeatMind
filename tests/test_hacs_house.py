@@ -84,6 +84,20 @@ def test_empty_rooms_is_valid():
     assert y["kamers"] == [] and y["verdiepingen"] == []
 
 
+class _Entry:
+    def __init__(self, data, options=None):
+        self.data = data
+        self.options = options or {}
+
+
+def test_effective_config_options_win():
+    e = _Entry({"name": "x", "rooms": [{"name": "A"}], "t_out": "sensor.old"},
+               {"rooms": [{"name": "B"}], "t_out": "sensor.new"})
+    cfg = house.effective_config(e)
+    assert cfg["rooms"] == [{"name": "B"}] and cfg["t_out"] == "sensor.new" and cfg["name"] == "x"
+    assert house.effective_config(_Entry(DATA)) == DATA, "zonder options = data ongewijzigd"
+
+
 if __name__ == "__main__":
     for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
         fn()

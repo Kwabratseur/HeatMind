@@ -6,7 +6,8 @@ onderuit te halen. Dit document is het ontwerp; de open keuzes staan onderaan
 ("Beslissingen nog te nemen" — met de proposed defaults die op deze branch al zijn
 geïmplementeerd).
 
-Status van deze branch:
+Status van deze branch (v0.2, wordt naar `main` gemerged — additief: de AppDaemon-pull
+(`update_mpc.sh` kopieert alleen root-`*.py` + `www/house/`) wordt daardoor niet geraakt):
 
 - `hacs.json` in de repo-root (HACS herkent de repo als integratie via `custom_components/`).
 - `custom_components/mpc_heating/` — skeleton: config-flow wizard (naam → zones → sensoren),
@@ -20,6 +21,19 @@ Status van deze branch:
   fallback/toggle-interactie).
 
 ---
+
+## 0. Installeren via HACS (private repo)
+
+De repo is **private**, dus HACS heeft een read-only token nodig:
+
+1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/home-heating-mpc`, categorie **Integration** → Add.
+   (Geen toegang? HACS → Instellingen → configureer een GitHub personal access token met `repo` scope, read-only.)
+2. "Home Heating MPC" verschijnt → **Install** → herstart Home Assistant.
+3. Instellingen → Apparaten & services → **Integratie toevoegen** → "Home Heating MPC" → doorloop de wizard (naam → kamers → huis-niveau → sensoren).
+4. De marker `switch.mpc_heating_active` staat **uit**: de AppDaemon-MPC blijft leidend. Zet hem aan om over te dragen (AppDaemon gaat via `hacs_marker` automatisch in shadow).
+
+Handmatig alternatief (zonder HACS): kopieer `custom_components/mpc_heating/` naar
+`config/custom_components/mpc_heating/` en herstart HA.
 
 ## 1. Coëxistentie-protocol (hoe beide naast elkaar kunnen draaien)
 
@@ -132,7 +146,14 @@ wijzigingen, deze branch draagt fases 2–3.
   - ⬜ zones **verplicht** in apps.yaml (DEFAULTS-demo-huis eruit) — breaking, alleen ná migratiepad-documentatie.
 - **Fase 3** (volledige integratie) — ontwerp in §8.
 
-## 8. Fase 3 — werkverdeling I/O-rewrite (AppDaemon → custom integration)
+## 8. Upgrades & migratie (wizard niet opnieuw nodig)
+
+- **Config-entry versie**: `VERSION = 1` in `config_flow.py` + `async_migrate_entry` in `__init__.py`. Bij een schema-wijziging wordt `entry.data` gemigreerd — nooit gewist. Een gewone HACS-code-update triggert géén migratie en dus géén nieuwe wizard.
+- **Options flow** (`options_flow.py`, via "Configureer" op de entry): kamers toevoegen/bewerken/verwijderen, huis-niveau en sensoren — voorgevuld uit de entry. `house.effective_config()` merge't `entry.data` met `entry.options` (options winnen); coordinator/switch lezen hieruit. `add_update_listener` herlaadt de entry automatisch na wijzigen.
+- **HACS-update ≠ AppDaemon-update**: HACS vervangt alleen `custom_components/mpc_heating/`; de AppDaemon-apps blijven via `pull_mpc.sh`/`update_mpc.sh` (root-`*.py` + `www/house/`) — de dubbele lijn is dus volstrekt gescheiden. `hacs_marker` in de AppDaemon-app is default `switch.mpc_heating_active`; als die entiteit niet bestaat (geen HACS-installatie) is de check automatisch uit.
+- **Later**: import van AppDaemon `state.json` (fit/trust) als wizard-stap, zodat de HACS-versie verdergaat waar de AppDaemon-versie stopte.
+
+## 9. Fase 3 — werkverdeling I/O-rewrite (AppDaemon → custom integration)
 
 Kern blijft herbruikbaar (pure numpy, geen HA-afhankelijkheden); alleen de I/O-laag wordt herschreven:
 

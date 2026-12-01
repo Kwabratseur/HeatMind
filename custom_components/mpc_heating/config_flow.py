@@ -29,6 +29,7 @@ from .const import (CONF_ATTIC, CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUS
                     ROOM_CONTROLLED, ROOM_EMITTER, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL,
                     ROOM_NAME, ROOM_NEIGHBOURS, ROOM_SENSOR, ROOM_SOLAR)
 from .house import slug
+from .options_flow import MPCOptionsFlow
 
 MAX_FLOOR = 3
 
@@ -55,6 +56,12 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle the config flow wizard."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(entry: config_entries.ConfigEntry) -> MPCOptionsFlow:
+        """Edit rooms/house/sensors later without re-running the wizard."""
+        return MPCOptionsFlow(entry)
 
     def __init__(self) -> None:
         self._name = DEFAULT_NAME

@@ -1,0 +1,57 @@
+"""Sensors: expose the shadow-mode snapshot and the marker state to Lovelace.
+
+``sensor.mpc_heating_status`` carries the coordinator snapshot (zones, sensors, rooms)
+plus the marker state as attributes, so native cards can render status without the
+mpc.json iframe (fase 3 takes over from there). State is "shadow" while the marker is
+off — this build never controls the heating itself.
+"""
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import DOMAIN, MARKER_SWITCH_NAME
+from .house import build_house, effective_config
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    """Add the status sensor for this config entry."""
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities([MPCStatusSensor(coordinator, entry)])
+
+
+class MPCStatusSensor(CoordinatorEntity, SensorEntity):
+    """Status of the HACS integration: shadow/active + diagnostic attributes."""
+
+    _attr_has_entity_name = False          # keep the entity id predictable: sensor.mpc_heating_status
+    _attr_name = "MPC heating status"
+    _attr_icon = "mdi:brain"
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_status"
+
+    @property
+    def native_value(self) -> str:
+        marker = self.hass.states.get("switch.mpc_heating_active")
+        if marker is not None and marker.state == "on":
+            return "active"
+        return "shadow"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        house = build_house(effective_config(self._entry))
+        data = self.coordinator.data or {}
+        return {
+            "marker_entity": "switch.mpc_heating_active",
+            "marker_on": self.native_value == "active",
+            "rooms": [z["name"] for z in house.get("zones", [])],
+            "uncontrolled": [u["name"] for u in house.get("uncontrolled", [])],
+            "zones": data.get("zones", {}),
+            "sensors": data.get("sensors", {}),
+            "shadow": self.native_value == "shadow",
+        }

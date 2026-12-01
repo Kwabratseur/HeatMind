@@ -18,6 +18,16 @@ def slug(name):
     return re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_") or "room"
 
 
+def effective_config(entry):
+    """entry.data merged with entry.options (options win).
+
+    The options flow edits rooms/house/sensors without re-running the wizard; upgrades
+    only re-ask when the entry version changes (async_migrate_entry), never on a plain
+    HACS update of the code.
+    """
+    return {**(entry.data or {}), **(entry.options or {})}
+
+
 def build_house(data):
     """Config-entry data -> house dict in the shape house_discovery.load_house() returns.
 

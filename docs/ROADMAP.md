@@ -23,8 +23,10 @@ issues, en de app draait sinds PR #1 t/m #6 in productie bij de auteur.
 
 - `main` = stabiele AppDaemon-lijn: alleen bugfixes en backward-compatible wijzigingen. Breaking
   changes alleen met migratiepad (`tools/export_config.py` exporteert de oude DEFAULTS).
+  Uitzondering: de **additieve** HACS-skeleton (`hacs.json`, `custom_components/`, docs) mag naar
+  `main` — `update_mpc.sh` kopieert alleen root-`*.py` + `www/house/`, dus de AppDaemon-pull
+  wordt daardoor niet geraakt (geverifieerd 2026-12-01; PR #7 gemerged).
 - `vibe/hacs-transition-b12d9f` (PR #7) = fases 2–3: HACS-integratie, generalisatie, wizard, card.
-  Merge naar `main` pas als fase 2 daar stable is.
 
 ---
 

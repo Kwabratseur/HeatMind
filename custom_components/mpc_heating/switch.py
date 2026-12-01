@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DOMAIN, MARKER_SWITCH_NAME
-from .house import build_house
+from .house import build_house, effective_config
 
 
 async def async_setup_entry(
@@ -44,7 +44,7 @@ class MPCActiveSwitch(RestoreEntity, SwitchEntity):
     def extra_state_attributes(self) -> dict:
         """Show the shadow-mode snapshot of the coordinator, for diagnostics."""
         coordinator = self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id)
-        house = build_house(self._entry.data)
+        house = build_house(effective_config(self._entry))
         out = {"shadow": True, "rooms": [z["name"] for z in house.get("zones", [])],
                "uncontrolled": [u["name"] for u in house.get("uncontrolled", [])]}
         if coordinator is not None:
