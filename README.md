@@ -48,7 +48,8 @@ Manual install (same thing the button does): copy `custom_components/mpc_heating
 ## Screenshots
 
 **Generated house overview** - the cross-section below is *generated* from `huis.yaml` by
-`house_render/`, live in Home Assistant (rooms clickable, recoloured by temperature, radiator
+the house generator, which now lives in [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)
+(`house_render/`), live in Home Assistant (rooms clickable, recoloured by temperature, radiator
 glow with the valve state, thermal Sankey underneath). On phones the section fits the screen
 width (no more fixed-width crop) and the vertical Sankey runs its ribbons through a separate
 corridor to the right of the rows, so flows never cross bars or labels; the card height is
@@ -57,7 +58,8 @@ always capped to the visible screen:
 ![House cross-section](www/house/house_section.svg)
 
 The MPC dashboard (`mpc.html`) and house page (`house.html`) are served from `/local/house/`
-after install; see the [user guide](docs/wiki/User-guide.md) for what each tab shows.
+after install (`mpc.html` now lives in [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard);
+see the [user guide](docs/wiki/User-guide.md) for what each tab shows.
 
 ## What is in the box
 
@@ -73,11 +75,13 @@ after install; see the [user guide](docs/wiki/User-guide.md) for what each tab s
 | `mpc_health.py` | Self-diagnosis: levels show which data is present and what the next level needs |
 | `heat_flows.py` | Measured heat balance (W) per room and per category (walls, windows, roof, ventilation, ...) |
 | `house_discovery.py` | Scans your Home Assistant zones into a `huis.yaml` house description |
-| `house_render/` | Generator: `huis.yaml` + installation yaml + snapshot → section SVG + interactive overview |
-| `www/house/` | Dashboards (house overview, house controls, MPC status) served from `/local/house/` |
-| `update_mpc.sh` | Installer: copies apps + dashboards with backups, regenerates the house overview, checks configs |
+| `update_mpc.sh` | Installer: copies apps + dashboards with backups, checks configs |
 | `apps_mpc_template.yaml` | AppDaemon app config template (fill in your zones) |
-| `configuration_mpc.yaml`, `automations_mpc.yaml`, `view_*.yaml` | Helpers, automations and dashboard views to merge |
+| `configuration_mpc.yaml`, `automations_mpc.yaml` | Helpers and automations to merge |
+
+The UI elements (house generator `house_render/`, dashboards in `www/house/`, Lovelace views
+`view_*.yaml`) have moved to [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard),
+so they install and update automatically via HACS.
 
 ## Installation (AppDaemon apps — the stable line)
 
@@ -92,8 +96,9 @@ The short version:
    can stay `null`; the engine picks a capability level (see the Health tab).
 3. Merge `configuration_mpc.yaml` into `configuration.yaml` (switch, preference helpers,
    weather template) and restart Home Assistant.
-4. Copy `www/house/` to `/homeassistant/www/house/` and add the views from `view_mpc.yaml`,
-   `view_huis.yaml` and `view_huisoverzicht.yaml` to your dashboard (raw editor).
+4. Copy the UI pages from [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)
+   (`www/house/`, `view_*.yaml`) to `/homeassistant/www/house/` and add the views to your
+   dashboard (raw editor).
 5. **Describe your house** (recommended): run the discovery scan once; it walks your HA floors
    and areas into a reviewable `huis.yaml`.
 6. Run in **shadow mode** (switch off) for at least a few days: watch the 1 h / 6 h
@@ -104,14 +109,9 @@ The short version:
 thermostat guards the heat pump (any brand), configure it as `master`; MPC learns the needed
 offset itself.
 
-**House drawing (optional):** `house_discovery.py` scans your zones into `huis.yaml`, and
-
-```
-python3 house_render/build_overview.py huis.yaml installatie.yaml snapshot.json house_overview.html
-```
-
-generates the cross-section + thermal Sankey page. `update_mpc.sh` does this for you on
-every update (step 4), so the drawing always follows your `huis.yaml`.
+**House drawing (optional):** `house_discovery.py` scans your zones into `huis.yaml`; the
+generator in [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)
+(`house_render/build_overview.py`) turns it into the cross-section + thermal Sankey page.
 
 ## Deploy / update
 
