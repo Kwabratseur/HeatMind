@@ -1,5 +1,9 @@
 # Generated house overview (house_render)
 
+> **Moved:** the house generator (`house_render/`), the generated page and its test now live in
+> [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard) so they
+> install and update via HACS. This page is kept as design documentation.
+
 Step 3 of the generalisation: generate the house drawing instead of drawing it. The
 `house_render/` folder turns `huis.yaml` (step 1) plus a new `installation.yaml` into a tidy SVG
 cross-section and a self-contained interactive page with the thermal Sankey below it (the Sankey
