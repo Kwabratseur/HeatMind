@@ -80,6 +80,8 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
         plan = (self.coordinator.data or {}).get("plan") or {}
         if plan.get("error"):
             return "error"
+        if plan.get("fallback"):
+            return "fallback"
         return "ok" if plan.get("optimised") else "baseline"
 
     @property

@@ -43,6 +43,10 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg)
     marker = hass.states.get(MARKER)
     if marker is None or marker.state != "on":
         return {"wrote": False, "reason": "marker off (shadow)"}
+    if plan_summary.get("fallback"):
+        return {"wrote": False, "reason": f"fallback: {plan_summary['fallback']}"}
+    if plan_summary.get("error"):
+        return {"wrote": False, "reason": f"plan error: {plan_summary['error']}"}
     out = {"wrote": True}
     try:
         for z, info in zip(zones, (plan_summary.get("zones") or {}).values()):

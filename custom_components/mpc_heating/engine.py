@@ -15,7 +15,9 @@ from homeassistant.helpers.storage import Store
 
 from . import forecast as fc
 from . import history as hist
+from . import learn as learn_mod
 from . import plan as plan_mod
+from . import trust as trust_mod
 from .const import DOMAIN
 from .house import build_house, effective_config
 
@@ -47,15 +49,29 @@ class ShadowEngine:
         self._plant = None
         self.store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
         self.last_fit = None
+        self._track = {"rmse_1h": [], "rmse_1h_n": 0, "holds": {}, "probes": {}, "fitted": False}
 
     async def async_load(self):
-        """Load fitted params from storage (once per setup)."""
+        """Load fitted params + trust track from storage (once per setup)."""
         d = await self.store.async_load()
         if d and d.get("params"):
             from .core import mpc_core as mc
             self._p = mc.params_from_json(d["params"])
             self._est = None          # rebuild the estimator on the fitted params
             self.last_fit = d.get("fit")
+        if d and d.get("track"):
+            self._track.update(d["track"])
+
+    async def _save(self, extra=None):
+        from .core import mpc_core as mc
+        d = {"track": self._track}
+        if self._p is not None:
+            d["params"] = mc.params_to_json(self._p)
+        if self.last_fit:
+            d["fit"] = self.last_fit
+        if extra:
+            d.update(extra)
+        await self.store.async_save(d)
 
     def _zone_readings(self):
         temps, names = [], []
@@ -109,9 +125,62 @@ class ShadowEngine:
                             "measured": {nm: round(t, 2) for nm, t in zip(names, temps)},
                             "setpoints": {z["name"]: round(s, 2) for z, s in zip(self.house["zones"], sps)},
                             "fit": self.last_fit})
+            self._update_trust(out, temps, sps, names, cfg, summary)
             return summary
         except Exception as err:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
+
+    def _update_trust(self, out, temps, sps, names, cfg, summary):
+        """Prediction-error tracking, authority (trust gating), fallback safety-net, learn probe."""
+        now = time.time()
+        track = self._track
+        zone_ids = [z["id"] for z in self.house["zones"]]
+        # 1 h prediction error: compare last cycle's +1 h prediction with the measurement now
+        lp = track.get("last_pred")
+        if lp and now - lp["t"] >= 3600:
+            err = [m - p for m, p in zip(temps[:len(lp["pred"])], lp["pred"])]
+            have = [e for e, r in zip(err, lp["rmse"]) if r is not None]
+            r1 = list(track.get("rmse_1h") or [None] * len(zone_ids))
+            for z, e in enumerate(err[:len(r1)]):
+                r1[z] = abs(e)
+            track["rmse_1h"] = r1
+            track["rmse_1h_n"] = track.get("rmse_1h_n", 0) + 1
+            vals = [v for v in r1 if v is not None]
+            track["rmse_1h_mean"] = float(np.mean(vals)) if vals else None
+            track["cold"] = [max(0.0, (sps[i] if i < len(sps) else 21.0) - temps[i]) for i in range(len(zone_ids))]
+        res = out["plan"].get("res", {})
+        if res.get("T") is not None and len(res["T"]) > 4:
+            track["last_pred"] = {"t": now, "pred": [float(v) for v in res["T"][4][:len(zone_ids)]],
+                                  "rmse": track.get("rmse_1h")}
+        auth = trust_mod.authority(track, zone_ids, now, cfg)
+        track["alpha"] = [float(a) for a in auth["alpha"]]
+        track["alpha_mean"] = float(np.mean(auth["alpha"]))
+        bad = track.get("rmse_1h_mean") is not None and track.get("rmse_1h_n", 0) >= 8 and \
+            track["rmse_1h_mean"] > float(cfg.get("fallback_rmse", 1.5))
+        track["bad_cycles"] = (track.get("bad_cycles", 0) + 1) if bad else 0
+        reason = trust_mod.safety_hard(track, cfg, track.get("bad_cycles", 0))
+        summary["fallback"] = reason
+        summary["trust"] = {"alpha": [round(float(a), 2) for a in auth["alpha"]], "g": round(auth["g"], 2),
+                            "rmse_1h_mean": track.get("rmse_1h_mean"), "quality": auth["quality"],
+                            "held": [zone_ids[i] for i in np.where(auth["held"])[0]]}
+        # blend the plan towards the current setpoints by g*alpha (trust gating)
+        zones = summary.get("zones", {})
+        if zones and not reason:
+            for i, (nm, info) in enumerate(zones.items()):
+                if i < len(sps) and info.get("sp_now") is not None:
+                    a = auth["g"] * float(auth["alpha"][i])
+                    info["sp_now"] = round(sps[i] + (info["sp_now"] - sps[i]) * a, 2)
+        # learn_auto probe: excite one zone slightly when trust is high
+        probe = learn_mod.decide_probe(now, track, zone_ids, cfg)
+        if probe and not reason:
+            z, delta = probe
+            learn_mod.register_probe(track, now, cfg)
+            if z < len(zones):
+                nm = list(zones)[z]
+                if zones[nm].get("sp_now") is not None:
+                    zones[nm]["sp_now"] = round(zones[nm]["sp_now"] + delta, 2)
+            summary["probe"] = {"zone": zone_ids[z], "delta_k": delta}
+        self.hass.async_create_task(self._save())
 
     async def run_fit(self, days=8) -> dict:
         """Fit the building model on recorder history (mc.fit_building) and persist it."""
@@ -127,5 +196,7 @@ class ShadowEngine:
         self._p = p_new
         self._est = None
         self.last_fit = {"time": time.strftime("%Y-%m-%dT%H:%M"), "score": sc}
-        await self.store.async_save({"params": mc.params_to_json(p_new), "fit": self.last_fit})
+        self._track["fitted"] = True
+        self._track["fit_val"] = sc
+        await self._save({"fit": self.last_fit})
         return {"ok": True, "score": sc}
