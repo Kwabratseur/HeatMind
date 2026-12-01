@@ -150,8 +150,20 @@ wijzigingen, deze branch draagt fases 2–3.
   `mc.optimise` over een horizon; fallback = baseline-simulatie), ✅ `engine.py` (HA-adapter, houdt de
   estimator bij tussen cycli, schrijft nooit — shadow only), ✅ coordinator draait de engine elke 15 min,
   ✅ `sensor.mpc_heating_plan` + plan-attributes op `sensor.mpc_heating_status`, ✅ `tests/test_hacs_plan.py`.
-  ⬜ nog te doen: recorder-history (fit), forecast-inputs (weer/prijs/solcast), actuator-writes achter de
-  marker switch, services (fit nu), Lovelace-card data. Zie §9 voor de volledige werkverdeling.
+  ✅ recorder-history + fit: `history.py` (recorder → DT-grid dataset, pure `series_from_rows`/
+  `build_fit_data`), `engine.run_fit()` via `mc.fit_building`, params persist via HA `Store`,
+  service `mpc_heating.fit_now`; ✅ forecast-inputs: `forecast.py` (weather/prijs/solcast attributes
+  → per-step `inp`), engine gebruikt deze per cyclus; ✅ actuator-writes: `actuators.async_apply_plan`
+  schrijft ALLEEN als `switch.mpc_heating_active` aan staat (anders pure shadow) — de AppDaemon-app
+  blijft damit de fallback (zijn `hacs_marker` schakelt hem in shadow zodra de marker aan gaat);
+  ✅ `sensor.mpc_heating_plan`/status-attributes als Lovelace-data; ✅ nachtelijke fit-timer
+  (`async_track_time` op `fit_time`, default 03:20, via Store-persistente params);
+  ✅ master-thermostaat gate + DHW/boiler: pure `control.py` (gate-hysterese, master-setpoint,
+  prijsband-boiler met comfort floor), writes in `actuators.py` — ALLEEN bij marker aan;
+  ✅ eerste Lovelace-card: `www/heatmind/heatmind-card.js` (custom:heatmind-card; handmatig
+  als resource `/local/heatmind/heatmind-card.js`, plugin-repo volgt later), in view_mpc_hacs.yaml.
+  ⬜ nog te doen: EV-laadplan schrijven naar de lader, volledige card-editor (presets),
+  card in eigen HACS plugin-repo. Zie §9 voor de werkverdeling.
 
 ## 8. Upgrades & migratie (wizard niet opnieuw nodig)
 

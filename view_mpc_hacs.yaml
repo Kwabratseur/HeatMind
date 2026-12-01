@@ -7,6 +7,11 @@ title: MPC (native)
 path: mpc-native
 icon: mdi:brain
 cards:
+  # HeatMind card (custom:heatmind-card) — needs the resource /local/heatmind/heatmind-card.js
+  # (copy www/heatmind/heatmind-card.js to /config/www/heatmind/, then Settings -> Dashboards
+  # -> Resources -> Add resource, type module). Shows shadow plan + marker switch + fit_now.
+  - type: custom:heatmind-card
+    title: HeatMind
   - type: entities
     title: Status
     entities:

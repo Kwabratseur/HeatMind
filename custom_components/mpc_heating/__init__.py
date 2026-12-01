@@ -10,13 +10,18 @@ Upgrades: the config entry has a VERSION with ``async_migrate_entry`` below; the
 flow edits rooms/house/sensors without re-running the wizard, so a HACS code update never
 requires filling in the wizard again (unless the schema version changes).
 """
+import datetime as dt
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers.event import async_track_time
 
 from .const import DOMAIN
 from .coordinator import MPCCoordinator
+from .house import effective_config
 
 PLATFORMS = ["switch", "sensor"]
+DEFAULT_FIT_TIME = "03:20:00"
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -42,6 +47,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     entry.async_on_unload(entry.add_update_listener(_update_listener))
+
+    async def _nightly_fit(now):
+        result = await coordinator.engine.run_fit()
+        coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
+
+    fit_time = dt.time.fromisoformat(str(effective_config(entry).get("fit_time") or DEFAULT_FIT_TIME))
+    entry.async_on_unload(async_track_time(hass, _nightly_fit, fit_time))
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

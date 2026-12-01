@@ -94,6 +94,9 @@ def plan_summary(out, zone_names):
                        "sp_end": None if sp is None or len(sp) == 0 else round(float(sp[-1][i]), 2)}
     terms = plan.get("terms", {})
     sup = plan.get("sup")
+    q = res.get("Q")
+    need_w = round(float(q[:2].sum()), 0) if q is not None and len(q) else None   # heat need next 30 min
     return {"optimised": bool(plan.get("optimised", False)), "steps": out["n"],
             "kwh": terms.get("kwh"), "cost": terms.get("energie"), "zones": zones,
-            "sup_now": None if sup is None or len(sup) == 0 else round(float(sup[0]), 1)}
+            "sup_now": None if sup is None or len(sup) == 0 else round(float(sup[0]), 1),
+            "need_w": need_w}

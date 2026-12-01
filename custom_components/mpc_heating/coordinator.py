@@ -43,7 +43,8 @@ class MPCCoordinator(DataUpdateCoordinator):
         data["plan"] = await self.hass.async_add_executor_job(self.engine.run_cycle)
         # actuator writes ONLY when the marker switch is on (AppDaemon then sits in shadow)
         data["wrote"] = await async_apply_plan(
-            self.hass, self.engine.house.get("zones", []), data["plan"], effective_config(self.entry))
+            self.hass, self.entry, self.engine.house.get("zones", []), data["plan"],
+            effective_config(self.entry))
         zone_entities = [z["climate"] for z in build_house(effective_config(self.entry)).get("zones", [])
                          if z.get("climate")]
         for entity_id in zone_entities:
