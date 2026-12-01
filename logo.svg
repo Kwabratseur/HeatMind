@@ -1,29 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- HeatMind logo: brain (control/MPC) + flame (heating) on a dark tile -->
+  <!-- HeatMind logo: brain (MPC/control) --signal--> flame (heating), dark tile -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#1B2233"/>
       <stop offset="1" stop-color="#0D111A"/>
     </linearGradient>
-    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#FF7A28"/>
-      <stop offset="1" stop-color="#FFD66E"/>
+    <linearGradient id="fl" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#FF7424"/>
+      <stop offset="1" stop-color="#FFD870"/>
     </linearGradient>
   </defs>
-  <rect x="0" y="0" width="512" height="512" rx="110" fill="url(#bg)"/>
-  <!-- brain: cluster of bumps -->
-  <g fill="#AEBFFF">
-    <circle cx="130" cy="230" r="62"/><circle cx="200" cy="195" r="66"/><circle cx="270" cy="225" r="60"/>
-    <circle cx="115" cy="295" r="58"/><circle cx="180" cy="275" r="66"/><circle cx="245" cy="275" r="62"/>
-    <circle cx="292" cy="315" r="52"/><circle cx="155" cy="340" r="55"/><circle cx="220" cy="342" r="54"/>
+  <rect width="512" height="512" rx="110" fill="url(#bg)"/>
+  <!-- brain, side profile -->
+  <g fill="#B7C7FF">
+    <ellipse cx="200" cy="260" rx="130" ry="130"/>
+    <ellipse cx="110" cy="265" rx="40" ry="65"/>
+    <ellipse cx="280" cy="365" rx="50" ry="35"/>
   </g>
-  <g stroke="#788AD2" stroke-width="10" fill="none" stroke-linecap="round">
-    <path d="M170 250 q30 -25 60 0"/><path d="M225 235 q25 -20 50 5"/><path d="M195 290 q25 20 50 0"/>
+  <g stroke="#6E80C8" fill="none" stroke-linecap="round">
+    <path d="M205 130 A 130 150 0 0 1 205 395" stroke-width="16"/>          <!-- center fissure -->
+    <path d="M95 200 A 65 45 0 0 1 145 250" stroke-width="13"/>
+    <path d="M160 180 A 75 55 0 0 0 225 225" stroke-width="13"/>
+    <path d="M105 285 A 60 45 0 0 1 155 335" stroke-width="13"/>
+    <path d="M250 210 A 65 50 0 0 0 305 260" stroke-width="13"/>
+    <path d="M185 290 A 70 55 0 0 1 245 365" stroke-width="13"/>
   </g>
+  <!-- signal line brain -> flame -->
+  <line x1="320" y1="260" x2="395" y2="260" stroke="#FFAA50" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="320" cy="260" r="9" fill="#FFAA50"/><circle cx="395" cy="260" r="9" fill="#FFAA50"/>
   <!-- flame -->
-  <path fill="url(#flame)" d="M352 400
-    C 300 340, 285 300, 310 250 C 330 215, 350 200, 352 160
-    C 380 210, 430 250, 420 320 C 412 370, 385 390, 352 400 Z"/>
-  <path fill="#FFD66E" d="M352 400 C 325 365, 320 340, 335 305 C 345 280, 352 270, 352 245
-    C 370 280, 395 305, 390 345 C 386 375, 368 392, 352 400 Z"/>
+  <path fill="url(#fl)" d="M435 410 C 375 345 365 300 392 245 C 410 205 432 195 435 150
+    C 468 205 495 250 488 320 C 482 375 462 398 435 410 Z"/>
+  <path fill="#FFD870" d="M435 410 C 405 372 400 345 415 310 C 425 285 433 275 435 250
+    C 455 285 475 310 470 350 C 466 382 452 400 435 410 Z"/>
 </svg>
