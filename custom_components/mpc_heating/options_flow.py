@@ -46,15 +46,16 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         return await self.async_step_rooms_menu()
 
     async def async_step_rooms_menu(self, user_input=None):
+        """Menu; async_show_menu dispatches options to async_step_<option>."""
         menu = ["add_room", "remove_room"] if self._rooms else ["add_room"]
         menu.append("finish_rooms")
-        if user_input is not None:
-            if user_input == "add_room":
-                return await self.async_step_room()
-            if user_input == "remove_room":
-                return await self.async_step_remove_room()
-            return await self.async_step_house()
         return self.async_show_menu(step_id="rooms_menu", menu_options=menu)
+
+    async def async_step_add_room(self, user_input=None):
+        return await self.async_step_room()
+
+    async def async_step_finish_rooms(self, user_input=None):
+        return await self.async_step_house()
 
     async def async_step_room(self, user_input=None):
         if user_input is not None:

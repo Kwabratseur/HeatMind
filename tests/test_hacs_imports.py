@@ -56,6 +56,30 @@ def test_all_modules_parse():
                 ast.parse(open(os.path.join(d, fn), encoding="utf-8").read())
 
 
+def test_menu_options_have_step_handlers():
+    """async_show_menu dispatches each menu option to async_step_<option>; a missing
+    handler crashes the flow on the host with UnknownStep ('Invalid handler specified'
+    style popup). Guard it in CI."""
+    problems = []
+    for fn in sorted(os.listdir(PKG)):
+        if not fn.endswith(".py"):
+            continue
+        tree = ast.parse(open(os.path.join(PKG, fn), encoding="utf-8").read())
+        for cls in [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]:
+            methods = {n.name for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            for n in ast.walk(cls):
+                if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                        and n.func.attr == "async_show_menu"):
+                    for kw in n.keywords:
+                        if kw.arg == "menu_options" and isinstance(kw.value, (ast.List, ast.Tuple)):
+                            for elt in kw.value.elts:
+                                if isinstance(elt, ast.Constant):
+                                    step = f"async_step_{elt.value}"
+                                    if step not in methods:
+                                        problems.append(f"{fn}:{cls.name}: menu option '{elt.value}' -> {step} ontbreekt")
+    assert not problems, "menu options zonder step handler: " + "; ".join(problems)
+
+
 if __name__ == "__main__":
     for name, f in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
         f()

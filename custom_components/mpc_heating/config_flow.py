@@ -78,15 +78,23 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user", data_schema=schema)
 
     async def async_step_rooms_menu(self, user_input=None):
-        """Menu: add another room or continue to the house-level step."""
+        """Menu: add another room or continue to the house-level step.
+
+        Note: async_show_menu dispatches the chosen option to async_step_<option>,
+        so the handlers below are async_step_add_room / async_step_finish_rooms.
+        """
         menu = ["add_room"]
         if self._rooms:
             menu.append("finish_rooms")
-        if user_input is not None:          # menu steps return the chosen option as a string
-            if user_input == "add_room":
-                return await self.async_step_room()
-            return await self.async_step_house()
         return self.async_show_menu(step_id="rooms_menu", menu_options=menu)
+
+    async def async_step_add_room(self, user_input=None):
+        """Menu option add_room -> show the (empty) room form."""
+        return await self.async_step_room()
+
+    async def async_step_finish_rooms(self, user_input=None):
+        """Menu option finish_rooms -> continue to the house-level step."""
+        return await self.async_step_house()
 
     async def async_step_room(self, user_input=None):
         """One room: identity, role, entities, priors, neighbours."""
