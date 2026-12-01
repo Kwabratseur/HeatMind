@@ -16,11 +16,34 @@ inspectable in dashboards served straight from `/local/house/`.
 > [AI_USAGE.md](AI_USAGE.md) (EU AI Act Art. 50 style). `PUBLIC_FLIP.md` documents what was neutralized
 > before publishing.
 >
-> **Stable line:** the AppDaemon apps on `main` are classified **stable v1.x** (CI green on
-> main, full offline test suite, no open issues, running in production since PR #1–#6).
-> `main` receives bugfixes and backward-compatible changes only; new development (HACS
-> integration, roadmap fases 2–3) happens on `vibe/hacs-transition-b12d9f` (PR #7).
-> See [Roadmap](docs/ROADMAP.md) and [HACS transition plan](docs/HACS.md).
+> **Stable line:** the AppDaemon apps (branch `release`, default) are classified
+> **stable v1.x** (CI green, full offline test suite, running in production since PR #1–#6).
+> The HACS integration (`custom_components/mpc_heating/`) is the new development line —
+> see [Roadmap](docs/ROADMAP.md) and [HACS transition plan](docs/HACS.md).
+
+> ⚠️ **Work in progress — expect bugs!** The HACS integration is an early skeleton
+> (shadow mode only; it never writes to your heating yet, and the AppDaemon app stays in
+> control unless you flip `switch.mpc_heating_active`). The AppDaemon line is the stable
+> one. Please report issues: <https://github.com/Kwabratseur/HeatMind/issues>
+
+## Install via HACS (custom integration)
+
+[![Open your Home Assistant instance and add this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Kwabratseur&repository=HeatMind&category=integration)
+
+Click the button above on the device where your Home Assistant runs — it opens HACS in your
+instance and pre-fills this repository. Or add it manually:
+
+1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category **Integration** → Add.
+   (Public repo: no GitHub token needed.)
+2. **HeatMind — MoPreCont (Home Heating MPC)** → **Install** → restart Home Assistant.
+3. Settings → Devices & services → **Add integration** → **HeatMind (MoPreCont)** → run the wizard
+   (name → rooms → house level → sensors). The house picture is generated from the rooms.
+4. The marker `switch.mpc_heating_active` starts **off**: the AppDaemon MPC (if installed)
+   stays in control. Turn it on only to hand control over — the AppDaemon app then goes to
+   shadow mode automatically (`hacs_marker` in `apps.yaml`).
+
+Manual install (same thing the button does): copy `custom_components/mpc_heating/` to
+`/config/custom_components/mpc_heating/` and restart Home Assistant.
 
 ## Screenshots
 
@@ -56,7 +79,7 @@ after install; see the [user guide](docs/wiki/User-guide.md) for what each tab s
 | `apps_mpc_template.yaml` | AppDaemon app config template (fill in your zones) |
 | `configuration_mpc.yaml`, `automations_mpc.yaml`, `view_*.yaml` | Helpers, automations and dashboard views to merge |
 
-## Installation
+## Installation (AppDaemon apps — the stable line)
 
 Full walkthrough with troubleshooting: see the **[wiki](https://github.com/Kwabratseur/HeatMind/wiki)**.
 The short version:

@@ -22,13 +22,13 @@ Status van deze branch (v0.2, wordt naar `main` gemerged — additief: de AppDae
 
 ---
 
-## 0. Installeren via HACS (private repo)
+## 0. Installeren via HACS (publieke repo)
 
-De repo is **private**, dus HACS heeft een read-only token nodig:
+De repo is **public** (`Kwabratseur/HeatMind`) — geen token nodig. In HA zelf: klik de
+"Add to HACS"-knop in de README, óf:
 
 1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, categorie **Integration** → Add.
-   (Geen toegang? HACS → Instellingen → configureer een GitHub personal access token met `repo` scope, read-only.)
-2. "Home Heating MPC" verschijnt → **Install** → herstart Home Assistant.
+2. "HeatMind — MoPreCont (Home Heating MPC)" verschijnt → **Install** → herstart Home Assistant.
 3. Instellingen → Apparaten & services → **Integratie toevoegen** → "Home Heating MPC" → doorloop de wizard (naam → kamers → huis-niveau → sensoren).
 4. De marker `switch.mpc_heating_active` staat **uit**: de AppDaemon-MPC blijft leidend. Zet hem aan om over te dragen (AppDaemon gaat via `hacs_marker` automatisch in shadow).
 
