@@ -42,10 +42,13 @@ first, Welch t-statistic. A higher fan stand can also WARM a room (warm air from
 sign per zone is exactly what the analysis keeps.
 
 Auto-discovery: at startup every sensor with device_class power and unit W is a candidate, plus
-every binary_sensor with device_class opening (window/door switches) and every switch.* entity,
-minus the exclude patterns (PV, grid, meters, heat pump, forecasts, planner templates, radiators =
-the heating itself). Extra or renamed appliances go in apps.yaml; discovery never removes config.
-Power sensors have kind "power" (a real wattage); switches and opening sensors have kind "switch"
+every sensor with device_class energy (kWh/Wh/MWh — its wattage is derived from the delta between
+two samples), plus every binary_sensor with device_class opening (window/door switches) and every
+switch.* entity, minus the exclude patterns (PV, grid, meters, heat pump, forecasts, planner
+templates, radiators = the heating itself). Extra or renamed appliances go in apps.yaml; discovery
+never removes config.
+Power sensors have kind "power" (a real wattage); energy sensors have kind "energy" (recorded as
+the derived wattage between samples); switches and opening sensors have kind "switch"
 (recorded as 1.0 when on/open, 0.0 when closed): a state switch that cools a room, exactly the
 device class the direction analysis is looking for. Accepted switch links are metadata for the
 engine integration (phase 3): the published per-zone gains stay electric watts.
@@ -94,7 +97,9 @@ EXCLUDE = ["radiator", "solis", "pv", "solar", "grid", "electricity_meter", "met
            "ventilation_loss", "infiltration_loss", "compress", "active_power_l1", "active_power_l2",
            "active_power_l3", "255_active", "apollo_desktop_power", "lamps_corner_power",
            "ventilation_fans_power", "tv_corner_power", "charging_power", "gain_", "loss_",
-           "co2", "humidity", "battery"]
+           "co2", "humidity", "battery", "total_energy", "grid_energy", "meter_energy"]
+
+ENERGY_UNIT_TO_KWH = {"Wh": 1e-3, "kWh": 1.0, "MWh": 1e3}
 
 DELTA_K = 0.25          # K contrast threshold
 T_STAT = 3.0            # Welch t threshold
@@ -118,6 +123,8 @@ class ApplianceLearning(hass.Hass):
                              ("switch", "binary_sensor", "input_boolean") else "power")
                       for name, eid in self.appliances.items()}
         self.decisions, self.meta = self._load_decisions()   # {"appliance:zone": verdict} + fase-3 metadata
+        self.units = {}            # appliance name -> energy unit (for kind "energy")
+        self._last_energy = {}     # appliance name -> (t, kWh) of the previous sample
         self.n_hist = getattr(self, "n_hist", [])            # leermodus-voortgang: [t, n]-punten (30-min)
         self.fan_eid = self.args.get("fan")          # fan entity (percentage) or a 0-100 % sensor
         self.fan_bands = [float(b) for b in (self.args.get("fan_bands") or [20, 35, 50, 75, 100])]
@@ -160,6 +167,8 @@ class ApplianceLearning(hass.Hass):
             device_class = (attrs or {}).get("device_class")
             if eid.startswith("sensor.") and device_class == "power" and unit in ("W", "w"):
                 kind = "power"
+            elif eid.startswith("sensor.") and device_class == "energy" and unit in ENERGY_UNIT_TO_KWH:
+                kind = "energy"
             elif eid.startswith("binary_sensor.") and device_class == "opening":
                 kind = "switch"
             elif eid.startswith("switch."):
@@ -171,21 +180,36 @@ class ApplianceLearning(hass.Hass):
                 .strip("_").replace("sensor_", "")
             self.appliances[name] = eid
             self.kinds[name] = kind
+            if kind == "energy":
+                self.units[name] = unit
 
     # ------------------------------------------------------------------ recording
     def record(self, kwargs):
         """Sample every appliance power and zone temperature and append one line to the log.
 
-        Power appliances record their wattage; switches and opening sensors record 1.0 when
+        Power appliances record their wattage; energy appliances (kWh) record the wattage derived
+        from the delta since the previous sample; switches and opening sensors record 1.0 when
         on/open and 0.0 when closed (an unavailable switch records nothing at all)."""
         try:
             powers, temps = {}, {}
+            now = time.time()
             for name, eid in self.appliances.items():
-                if self.kinds.get(name, "power") == "switch":
+                kind = self.kinds.get(name, "power")
+                if kind == "switch":
                     st = self.get_state(eid)
                     if st in (None, "", "unavailable", "unknown"):
                         continue
                     powers[name] = 1.0 if st in ("on", "open") else 0.0
+                elif kind == "energy":
+                    v = self.num(eid)
+                    if v is not None:
+                        kwh = v * ENERGY_UNIT_TO_KWH.get(self.units.get(name, "kWh"), 1.0)
+                        prev = self._last_energy.get(name)
+                        self._last_energy[name] = (now, kwh)
+                        if prev and 0 < now - prev[0] <= 2 * INTERVAL_S + 60:
+                            w = (kwh - prev[1]) * 3.6e6 / (now - prev[0])   # kWh over dt -> W
+                            if w >= 0:                                  # negative = meter reset: skip
+                                powers[name] = w
                 else:
                     v = self.num(eid)
                     if v is not None:

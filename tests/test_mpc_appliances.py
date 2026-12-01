@@ -304,6 +304,49 @@ def test_discovery_filters():
                                   "desk_plug": "sensor.desk_plug_power"}, app.appliances
 
 
+def test_discovery_energy_sensor():
+    """device_class energy (kWh) is een candidate met kind "energy"; grid-totalen blijven excluded."""
+    with tempfile.TemporaryDirectory() as tmp:
+        args = {"state_dir": tmp, "discover": True, "appliances": {}}
+        app = FakeApp(args)
+        app.all_states = {
+            "sensor.apollo_electricity_energy": "2156.8",
+            "sensor.total_energy": "99999",
+            "sensor.desk_plug_power": "50"}
+        app.all_attrs = {
+            "sensor.apollo_electricity_energy": {"device_class": "energy", "unit_of_measurement": "kWh",
+                                                 "friendly_name": "Apollo electricity energy"},
+            "sensor.total_energy": {"device_class": "energy", "unit_of_measurement": "kWh"},
+            "sensor.desk_plug_power": {"device_class": "power", "unit_of_measurement": "W"}}
+        app.initialize()
+        assert app.kinds.get("apollo_electricity_energy") == "energy", app.kinds
+        assert app.units.get("apollo_electricity_energy") == "kWh"
+        assert app.appliances.get("apollo_electricity_energy") == "sensor.apollo_electricity_energy"
+        assert "total_energy" not in app.kinds and "desk_plug_power" in app.kinds, app.kinds
+
+
+def test_record_energy_derives_wattage():
+    """Een kWh-sensor wordt omgerekend naar W via het verschil tussen twee samples (300 s ertussen)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, args={"appliances": {"apollo": "sensor.apollo_electricity_energy"},
+                                  "zones": {"z1": "sensor.z1_temp"}})
+        app.kinds["apollo"] = "energy"
+        app.units["apollo"] = "kWh"
+        app.all_states = {"sensor.apollo_electricity_energy": "10.0", "sensor.z1_temp": "21"}
+        app.record(None)                                     # eerste sample: nog geen vermogen
+        row = json.loads(open(os.path.join(tmp, "appliances.jsonl")).readlines()[-1])
+        assert "apollo" not in row["p"], row
+        app._last_energy["apollo"] = (time.time() - 300, 10.0)   # simuleer vorige sample 5 min geleden
+        app.all_states["sensor.apollo_electricity_energy"] = "10.5"   # +0.5 kWh in 300 s = 6000 W
+        app.record(None)
+        row = json.loads(open(os.path.join(tmp, "appliances.jsonl")).readlines()[-1])
+        assert abs(row["p"]["apollo"] - 6000.0) < 1.0, row
+        app.all_states["sensor.apollo_electricity_energy"] = "9.0"    # meter-reset (lager) -> niets
+        app.record(None)
+        row = json.loads(open(os.path.join(tmp, "appliances.jsonl")).readlines()[-1])
+        assert "apollo" not in row["p"], row
+
+
 def test_prune_keeps_recent():
     with tempfile.TemporaryDirectory() as tmp:
         app = make_app(tmp)
