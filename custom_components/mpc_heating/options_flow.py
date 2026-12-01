@@ -1,0 +1,132 @@
+"""Options flow: edit rooms / house / sensors AFTER setup, without re-running the wizard.
+
+The initial config flow only runs once; everything editable lives here (pre-filled from
+the entry). Rooms use the same add/edit menu loop as the config flow. Options are merged
+over entry.data by house.effective_config(), so old entries keep working and upgrades
+never require filling in the wizard again unless the entry schema version changes
+(see async_migrate_entry in __init__.py).
+"""
+import voluptuous as vol
+
+from homeassistant import config_entries
+from homeassistant.core import callback
+from homeassistant.helpers import selector
+
+from .const import (CONF_ATTIC, CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
+                    CONF_PRICE, CONF_ROOMS, CONF_T_OUT, ROOM_CLIMATE, ROOM_CONTROLLED, ROOM_EMITTER,
+                    ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL, ROOM_NAME, ROOM_NEIGHBOURS, ROOM_SENSOR,
+                    ROOM_SOLAR)
+from .house import slug
+
+MAX_FLOOR = 3
+
+
+def _entities(hass, domain: str) -> list[str]:
+    return sorted(s.entity_id for s in hass.states.async_all(domain))
+
+
+def _single_selector(hass, domain: str) -> selector.SelectSelector:
+    options = [selector.SelectOptionDict(value=e, label=e) for e in _entities(hass, domain)]
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(options=options, multiple=False, custom_value=True)
+    )
+
+
+class MPCOptionsFlow(config_entries.OptionsFlow):
+    """Edit rooms/house/sensors of an existing entry."""
+
+    def __init__(self, entry: config_entries.ConfigEntry) -> None:
+        self._entry = entry
+        data = {**entry.data, **entry.options}
+        self._rooms: list[dict] = [dict(r) for r in data.get(CONF_ROOMS, [])]
+        self._house: dict = dict(data.get(CONF_HOUSE, {}))
+        self._sensors: dict = {k: data[k] for k in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE) if data.get(k)}
+
+    async def async_step_init(self, user_input=None):
+        return await self.async_step_rooms_menu()
+
+    async def async_step_rooms_menu(self, user_input=None):
+        menu = ["add_room", "remove_room"] if self._rooms else ["add_room"]
+        menu.append("finish_rooms")
+        if user_input is not None:
+            if user_input == "add_room":
+                return await self.async_step_room()
+            if user_input == "remove_room":
+                return await self.async_step_remove_room()
+            return await self.async_step_house()
+        return self.async_show_menu(step_id="rooms_menu", menu_options=menu)
+
+    async def async_step_room(self, user_input=None):
+        if user_input is not None:
+            room = dict(user_input)
+            room[ROOM_FLOOR] = int(room.get(ROOM_FLOOR) or 0)
+            room[ROOM_CONTROLLED] = bool(room.get(ROOM_CONTROLLED, True))
+            for k in (ROOM_ENVELOPE, ROOM_SOLAR, ROOM_INTERNAL, ROOM_EMITTER):
+                if room.get(k) is not None:
+                    room[k] = float(room[k])
+            room[ROOM_NEIGHBOURS] = list(room.get(ROOM_NEIGHBOURS) or [])
+            self._rooms = [r for r in self._rooms if slug(r.get(ROOM_NAME)) != slug(room[ROOM_NAME])]
+            self._rooms.append(room)
+            return await self.async_step_rooms_menu()
+        others = [r[ROOM_NAME] for r in self._rooms]
+        schema = vol.Schema({
+            vol.Required(ROOM_NAME): str,
+            vol.Required(ROOM_FLOOR, default="0"): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[selector.SelectOptionDict(value=str(i), label=f"niveau {i}") for i in range(MAX_FLOOR + 1)])
+            ),
+            vol.Required(ROOM_CONTROLLED, default=True): bool,
+            vol.Optional(ROOM_CLIMATE): _single_selector(self.hass, "climate"),
+            vol.Optional(ROOM_SENSOR): _single_selector(self.hass, "sensor"),
+            vol.Required(ROOM_ENVELOPE, default=8.0): vol.Coerce(float),
+            vol.Required(ROOM_SOLAR, default=0.1): vol.All(vol.Coerce(float), vol.Range(min=0.0, max=1.0)),
+            vol.Required(ROOM_INTERNAL, default=0.1): vol.All(vol.Coerce(float), vol.Range(min=0.0, max=1.0)),
+            vol.Required(ROOM_EMITTER, default=40.0): vol.Coerce(float),
+            vol.Optional(ROOM_NEIGHBOURS, default=[]): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[selector.SelectOptionDict(value=n, label=n) for n in others], multiple=True)
+            ),
+        })
+        return self.async_show_form(step_id="room", data_schema=schema)
+
+    async def async_step_remove_room(self, user_input=None):
+        if user_input is not None:
+            rid = slug(user_input["room"])
+            self._rooms = [r for r in self._rooms if slug(r.get(ROOM_NAME)) != rid]
+            return await self.async_step_rooms_menu()
+        options = [selector.SelectOptionDict(value=r[ROOM_NAME], label=r[ROOM_NAME]) for r in self._rooms]
+        schema = vol.Schema({vol.Required("room"): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=options, multiple=False))})
+        return self.async_show_form(step_id="remove_room", data_schema=schema)
+
+    async def async_step_house(self, user_input=None):
+        if user_input is not None:
+            self._house = {CONF_FLOOR_ENVELOPE: float(user_input.get(CONF_FLOOR_ENVELOPE) or 3.0),
+                           CONF_CALIBRATION: float(user_input.get(CONF_CALIBRATION) or 1.0),
+                           CONF_ATTIC: list(user_input.get(CONF_ATTIC) or [])}
+            return await self.async_step_sensors()
+        options = [selector.SelectOptionDict(value=e, label=e) for e in _entities(self.hass, "sensor")]
+        schema = vol.Schema({
+            vol.Required(CONF_FLOOR_ENVELOPE, default=self._house.get(CONF_FLOOR_ENVELOPE, 3.0)): vol.Coerce(float),
+            vol.Required(CONF_CALIBRATION, default=self._house.get(CONF_CALIBRATION, 1.0)): vol.Coerce(float),
+            vol.Optional(CONF_ATTIC, default=self._house.get(CONF_ATTIC, [])): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=options, multiple=True, custom_value=True)),
+        })
+        return self.async_show_form(step_id="house", data_schema=schema)
+
+    async def async_step_sensors(self, user_input=None):
+        if user_input is not None:
+            data = {**self._entry.data, **self._entry.options,
+                    CONF_ROOMS: self._rooms, CONF_HOUSE: self._house}
+            for key in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE):
+                if user_input.get(key):
+                    data[key] = user_input[key]
+                else:
+                    data.pop(key, None)
+            return self.async_create_entry(title="", data=data)
+        schema = vol.Schema({
+            vol.Optional(CONF_T_OUT, description={"suggested_value": self._sensors.get(CONF_T_OUT)}): _single_selector(self.hass, "sensor"),
+            vol.Optional(CONF_HP_POWER, description={"suggested_value": self._sensors.get(CONF_HP_POWER)}): _single_selector(self.hass, "sensor"),
+            vol.Optional(CONF_PRICE, description={"suggested_value": self._sensors.get(CONF_PRICE)}): _single_selector(self.hass, "sensor"),
+        })
+        return self.async_show_form(step_id="sensors", data_schema=schema)

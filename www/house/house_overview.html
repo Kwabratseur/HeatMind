@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House overview (generated)</title>
+<style>
+:root{--bg:#14181D;--lijn:#EAF0F4;--mute:#9DB0BF;--warm:#FF8A3D;--dim:#66727D;--rand:#2A323C}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--lijn);
+  font-family:Verdana,'DejaVu Sans',sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column}
+.kop{display:flex;align-items:baseline;gap:14px;padding:12px 18px 6px}
+.kop h1{font-size:15px;margin:0;font-weight:600}
+.kop .sub{font-size:11px;color:var(--dim)}
+.kop .buiten{margin-left:auto;font-size:20px;font-weight:700}
+.kop .prijs{font-size:12px;color:var(--mute)}
+nav{display:flex;gap:6px;padding:6px 18px;align-items:center;flex-wrap:wrap}
+nav button{font:inherit;font-size:12px;color:var(--mute);background:#1B222A;border:1px solid var(--rand);
+  border-radius:14px;padding:4px 12px;cursor:pointer}
+nav button[aria-pressed=true]{color:var(--bg);background:var(--lijn);border-color:var(--lijn);font-weight:600}
+nav .scheiding{width:1px;height:18px;background:var(--rand);margin:0 4px}
+#zone{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;scroll-behavior:smooth}
+#secwrap{width:100%;display:flex;justify-content:center;overflow:auto}
+#sankop{width:100%;max-width:1600px;text-align:center;font-size:12px;color:var(--mute);letter-spacing:.4px;
+  margin:16px 0 0;padding:12px 18px 2px;border-top:1px solid var(--rand);scroll-margin-top:8px}
+#sankeywrap{width:100%;max-width:1600px;overflow:auto;padding:0 18px 50px}
+#secwrap>svg{display:block;width:100%;max-width:1600px;min-width:1100px;height:auto}
+#sankeywrap>svg{display:block;width:100%;min-width:1100px;height:auto}
+#coolstrip{width:100%;max-width:1600px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;
+  font-size:11.5px;color:var(--mute);padding:8px 18px 0}
+#coolstrip.leeg{display:none}
+#coolstrip b{color:var(--lijn);font-weight:600}
+#coolstrip .naam{color:var(--dim);letter-spacing:.4px}
+#coolstrip [data-entity]{cursor:pointer}
+#coolstrip .koelt b{color:#4FB3D9}
+.skflow{animation:skstroom 1.15s linear infinite}
+@keyframes skstroom{to{stroke-dashoffset:-25}}
+#tip{position:fixed;pointer-events:none;background:#1B222A;border:1px solid var(--rand);border-radius:8px;
+  padding:8px 11px;font-size:12px;line-height:1.5;display:none;z-index:5;max-width:250px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+#tip b{font-size:13px}
+#tip .r{display:flex;justify-content:space-between;gap:16px;color:var(--mute)}
+#tip .r span:last-child{color:var(--lijn)}
+.voet{text-align:center;font-size:10.5px;color:var(--dim);padding:2px 18px 8px}
+.pipe.aan{animation:stroom 1.05s linear infinite}
+.kabel,.pipe.aan.koud{animation:stroom 1.05s linear infinite}
+@keyframes stroom{to{stroke-dashoffset:-17}}
+.glow{animation:puls 2.4s ease-in-out infinite}
+@keyframes puls{0%,100%{opacity:.9}50%{opacity:.45}}
+.wiek{transform-origin:center;transform-box:fill-box;animation:draai 4s linear infinite}
+@keyframes draai{to{transform:rotate(360deg)}}
+.kamer{cursor:pointer}
+.kamer:hover{stroke-width:3.5}
+.lucht{stroke-dasharray:5 9;animation:stroom 1.05s linear infinite}
+.verlies{stroke-dasharray:12 9;animation:stroom 1.25s linear infinite}
+.klik,[data-entity]{cursor:pointer}
+.klik:hover rect{stroke-width:3}
+.verberg{display:none!important}
+@media (max-width:700px){
+  .kop{padding:10px 12px 4px;flex-wrap:wrap}
+  .kop h1{font-size:17px}
+  .kop .sub{display:none}
+  .kop .buiten{font-size:22px}
+  nav{padding:6px 12px}
+  nav button{font-size:14px;padding:5px 12px}
+  #sankop{font-size:13px;margin-top:10px;padding:10px 12px 2px}
+  #zone{display:block;overflow:auto}
+  #secwrap,#sankeywrap{overflow:visible}
+  #secwrap>svg{width:100%;min-width:0;height:auto;max-height:none}
+  #sankeywrap>svg{width:100%;min-width:0;height:auto;max-height:none}
+  .voet{display:none}
+}
+</style>
+</head>
+<body>
+<div id="ctl"></div>
+<script src="huis_bediening.js?v=4" data-page="huis" data-other="regeling" data-other-label="Regeling"></script>
+<div class="kop">
+  <h1>House overview</h1>
+  <span class="sub">auto-generated from house.yaml + installation.yaml &middot; snapshot 2026-11-26 21:43</span>
+  <span class="prijs">0.471 &euro;/kWh</span>
+  <span class="buiten">-2.6 &deg;C</span>
+</div>
+<nav>
+  <span class="scheiding"></span>
+  <button id="knop-sankey" aria-pressed="false">Sankey</button>
+  <button class="zoom" data-vb="0 0 1600 1500" aria-pressed="true">Overview</button>
+  <button class="zoom" data-vb="14 58 356 340" aria-pressed="false">Info</button>
+  <button class="zoom" data-vb="300 340 1060 330" aria-pressed="false">Attic</button>
+  <button class="zoom" data-vb="300 540 1060 510" aria-pressed="false">Upper floor</button>
+  <button class="zoom" data-vb="300 800 1060 500" aria-pressed="false">Ground floor</button>
+</nav>
+<div id="zone"><div id="secwrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1500" font-family="Verdana,DejaVu Sans,sans-serif" id="section"><defs><marker id="pijl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker><radialGradient id="gloed"><stop offset="0" stop-color="#FF8A3D" stop-opacity=".55"/><stop offset="1" stop-color="#FF8A3D" stop-opacity="0"/></radialGradient><linearGradient id="heetwater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8F73"/><stop offset="1" stop-color="#7FB0C4"/></linearGradient><style>.pipe.aan,.kabel,.lucht,.verlies{animation:stroom 1.05s linear infinite}@keyframes stroom{to{stroke-dashoffset:-17}}.lucht{stroke-dasharray:5 9}.verlies{stroke-dasharray:12 9}.glow{animation:puls 2.4s ease-in-out infinite}@keyframes puls{0%,100%{opacity:.9}50%{opacity:.45}}.wiek{transform-origin:center;transform-box:fill-box;animation:draai 4s linear infinite}@keyframes draai{to{transform:rotate(360deg)}}.kamer,.klik{cursor:pointer}text.klik:hover{opacity:.65}</style></defs><rect width="1600" height="1500" fill="#14181D"/>
+<text x="24" y="34" text-anchor="start" font-size="15" fill="#9DB0BF" font-weight="600">House overview — generated from house.yaml</text>
+<text x="24" y="58" text-anchor="start" font-size="12.5" fill="#66727D" font-weight="normal">uit huis.yaml + installatie.yaml · snapshot 2026-11-26 21:43</text>
+<text x="1576" y="34" text-anchor="end" font-size="24" fill="#EAF0F4" font-weight="600" data-slot="0" class="klik" data-entity="sensor.outdoor_temperature">outside -2.6 °C</text>
+<text x="1576" y="58" text-anchor="end" font-size="13" fill="#9DB0BF" font-weight="normal" data-slot="1" class="klik" data-entity="sensor.energy_price_today">⚡ 0.471 €/kWh</text>
+<rect x="0" y="1299" width="1600" height="16" fill="#46545F"/>
+<line x1="0" y1="1315" x2="-18" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="26" y1="1315" x2="8" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="52" y1="1315" x2="34" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="78" y1="1315" x2="60" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="104" y1="1315" x2="86" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="130" y1="1315" x2="112" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="156" y1="1315" x2="138" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="182" y1="1315" x2="164" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="208" y1="1315" x2="190" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="234" y1="1315" x2="216" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="260" y1="1315" x2="242" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="286" y1="1315" x2="268" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="312" y1="1315" x2="294" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="338" y1="1315" x2="320" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="364" y1="1315" x2="346" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="390" y1="1315" x2="372" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="416" y1="1315" x2="398" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="442" y1="1315" x2="424" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="468" y1="1315" x2="450" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="494" y1="1315" x2="476" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="520" y1="1315" x2="502" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="546" y1="1315" x2="528" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="572" y1="1315" x2="554" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="598" y1="1315" x2="580" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="624" y1="1315" x2="606" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="650" y1="1315" x2="632" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="676" y1="1315" x2="658" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="702" y1="1315" x2="684" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="728" y1="1315" x2="710" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="754" y1="1315" x2="736" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="780" y1="1315" x2="762" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="806" y1="1315" x2="788" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="832" y1="1315" x2="814" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="858" y1="1315" x2="840" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="884" y1="1315" x2="866" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="910" y1="1315" x2="892" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="936" y1="1315" x2="918" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="962" y1="1315" x2="944" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="988" y1="1315" x2="970" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1014" y1="1315" x2="996" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1040" y1="1315" x2="1022" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1066" y1="1315" x2="1048" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1092" y1="1315" x2="1074" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1118" y1="1315" x2="1100" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1144" y1="1315" x2="1126" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1170" y1="1315" x2="1152" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1196" y1="1315" x2="1178" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1222" y1="1315" x2="1204" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1248" y1="1315" x2="1230" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1274" y1="1315" x2="1256" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1300" y1="1315" x2="1282" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1326" y1="1315" x2="1308" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1352" y1="1315" x2="1334" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1378" y1="1315" x2="1360" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1404" y1="1315" x2="1386" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1430" y1="1315" x2="1412" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1456" y1="1315" x2="1438" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1482" y1="1315" x2="1464" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1508" y1="1315" x2="1490" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1534" y1="1315" x2="1516" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1560" y1="1315" x2="1542" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="1586" y1="1315" x2="1568" y2="1351" stroke="#2A323C" stroke-width="3"/>
+<line x1="0" y1="1351" x2="1600" y2="1351" stroke="#2A323C" stroke-width="2"/>
+<path d="M288 375 L797.5 90 L1307 375" fill="none" stroke="#EAF0F4" stroke-width="6" stroke-linejoin="round"/>
+<path d="M304 367 L797.5 104 L1291 367" fill="none" stroke="#3B4955" stroke-width="3" stroke-dasharray="9 6" opacity=".8"/>
+<rect x="330" y="375" width="935" height="924" fill="none" stroke="#3B4955" stroke-width="28"/>
+<rect x="330" y="375" width="935" height="924" fill="none" stroke="#EAF0F4" stroke-width="1.6" opacity=".9"/>
+<rect x="330" y="1036" width="935" height="18" fill="#46545F"/>
+<rect x="330" y="784" width="935" height="18" fill="#46545F"/>
+<rect x="330" y="532" width="935" height="18" fill="#46545F"/>
+<rect x="560" y="393" width="56" height="118" rx="24" fill="#14181D" stroke="#FF8F73" stroke-width="2.5"/>
+<rect x="565" y="429" width="46" height="77" rx="20" fill="url(#heetwater)" opacity=".85"/>
+<text x="588" y="461" text-anchor="middle" font-size="13" fill="#EAF0F4" font-weight="600" data-slot="2" class="klik" data-entity="sensor.heat_pump_water_tank_temperature">43°</text>
+<text x="588" y="531" text-anchor="middle" font-size="13" fill="#9DB0BF" font-weight="normal">DHW tank</text>
+<rect x="700" y="393" width="56" height="118" rx="24" fill="#14181D" stroke="#FF8A3D" stroke-width="2.5"/>
+<text x="728" y="461" text-anchor="middle" font-size="13" fill="#EAF0F4" font-weight="600" data-slot="3" class="klik" data-entity="sensor.heat_pump_water_outlet_temperature">49°</text>
+<text x="728" y="531" text-anchor="middle" font-size="13" fill="#9DB0BF" font-weight="normal">buffer tank</text>
+<rect x="840" y="433" width="96" height="26" rx="5" fill="#14181D" stroke="#FF8A3D" stroke-width="2"/>
+<text x="888" y="495" text-anchor="middle" font-size="13" fill="#9DB0BF" font-weight="normal">manifold</text>
+<path class="pipe aan" d="M756 445 L840 445" fill="none" stroke="#FF8A3D" stroke-width="3" marker-end="url(#pijl)"/>
+<path class="pipe aan" d="M852 461 L756 461" fill="none" stroke="#7FB0C4" stroke-width="3" marker-end="url(#pijl)"/>
+<rect class="kamer" data-zone="kitchen" data-naam="Keuken" data-entity="sensor.kitchen_kitchen_thermostat_temperature_temperature" x="344" y="1055" width="454" height="242" rx="4" fill="#443F3D" fill-opacity=".9" stroke="#EAF0F4" stroke-width="2"/>
+<text x="571" y="1081" text-anchor="middle" font-size="17" fill="#EAF0F4" font-weight="600">Keuken</text>
+<g class="klik" data-entity="sensor.kitchen_kitchen_thermostat_temperature_temperature" data-slot="4"><rect x="517" y="1095" width="108" height="42" rx="21" fill="rgba(20,24,29,.72)" stroke="#EAF0F4" stroke-opacity=".3"/><text x="571" y="1125" text-anchor="middle" font-size="26" fill="#EAF0F4" font-weight="700">21.4°</text></g>
+<g class="klik" data-entity="climate.kitchen" data-slot="5"><rect x="532" y="1142" width="77" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FFB27D" stroke-opacity=".55"/><text x="571" y="1160" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">set 22.3</text></g>
+<g class="klik" data-entity="sensor.kitchen_kitchen_thermostat_temperature_humidity" data-slot="6"><rect x="540" y="1168" width="62" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#B9C7D3" stroke-opacity=".55"/><text x="571" y="1186" text-anchor="middle" font-size="13" fill="#B9C7D3" font-weight="600">RH 40%</text></g>
+<circle cx="471" cy="1257" r="15" fill="#14181D" stroke="#FFB27D" stroke-width="2"/><circle cx="471" cy="1257" r="3" fill="#FFB27D"/><text x="471" y="1233" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">22.3</text>
+<circle cx="746" cy="1267" r="46" fill="url(#gloed)" class="glow" data-rad="switch.kitchen_radiator"/><rect x="720" y="1255" width="52" height="32" rx="3" fill="#14181D" stroke="#FF8A3D" stroke-width="2"/><rect x="724" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="730" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="738" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="744" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="752" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="758" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="766" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="768" y="1249" width="6" height="7" rx="2" fill="#FF8A3D"/>
+<path class="verlies" d="M286 1164 Q314 1150 342 1164" fill="none" stroke="#FF8F73" stroke-width="2.5" marker-end="url(#pijl)"/>
+<g class="klik" data-entity="sensor.hf_loss_kitchen" data-slot="7"><rect x="287" y="1133" width="54" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FF8F73" stroke-opacity=".55"/><text x="314" y="1151" text-anchor="middle" font-size="13" fill="#FF8F73" font-weight="600">592 W</text></g>
+<rect x="337" y="1128" width="14" height="97" fill="#14181D" stroke="#9DB0BF" stroke-width="1.5"/>
+<line x1="344" y1="1131" x2="344" y2="1221" stroke="#9DB0BF" stroke-width="1"/>
+<rect class="kamer" data-zone="living" data-naam="Woonkamer" data-entity="sensor.room_temperature" x="798" y="1055" width="454" height="242" rx="4" fill="#4D4138" fill-opacity=".9" stroke="#EAF0F4" stroke-width="2"/>
+<text x="1024" y="1081" text-anchor="middle" font-size="17" fill="#EAF0F4" font-weight="600">Woonkamer</text>
+<g class="klik" data-entity="sensor.room_temperature" data-slot="8"><rect x="970" y="1095" width="108" height="42" rx="21" fill="rgba(20,24,29,.72)" stroke="#EAF0F4" stroke-opacity=".3"/><text x="1024" y="1125" text-anchor="middle" font-size="26" fill="#EAF0F4" font-weight="700">22.6°</text></g>
+<g class="klik" data-entity="climate.livingroom" data-slot="9"><rect x="986" y="1142" width="77" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FFB27D" stroke-opacity=".55"/><text x="1024" y="1160" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">set 23.6</text></g>
+<g class="klik" data-entity="sensor.room_humidity" data-slot="10"><rect x="993" y="1168" width="62" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#B9C7D3" stroke-opacity=".55"/><text x="1024" y="1186" text-anchor="middle" font-size="13" fill="#B9C7D3" font-weight="600">RH 37%</text></g>
+<circle cx="924" cy="1257" r="15" fill="#14181D" stroke="#FFB27D" stroke-width="2"/><circle cx="924" cy="1257" r="3" fill="#FFB27D"/><text x="924" y="1233" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">23.6</text>
+<circle cx="1199" cy="1267" r="46" fill="url(#gloed)" class="glow" data-rad="switch.shellyplus1pm_demo0002_switch_0"/><rect x="1173" y="1255" width="52" height="32" rx="3" fill="#14181D" stroke="#FF8A3D" stroke-width="2"/><rect x="1177" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="1184" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="1191" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="1198" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="1205" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="1212" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="1219" y="1258" width="3.5" height="26" fill="#FF8A3D"/><rect x="1221" y="1249" width="6" height="7" rx="2" fill="#FF8A3D"/>
+<path class="verlies" d="M1253 1164 Q1281 1150 1309 1164" fill="none" stroke="#FF8F73" stroke-width="2.5" marker-end="url(#pijl)"/>
+<g class="klik" data-entity="sensor.hf_loss_living" data-slot="11"><rect x="1254" y="1133" width="54" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FF8F73" stroke-opacity=".55"/><text x="1281" y="1151" text-anchor="middle" font-size="13" fill="#FF8F73" font-weight="600">729 W</text></g>
+<rect x="1244" y="1128" width="14" height="97" fill="#14181D" stroke="#9DB0BF" stroke-width="1.5"/>
+<line x1="1251" y1="1131" x2="1251" y2="1221" stroke="#9DB0BF" stroke-width="1"/>
+<rect class="kamer" data-zone="bedroom" data-naam="Slaapkamer" data-entity="sensor.bedroom_thermostat_temperature_temperature" x="344" y="803" width="227" height="242" rx="4" fill="#45403C" fill-opacity=".9" stroke="#EAF0F4" stroke-width="2"/>
+<text x="457" y="829" text-anchor="middle" font-size="17" fill="#EAF0F4" font-weight="600">Slaapkamer</text>
+<g class="klik" data-entity="sensor.bedroom_thermostat_temperature_temperature" data-slot="12"><rect x="403" y="843" width="108" height="42" rx="21" fill="rgba(20,24,29,.72)" stroke="#EAF0F4" stroke-opacity=".3"/><text x="457" y="873" text-anchor="middle" font-size="26" fill="#EAF0F4" font-weight="700">21.6°</text></g>
+<g class="klik" data-entity="climate.bedroom" data-slot="13"><rect x="419" y="890" width="77" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FFB27D" stroke-opacity=".55"/><text x="457" y="908" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">set 23.5</text></g>
+<g class="klik" data-entity="sensor.bedroom_thermostat_temperature_humidity" data-slot="14"><rect x="427" y="916" width="62" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#B9C7D3" stroke-opacity=".55"/><text x="457" y="934" text-anchor="middle" font-size="13" fill="#B9C7D3" font-weight="600">RH 39%</text></g>
+<g class="klik" data-entity="sensor.bedroom_mh_z19_co2_value" data-slot="15"><rect x="404" y="942" width="107" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#C9A0DC" stroke-opacity=".55"/><text x="457" y="960" text-anchor="middle" font-size="13" fill="#C9A0DC" font-weight="600">CO₂ 1443 ppm</text></g>
+<circle cx="407" cy="1005" r="15" fill="#14181D" stroke="#FFB27D" stroke-width="2"/><circle cx="407" cy="1005" r="3" fill="#FFB27D"/><text x="407" y="981" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">23.5</text>
+<circle cx="519" cy="1015" r="46" fill="url(#gloed)" class="glow" data-rad="switch.shellyplus1pm_demo0001_switch_0"/><rect x="493" y="1003" width="52" height="32" rx="3" fill="#14181D" stroke="#FF8A3D" stroke-width="2"/><rect x="497" y="1006" width="3.5" height="26" fill="#FF8A3D"/><rect x="504" y="1006" width="3.5" height="26" fill="#FF8A3D"/><rect x="511" y="1006" width="3.5" height="26" fill="#FF8A3D"/><rect x="518" y="1006" width="3.5" height="26" fill="#FF8A3D"/><rect x="525" y="1006" width="3.5" height="26" fill="#FF8A3D"/><rect x="532" y="1006" width="3.5" height="26" fill="#FF8A3D"/><rect x="539" y="1006" width="3.5" height="26" fill="#FF8A3D"/><rect x="541" y="997" width="6" height="7" rx="2" fill="#FF8A3D"/>
+<path class="verlies" d="M286 912 Q314 898 342 912" fill="none" stroke="#FF8F73" stroke-width="2.5" marker-end="url(#pijl)"/>
+<g class="klik" data-entity="sensor.hf_loss_bedroom" data-slot="16"><rect x="287" y="881" width="54" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FF8F73" stroke-opacity=".55"/><text x="314" y="899" text-anchor="middle" font-size="13" fill="#FF8F73" font-weight="600">261 W</text></g>
+<rect x="337" y="876" width="14" height="97" fill="#14181D" stroke="#9DB0BF" stroke-width="1.5"/>
+<line x1="344" y1="879" x2="344" y2="969" stroke="#9DB0BF" stroke-width="1"/>
+<rect class="kamer" data-zone="guest" data-naam="Logeerkamer" data-entity="sensor.office_thermostat_temperature_temperature" x="571" y="803" width="227" height="242" rx="4" fill="#45403D" fill-opacity=".9" stroke="#EAF0F4" stroke-width="2"/>
+<text x="684" y="829" text-anchor="middle" font-size="17" fill="#EAF0F4" font-weight="600">Logeerkamer</text>
+<g class="klik" data-entity="sensor.office_thermostat_temperature_temperature" data-slot="17"><rect x="630" y="843" width="108" height="42" rx="21" fill="rgba(20,24,29,.72)" stroke="#EAF0F4" stroke-opacity=".3"/><text x="684" y="873" text-anchor="middle" font-size="26" fill="#EAF0F4" font-weight="700">21.5°</text></g>
+<g class="klik" data-entity="climate.guest_room" data-slot="18"><rect x="646" y="890" width="77" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FFB27D" stroke-opacity=".55"/><text x="684" y="908" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">set 21.8</text></g>
+<g class="klik" data-entity="sensor.office_thermostat_temperature_humidity" data-slot="19"><rect x="653" y="916" width="62" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#B9C7D3" stroke-opacity=".55"/><text x="684" y="934" text-anchor="middle" font-size="13" fill="#B9C7D3" font-weight="600">RH 41%</text></g>
+<g class="klik" data-entity="sensor.guest_room_co2_value_2" data-slot="20"><rect x="634" y="942" width="100" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#C9A0DC" stroke-opacity=".55"/><text x="684" y="960" text-anchor="middle" font-size="13" fill="#C9A0DC" font-weight="600">CO₂ 556 ppm</text></g>
+<circle cx="634" cy="1005" r="15" fill="#14181D" stroke="#FFB27D" stroke-width="2"/><circle cx="634" cy="1005" r="3" fill="#FFB27D"/><text x="634" y="981" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">21.8</text>
+<rect x="720" y="1003" width="52" height="32" rx="3" fill="#14181D" stroke="#55636E" stroke-width="2"/><rect x="724" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="730" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="738" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="744" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="752" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="758" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="766" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="768" y="997" width="6" height="7" rx="2" fill="#55636E"/>
+<path class="verlies" d="M513 912 Q541 898 569 912" fill="none" stroke="#FF8F73" stroke-width="2.5" marker-end="url(#pijl)"/>
+<g class="klik" data-entity="sensor.hf_loss_guest" data-slot="21"><rect x="514" y="881" width="54" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FF8F73" stroke-opacity=".55"/><text x="541" y="899" text-anchor="middle" font-size="13" fill="#FF8F73" font-weight="600">259 W</text></g>
+<rect class="kamer" data-zone="study" data-naam="Study" data-entity="sensor.room_temperature_2" x="798" y="803" width="227" height="242" rx="4" fill="#232B33" fill-opacity=".9" stroke="#EAF0F4" stroke-width="2"/>
+<text x="911" y="829" text-anchor="middle" font-size="17" fill="#EAF0F4" font-weight="600">Study</text>
+<g class="klik" data-entity="sensor.room_temperature_2" data-slot="22"><rect x="857" y="843" width="108" height="42" rx="21" fill="rgba(20,24,29,.72)" stroke="#EAF0F4" stroke-opacity=".3"/><text x="911" y="873" text-anchor="middle" font-size="26" fill="#EAF0F4" font-weight="700">–</text></g>
+<g class="klik" data-entity="climate.study" data-slot="23"><rect x="876" y="890" width="69" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FFB27D" stroke-opacity=".55"/><text x="911" y="908" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">set 0.0</text></g>
+<circle cx="861" cy="1005" r="15" fill="#14181D" stroke="#FFB27D" stroke-width="2"/><circle cx="861" cy="1005" r="3" fill="#FFB27D"/><text x="861" y="981" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">–</text>
+<circle cx="972" cy="1015" r="46" fill="url(#gloed)" class="glow" data-rad="switch.study_radiator_switch_0" style="display:none"/><rect x="946" y="1003" width="52" height="32" rx="3" fill="#14181D" stroke="#55636E" stroke-width="2"/><rect x="950" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="957" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="964" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="971" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="978" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="985" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="992" y="1006" width="3.5" height="26" fill="#55636E"/><rect x="994" y="997" width="6" height="7" rx="2" fill="#55636E"/>
+<rect class="kamer" data-zone="bath" data-naam="Bathroom" data-entity="sensor.guest_room_bathroom_temperature" x="1024" y="803" width="227" height="242" rx="4" fill="#49413A" fill-opacity=".9" stroke="#9DB0BF" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="1138" y="829" text-anchor="middle" font-size="17" fill="#EAF0F4" font-weight="600">Bathroom</text>
+<g class="klik" data-entity="sensor.guest_room_bathroom_temperature" data-slot="24"><rect x="1084" y="843" width="108" height="42" rx="21" fill="rgba(20,24,29,.72)" stroke="#EAF0F4" stroke-opacity=".3"/><text x="1138" y="873" text-anchor="middle" font-size="26" fill="#EAF0F4" font-weight="700">22.1°</text></g>
+<g><rect x="1092" y="890" width="92" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#9DB0BF" stroke-opacity=".55"/><text x="1138" y="908" text-anchor="middle" font-size="13" fill="#9DB0BF" font-weight="600">no control</text></g>
+<circle cx="1138" cy="1009" r="6" fill="#9DB0BF"/>
+<path class="verlies" d="M1253 912 Q1281 898 1309 912" fill="none" stroke="#FF8F73" stroke-width="2.5" marker-end="url(#pijl)"/>
+<g class="klik" data-entity="sensor.hf_loss_bath" data-slot="25"><rect x="1258" y="881" width="46" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#FF8F73" stroke-opacity=".55"/><text x="1281" y="899" text-anchor="middle" font-size="13" fill="#FF8F73" font-weight="600">53 W</text></g>
+<rect x="1244" y="876" width="14" height="97" fill="#14181D" stroke="#9DB0BF" stroke-width="1.5"/>
+<line x1="1251" y1="879" x2="1251" y2="969" stroke="#9DB0BF" stroke-width="1"/>
+<rect class="kamer" data-zone="top_floor_office" data-naam="office resident" data-entity="sensor.attic_temperature" x="344" y="551" width="907" height="242" rx="4" fill="#232B33" fill-opacity=".9" stroke="#9DB0BF" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="798" y="577" text-anchor="middle" font-size="17" fill="#EAF0F4" font-weight="600">office resident</text>
+<g class="klik" data-entity="sensor.attic_temperature" data-slot="26"><rect x="744" y="591" width="108" height="42" rx="21" fill="rgba(20,24,29,.72)" stroke="#EAF0F4" stroke-opacity=".3"/><text x="798" y="621" text-anchor="middle" font-size="26" fill="#EAF0F4" font-weight="700">–</text></g>
+<g><rect x="752" y="638" width="92" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#9DB0BF" stroke-opacity=".55"/><text x="798" y="656" text-anchor="middle" font-size="13" fill="#9DB0BF" font-weight="600">no control</text></g>
+<circle cx="798" cy="757" r="6" fill="#9DB0BF"/>
+<rect x="337" y="624" width="14" height="97" fill="#14181D" stroke="#9DB0BF" stroke-width="1.5"/>
+<line x1="344" y1="627" x2="344" y2="717" stroke="#9DB0BF" stroke-width="1"/>
+<path class="pipe aan" d="M360 1061 L1199 1061" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M372 1073 L1213 1073" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M746 1061 L746 1251" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
+<path class="pipe aan" d="M760 1289 L760 1073" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M1199 1061 L1199 1251" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
+<path class="pipe aan" d="M1213 1289 L1213 1073" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M360 809 L972 809" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M372 821 L986 821" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M519 809 L519 999" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
+<path class="pipe aan" d="M533 1037 L533 821" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe" d="M746 809 L746 999" fill="none" stroke="#4A5761" stroke-width="3" stroke-dasharray="10 7" opacity="0.55" marker-end="url(#pijl)"/>
+<path class="pipe" d="M760 1037 L760 821" fill="none" stroke="#46586B" stroke-width="3" stroke-dasharray="10 7" opacity="0.55"/>
+<path class="pipe" d="M972 809 L972 999" fill="none" stroke="#4A5761" stroke-width="3" stroke-dasharray="10 7" opacity="0.55" marker-end="url(#pijl)"/>
+<path class="pipe" d="M986 1037 L986 821" fill="none" stroke="#46586B" stroke-width="3" stroke-dasharray="10 7" opacity="0.55"/>
+<path class="pipe aan" d="M860 459 L860 541 L360 541 L360 1061" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95"/>
+<path class="pipe aan" d="M372 1073 L372 553 L912 553 L912 459" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
+<path d="M824 1176 Q798 1162 772 1176" fill="none" stroke="#7FB0C4" stroke-width="2.5" marker-end="url(#pijl)"/>
+<g><rect x="767" y="1143" width="62" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#7FB0C4" stroke-opacity=".55"/><text x="798" y="1161" text-anchor="middle" font-size="13" fill="#7FB0C4" font-weight="600">-432 W</text></g>
+<circle cx="1115" cy="443" r="20" fill="#14181D" stroke="#8CCB9B" stroke-width="2.5"/>
+<path d="M1087 443 A28 28 0 0 1 1143 443 A14 14 0 0 0 1087 443" fill="#8CCB9B" opacity=".85" class="wiek"/>
+<text x="1115" y="491" text-anchor="middle" font-size="13" fill="#8CCB9B" font-weight="normal" data-slot="27" class="klik" data-entity="sensor.ventilation_rate">extract ventilation 189 m³/h</text>
+<text x="1115" y="509" text-anchor="middle" font-size="12" fill="#9DB0BF" font-weight="normal">supply via infiltration</text>
+<rect x="555" y="1063" width="32" height="8" rx="3" fill="none" stroke="#8CCB9B" stroke-width="1.8"/>
+<path class="lucht" d="M571 1073 L1237 1073" fill="none" stroke="#8CCB9B" stroke-width="2.5" marker-end="url(#pijl)"/>
+<rect x="1122" y="811" width="32" height="8" rx="3" fill="none" stroke="#8CCB9B" stroke-width="1.8"/>
+<path class="lucht" d="M1138 821 L1237 821" fill="none" stroke="#8CCB9B" stroke-width="2.5" marker-end="url(#pijl)"/>
+<path class="lucht" d="M1237 821 L1237 443 L1135 443" fill="none" stroke="#8CCB9B" stroke-width="2.5" marker-end="url(#pijl)"/>
+<path d="M1091 310 L1115 284 L1139 310" fill="none" stroke="#8CCB9B" stroke-width="3"/>
+<path class="lucht" d="M1115 421 L1115 312" fill="none" stroke="#8CCB9B" stroke-width="3" marker-end="url(#pijl)"/>
+<g class="klik" data-entity="sensor.hf_ventilation" data-slot="28"><rect x="939" y="311" width="153" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#8CCB9B" stroke-opacity=".55"/><text x="1015" y="329" text-anchor="middle" font-size="13" fill="#8CCB9B" font-weight="600">ventilation 1194 W</text></g>
+<path class="lucht" d="M286 1273 Q313 1259 340 1273" fill="none" stroke="#8CCB9B" stroke-width="3" marker-end="url(#pijl)"/>
+<path class="lucht" d="M1309 1273 Q1282 1259 1255 1273" fill="none" stroke="#8CCB9B" stroke-width="3" marker-end="url(#pijl)"/>
+<g><rect x="226" y="1238" width="176" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#8CCB9B" stroke-opacity=".55"/><text x="314" y="1256" text-anchor="middle" font-size="13" fill="#8CCB9B" font-weight="600">supply (infiltration)</text></g>
+<rect x="1361" y="1149" width="90" height="140" rx="10" fill="#14181D" stroke="#7FB6A6" stroke-width="3"/>
+<circle cx="1406" cy="1214" r="30" fill="none" stroke="#7FB6A6" stroke-width="2.5"/>
+<circle cx="1406" cy="1214" r="8" fill="#7FB6A6"/>
+<path d="M1406 1214 L1406.0 1188.0" stroke="#7FB6A6" stroke-width="3" fill="none" transform="rotate(0 1406 1214)"/>
+<path d="M1406 1214 L1430.7 1206.0" stroke="#7FB6A6" stroke-width="3" fill="none" transform="rotate(72 1406 1214)"/>
+<path d="M1406 1214 L1421.3 1235.0" stroke="#7FB6A6" stroke-width="3" fill="none" transform="rotate(144 1406 1214)"/>
+<path d="M1406 1214 L1390.7 1235.0" stroke="#7FB6A6" stroke-width="3" fill="none" transform="rotate(216 1406 1214)"/>
+<path d="M1406 1214 L1381.3 1206.0" stroke="#7FB6A6" stroke-width="3" fill="none" transform="rotate(288 1406 1214)"/>
+<g class="klik" data-entity="sensor.heat_pump_machine_power" data-slot="29"><rect x="1345" y="1114" width="122" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#7FB6A6" stroke-opacity=".55"/><text x="1406" y="1132" text-anchor="middle" font-size="13" fill="#7FB6A6" font-weight="600">2601 W · 51 Hz</text></g>
+<text x="1406" y="1147" text-anchor="middle" font-size="13" fill="#7FB6A6" font-weight="600">heat pump (garden)</text>
+<path class="pipe aan" d="M1391 1289 L1391 1294 L1321 1294 L1321 523 L718 523 L718 513" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
+<path class="pipe aan" d="M738 513 L738 535 L1333 535 L1333 1294 L1411 1294 L1411 1289" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7" opacity="0.95" marker-end="url(#pijl)"/>
+<path d="M588 389 Q574 371 588 353" fill="none" stroke="#7FB0C4" stroke-width="3.5" marker-end="url(#pijl)"/>
+<g class="klik" data-entity="sensor.hf_to_dhw" data-slot="30"><rect x="519" y="328" width="138" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#7FB0C4" stroke-opacity=".55"/><text x="588" y="346" text-anchor="middle" font-size="13" fill="#7FB0C4" font-weight="600">hot water 6600 W</text></g>
+<rect x="106" y="1183" width="17" height="116" rx="4" fill="#14181D" stroke="#7FB0C4" stroke-width="3"/>
+<circle cx="114" cy="1229" r="9" fill="none" stroke="#7FB0C4" stroke-width="2.5"/>
+<path d="M109 1229 L113 1229 M111 1225 L111 1235 M111 1229 L116 1223 M111 1229 L116 1235" stroke="#7FB0C4" stroke-width="2" fill="none"/>
+<path class="kabel" d="M106 1259 q-30 0 -30 -28 l0 -14" fill="none" stroke="#7FB0C4" stroke-width="3.5" stroke-dasharray="9 7"/>
+<rect x="10" y="1217" width="66" height="22" rx="11" fill="none" stroke="#7FB0C4" stroke-width="2.5"/><circle cx="28" cy="1228" r="6" fill="none" stroke="#7FB0C4" stroke-width="2"/><circle cx="58" cy="1228" r="6" fill="none" stroke="#7FB0C4" stroke-width="2"/>
+<g class="klik" data-entity="sensor.ev_charger_power" data-slot="31"><rect x="-3" y="1268" width="92" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#7FB0C4" stroke-opacity=".55"/><text x="43" y="1286" text-anchor="middle" font-size="13" fill="#7FB0C4" font-weight="600">EV 10.6 kW</text></g>
+<rect x="1460" y="1181" width="130" height="118" fill="#14181D" stroke="#9DB0BF" stroke-width="2"/>
+<path d="M1452 1181 L1525 1147 L1598 1181" fill="none" stroke="#9DB0BF" stroke-width="2.5"/>
+<rect x="1472" y="1161" width="34" height="13" rx="2" fill="none" stroke="#CFAE57" stroke-width="2" transform="rotate(-13 1490 1167)"/>
+<rect x="1512" y="1161" width="34" height="13" rx="2" fill="none" stroke="#CFAE57" stroke-width="2" transform="rotate(-13 1530 1167)"/>
+<rect x="1552" y="1161" width="34" height="13" rx="2" fill="none" stroke="#CFAE57" stroke-width="2" transform="rotate(-13 1570 1167)"/>
+<g class="klik" data-entity="sensor.pv_inverter_inverter_ac_power" data-slot="32"><rect x="1494" y="1198" width="62" height="24" rx="10" fill="rgba(20,24,29,.72)" stroke="#CFAE57" stroke-opacity=".55"/><text x="1525" y="1216" text-anchor="middle" font-size="13" fill="#CFAE57" font-weight="600">PV 0 W</text></g>
+<rect x="1484" y="1233" width="82" height="44" rx="6" fill="none" stroke="#7FB6A6" stroke-width="1.5" stroke-dasharray="6 5" opacity=".6"/>
+<text x="1525" y="1257" text-anchor="middle" font-size="10" fill="#9DB0BF" font-weight="normal">battery (planned)</text>
+<circle cx="1450" cy="120" r="30" fill="none" stroke="#CFAE57" stroke-width="3" opacity=".95"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(0 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(30 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(60 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(90 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(120 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(150 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(180 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(210 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(240 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(270 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(300 1450 120)"/>
+<line x1="1450" y1="80" x2="1450" y2="68" stroke="#CFAE57" stroke-width="3" transform="rotate(330 1450 120)"/>
+<text x="1450" y="198" text-anchor="middle" font-size="15" fill="#CFAE57" font-weight="600" data-slot="33" class="klik" data-entity="input_number.solar_radiation">0 W</text>
+<text x="354" y="397" text-anchor="start" font-size="13" fill="#9DB0BF" font-weight="normal">attic / plant</text>
+<line x1="24" y1="1382" x2="1576" y2="1382" stroke="#2A323C" stroke-width="2"/>
+<rect x="34" y="1388" width="52" height="32" rx="3" fill="#14181D" stroke="#55636E" stroke-width="2"/><rect x="38" y="1391" width="3.5" height="26" fill="#55636E"/><rect x="45" y="1391" width="3.5" height="26" fill="#55636E"/><rect x="52" y="1391" width="3.5" height="26" fill="#55636E"/><rect x="59" y="1391" width="3.5" height="26" fill="#55636E"/><rect x="66" y="1391" width="3.5" height="26" fill="#55636E"/><rect x="73" y="1391" width="3.5" height="26" fill="#55636E"/><rect x="80" y="1391" width="3.5" height="26" fill="#55636E"/><rect x="82" y="1382" width="6" height="7" rx="2" fill="#55636E"/>
+<text x="104" y="1409" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">radiator (glow = heat demand)</text>
+<circle cx="360" cy="1404" r="15" fill="#14181D" stroke="#FFB27D" stroke-width="2"/><circle cx="360" cy="1404" r="3" fill="#FFB27D"/><text x="360" y="1380" text-anchor="middle" font-size="13" fill="#FFB27D" font-weight="600">21.5</text>
+<text x="388" y="1409" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">thermostat + setpoint</text>
+<circle cx="580" cy="1400" r="6" fill="#9DB0BF"/>
+<text x="600" y="1409" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">sensor, no control</text>
+<path d="M780 1400 Q808 1386 836 1400" fill="none" stroke="#FF8F73" stroke-width="2.5" marker-end="url(#pijl)"/>
+<text x="850" y="1409" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">heat loss (measured, hf-*)</text>
+<path d="M1070 1400 Q1098 1386 1126 1400" fill="none" stroke="#7FB0C4" stroke-width="2.5" marker-end="url(#pijl)"/>
+<text x="1140" y="1409" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">wall heat (priority × measured ΔT)</text>
+<text x="1400" y="1409" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">dashed = uncontrolled</text>
+<path class="pipe aan" d="M24 1438 L80 1438" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="10 7"/>
+<text x="92" y="1443" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">supply (along the ceiling, flows on heat demand)</text>
+<path class="pipe aan" d="M560 1438 L616 1438" fill="none" stroke="#7FB0C4" stroke-width="3" stroke-dasharray="10 7"/>
+<text x="628" y="1443" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">return (back along the floor)</text>
+<path d="M900 1434 Q928 1420 956 1434" fill="none" stroke="#8CCB9B" stroke-width="2.5" marker-end="url(#pijl)"/>
+<text x="970" y="1443" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">supply via infiltration</text>
+<path class="lucht" d="M24 1472 L80 1472" fill="none" stroke="#8CCB9B" stroke-width="3"/>
+<text x="92" y="1477" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">extract duct (to the unit)</text>
+<path class="lucht" d="M460 1472 L516 1472" fill="none" stroke="#9BB4E0" stroke-width="3"/>
+<text x="528" y="1477" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">fresh air (balanced ventilation only)</text>
+<text x="950" y="1477" text-anchor="start" font-size="14" fill="#9DB0BF" font-weight="normal">pill = click for details in Home Assistant</text>
+<rect x="24" y="70" width="336" height="306" rx="10" fill="rgba(20,24,29,.85)" stroke="#2A323C" stroke-width="2"/>
+<line x1="196" y1="88" x2="196" y2="276" stroke="#2A323C" stroke-width="2"/>
+<g class="klik" data-entity="sensor.hf_total_gains"><text x="44" y="100" text-anchor="start" font-size="12.5" fill="#9DB0BF" font-weight="normal">in</text><text x="186" y="100" text-anchor="end" font-size="14" fill="#EAF0F4" font-weight="600" data-slot="34">2,826 W</text></g>
+<g class="klik" data-entity="sensor.hf_total_losses"><text x="44" y="126" text-anchor="start" font-size="12.5" fill="#9DB0BF" font-weight="normal">out</text><text x="186" y="126" text-anchor="end" font-size="14" fill="#EAF0F4" font-weight="600" data-slot="35">4,804 W</text></g>
+<g class="klik" data-entity="sensor.hf_storage"><text x="44" y="152" text-anchor="start" font-size="12.5" fill="#9DB0BF" font-weight="normal">into mass</text><text x="186" y="152" text-anchor="end" font-size="14" fill="#EAF0F4" font-weight="600" data-slot="36">-1,978 W</text></g>
+<g class="klik" data-entity="sensor.delta_t_ambient_indoor"><text x="44" y="178" text-anchor="start" font-size="12.5" fill="#9DB0BF" font-weight="normal">ΔT</text><text x="186" y="178" text-anchor="end" font-size="14" fill="#EAF0F4" font-weight="600" data-slot="37">24.4 K</text></g>
+<g class="klik" data-entity="sensor.hf_calibration"><text x="44" y="204" text-anchor="start" font-size="12.5" fill="#9DB0BF" font-weight="normal">model ×</text><text x="186" y="204" text-anchor="end" font-size="14" fill="#EAF0F4" font-weight="600" data-slot="38">1.31</text></g>
+<g class="klik" data-entity="sensor.average_house_co2"><text x="44" y="230" text-anchor="start" font-size="12.5" fill="#9DB0BF" font-weight="normal">CO₂</text><text x="186" y="230" text-anchor="end" font-size="14" fill="#EAF0F4" font-weight="600" data-slot="39">920 ppm</text></g>
+<g><text x="44" y="256" text-anchor="start" font-size="12.5" fill="#9DB0BF" font-weight="normal">€</text><text x="186" y="256" text-anchor="end" font-size="14" fill="#EAF0F4" font-weight="600" data-slot="40">0.47/kWh</text></g>
+<text x="212" y="100" text-anchor="start" font-size="13" fill="#CFAE57" font-weight="600" class="klik" data-entity="sensor.hf_roof">roof  Rc 3.0 → ≈38.2</text>
+<text x="212" y="126" text-anchor="start" font-size="12.5" fill="#EAF0F4" font-weight="normal" data-slot="41" class="klik" data-entity="sensor.hf_roof">roof 934 W</text>
+<text x="212" y="152" text-anchor="start" font-size="13" fill="#CFAE57" font-weight="600" class="klik" data-entity="sensor.hf_floor">floor  Rc ~1.2 → ≈18.1</text>
+<text x="212" y="178" text-anchor="start" font-size="12.5" fill="#EAF0F4" font-weight="normal" data-slot="42" class="klik" data-entity="sensor.hf_floor">floor 441 W</text>
+<text x="212" y="204" text-anchor="start" font-size="13" fill="#CFAE57" font-weight="600" class="klik" data-entity="sensor.hf_walls">walls  Rc ~1.3 → ≈8.3</text>
+<text x="212" y="230" text-anchor="start" font-size="12.5" fill="#EAF0F4" font-weight="normal" data-slot="43" class="klik" data-entity="sensor.hf_walls">walls 204 W</text>
+<text x="44" y="292" text-anchor="start" font-size="10.5" fill="#66727D" font-weight="normal">~ Rc estimated from bouwjaar typology · given Rc wins</text>
+<text x="44" y="307" text-anchor="start" font-size="10.5" fill="#66727D" font-weight="normal">→ UA in W/K · roof/floor from A/Rc · walls ≈ measured (loss/ΔT)</text>
+<text x="44" y="322" text-anchor="start" font-size="10.5" fill="#66727D" font-weight="normal">click a value for its history in Home Assistant</text></svg></div><div id="coolstrip" class="leeg"><span class="naam">MPC &middot; cooling &amp; appliances</span></div><div id="sankop">Heat balance &middot; Sankey</div><div id="sankeywrap"></div></div>
+<div id="tip"></div>
+<div class="voet">Inside Home Assistant every value updates live every 2 seconds (rooms recolour by temperature, radiator glow follows the valve, sankey redraws from the measured heat flows); outside HA the page keeps showing the snapshot. Wall arrows are the only estimated flow (priority &times; measured &Delta;T); losses are measured. Click any pill, value or room for its details: inside Home Assistant the native popup opens (like house.html), outside HA the history page (ha_url in installation.yaml).</div>
+<script>
+const SNAP = {"tijd": "2026-11-26 21:43", "T": {"living": 22.6, "kitchen": 21.4, "bedroom": 21.6, "office": 19.3, "guest": 21.5, "bath": 22.1, "zolder": 24.2, "buiten": -2.6}, "sp": {"living": 23.6, "kitchen": 22.3, "bedroom": 23.5, "office": 20.9, "guest": 21.8}, "rh": {"living": 37.4, "kitchen": 40.2, "bedroom": 39.0, "office": 42.5, "guest": 41.4}, "co2": {"bedroom": 1443, "office": 761, "guest": 556, "living": null}, "rad": {"living": true, "kitchen": true, "bedroom": true, "office": false, "guest": false}, "hf_loss": {"living": 729.0, "kitchen": 592.1, "bedroom": 260.7, "office": 181.1, "bath": 52.7, "guest": 259.4, "attic": 1154.5}, "hf": {"vent": 1193.8, "infil": 380.7, "walls": 203.6, "windows": 1430.5, "roof": 933.5, "roofwin": 221.0, "floor": 440.9, "gains": 2826.5, "losses": 4803.9, "storage": -1977.5, "gain_heating": 1792.7, "gain_electric": 875.5, "gain_solar": 2.5, "gain_people": 155.8, "dhw": 6600.0}, "zon": {"house": 0.0, "rad": 0.0}, "wp": {"p": 2601.0, "hz": 51.0, "tank": 43.0, "outlet": 49.0, "dhw": true}, "pv": 0.0, "ev": 10599.0, "vent": 189.1, "prijs": 0.471, "model_x": 1.31};
+const HA_URL = "http://homeassistant.local:8123";
+const SLOTD = [{"p": "outside ", "e": "sensor.outdoor_temperature", "s": " °C", "d": 1}, {"p": "⚡ ", "e": "sensor.energy_price_today", "s": " €/kWh", "d": 3}, {"e": "sensor.heat_pump_water_tank_temperature", "s": "°"}, {"e": "sensor.heat_pump_water_outlet_temperature", "s": "°"}, {"e": "sensor.kitchen_kitchen_thermostat_temperature_temperature", "s": "°", "d": 1}, {"e": "climate.kitchen", "a": "temperature", "p": "set ", "d": 1}, {"e": "sensor.kitchen_kitchen_thermostat_temperature_humidity", "p": "RH ", "u": "%"}, {"e": "sensor.hf_loss_kitchen", "u": " W"}, {"e": "sensor.room_temperature", "s": "°", "d": 1}, {"e": "climate.livingroom", "a": "temperature", "p": "set ", "d": 1}, {"e": "sensor.room_humidity", "p": "RH ", "u": "%"}, {"e": "sensor.hf_loss_living", "u": " W"}, {"e": "sensor.bedroom_thermostat_temperature_temperature", "s": "°", "d": 1}, {"e": "climate.bedroom", "a": "temperature", "p": "set ", "d": 1}, {"e": "sensor.bedroom_thermostat_temperature_humidity", "p": "RH ", "u": "%"}, {"e": "sensor.bedroom_mh_z19_co2_value", "p": "CO₂ ", "u": " ppm"}, {"e": "sensor.hf_loss_bedroom", "u": " W"}, {"e": "sensor.office_thermostat_temperature_temperature", "s": "°", "d": 1}, {"e": "climate.guest_room", "a": "temperature", "p": "set ", "d": 1}, {"e": "sensor.office_thermostat_temperature_humidity", "p": "RH ", "u": "%"}, {"e": "sensor.guest_room_co2_value_2", "p": "CO₂ ", "u": " ppm"}, {"e": "sensor.hf_loss_guest", "u": " W"}, {"e": "sensor.room_temperature_2", "s": "°", "d": 1}, {"e": "climate.study", "a": "temperature", "p": "set ", "d": 1}, {"e": "sensor.guest_room_bathroom_temperature", "s": "°", "d": 1}, {"e": "sensor.hf_loss_bath", "u": " W"}, {"e": "sensor.attic_temperature", "s": "°", "d": 1}, {"p": "extract ventilation ", "e": "sensor.ventilation_rate", "u": " m³/h"}, {"e": "sensor.hf_ventilation", "p": "ventilation ", "u": " W"}, {"m": [["sensor.heat_pump_machine_power", 0, " W"], ["sensor.heat_pump_compressor_frequency", 0, " Hz"]]}, {"e": "sensor.hf_to_dhw", "p": "hot water ", "u": " W"}, {"e": "sensor.ev_charger_power", "k": 0.001, "p": "EV ", "u": " kW", "d": 1}, {"e": "sensor.pv_inverter_inverter_ac_power", "p": "PV ", "u": " W"}, {"e": "input_number.solar_radiation", "u": " W"}, {"e": "sensor.hf_total_gains", "u": " W"}, {"e": "sensor.hf_total_losses", "u": " W"}, {"e": "sensor.hf_storage", "u": " W"}, {"e": "sensor.delta_t_ambient_indoor", "u": " K", "d": 1}, {"e": "sensor.hf_calibration", "d": 2}, {"e": "sensor.average_house_co2", "u": " ppm"}, {"e": "sensor.energy_price_today", "s": "/kWh", "d": 2}, {"p": "roof ", "e": "sensor.hf_roof", "u": " W"}, {"p": "floor ", "e": "sensor.hf_floor", "u": " W"}, {"p": "walls ", "e": "sensor.hf_walls", "u": " W"}];
+const ZONES = {"kitchen": {"t": "sensor.kitchen_kitchen_thermostat_temperature_temperature", "rad": "switch.kitchen_radiator"}, "living": {"t": "sensor.room_temperature", "rad": "switch.shellyplus1pm_demo0002_switch_0"}, "bedroom": {"t": "sensor.bedroom_thermostat_temperature_temperature", "rad": "switch.shellyplus1pm_demo0001_switch_0"}, "guest": {"t": "sensor.office_thermostat_temperature_temperature", "rad": null}, "study": {"t": "sensor.room_temperature_2", "rad": "switch.study_radiator_switch_0"}, "bath": {"t": "sensor.guest_room_bathroom_temperature", "rad": null}, "top_floor_office": {"t": "sensor.attic_temperature", "rad": null}};
+const tip = document.getElementById('tip');
+
+// ------------------------------------------------- live values (inside Home Assistant)
+function getHass() { try { const h = parent.document.querySelector('home-assistant'); return h && h.hass; } catch (e) { return null; } }
+function lfmt(v, d) {
+  if (v === undefined || v === null || v === 'unavailable' || v === 'unknown' || v === '') return '–';
+  const n = Number(v); if (isNaN(n)) return String(v);
+  const a = Math.abs(n), dec = (d === undefined || d === null) ? (a >= 100 ? 0 : a >= 10 ? 1 : 2) : d;
+  return n.toLocaleString('en-GB', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+function sankeyLive() {                      // rebuild bronnen/takken from the hf_* sensors
+  const E = SANKEY_D.ent || {}, H = getHass(); if (!H) return;
+  const num = e => { const s = H.states[e], n = s && parseFloat(s.state); return (n === null || isNaN(n)) ? null : n; };
+  const v = {}; let ok = true;
+  [['gh', 'Heat pump'], ['ge', 'Internal electricity'], ['gs', 'Sun through windows'], ['gp', 'Persons'],
+   ['win', 'Windows & doors'], ['vent', 'Ventilation'], ['roof', 'Roof'], ['floor', 'Floor / crawl space'],
+   ['inf', 'Infiltration'], ['rw', 'Roof windows'], ['wal', 'Walls'], ['sto', 'storage'], ['dhw', 'Hot water']]
+    .forEach(([k, n]) => { v[k] = num(E[n]); if (v[k] === null) ok = false; });
+  if (!ok) return;
+  // fase 3: measured cooling power (sensor.mpc_cooling attr cool_w) gets its own "Cooling" lane;
+  // it is taken out of the thermal-mass residual (the balance remainder) so the sankey closes
+  let sto = v.sto;
+  const coolS = H.states['sensor.mpc_cooling'];
+  const coolW = coolS && parseFloat((coolS.attributes || {}).cool_w);
+  const coolOn = coolW !== null && !isNaN(coolW) && coolW >= 50;
+  if (coolOn) sto -= coolW;
+  const bronnen = [['Heat pump', v.gh, '#FF8A3D'], ['Internal electricity', v.ge, '#7FB0C4'],
+                   ['Sun through windows', v.gs, '#F7C948'], ['Persons', v.gp, '#C9A0DC']];
+  if (sto < 0) bronnen.push(['Thermal mass (discharge)', -sto, '#8A97A3']);
+  const takken = [['Windows & doors', v.win, '#E0705F'], ['Ventilation', v.vent, '#5FA8C7'],
+                  ['Roof', v.roof, '#C98A5F'], ['Floor / crawl space', v.floor, '#9A8F7A'],
+                  ['Infiltration', v.inf, '#7F95A8'], ['Roof windows', v.rw, '#E09A6F'], ['Walls', v.wal, '#B08898']];
+  if (coolOn) takken.push(['Cooling (floor water)', coolW, '#4FB3D9']);
+  if (sto > 0) takken.push(['Thermal mass (stored)', sto, '#8A97A3']);
+  SANKEY_D.bronnen = bronnen; SANKEY_D.takken = takken;
+  SANKEY_D.tapwater = v.dhw; SANKEY_D.balans = { opslag: sto };
+  if (window.sankeyGetekend) tekenSankey();
+}
+function coolStrip() {                       // MPC cooling & appliance links, live under the section
+  const H = getHass(); if (!H) return;
+  const box = document.getElementById('coolstrip'); if (!box) return;
+  const cool = H.states['sensor.mpc_cooling'];
+  if (!cool || cool.state === 'unavailable' || cool.state === 'unknown') { box.classList.add('leeg'); return; }
+  const a = cool.attributes || {};
+  const cv = H.states['input_select.mpc_cv_modus'];
+  const lk = H.states['sensor.mpc_appliance_links'];
+  const links = (lk && lk.attributes && lk.attributes.links) || [];
+  const klep = Object.entries(a.kleppen || {}).filter(([, v]) => v).map(([k]) => k).join(', ');
+  box.classList.remove('leeg');
+  box.classList.toggle('koelt', String(cool.state).indexOf('koelt') === 0);
+  let h = '<span class="naam">MPC &middot; cooling &amp; appliances</span>' +
+    `<span data-entity="sensor.mpc_cooling"><b>${cool.state}</b>${a.modus_bron ? ' (' + a.modus_bron + ')' : ''}</span>`;
+  if (a.season) h += `<span data-entity="sensor.mpc_cooling">season ${a.season}</span>`;
+  if (a.dauwpunt != null) h += `<span data-entity="sensor.mpc_cooling">dew point ${lfmt(a.dauwpunt, 1)} &deg;C</span>`;
+  if (a.supply_target != null) h += `<span data-entity="sensor.mpc_cooling">supply target ${lfmt(a.supply_target, 1)} &deg;C</span>`;
+  if (klep) h += `<span data-entity="sensor.mpc_cooling">valves ${klep}</span>`;
+  if (a.wissels_vandaag != null) h += `<span data-entity="sensor.mpc_cooling">${a.wissels_vandaag} mode switches today</span>`;
+  if (cv) h += `<span data-entity="input_select.mpc_cv_modus">CV ${cv.state}</span>`;
+  if (lk) h += `<span data-entity="sensor.mpc_appliance_links"><b>${links.length}</b> appliance link${links.length === 1 ? '' : 's'}: ` +
+    (links.length ? links.map(l => `${l.appliance} ${l.dir === 'koel' ? '&#9660;' : '&#9650;'}${l.kind === 'power' && l.w != null ? ' ' + Math.round(l.w) + ' W' : ''}${l.on ? '' : ' (off)'}`).join(', ') : 'none yet (learning)') + '</span>';
+  box.innerHTML = h;
+}
+function liveUpdate() {
+  const hass = getHass(); if (!hass) return;
+  const st = id => hass.states[id];
+  SLOTD.forEach((S, i) => {
+    const el = document.querySelector('[data-slot="' + i + '"]'); if (!el) return;
+    const t = el.tagName === 'text' ? el : el.querySelector('text'); if (!t) return;
+    let txt;
+    if (S.m) {                                  // composed slot (e.g. "2601 W · 51 Hz")
+      const parts = S.m.map(([e, d, u]) => { const s = st(e);
+        return (s && s.state !== 'unavailable' && s.state !== 'unknown') ? lfmt(s.state, d) + u : null; });
+      if (parts.some(p => p === null)) return;
+      txt = parts.join(S.sep || ' · ');
+    } else {
+      const s = st(S.e); if (!s) return;
+      const v = S.a ? s.attributes[S.a] : s.state;
+      if (v === undefined || v === null || v === 'unavailable' || v === 'unknown') return;
+      txt = (S.p || '') + lfmt(Number(v) * (S.k || 1), S.d) + (S.u || '') + (S.s || '');
+    }
+    t.textContent = txt;
+    if (el.tagName !== 'text') {                // pill: resize the background to the new text
+      const r = el.querySelector('rect'); if (r) { const bb = t.getBBox();
+        r.setAttribute('x', bb.x - 8); r.setAttribute('width', bb.width + 16); }
+    }
+  });
+  const wk = t => { const f = Math.max(0, Math.min(1, (t - 18) / 7));
+    return 'rgb(' + Math.round(43 + f * 52) + ',' + Math.round(58 + f * 12) + ',' + Math.round(74 - f * 26) + ')'; };
+  document.querySelectorAll('rect.kamer').forEach(r => {
+    const z = ZONES[r.dataset.zone]; if (!z || !z.t || !st(z.t)) return;
+    const n = parseFloat(st(z.t).state); if (isNaN(n)) return;
+    r.setAttribute('fill', wk(n));
+  });
+  document.querySelectorAll('[data-rad]').forEach(c => {
+    const s = st(c.dataset.rad);
+    c.style.display = (s && s.state === 'on') ? '' : 'none';
+  });
+  coolStrip();
+  sankeyLive();
+}
+setInterval(liveUpdate, 2000);
+// clicking a pill (or room): inside HA the native more-info popup (as in house.html);
+// outside HA it opens the entity history in a new tab (ha_url from installation.yaml)
+function openMoreInfo(ent) {
+  try {
+    parent.document.querySelector('home-assistant')
+      .dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: ent },
+                                                        bubbles: true, composed: true }));
+    return true;
+  } catch (e) { return false; }
+}
+let sleepKlik = false;   // true als er net gesleept/ingezoomd is: klik dan niets open
+document.addEventListener('click', e => {
+  if (sleepKlik) { sleepKlik = false; return; }   // na een sleep geen popup
+  const p = e.target.closest ? e.target.closest('[data-entity]') : null;
+  if (!p || !p.dataset.entity) return;
+  if (getHass() && openMoreInfo(p.dataset.entity)) return;      // in HA: native popup
+  if (HA_URL) window.open(HA_URL + '/history?entity_id=' + encodeURIComponent(p.dataset.entity), '_blank');
+});
+document.querySelectorAll('.kamer').forEach(r => {
+  r.addEventListener('mousemove', e => {
+    const z = r.dataset.zone, naam = r.dataset.naam;
+    const T = SNAP.T[z], SP = SNAP.sp[z], RH = SNAP.rh[z], CO2 = SNAP.co2[z],
+          RAD = SNAP.rad[z], Q = SNAP.hf_loss ? SNAP.hf_loss[z] : null;
+    let rij = (v, l, s) => `<div class="r"><span>${l}</span><span>${v === null || v === undefined ? '–' : v}${s || ''}</span></div>`;
+    tip.innerHTML = `<b>${naam}</b>` + rij(T === undefined ? null : T.toFixed(1), 'temperature', ' °C')
+      + rij(SP === undefined ? null : SP.toFixed(1), 'setpoint', ' °C')
+      + rij(RH === undefined ? null : RH.toFixed(0), 'humidity', ' %RH')
+      + rij(CO2 || null, 'CO₂', ' ppm')
+      + rij(RAD === undefined ? null : (RAD ? 'heat demand' : 'off'), 'radiator')
+      + rij(Q || null, 'loss (hf)', ' W');
+    tip.style.display = 'block';
+    tip.style.left = Math.min(e.clientX + 16, innerWidth - 270) + 'px';
+    tip.style.top = (e.clientY + 14) + 'px';
+  });
+  r.addEventListener('mouseleave', () => tip.style.display = 'none');
+});
+// zoom buttons for the section view (on phones the overview fits the width,
+// so starting at the full overview works there too)
+const svgEl = document.querySelector('#section');
+const zoneEl = document.getElementById('zone'), tS = document.getElementById('knop-sankey');
+const scrollZone = top => {   // #zone is de enige scrollcontainer (body is overflow:hidden)
+  try { zoneEl.scrollTo({ top: top, behavior: 'smooth' }); } catch (e) { zoneEl.scrollTop = top; }
+};
+// dezelfde interactie als house.html: slepen pannen, wiel of knijpen zoomen
+let view = [0, 0, 1600, 1500];        // x, y, w, h van de viewBox van de doorsnede
+const applyView = () => svgEl.setAttribute('viewBox', view.map(v => v.toFixed(1)).join(' '));
+const knoppenUit = () => { document.querySelectorAll('.zoom').forEach(x => x.setAttribute('aria-pressed', false)); };
+document.querySelectorAll('.zoom').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.zoom').forEach(x => x.setAttribute('aria-pressed', x === b));
+  tS.setAttribute('aria-pressed', false);
+  view = b.dataset.vb.split(' ').map(Number); applyView();
+  scrollZone(0);
+  document.getElementById('secwrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}));
+// drag to pan, wheel or pinch to zoom (same clamps as house.html: 250..1600 wide)
+const pts = new Map(); let pinch0 = null, gestapt = 0;
+const toUnits = dx => dx * view[2] / svgEl.clientWidth;
+function zoomIn(f, cx, cy) {           // cx, cy: 0..1 position on screen
+  const [x, y, w, h] = view, nw = Math.min(1600, Math.max(250, w * f)), nh = nw * h / w;
+  view = [x + (w - nw) * cx, y + (h - nh) * cy, nw, nh]; applyView();
+}
+svgEl.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); gestapt = 0; });
+svgEl.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  const [px0, py0] = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+  gestapt += Math.abs(e.clientX - px0) + Math.abs(e.clientY - py0);
+  if (gestapt > 6) { sleepKlik = true; knoppenUit(); tS.setAttribute('aria-pressed', false); }
+  if (pts.size === 1) { view[0] -= toUnits(e.clientX - px0); view[1] -= toUnits(e.clientY - py0); applyView(); }
+  else if (pts.size === 2) {
+    const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinch0) { const r = svgEl.getBoundingClientRect();
+      zoomIn(pinch0 / d, ((a[0] + b[0]) / 2 - r.left) / r.width, ((a[1] + b[1]) / 2 - r.top) / r.height); }
+    pinch0 = d;
+  }
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => svgEl.addEventListener(t, e => { pts.delete(e.pointerId); pinch0 = null; }));
+svgEl.addEventListener('wheel', e => { e.preventDefault(); const r = svgEl.getBoundingClientRect();
+  zoomIn(e.deltaY > 0 ? 1.12 : 1 / 1.12, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }, { passive: false });
+svgEl.style.touchAction = 'none';
+applyView();
+// sankey staat onder de doorsnede: knop scrollt naar de kopregel boven de sankey
+tS.addEventListener('click', () => {
+  document.querySelectorAll('.zoom').forEach(x => x.setAttribute('aria-pressed', false));
+  tS.setAttribute('aria-pressed', true);
+  const kop = document.getElementById('sankop');
+  const top = kop.getBoundingClientRect().top - zoneEl.getBoundingClientRect().top + zoneEl.scrollTop - 8;
+  scrollZone(top);
+  kop.scrollIntoView({ behavior: 'smooth', block: 'start' });   // fallback als #zone zelf niet kan scrollen
+});
+
+// ------------------------------------------------- sankey (from the same snapshot)
+const SANKEY_D = {"bronnen": [["Heat pump", 1792.7, "#FF8A3D"], ["Internal electricity", 875.5, "#7FB0C4"], ["Sun through windows", 2.5, "#F7C948"], ["Persons", 155.8, "#C9A0DC"], ["Thermal mass (discharge)", 1977.5, "#8A97A3"]], "takken": [["Windows & doors", 1430.5, "#E0705F"], ["Ventilation", 1193.8, "#5FA8C7"], ["Roof", 933.5, "#C98A5F"], ["Floor / crawl space", 440.9, "#9A8F7A"], ["Infiltration", 380.7, "#7F95A8"], ["Roof windows", 221.0, "#E09A6F"], ["Walls", 203.6, "#B08898"]], "tapwater": 6600.0, "balans": {"gains": 2826.5, "verliezen": 4803.9, "opslag": -1977.5}, "tijd": "2026-11-26 21:43", "ent": {"Heat pump": "sensor.hf_gain_heating", "Internal electricity": "sensor.hf_gain_electric", "Sun through windows": "sensor.hf_gain_solar", "Persons": "sensor.hf_gain_people", "Windows & doors": "sensor.hf_windows", "Ventilation": "sensor.hf_ventilation", "Roof": "sensor.hf_roof", "Floor / crawl space": "sensor.hf_floor", "Infiltration": "sensor.hf_infiltration", "Roof windows": "sensor.hf_roof_windows", "Walls": "sensor.hf_walls", "Hot water": "sensor.hf_to_dhw", "gains": "sensor.hf_total_gains", "losses": "sensor.hf_total_losses", "storage": "sensor.hf_storage"}};
+
+function tekenSankey() {
+  window.sankeyGetekend = true;
+  const D = SANKEY_D;
+  const wrap = document.getElementById('sankeywrap');
+  wrap.innerHTML = '';
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.id = 'sankeysvg';
+  const el = (t, a, txt) => { const e = document.createElementNS(NS, t);
+    for (const k in a) e.setAttribute(k, a[k]); if (txt !== undefined) e.textContent = txt;
+    svg.appendChild(e); return e; };
+  const mk = (t, a, parent) => { const e = document.createElementNS(NS, t);
+    for (const k in a) e.setAttribute(k, a[k]); parent.appendChild(e); return e; };
+  const vert = matchMedia('(max-width:700px)').matches;
+  // defs: arrowhead + one gradient per colour
+  const defs = el('defs', {});
+  const marker = mk('marker', {id: 'skpijl', viewBox: '0 0 10 10', refX: '8', refY: '5',
+    markerWidth: '6', markerHeight: '6', orient: 'auto-start-reverse'}, defs);
+  mk('path', {d: 'M0 0 L10 5 L0 10 z', fill: 'context-stroke'}, marker);
+  const grID = new Map();
+  const gradient = (kleur) => {
+    if (grID.has(kleur)) return grID.get(kleur);
+    const id = 'skg' + grID.size;
+    const g = mk('linearGradient', {id, x1: '0', y1: '0', x2: vert ? '0' : '1', y2: vert ? '1' : '0'}, defs);
+    mk('stop', {offset: '0', 'stop-color': kleur, 'stop-opacity': '.6'}, g);
+    mk('stop', {offset: '1', 'stop-color': kleur, 'stop-opacity': '.28'}, g);
+    grID.set(kleur, id);
+    return id;
+  };
+  const sorteer = (lijst, massaEerst) => lijst.slice().sort((a, b) =>
+    ((a[0].startsWith('Thermal') ? (massaEerst ? -1 : 1) : 0) - (b[0].startsWith('Thermal') ? (massaEerst ? -1 : 1) : 0)) || b[1] - a[1]);
+  const bronnen = sorteer(D.bronnen, true);
+  const takken = sorteer(D.takken, false);
+  const totBron = Math.max(bronnen.reduce((a, p) => a + p[1], 0), 1);
+  const totTak = Math.max(takken.reduce((a, p) => a + p[1], 0), 1);
+  const tot = Math.max(totBron, totTak);
+  const NAAM = {'font-size': 17, 'font-weight': 600, fill: '#EAF0F4'};
+  const WAARDE = {'font-size': 14, fill: '#9DB0BF'};
+
+  // ribbon: gradient fill + dotted line animating the flow direction
+  const lintH = (x1, y1, h1, x2, y2, h2, k) => {
+    const m = (x1 + x2) / 2;
+    el('path', {d: `M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2} L${x2} ${y2 + h2} C${m} ${y2 + h2} ${m} ${y1 + h1} ${x1} ${y1 + h1} Z`,
+     fill: `url(#${gradient(k)})`, stroke: k, 'stroke-opacity': '.35', 'stroke-width': '1'});
+    el('path', {d: `M${x1} ${y1 + h1 / 2} C${m} ${y1 + h1 / 2} ${m} ${y2 + h2 / 2} ${x2} ${y2 + h2 / 2}`,
+     fill: 'none', stroke: k, 'stroke-width': '2.4', 'stroke-dasharray': '3 22',
+     class: 'skflow', opacity: '.95', 'marker-end': 'url(#skpijl)'});
+  };
+
+  if (!vert) {
+    // ---------------- horizontal (desktop) ----------------
+    const BX = 300, BW = 12, HX = 810, HW = 16, TX = 1230;
+    const Y0 = 104, MAXH = 460, sch = MAXH / tot;
+    let y = Y0;
+    const bp = bronnen.map(([n, q, k]) => { const h = Math.max(7, q * sch), p = {y, h, n, q, k}; y += h + 24; return p; });
+    let yt = Y0;
+    const tp = takken.map(([n, q, k]) => { const h = Math.max(7, q * sch), p = {y: yt, h, n, q, k}; yt += h + 16; return p; });
+    const hHuis = Math.max(20, Math.min(totBron, totTak) * sch);
+    let acc = Y0;
+    for (const p of bp) {
+      el('rect', {x: BX, y: p.y, width: BW, height: p.h, rx: 4, fill: p.k, opacity: '.9'});
+      lintH(BX + BW, p.y, p.h, HX, acc, p.h, p.k);
+      el('text', {x: BX - 12, y: p.y + p.h / 2 + 5, 'text-anchor': 'end', ...NAAM}).textContent = p.n;
+      el('text', {x: BX - 12, y: p.y + p.h / 2 + 23, 'text-anchor': 'end', ...WAARDE}).textContent = Math.round(p.q) + ' W';
+      acc += p.h;
+    }
+    el('rect', {x: HX, y: Y0, width: HW, height: hHuis, rx: 6, fill: '#FF8A3D', opacity: '.95'});
+    el('text', {x: HX + HW / 2, y: Y0 - 22, 'text-anchor': 'middle', ...NAAM}).textContent = 'House';
+    el('text', {x: HX + HW / 2, y: Y0 + hHuis + 26, 'text-anchor': 'middle', ...WAARDE}).textContent = Math.round(Math.min(totBron, totTak)) + ' W';
+    acc = Y0;
+    for (const p of tp) {
+      el('rect', {x: TX, y: p.y, width: BW, height: p.h, rx: 4, fill: p.k, opacity: '.9'});
+      lintH(HX + HW, acc, p.h, TX, p.y, p.h, p.k);
+      el('text', {x: TX + BW + 14, y: p.y + p.h / 2 + 5, ...NAAM}).textContent = p.n;
+      el('text', {x: TX + BW + 14, y: p.y + p.h / 2 + 23, ...WAARDE}).textContent = Math.round(p.q) + ' W';
+      acc += p.h;
+    }
+    // hot water: separate lane below the balance
+    const yT = Math.max(y, yt) + 56;
+    let totH = Math.max(y, yt) + 46;
+    if (D.tapwater > 100) {
+      const th = Math.min(90, D.tapwater * sch);
+      el('rect', {x: BX, y: yT, width: BW, height: th, rx: 4, fill: '#7FB0C4', opacity: '.9'});
+      lintH(BX + BW, yT, th, TX, yT, th, '#7FB0C4');
+      el('text', {x: BX - 12, y: yT + th / 2 + 5, 'text-anchor': 'end', ...NAAM}).textContent = 'Heat pump';
+      el('text', {x: BX - 12, y: yT + th / 2 + 23, 'text-anchor': 'end', ...WAARDE}).textContent = 'DHW mode';
+      el('rect', {x: TX, y: yT, width: BW, height: th, rx: 4, fill: '#7FB0C4', opacity: '.9'});
+      el('text', {x: TX + BW + 14, y: yT + th / 2 + 5, ...NAAM}).textContent = 'Hot water';
+      el('text', {x: TX + BW + 14, y: yT + th / 2 + 23, ...WAARDE}).textContent =
+        Math.round(D.tapwater) + ' W' + (D.tapwater * sch > 90 ? '  (own scale)' : '');
+      totH = yT + th + 56;
+    }
+    svg.setAttribute('viewBox', '0 0 1600 ' + Math.round(totH));
+    el('text', {x: 40, y: 46, 'font-size': 13.5, fill: '#66727D'}).textContent =
+      `Thermal sankey ${D.tijd} · categories as in heat_flows.py · thermal mass is the balance residual (${Math.round(D.balans.opslag)} W ${D.balans.opslag < 0 ? 'discharging' : 'storing'})`;
+  } else {
+    // ---------------- vertical (mobile): rijen links, linten door een eigen baan rechts ----------------
+    // Balken en labels staan links; elk lint loopt van de balkkop door de corridor
+    // (x 414..462) naar zijn slot op de band. Zo kruisen linten nooit meer balken of
+    // tekst (het oude diagonale patroon liep door de rijen heen en oogde vaag).
+    const X0v = 192, MAXW = 220, BAR = 14, PITCH = 44, sw = MAXW / tot;
+    const baan = (i, n) => 414 + (i + 0.5) * (48 / Math.max(1, n));   // corridor-baan per lint
+    let y = 92;
+    const bp = bronnen.map(([n, q, k]) => { const w = Math.max(8, q * sw), p = {y, w, n, q, k}; y += PITCH; return p; });
+    const yBand = y + 52;
+    let y2 = yBand + 108;
+    const tp = takken.map(([n, q, k]) => { const w = Math.max(8, q * sw), p = {y: y2, w, n, q, k}; y2 += PITCH; return p; });
+    const rij = (p) => {
+      el('rect', {x: X0v, y: p.y, width: p.w, height: BAR, rx: 4, fill: p.k, opacity: '.9'});
+      el('text', {x: X0v - 12, y: p.y + 11, 'text-anchor': 'end', 'font-size': 13.5, 'font-weight': 600, fill: '#EAF0F4'}).textContent = p.n;
+      el('text', {x: X0v - 12, y: p.y + 26, 'text-anchor': 'end', 'font-size': 12, fill: '#9DB0BF'}).textContent = Math.round(p.q) + ' W';
+    };
+    let acc = 0;
+    bp.forEach((p, i) => {
+      const xb = X0v + acc * sw, sx = xb + p.w / 2, c = baan(i, bp.length);
+      el('path', {d: `M${X0v + p.w} ${p.y} C${c + 7} ${p.y} ${c + 7} ${yBand} ${sx + 7} ${yBand} L${sx - 7} ${yBand} C${c - 7} ${yBand} ${c - 7} ${p.y + BAR} ${X0v + p.w} ${p.y + BAR} Z`,
+       fill: `url(#${gradient(p.k)})`, stroke: p.k, 'stroke-opacity': '.35', 'stroke-width': '1'});
+      el('path', {d: `M${X0v + p.w} ${p.y + BAR / 2} C${c} ${p.y + BAR / 2} ${c} ${yBand - 24} ${sx} ${yBand}`,
+       fill: 'none', stroke: p.k, 'stroke-width': '2.2', 'stroke-dasharray': '3 22', class: 'skflow', opacity: '.95', 'marker-end': 'url(#skpijl)'});
+      rij(p);
+      acc += p.q;
+    });
+    el('rect', {x: X0v, y: yBand, width: MAXW, height: BAR, rx: 4, fill: '#FF8A3D', opacity: '.95'});
+    el('text', {x: X0v - 12, y: yBand + 11, 'text-anchor': 'end', 'font-size': 13.5, 'font-weight': 600, fill: '#EAF0F4'}).textContent =
+      'House \u00b7 ' + Math.round(Math.min(totBron, totTak)) + ' W';
+    acc = 0;
+    tp.forEach((p, i) => {
+      const xb = X0v + acc * sw, sx = xb + p.w / 2, c = baan(i, tp.length);
+      el('path', {d: `M${X0v + p.w} ${p.y} C${c + 7} ${p.y} ${c + 7} ${yBand + BAR} ${sx + 7} ${yBand + BAR} L${sx - 7} ${yBand + BAR} C${c - 7} ${yBand + BAR} ${c - 7} ${p.y + BAR} ${X0v + p.w} ${p.y + BAR} Z`,
+       fill: `url(#${gradient(p.k)})`, stroke: p.k, 'stroke-opacity': '.35', 'stroke-width': '1'});
+      el('path', {d: `M${sx} ${yBand + BAR} C${c} ${yBand + BAR + 24} ${c} ${p.y + BAR / 2} ${X0v + p.w} ${p.y + BAR / 2}`,
+       fill: 'none', stroke: p.k, 'stroke-width': '2.2', 'stroke-dasharray': '3 22', class: 'skflow', opacity: '.95', 'marker-end': 'url(#skpijl)'});
+      rij(p);
+      acc += p.q;
+    });
+    let totH = y2 + 26;
+    if (D.tapwater > 100) {
+      const yTv = y2 + 46, tw = Math.min(MAXW, D.tapwater * sw);
+      el('rect', {x: X0v, y: yTv, width: tw, height: BAR, rx: 4, fill: '#7FB0C4', opacity: '.9'});
+      el('text', {x: X0v - 12, y: yTv + 11, 'text-anchor': 'end', 'font-size': 13.5, 'font-weight': 600, fill: '#EAF0F4'}).textContent = 'Hot water';
+      el('text', {x: X0v - 12, y: yTv + 26, 'text-anchor': 'end', 'font-size': 12, fill: '#9DB0BF'}).textContent =
+        Math.round(D.tapwater) + ' W' + (D.tapwater * sw > MAXW ? ' (own scale)' : '');
+      totH = yTv + BAR + 30;
+    }
+    svg.setAttribute('viewBox', '0 0 472 ' + Math.round(totH));
+    el('text', {x: 20, y: 46, 'font-size': 12.5, fill: '#66727D'}).textContent =
+      `Thermal sankey ${D.tijd} \u00b7 categories as in heat_flows.py \u00b7 thermal mass = residual (${Math.round(D.balans.opslag)} W)`;
+  }
+  wrap.appendChild(svg);
+}
+// redraw when the window rotates/resizes (horizontal <-> vertical)
+let resizeTimer;
+addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    tekenSankey();
+  }, 220);
+});
+tekenSankey();   // de sankey staat altijd onder de doorsnede
+
+// In Home Assistant de kaarthoogte zelf bepalen (als iframe_fit.js bij house.html): de kaart is
+// nooit hoger dan het zichtbare scherm, dus #zone scrolt zelf en de Sankey-knop werkt altijd.
+// Buiten HA (browser, canvas) doet dit niets. aspect_ratio in de view is dan alleen de beginhoogte.
+(function pasKaartHoogte() {
+  function fit() {
+    let f; try { f = window.frameElement; } catch (e) { return; }
+    if (!f) return;
+    let pdoc; try { pdoc = parent.document; } catch (e) { return; }
+    if (!pdoc.querySelector('home-assistant')) return;   // alleen in Home Assistant
+    const bars = [...document.querySelectorAll('#ctl,.kop,nav')]
+      .reduce((som, e) => som + e.getBoundingClientRect().height, 0) + 16;
+    const telefoon = parent.innerWidth < 768;
+    const ratio = telefoon ? 2.4 : 1.5;   // doorsnede (1500/1600) + sankey (893/1600) + tussenruimte
+    const top = Math.min(Math.max(56, f.getBoundingClientRect().top), 120);
+    const avail = parent.innerHeight - top - 16;
+    let h;
+    if (telefoon) {
+      h = Math.round(Math.max(bars + 200, Math.min(bars + f.clientWidth * ratio, avail)));
+    } else {
+      h = Math.round(Math.max(f.clientWidth * 0.4, Math.min(bars + f.clientWidth * ratio, avail)));
+    }
+    const root = f.parentElement;          // de kaart-wrapper met de aspect-ratio padding
+    if (root) { root.style.paddingTop = '0'; root.style.height = h + 'px'; }
+    f.style.height = h + 'px';
+  }
+  const soon = () => requestAnimationFrame(fit);
+  addEventListener('resize', soon);
+  try { parent.addEventListener('resize', soon); } catch (e) {}
+  if (window.ResizeObserver) new ResizeObserver(soon).observe(document.body);
+  setInterval(soon, 2000);
+  addEventListener('load', soon);
+  fit();
+})();
+
+</script>
+</body>
+</html>

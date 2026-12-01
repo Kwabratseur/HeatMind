@@ -1,0 +1,30 @@
+# installation.yaml — describes the installation for the generated house drawing.
+# Every key is optional; this file decides, just like house.yaml.
+# Dutch keys are the stable interface of the generator (see README.md).
+dak: punt                 # roof shape: punt (pitched) | plat (flat)
+warmtebron: warmtepomp    # heat source: gasketel | elboiler | combiketel | hybride | warmtepomp
+warmtepomp: tuin          # where the unit stands: tuin (garden) | zolder (attic); no outdoor unit for hybrid/combi
+boilervat: true           # domestic hot water tank in the attic
+buffer: true              # heating buffer tank in the attic
+ventilatie: mechanisch    # gebalanceerd (balanced, supply+extract) | mechanisch (extract only, supply via infiltration) | decentraal
+pv: bijgebouw             # solar panels: dak (roof) | bijgebouw (outbuilding) | geen (none)
+batterij: geen            # home battery: zolder | bijgebouw | geen
+ev: true                  # EV charger + car drawn on the left
+ha_url: http://homeassistant.local:8123   # clicking a pill opens this HA instance's history page
+keukenafzuig: centraal    # kitchen hood: buiten (own duct through the façade) | centraal (into the central extract unit)
+bouwjaar: 1984             # construction year; estimates rc_vloer / rc_muren when not given
+rc_dak: 3.0                # given Rc (m²K/W) for the roof; rc_vloer / rc_muren work the same way
+
+# --- live updates (inside Home Assistant): entity ids of your installation ---
+# Inside HA the page reads these every 2 s and refreshes the pills, room colours,
+# radiator glow and Sankey by itself; outside HA it keeps showing the snapshot.
+ent_buiten: sensor.outdoor_temperature                       # outdoor temperature (header)
+ent_prijs: sensor.energy_price_today   # €/kWh (header + info block)
+ent_ev: sensor.ev_charger_power    # EV charge power (W; drawn as kW)
+ent_pv: sensor.pv_inverter_inverter_ac_power  # PV inverter power (W)
+ent_wp: sensor.heat_pump_machine_power       # heat pump electrical power (W)
+ent_hz: sensor.heat_pump_compressor_frequency     # compressor frequency (Hz)
+ent_tank: sensor.heat_pump_water_tank_temperature  # DHW tank temperature
+ent_aanvoer: sensor.heat_pump_water_outlet_temperature # flow / buffer temperature
+ent_vent: sensor.ventilation_rate                           # ventilation rate (m³/h)
+ent_zon: input_number.solar_radiation                      # solar radiation (W)

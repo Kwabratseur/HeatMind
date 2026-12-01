@@ -1,0 +1,3 @@
+refresh:
+  name: Refresh
+  description: Force a refresh of the shadow-mode snapshot of all Home Heating MPC entries.

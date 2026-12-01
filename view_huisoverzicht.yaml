@@ -1,0 +1,31 @@
+# Dashboard-view "Huisoverzicht" (Raw configuration editor, onder views:) — de Gegenereerde versie:
+# doorsnede + sankey uit huis.yaml + installatie.yaml, met live waarden (elke 2 s) wanneer hij
+# in Home Assistant draait. De pagina toont de doorsnede met daaronder de sankey (knop Sankey
+# scrollt ernaartoe) en heeft zijn eigen bedieningsbalk. Op de telefoon past de doorsnede nu
+# op de breedte (geen 1100px-crop meer) en de verticale sankey heeft een eigen lintbaan zodat
+# stromen niet meer door balken en tekst lopen. De pagina past zelf de kaarthoogte aan
+# (iframe-viewport-fit, alleen in HA): nooit hoger dan het scherm, dus de Sankey-knop werkt altijd;
+# aspect_ratio hieronder is alleen de beginhoogte.
+# Pas op: dit is een gegenereerd plaatje (house_overview.html). Alleen hergenereren als huis.yaml of
+# installatie.yaml verandert; de waarden darin verversen zichzelf zodra de pagina in HA opent.
+title: Huisoverzicht
+path: huisoverzicht
+icon: mdi:home-analytics
+type: panel
+cards:
+  - type: vertical-stack
+    cards:
+      # desktop / tablet liggend (aspect_ratio naar smaak; de pagina scrolt zelf indien nodig)
+      - type: iframe
+        url: /local/house/house_overview.html?v=7
+        aspect_ratio: 100%
+        visibility:
+          - condition: screen
+            media_query: "(min-width: 768px)"
+      # telefoon / staand
+      - type: iframe
+        url: /local/house/house_overview.html?v=7
+        aspect_ratio: 300%
+        visibility:
+          - condition: screen
+            media_query: "(max-width: 767px)"

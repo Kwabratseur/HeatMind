@@ -1,0 +1,64 @@
+# Voorbeeld: gemengde native Lovelace-view voor de HACS-lijn (fase 2/3).
+# Plak in een raw-configuration editor als nieuwe view. Werkt nu al met de AppDaemon-lijn
+# (alle data komt uit bestaande HA-entiteiten); de iframe onderaan is de fallback voor de
+# rich mpc.json-visuals tot de custom card (mpc-heating-card) die overneemt.
+# In fase 3 worden de "FASE 3"-cards gevuld door sensoren van custom_components/mpc_heating.
+title: MPC (native)
+path: mpc-native
+icon: mdi:brain
+cards:
+  - type: entities
+    title: Status
+    entities:
+      - input_boolean.mpc_active          # master switch AppDaemon-MPC (uit = shadow)
+      - switch.mpc_heating_active          # marker HACS-integratie (aan = AppDaemon-MPC in shadow)
+      - sensor.mpc_status                 # statusregel uit de AppDaemon-app
+      # FASE 3: sensor.mpc_heating_mode / sensor.mpc_heating_health van de integratie
+  - type: horizontal-stack
+    title: Bediening
+    cards:
+      - type: switch
+        entity: input_boolean.mpc_nachtverlaging
+      - type: select
+        entity: input_select.mpc_profiel
+      - type: select
+        entity: input_select.mpc_cv_modus
+      - type: number
+        entity: input_number.mpc_voorkeur_offset
+        name: Offset
+      - type: number
+        entity: input_number.visitors
+        name: Bezoekers
+  - type: horizontal-stack
+    title: Kamers
+    cards:
+      - type: thermostat
+        entity: climate.livingroom
+      - type: thermostat
+        entity: climate.kitchen
+      - type: thermostat
+        entity: climate.bedroom
+  - type: history-graph
+    title: Temperaturen (gemeten)
+    hours_to_show: 24
+    entities:
+      - sensor.room_temperature
+      - sensor.kitchen_kitchen_thermostat_temperature_temperature
+      - sensor.bedroom_thermostat_temperature_temperature
+      - sensor.outdoor_temperature
+  - type: history-graph
+    title: Vermogen & prijs
+    hours_to_show: 24
+    entities:
+      - sensor.tuya_heat_pump_local_d0xizu_machine_power
+      - sensor.meter_switchboard_power_balance_shadow_price
+  - type: picture
+    title: Huis (gegenereerd uit huis.yaml via house_render)
+    image: /local/house/house_section.svg
+    tap_action:
+      action: url
+      url_path: /huis
+  # Fallback tot de custom card er is: de volledige mpc.html (detail/netwerk/params/learn/health)
+  - type: iframe
+    url: /local/house/mpc.html?v=41
+    aspect_ratio: 130%

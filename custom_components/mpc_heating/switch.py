@@ -1,0 +1,61 @@
+"""Marker switch of the HACS integration: ``switch.mpc_heating_active`` (default off).
+
+While this switch is ON, the AppDaemon MPC engine (``hacs_marker`` in apps.yaml) forces
+itself into shadow mode, so the two systems never write to the heating at once.
+Flip it OFF to hand control back to the AppDaemon MPC. See docs/HACS.md.
+"""
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
+
+from .const import DOMAIN, MARKER_SWITCH_NAME
+from .house import build_house, effective_config
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    """Add the marker switch for this config entry."""
+    async_add_entities([MPCActiveSwitch(entry)])
+
+
+class MPCActiveSwitch(RestoreEntity, SwitchEntity):
+    """Marker: this HACS integration is in control (AppDaemon MPC stays in shadow)."""
+
+    _attr_has_entity_name = False          # keep the entity id exactly switch.mpc_heating_active
+    _attr_name = MARKER_SWITCH_NAME
+    _attr_icon = "mdi:heat-pump"
+
+    def __init__(self, entry: ConfigEntry) -> None:
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_active"
+        self._attr_is_on = False
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the previous state after a restart; default is off (safe)."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state == "on":
+            self._attr_is_on = True
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """Show the shadow-mode snapshot of the coordinator, for diagnostics."""
+        coordinator = self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id)
+        house = build_house(effective_config(self._entry))
+        out = {"shadow": True, "rooms": [z["name"] for z in house.get("zones", [])],
+               "uncontrolled": [u["name"] for u in house.get("uncontrolled", [])]}
+        if coordinator is not None:
+            out["zones"] = coordinator.data.get("zones", {})
+            out["sensors"] = coordinator.data.get("sensors", {})
+        return out
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self._attr_is_on = True
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self._attr_is_on = False
+        self.async_write_ha_state()

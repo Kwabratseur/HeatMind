@@ -1,0 +1,279 @@
+# 1) Schakelaars voor het dashboard (of maak ze via Instellingen > Helpers met dezelfde id's)
+#    mpc_active is de hoofdschakelaar. Ventilatie en zonwering hebben elk een eigen schakelaar, zodat je ze
+#    los kunt uitproberen: uit = MPC rekent en laat zien wat hij zou doen, maar schrijft niets naar dat apparaat.
+input_boolean:
+  mpc_active:
+    name: MPC stuurt verwarming
+    icon: mdi:brain
+  mpc_ventilatie_actief:
+    name: MPC stuurt ventilatie
+    icon: mdi:fan-auto
+  mpc_zonwering_actief:
+    name: MPC stuurt zonwering
+    icon: mdi:blinds-horizontal
+  mpc_nachtverlaging:
+    name: MPC nachtverlaging toegestaan
+    icon: mdi:weather-night
+  mpc_boiler_actief:
+    name: MPC stuurt boilertemperatuur
+    icon: mdi:water-boiler
+  mpc_leermodus_auto:
+    name: MPC autoleermodus
+    icon: mdi:school-outline
+    # Zet hem een keer aan; daarna onthoudt HA de stand. Zonder deze helper valt de
+    # autoleermodus terug op apps.yaml (learn_auto aan, schaal 0,25, budget € 0,15) en
+    # blijven de schuiven hieronder op die waarden staan (ze zijn informatief voor MPC).
+  mpc_koelen_onder_dauwpunt:
+    name: MPC koelen onder dauwpunt
+    icon: mdi:water-thermometer
+    # Standaard uit: MPC koelt alleen niet-condenserend (aanvoer minimaal 3 K boven het
+    # binnendauwpunt). Aan: MPC mag onder het dauwpunt koelen tot sub_dew_floor (12 °C);
+    # alleen bedoeld mét ventilatoren op de convectoren (condensvocht!). Zonder deze
+    # helper koelt MPC nooit onder het dauwpunt.
+
+# 2) Doelen: wat MPC optimaliseert
+#    Zonder `initial` onthoudt HA je keuze na een herstart. Nieuwe schuiven beginnen op hun minimum:
+#    zet ze één keer (aanbevolen: nacht 23:00–06:30, ondergrens 17, band 0,6, comfort 6, lucht 0,05,
+#    kWh/euro 0,7, rust 0,02, zon 0). De eerste optie van een keuzelijst is de beginstand.
+#    Profiel  Comfort        dicht bij je setpoint, lucht ruim, prijs telt half
+#             Balans         standaard
+#             Zuinig         zo weinig kWh, bredere band, rustig draaien
+#             Goedkoop       zo weinig euro (dynamische prijs telt volledig)
+#             Gezonde lucht  CO2 zwaar meewegen
+#             Zon            stroom tijdens verwacht PV-overschot telt als terugleverprijs
+#             Eigen          de schuiven hieronder
+input_select:
+  mpc_profiel:
+    name: MPC profiel
+    icon: mdi:scale-balance
+    options: [Balans, Comfort, Zuinig, Goedkoop, Gezonde lucht, Zon, Eigen]
+  mpc_luchtkwaliteit:
+    name: MPC luchtkwaliteit
+    icon: mdi:molecule-co2
+    options: [Normaal, Ruim, Zuinig]      # CO2-doel 800 / 1000 / 1200 ppm, maximum 1000 / 1200 / 1400
+  mpc_comfortklasse:
+    name: MPC comfortklasse (ATG)
+    icon: mdi:thermometer-lines
+    options: ["II", "I", "III"]           # NEN-EN 16798-1: bovengrens +2/+3/+4 K boven de comforttemperatuur
+  mpc_cv_modus:
+    name: MPC CV-modus
+    icon: mdi:hvac
+    options: [Auto, Verwarmen, Koelen, Uit]
+    # Auto = MPC beslist zelf (zomer/winter via de seizoenschakelaar). Verwarmen = ook midden in
+    # de zomer verwarmen. Koelen = ook buiten de zomer het koelregime (op eigen verzoek, met
+    # notificatie). Uit = warmtepomp alleen tapwater. Zonder deze helper valt MPC terug op Auto.
+
+input_datetime:
+  mpc_nacht_start:
+    name: MPC nacht vanaf
+    has_date: false
+    has_time: true
+  mpc_nacht_eind:
+    name: MPC nacht tot
+    has_date: false
+    has_time: true
+
+input_number:
+  mpc_nacht_min:
+    name: MPC nacht ondergrens
+    min: 14
+    max: 21
+    step: 0.5
+    unit_of_measurement: "°C"
+  # voorkeur: warmer/koeler voor het hele huis, en per ruimte een vaste voorkeur (0 = volg het weekpatroon).
+  # De bedieningsbalk op het huisoverzicht en de Regeling-pagina zet deze; zelf aanmaken onder Helpers kan ook.
+  # Een nieuwe helper begint op zijn minimum (−2 K). De engine zet hem de eerste keer eenmalig op 0.
+  mpc_voorkeur_offset:
+    name: MPC warmer/koeler (hele huis)
+    icon: mdi:thermometer-plus
+    min: -2
+    max: 2
+    step: 0.5
+    unit_of_measurement: K
+  mpc_voorkeur_living:
+    name: MPC voorkeur Woonkamer (0 = weekpatroon)
+    min: 0
+    max: 25
+    step: 0.5
+    mode: box
+    unit_of_measurement: "°C"
+  mpc_voorkeur_kitchen:
+    name: MPC voorkeur Keuken (0 = weekpatroon)
+    min: 0
+    max: 25
+    step: 0.5
+    mode: box
+    unit_of_measurement: "°C"
+  mpc_voorkeur_bedroom:
+    name: MPC voorkeur Slaapkamer (0 = weekpatroon)
+    min: 0
+    max: 25
+    step: 0.5
+    mode: box
+    unit_of_measurement: "°C"
+  mpc_voorkeur_study:
+    name: MPC voorkeur Office (0 = weekpatroon)
+    min: 0
+    max: 25
+    step: 0.5
+    mode: box
+    unit_of_measurement: "°C"
+  mpc_voorkeur_guest:
+    name: MPC voorkeur Logeerkamer (0 = weekpatroon)
+    min: 0
+    max: 25
+    step: 0.5
+    mode: box
+    unit_of_measurement: "°C"
+  # alleen voor profiel Eigen
+  mpc_bandbreedte:
+    name: MPC bandbreedte onder setpoint
+    min: 0
+    max: 2
+    step: 0.1
+    unit_of_measurement: K
+  mpc_w_comfort:
+    name: MPC gewicht comfort
+    min: 0.5
+    max: 12
+    step: 0.5
+    unit_of_measurement: "€/K²u"
+  mpc_w_lucht:
+    name: MPC gewicht luchtkwaliteit
+    min: 0
+    max: 0.5
+    step: 0.01
+    unit_of_measurement: "€/100 ppm·u"
+  mpc_w_prijs:
+    name: MPC kWh of euro
+    min: 0
+    max: 1
+    step: 0.1
+  mpc_w_rust:
+    name: MPC gewicht rust (per start)
+    min: 0
+    max: 0.2
+    step: 0.01
+    unit_of_measurement: "€"
+  mpc_w_zon:
+    name: MPC eigen zon benutten
+    min: 0
+    max: 1
+    step: 0.1
+  mpc_leermodus_schaal:
+    name: MPC autoleer schaal
+    min: 0.1
+    max: 1
+    step: 0.05
+    unit_of_measurement: "×"
+    mode: slider
+    icon: mdi:tune-variant
+    # Ooit-factor op de leerstap: 0,25 (standaard) past voorzichtig, 1,0 leert snel maar
+    # stoort meer. Nieuwe schuiven beginnen op hun minimum: zet hem één keer op 0,25.
+  mpc_leermodus_budget:
+    name: MPC autoleer budget
+    min: 0
+    max: 1
+    step: 0.05
+    unit_of_measurement: "€"
+    mode: slider
+    icon: mdi:cash-multiple
+    # Totale elektriciteitskosten van leerstappen per dag; boven dit bedrag pauzeert de
+    # autoleermodus (nacht-verwarming levert zelf energie terug, dus bij vorst staat
+    # leer met nachtverlaging in de credits). Nieuwe schuif: één keer op 0,15 zetten.
+
+# 3) Weersverwachting als attribuut: uurlijks voor het plan, plus alle uren en de dagverwachting voor de
+#    7-daagse vooruitblik. Zet in de Solcast-integratie ook de sensoren 'forecast day 3' t/m 'day 7' aan
+#    (standaard uitgeschakeld), dan krijgt de vooruitblik ook een zonverwachting met p10/p90.
+# Uurlijkse weersverwachting als attribuut (de engine leest sensor.mpc_weather_hourly.forecast).
+#    Zet dit blok onder je bestaande `template:` sleutel als die er al is (als extra lijst-item).
+template:
+  # Gepubliceerde dagprijzen van EnergyZero (vandaag, na 15:00 ook morgen) als attribuut voor MPC:
+  # de prijsgrafiek, het plan en de prijsvoorspeller gaan pas na deze uren over op de voorspelling.
+  - trigger:
+      - trigger: time_pattern
+        minutes: 3
+      - trigger: homeassistant
+        event: start
+    action:
+      - action: energyzero.get_energy_prices
+        continue_on_error: true
+        data:
+          config_entry: "{{ config_entry_id('sensor.energyzero_today_energy_current_hour_price') }}"
+          incl_vat: true
+          start: "{{ today_at().isoformat() }}"
+          end: "{{ (today_at() + timedelta(days=1 if now().hour >= 15 else 0, hours=23)).isoformat() }}"
+        response_variable: ez
+    sensor:
+      - name: MPC energy prices
+        unique_id: mpc_energy_prices
+        unit_of_measurement: "€/kWh"
+        state: >-
+          {% set ns = namespace(v=none) %}
+          {% for p in (ez.prices if ez is defined and ez.prices is defined else []) %}
+            {% if as_datetime(p.start) <= now() < as_datetime(p.end) %}{% set ns.v = p.price %}{% endif %}
+          {% endfor %}
+          {{ ns.v | round(4) if ns.v is not none else this.state }}
+        attributes:
+          prices: >-
+            {% set ns = namespace(o=[]) %}
+            {% for p in (ez.prices if ez is defined and ez.prices is defined else []) %}
+              {% set ns.o = ns.o + [[p.start | string, p.price | round(4)]] %}
+            {% endfor %}
+            {{ ns.o if ns.o else (this.attributes.prices if this.attributes is defined and this.attributes.prices is defined else []) }}
+  - trigger:
+      - trigger: time_pattern
+        minutes: 7
+      - trigger: homeassistant
+        event: start
+    action:
+      - action: weather.get_forecasts
+        target:
+          entity_id: weather.home
+        data:
+          type: hourly
+        response_variable: wf
+      - action: weather.get_forecasts
+        target:
+          entity_id: weather.home
+        data:
+          type: daily
+        response_variable: wd
+    sensor:
+      - name: MPC weather hourly
+        unique_id: mpc_weather_hourly
+        state: "{{ wf['weather.home'].forecast[0].temperature }}"
+        unit_of_measurement: "°C"
+        attributes:
+          forecast: "{{ wf['weather.home'].forecast[:48] }}"
+          # voor de 7-daagse vooruitblik: alle uren compact als [tijd, temperatuur], en de dagverwachting
+          # (met wind: de prijsvoorspeller gebruikt die na de uurverwachting)
+          t_long: >-
+            {% set ns = namespace(o=[]) %}{% for f in wf['weather.home'].forecast[48:] %}{% set ns.o = ns.o + [[f.datetime, f.temperature]] %}{% endfor %}{{ ns.o }}
+          daily: >-
+            {% set ns = namespace(o=[]) %}{% for f in wd['weather.home'].forecast[:8] %}{% set ns.o = ns.o + [{'datetime': f.datetime, 'temperature': f.temperature, 'templow': f.templow, 'wind_speed': f.wind_speed}] %}{% endfor %}{{ ns.o }}
+
+# 4) Houd de grote plan-attributen uit de database (voeg samen met je bestaande recorder: blok)
+recorder:
+  exclude:
+    entity_globs:
+      - sensor.mpc_*_plan*
+      - sensor.mpc_co2_forecast
+      - sensor.mpc_profile
+      - sensor.mpc_*_7d
+      - sensor.mpc_island_week
+      - sensor.mpc_weather_hourly
+
+# 5) Eén-klik update vanaf Home Assistant zelf: de knop input_button.mpc_update op een dashboard-view.
+#    De knop wordt afgehandeld door de AppDaemon-app mpc_updater (blok in apps_mpc.yaml toevoegen),
+#    die pull_mpc.sh -> update_mpc.sh --yes binnen de AppDaemon-container draait: die container ziet
+#    zowel de HA-config (/homeassistant) als de eigen apps-map (/config/apps). Alle output staat in
+#    de AppDaemon-log. Na een geslaagde update ververst de app pull_mpc.sh op de vaste plek
+#    (/homeassistant/mpc_verwarming/mpc/) met de zojuist gepulde versie.
+#    LET OP: een shell_command werkt hiervoor NIET: die draait in de HA-core-container, die de
+#    AppDaemon apps-map (/addon_configs) helemaal niet ziet. De knop kan ook van buiten HA worden
+#    ingedrukt (bv. door Vibe): Developer tools > Acties > input_button.mpc_update > Druk.
+input_button:
+  mpc_update:
+    name: MPC update
+    icon: mdi:cloud-download

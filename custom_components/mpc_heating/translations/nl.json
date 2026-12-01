@@ -1,0 +1,119 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HeatMind (MoPreCont)",
+        "description": "Shadow-mode instellingen naast (of in plaats van) de AppDaemon-MPC. Er wordt niets naar de verwarming geschreven tot je de marker-schakelaar aanzet.",
+        "data": {
+          "name": "Naam"
+        }
+      },
+      "rooms_menu": {
+        "title": "Kamers",
+        "description": "Voeg de kamers van je huis één voor één toe (herhaalbaar). De huistekening wordt uit deze lijst gegenereerd.",
+        "menu_options": {
+          "add_room": "Kamer toevoegen / bewerken",
+          "finish_rooms": "Klaar met kamers, doorgaan"
+        }
+      },
+      "room": {
+        "title": "Kamer",
+        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer).",
+        "data": {
+          "name": "Kamernaam",
+          "floor": "Verdieping",
+          "controlled": "Geregeld (heeft thermostaat)",
+          "climate": "Climate-entiteit (thermostaat)",
+          "sensor": "Temperatuursensor",
+          "envelope": "Schilverlies (W/K naar buiten)",
+          "solar": "Zonnewinst-aandeel (0-1)",
+          "internal": "Interne winst-aandeel (0-1)",
+          "emitter": "Emissiecapaciteit (W/K)",
+          "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)"
+        }
+      },
+      "house": {
+        "title": "Huis-niveau",
+        "description": "Vloerschil, calibratie-prior en zoldersensoren. De huistekening (house_render) wordt gegenereerd uit de kamers + dit.",
+        "data": {
+          "floor_envelope": "Vloerschil naar kruipruimte/grond (W/K)",
+          "calibration": "Calibratie-prior (1.0 = geen correctie)",
+          "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)"
+        }
+      },
+      "sensors": {
+        "title": "Sensoren (optioneel)",
+        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.",
+        "data": {
+          "t_out": "Buitentemperatuursensor",
+          "hp_power": "Vermogenssensor warmtepomp",
+          "price": "Energieprijssensor"
+        }
+      }
+    },
+    "error": {},
+    "abort": {
+      "already_configured": "Er bestaat al een integratie met deze naam."
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Verversen",
+      "description": "Forceer een verversing van de shadow-mode snapshot van alle Home Heating MPC entries."
+    }
+  },
+  "options": {
+    "step": {
+      "rooms_menu": {
+        "title": "Kamers",
+        "description": "Bewerk de kamers van je huis (de huistekening wordt hieruit gegenereerd).",
+        "menu_options": {
+          "add_room": "Kamer toevoegen / bewerken",
+          "remove_room": "Kamer verwijderen",
+          "finish_rooms": "Klaar met kamers, doorgaan"
+        }
+      },
+      "room": {
+        "title": "Kamer",
+        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer).",
+        "data": {
+          "name": "Kamernaam",
+          "floor": "Verdieping",
+          "controlled": "Geregeld (heeft thermostaat)",
+          "climate": "Climate-entiteit (thermostaat)",
+          "sensor": "Temperatuursensor",
+          "envelope": "Schilverlies (W/K naar buiten)",
+          "solar": "Zonnewinst-aandeel (0-1)",
+          "internal": "Interne winst-aandeel (0-1)",
+          "emitter": "Emissiecapaciteit (W/K)",
+          "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)"
+        }
+      },
+      "remove_room": {
+        "title": "Kamer verwijderen",
+        "description": "Welke kamer moet weg?",
+        "data": {
+          "room": "Kamer"
+        }
+      },
+      "house": {
+        "title": "Huis-niveau",
+        "description": "Vloerschil, calibratie-prior en zoldersensoren. De huistekening (house_render) wordt gegenereerd uit de kamers + dit.",
+        "data": {
+          "floor_envelope": "Vloerschil naar kruipruimte/grond (W/K)",
+          "calibration": "Calibratie-prior (1.0 = geen correctie)",
+          "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)"
+        }
+      },
+      "sensors": {
+        "title": "Sensoren (optioneel)",
+        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.",
+        "data": {
+          "t_out": "Buitentemperatuursensor",
+          "hp_power": "Vermogenssensor warmtepomp",
+          "price": "Energieprijssensor"
+        }
+      }
+    }
+  }
+}

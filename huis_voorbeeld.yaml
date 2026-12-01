@@ -1,0 +1,191 @@
+# huis.yaml - beschrijving van het huis voor MPC (stap 1 van het generaliseren)
+# Gemaakt door house_discovery uit de verdiepingen, ruimtes en entiteiten in Home Assistant.
+# Dit bestand beslist; een nieuwe scan voegt alleen nieuwe ruimtes toe (nieuw: true) en laat jouw wijzigingen staan.
+#
+# rol:          controlled   = thermostaat, MPC stuurt
+#               uncontrolled = geen thermostaat, MPC voorspelt de temperatuur en rekent ermee voor de buren
+#               (zolder en buiten staan in eigen lijsten; een ruimte weghalen = hier verwijderen of rol: ignore)
+# bekend:       alle ruimtes die een scan heeft gezien; wat je weghaalt komt daardoor niet terug bij een nieuwe scan
+# temperatuur:  de sensor die de kamertemperatuur is (kandidaten staat erbij, beste eerst, met de waarde bij de scan)
+# buren:        kamers die direct warmte uitwisselen (wand, vloer of plafond); één kant noemen is genoeg, het model
+#               maakt de koppeling in beide richtingen
+# oppervlak_m2: optioneel; bepaalt de breedte in de huistekening en de startwaarden van de fit
+# controleer / let_op: punten om na te kijken; haal ze weg als het klopt
+
+versie: 1
+gescand: 2026-11-24T22:44
+verdiepingen:
+- id: ground_level
+  naam: ground level
+  niveau: 0
+- id: first
+  naam: first
+  niveau: 1
+- id: second_floor
+  naam: second floor
+  niveau: 2
+kamers:
+- id: top_floor_office
+  naam: office resident
+  area: top_floor_office_2
+  verdieping: second_floor
+  rol: uncontrolled
+  temperatuur: sensor.attic_temperature
+  vocht: sensor.attic_humidity
+  co2: sensor.top_floor_office_co2_value
+  oppervlak_m2: null
+  buren:
+  - guest
+  - bedroom
+  kandidaten:
+  - sensor.attic_temperature (18.7)
+  - sensor.air_quality_oj_temperature (21.0)
+  - sensor.top_floor_office_temperature (17.1875)
+  - sensor.top_floor_office_co2_temperature (20.0)
+  - sensor.top_floor_office_aht_temperature (20.2891368865967)
+- id: bathroom
+  naam: Bathroom
+  area: top_floor_office
+  verdieping: first
+  rol: uncontrolled
+  temperatuur: sensor.guest_room_bathroom_temperature
+  vocht: sensor.guest_room_bathroom_humidity
+  oppervlak_m2: null
+  buren:
+  - guest
+  - kitchen
+  kandidaten:
+  - sensor.guest_room_bathroom_temperature (20.1949996948242)
+- id: bedroom
+  naam: Slaapkamer
+  area: bedroom
+  verdieping: first
+  rol: controlled
+  climate: climate.bedroom
+  temperatuur: sensor.bedroom_thermostat_temperature_temperature
+  vocht: sensor.bedroom_thermostat_temperature_humidity
+  co2: sensor.bedroom_mh_z19_co2_value
+  klep: switch.shellyplus1pm_demo0001_switch_0
+  oppervlak_m2: null
+  buren:
+  - study
+  - guest
+  - living
+  - top_floor_office
+  kandidaten:
+  - sensor.bedroom_thermostat_temperature_temperature (21.2)
+  - sensor.air_quality_temperature (21.0)
+  - sensor.bedroom_mh_z19_temperature (30.0)
+  - sensor.bedroom_aht_temperature (35.8715057373047)
+- id: guest
+  naam: Logeerkamer
+  area: guest_room
+  verdieping: first
+  rol: controlled
+  climate: climate.guest_room
+  temperatuur: sensor.office_thermostat_temperature_temperature
+  vocht: sensor.office_thermostat_temperature_humidity
+  co2: sensor.guest_room_co2_value_2
+  oppervlak_m2: null
+  buren:
+  - bedroom
+  - study
+  - living
+  - top_floor_office
+  kandidaten:
+  - sensor.office_thermostat_temperature_temperature (21.3)
+- id: study
+  naam: Study
+  area: office_study
+  verdieping: first
+  rol: controlled
+  climate: climate.study
+  temperatuur: sensor.room_temperature_2
+  vocht: sensor.room_humidity_2
+  co2: sensor.office_mh_z19_co2_value
+  klep: switch.study_radiator_switch_0
+  oppervlak_m2: null
+  buren:
+  - bedroom
+  - guest
+  kandidaten:
+  - sensor.room_temperature_2 (21.1)
+  - sensor.office_mh_z19_temperature (25.0)
+  - sensor.office_aht_temperature (40.6513214111328)
+- id: kitchen
+  naam: Keuken
+  area: kitchen
+  verdieping: ground_level
+  rol: controlled
+  climate: climate.kitchen
+  temperatuur: sensor.kitchen_kitchen_thermostat_temperature_temperature
+  vocht: sensor.kitchen_kitchen_thermostat_temperature_humidity
+  klep: switch.kitchen_radiator
+  oppervlak_m2: null
+  buren:
+  - living
+  - bathroom
+  - guest
+  kandidaten:
+  - sensor.kitchen_kitchen_thermostat_temperature_temperature (21.2)
+  - sensor.kitchen_aht_temperature (18.3857345581055)
+- id: living
+  naam: Woonkamer
+  area: living_room
+  verdieping: ground_level
+  rol: controlled
+  climate: climate.livingroom
+  temperatuur: sensor.room_temperature
+  vocht: sensor.room_humidity
+  co2: sensor.living_room_co2_value
+  klep: switch.shellyplus1pm_demo0002_switch_0
+  zonwering:
+  - cover.blinds_cover
+  oppervlak_m2: null
+  buren:
+  - kitchen
+  - bedroom
+  kandidaten:
+  - sensor.room_temperature (22.0)
+  - sensor.living_room_co2_temperature (unavailable)
+  - sensor.living_room_aht_temperature (unavailable)
+buiten:
+- area: front_door
+  naam: Front door
+  temperatuur: []
+- area: garden
+  naam: garden
+  temperatuur:
+  - sensor.temperature
+- area: shed
+  naam: shed
+  temperatuur:
+  - sensor.outdoor_temperature
+  - sensor.shed_temperature
+- area: bbq
+  naam: bbq
+  temperatuur: []
+overgeslagen:
+- area: meter
+  naam: meter
+  reden: technische ruimte
+- area: heating
+  naam: Heating
+  reden: technische ruimte (o.a. climate.heat_pump)
+opmerkingen:
+- 'meter: sensor.corridor_temperature hangt hier, maar de engine gebruikt hem als zoldersensor'
+bekend:
+- bbq
+- bedroom
+- corridor_attic
+- front_door
+- garden
+- guest_room
+- heating
+- kitchen
+- living_room
+- meter
+- top_floor_office
+- top_floor_office_2
+- office_study
+- shed

@@ -1,0 +1,119 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HeatMind (MoPreCont)",
+        "description": "Shadow-mode setup next to (or instead of) the AppDaemon MPC. Nothing is written to the heating until you turn on the marker switch.",
+        "data": {
+          "name": "Name"
+        }
+      },
+      "rooms_menu": {
+        "title": "Rooms",
+        "description": "Add the rooms of your house one by one (repeatable). The house picture is generated from this list.",
+        "menu_options": {
+          "add_room": "Add / edit a room",
+          "finish_rooms": "Done with rooms, continue"
+        }
+      },
+      "room": {
+        "title": "Room",
+        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom).",
+        "data": {
+          "name": "Room name",
+          "floor": "Floor",
+          "controlled": "Controlled (has thermostat)",
+          "climate": "Climate entity (thermostat)",
+          "sensor": "Temperature sensor",
+          "envelope": "Envelope loss (W/K to outdoors)",
+          "solar": "Solar gain share (0-1)",
+          "internal": "Internal gain share (0-1)",
+          "emitter": "Emitter capacity (W/K)",
+          "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)"
+        }
+      },
+      "house": {
+        "title": "House level",
+        "description": "Ground-floor envelope, calibration prior and attic sensors. The house picture (house_render) is generated from the rooms + this.",
+        "data": {
+          "floor_envelope": "Floor envelope to crawl space/ground (W/K)",
+          "calibration": "Calibration prior (1.0 = no correction)",
+          "attic": "Attic temperature sensors (empty = roof sees outdoor air)"
+        }
+      },
+      "sensors": {
+        "title": "Sensors (optional)",
+        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.",
+        "data": {
+          "t_out": "Outdoor temperature sensor",
+          "hp_power": "Heat-pump power sensor",
+          "price": "Energy price sensor"
+        }
+      }
+    },
+    "error": {},
+    "abort": {
+      "already_configured": "An integration with this name already exists."
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Refresh",
+      "description": "Force a refresh of the shadow-mode snapshot of all Home Heating MPC entries."
+    }
+  },
+  "options": {
+    "step": {
+      "rooms_menu": {
+        "title": "Rooms",
+        "description": "Edit the rooms of your house (the house picture is generated from this list).",
+        "menu_options": {
+          "add_room": "Add / edit a room",
+          "remove_room": "Remove a room",
+          "finish_rooms": "Done with rooms, continue"
+        }
+      },
+      "room": {
+        "title": "Room",
+        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom).",
+        "data": {
+          "name": "Room name",
+          "floor": "Floor",
+          "controlled": "Controlled (has thermostat)",
+          "climate": "Climate entity (thermostat)",
+          "sensor": "Temperature sensor",
+          "envelope": "Envelope loss (W/K to outdoors)",
+          "solar": "Solar gain share (0-1)",
+          "internal": "Internal gain share (0-1)",
+          "emitter": "Emitter capacity (W/K)",
+          "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)"
+        }
+      },
+      "remove_room": {
+        "title": "Remove room",
+        "description": "Which room should be removed?",
+        "data": {
+          "room": "Room"
+        }
+      },
+      "house": {
+        "title": "House level",
+        "description": "Ground-floor envelope, calibration prior and attic sensors. The house picture (house_render) is generated from the rooms + this.",
+        "data": {
+          "floor_envelope": "Floor envelope to crawl space/ground (W/K)",
+          "calibration": "Calibration prior (1.0 = no correction)",
+          "attic": "Attic temperature sensors (empty = roof sees outdoor air)"
+        }
+      },
+      "sensors": {
+        "title": "Sensors (optional)",
+        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.",
+        "data": {
+          "t_out": "Outdoor temperature sensor",
+          "hp_power": "Heat-pump power sensor",
+          "price": "Energy price sensor"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+name: Package
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bepaal de tag voor de release
+        id: tag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build mpc_verwarming.zip
+        run: |
+          mkdir -p dist/mpc
+          git archive "$GITHUB_SHA" -- . ':(exclude).github' | tar -x -C dist/mpc
+          (cd dist && zip -qr mpc_verwarming.zip mpc)
+
+      - name: Attach to the GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: ${{ steps.tag.outputs.tag == 'latest' && 'Latest build' || steps.tag.outputs.tag }}
+          files: dist/mpc_verwarming.zip

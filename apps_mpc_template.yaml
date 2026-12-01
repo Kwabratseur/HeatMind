@@ -1,0 +1,270 @@
+# =====================================================================================================
+# MPC voor de verwarming — volledige configuratie voor een nieuw huis
+#
+# Zet dit blok in apps.yaml (AppDaemon) en vervang de entiteiten door die van jouw installatie.
+# Heb je iets niet? Zet het op null. De engine bepaalt zelf het niveau (0–4) en zet functies aan of uit.
+# Begin klein (alleen niveau 0), kijk op het tabblad "Gezondheid" wat er ontbreekt, en vul aan.
+#
+#   Niveau 0  zones + t_out                                 → RC-model, voorverwarmen, afkoeltijd
+#   Niveau 1  + hp_power                                    → kostenbewust voorverwarmen
+#   Niveau 2  + 2 of meer zones met hvac_action             → gekoppeld netwerk per kamer
+#   Niveau 3  + hp_capacity_kw, hp_outlet, hp_compressor,   → stooklijn/COP-fit, tapwater,
+#               supply_setpoint                               aanvoertemperatuur sturen
+#   Niveau 4  + ventilation, solar_gain, internal_gains,    → volledig model incl. eilandbedrijf
+#               price (met forecast-attribuut)
+#
+# Let op: alles wat je hier weglaat valt terug op de standaardwaarden in mpc_engine.py (het voorbeeldhuis).
+# Zet daarom elke sleutel uit dit bestand expliciet, ook als de waarde null is.
+# =====================================================================================================
+mpc_engine:
+  module: mpc_engine
+  class: MPCEngine
+
+  # ---------------------------------------------------------------- niveau 0: gebouw en thermostaten
+  # Per zone verplicht: id (kort, uniek), name, climate. De rest zijn startwaarden voor de fit:
+  #   floor      0 = begane grond, 1 = verdieping, ...   (bovenste verdieping grenst aan zolder/dak)
+  #   envelope   U·A naar buiten in W/K (gevel + ramen), uit een energielabel of ruwe schatting
+  #   emitter    afgiftevermogen radiator/convector in W/K (≈ vermogen bij ΔT50 / 50)
+  #   solar      aandeel van de zonnewinst door ramen (wordt genormaliseerd)
+  #   internal   aandeel van interne warmte (apparaten, mensen)
+  #   neighbours zones die via deuren/binnenwanden warmte uitwisselen
+  # Makkelijker: laat de app house_discovery huis.yaml maken uit je HA-ruimtes en kijk dat na. Staat huis.yaml er,
+  # dan komen kamers, buren, verdiepingen, zolder en ongestuurde kamers (alleen een temperatuursensor) daaruit;
+  # de waarden hieronder zijn dan alleen startwaarden voor kamers met dezelfde id.
+  # house_file: huis.yaml
+  zones:
+    - {id: woon,  name: Woonkamer,  climate: climate.woonkamer,  floor: 0, envelope: 25, emitter: 90, solar: 0.4, internal: 0.4, neighbours: [keuken]}
+    - {id: keuken, name: Keuken,    climate: climate.keuken,     floor: 0, envelope: 12, emitter: 50, solar: 0.2, internal: 0.3}
+    - {id: slaap, name: Slaapkamer, climate: climate.slaapkamer, floor: 1, envelope: 15, emitter: 45, solar: 0.4, internal: 0.3}
+  floor_envelope: 15          # W/K begane-grondvloer naar kruipruimte/bodem (incl. reductiefactor)
+  calibration: 1.4            # verwachte verhouding werkelijkheid / labelwaarden (1.0–1.6)
+  h_reference: null           # gemeten warmteverliescoëfficiënt in W/K, als je die hebt (sterk aanbevolen)
+  floor_area: 100             # m² gebruiksoppervlak (voor kentallen per m²)
+  elements: {wall_rc: null, roof_rc: null, floor_rc: null, window_u: null}   # opgegeven schilwaarden (label)
+  heat_nominal_w: 6000        # alleen niveau 0: vermogen als een thermostaat om warmte vraagt
+
+  t_out: sensor.buitentemperatuur
+  t_out_fallback: null        # tweede buitensensor (bijv. van de warmtepomp)
+  weather_forecast: sensor.mpc_weather_hourly   # template-sensor uit configuration_mpc.yaml
+  t_attic: []                 # zoldertemperatuur(en); leeg = geschat uit binnen en buiten
+
+  toggle: input_boolean.mpc_active              # schakelaar schaduwmodus / MPC stuurt
+  master: null                # thermostaat die de warmtepomp vrijgeeft (bijv. master thermostat), anders null
+  master_offset: 0.5
+
+  # ---------------------------------------------------------------- niveau 1: elektrisch vermogen
+  hp_power: sensor.warmtepomp_vermogen          # W
+
+  # ---------------------------------------------------------------- niveau 3: warmtepomp-interne data
+  hp_capacity_kw: null        # thermisch vermogen in kW
+  hp_outlet: null             # aanvoertemperatuur
+  hp_compressor: null         # compressorfrequentie (Hz, > 5 = draaiend) of -vermogen (W, > 300 = draaiend); drempel volgt de eenheid
+  supply_setpoint: null       # number-entiteit van het aanvoer-setpoint (wordt geschreven)
+  supply_readback: []         # entiteiten om het setpoint te lezen (eerste beschikbare telt)
+  supply_limits: [28, 50]
+  wake_entity: null           # alleen voor integraties die na een herstart wakker gemaakt moeten worden
+  wake_in_shadow: false
+
+  dhw_tank: null              # boilertemperatuur: tapwater = boiler stijgt sneller dan dhw_threshold
+  dhw_threshold: 5.0          # °C/u
+  dhw_derivative: null
+  dhw: null                   # binaire sensor 'tapwater', alleen als reserve
+
+  # ---------------------------------------------------------------- niveau 4: ventilatie, winsten, prijs
+  ventilation: null           # ventilatiedebiet in m³/h
+  ventilation_fan: null       # fan-entiteit (alleen voor de overzichtskaart)
+  solar_gain: null            # zonnewinst door ramen in W
+  solcast_now: null           # actuele PV-schatting (om zonnewinst aan de PV-verwachting te koppelen)
+  solcast_days: []            # sensoren met detailedForecast: vandaag, morgen en (voor de 7-daagse band) dag 3 t/m 7
+  internal_gains: []          # interne winst in W (apparaten, mensen)
+  appliance_links: sensor.mpc_appliance_links   # fase 3: geaccepteerde koppelingen als per-zone
+                              # warmtegift/koellast in watt (koelend = negatief); null = uit
+  price: null                 # prijssensor met forecast-attribuut [{time, value}], bijv. HAEO
+  price_fallback: null        # sensor met alleen de huidige prijs
+
+  # ---------------------------------------------------------------- overzicht en eilandbedrijf
+  ev_power: null
+  ev_plan: null
+  ev_soc: null
+  battery_soc: null
+  battery_capacity_kwh: 0
+  battery_reserve: 0.10
+  essential_load_w: 300
+  survival_temp: 17.0
+  survival_supply: 35.0
+
+  # ------------------------------------------------- 7-daagse vooruitblik: extra planning (zie LEESMIJ)
+  # koufront-lookahead naar het 36 u-plan: bij een voorspelde koufront rekent het plan verder vooruit
+  # snap_delta_k: 4.0            # K kouder dan nu (p10) binnen het venster = koufront
+  # snap_window_h: [24, 120]     # zo ver vooruit kijkt de vooruitblik (uren)
+  # snap_boost: 1.5              # extra gewicht voor warmte in het huis aan het eind van de horizon
+  # snap_horizon_h: 72           # planhorizon tijdens een koufront (normaal 36 u)
+  # ev_max_w: 7400               # max laadvermogen voor de aanbevolen EV-vensters
+  # ev_daily_kwh: 0              # dagenergie als HAEO geen plan heeft (0 = geen vensters)
+  # ev_heat_penalty: 0.02        # € per kW warmtepomp-p90 in de vensterscore
+  # dhw_shift: true              # tapwater in de vooruitblik naar goedkoopste uren verschuiven
+  # dhw_max_w: 3000              # max tapwatervermogen per kwartier daarbij
+  # battery_max_w: 5000          # omvormerlimiet voor het 7-daagse batterijplan
+  # comfort_alert_margin: 1.0    # K onder setpoint in de p10-band = comfortrisico-melding
+  # attr_members: 6              # varianten per onzekere bron voor de band-attributie
+
+# ---------------------------------------------------------------- prijsbewuste boilertemperatuur (tapwater)
+# Laadt de boiler heet in de goedkoopste uren van de komende dag en houdt hem lager in de dure uren.
+# Werkt zonder dit blok (standaardwaarden in mpc_price.py, DHW_DEFAULTS); boiler: null zet het uit.
+# Na een grote tapwatervraag (douche: de boiler zakt binnen een uur 10 K of meer onderuit) geldt een
+# comfortvloer: het setpoint blijft minimaal comfort_floor_c tot comfort_after_h uur na de vraag, zodat
+# de volgende douche (bijna) altijd warm genoeg water aantreft. Goedkope uren mogen altijd warmer.
+# boiler:
+#   entity: number.warmtepomp_hot_water_temperature   # het boilersetpoint dat geschreven wordt
+#   toggle: input_boolean.mpc_boiler_actief             # aan (én MPC actief) = schrijven, anders alleen advies
+#   min: 45                  # en max: 60; banden en very_cheap zie mpc_price.py
+#   comfort_floor_c: 50      # °C minimum na een grote tapwatervraag
+#   comfort_after_h: 2.0     # uur: hoe lang dat minimum geldt
+#   comfort_drop_k: 10       # K tankdaling binnen comfort_watch_h die telt als grote vraag
+#   comfort_watch_h: 1.0     # uur: zo ver achteruit wordt gekeken
+
+  # ---------------------------------------------------------------- gedrag en veiligheid
+  fit_days: 10
+  fit_time: "03:20:00"
+  override_hours: 3           # handmatige wijziging: zo lang blijft MPC van die zone af
+  hold_hours: 2               # schaduwmodus: huidige setpoints gelden de eerste 2 uur
+  refit_rmse: 0.6
+  fallback_rmse: 1.2
+  fallback_cold: 1.0
+  min_quality_rmse: 0.8
+  weights: {}                 # losse gewichten vastzetten, bijv. {w_under: 6.0}; anders volgt alles het profiel
+
+  # ---------------------------------------------------------------- doelen (helpers uit configuration_mpc.yaml)
+  # Ontbreekt een helper, dan geldt het profiel Balans. Andere namen? Geef ze hier op.
+  criteria: {}
+  #  profile: input_select.mpc_profiel
+  #  air: input_select.mpc_luchtkwaliteit
+  #  comfort_class: input_select.mpc_comfortklasse
+  #  night: input_boolean.mpc_nachtverlaging
+  #  night_start: input_datetime.mpc_nacht_start
+  #  night_end: input_datetime.mpc_nacht_eind
+  #  night_min: input_number.mpc_nacht_min
+  export_price: 0.05          # €/kWh of een sensor; alleen voor het profiel Zon
+  base_load_w: 400            # huisverbruik dat PV eerst dekt
+
+  # ---------------------------------------------------------------- ventilatie als actuator (null = niet sturen)
+  fan:
+    entity: null              # fan-entiteit met set_percentage
+    toggle: input_boolean.mpc_ventilatie_actief
+    levels: [20, 35, 50, 75, 100]
+    power_w: 40               # ventilatorvermogen bij 100 %
+    qv_per_pct: null          # m³/h per %; null = fitten uit historie (ventilation hierboven nodig)
+    co2: null                 # CO2-sensor die de huislucht ziet (afzuiging of woonkamer)
+    co2_guard: []             # kamersensoren: boven co2_guard_ppm direct 100 %
+    co2_guard_ppm: 1200
+    rh_guard: null            # badkamer-RH min binnen-RH (%), boven rh_guard_delta direct 100 %
+    rh_guard_delta: 10
+    override_minutes: 60
+    volume: 250               # m³ binnenvolume
+    infiltration: 45          # m³/h
+
+  # ---------------------------------------------------------------- zonwering als actuator (null = niet sturen)
+  blinds:
+    entity: null              # cover met set_cover_position (100 = open)
+    toggle: input_boolean.mpc_zonwering_actief
+    zone: null                # id van de zone achter de zonwering
+    levels: [0, 25, 50, 75, 100]   # standen op een warme dag (op een koude dag alleen open/dicht)
+    fc_closed: 0.65           # binnenzonwering 0,65; buitenzonwering ±0,2
+    dH_closed: 0.0            # binnenzonwering isoleert nauwelijks
+    min_day: 100              # overdag open, behalve op een warme dag
+    shade_tout: 15            # warme dag: verwacht maximum buiten boven deze waarde
+    min_move_minutes: 60      # overdag hoogstens eens per zoveel minuten bewegen
+    night_closed: true        # 's nachts dicht (privacy)
+    override_hours: 4
+  # zones kunnen ook een eigen nachtgrens krijgen: {id: slaap, ..., night_min: 16}
+
+  # ---------------------------------------------------------------- zomer en koelen (null = nooit koelen)
+  # Robuuste seizoenschakelaar: weekloop (trm) van de daggemiddelde buitentemperatuur met hysteresis
+  # (aan 18 / uit 15 °C, beide 12 u bevestigd) én een kalendervenster: daarbuiten wordt nooit gekoeld.
+  # In de zomer pauzeert de verwarming; koelen is alleen niet-condenserend: aanvoer = binnendauwpunt
+  # + dew_margin_k, geklemd 12-20 °C. Dauwpunt te hoog → geblokkeerd (en draaiend: meteen gestopt).
+  # Handstanden (input_select.mpc_cv_modus: Auto/Verwarmen/Koelen/Uit) en sub-dauwpuntkoeling
+  # (input_boolean.mpc_koelen_onder_dauwpunt, evt. met fans-interlock) overschrijven dat; de
+  # work-mode select is de primaire schakelaar van de warmtepomp (climate is fallback).
+  cooling:
+    climate: null             # climate-entiteit met hvac_mode heat/cool/off (fallback)
+    work_mode: null           # select-entiteit met de werkmodus (primair)
+    work_heat: null           # bijv. Hot Water + Heating; work_off bijv. Hot Water (alleen tapwater)
+    work_cool: null           # bijv. Hot Water + Cooling
+    work_off: null
+    setpoint: null            # number met de koel-aanvoersetpoint
+    t_indoor: null            # binnentemperatuur (huisgemiddelde) voor het dauwpunt
+    rh_indoor: null           # binnenvocht (%) voor het dauwpunt
+    dew_margin_k: 3.0
+    supply_min: 12.0
+    supply_max: 20.0
+    sub_dew_floor: 12.0       # sub-dauwpunt: aanvoer volgt de vraag tot hier
+    fans: null                # convector-ventilatoren (switch of vermogenssensor), optioneel
+    fans_min_w: 5.0
+    cv_modus: null            # input_select.mpc_cv_modus (Auto / Verwarmen / Koelen / Uit)
+    sub_dew_helper: null      # input_boolean.mpc_koelen_onder_dauwpunt
+    summer_trm_on: 18.0
+    summer_trm_off: 15.0
+    persist_h: 12.0
+    months: [5, 6, 7, 8, 9]
+
+  state_dir: /homeassistant/mpc
+  json_path: /homeassistant/www/house/mpc.json
+
+# Eén-klik GitHub-update (knop input_button.mpc_update): haalt de nieuwste versie binnen via
+# pull_mpc.sh en installeert die met update_mpc.sh (--yes: geen vragen, huis.yaml blijft staan).
+# Draait ín de AppDaemon-container, die zowel de HA-config (/homeassistant) als de eigen
+# apps-map (/config/apps) ziet; alle output staat in de AppDaemon-log.
+mpc_updater:
+  module: mpc_updater
+  class: Updater
+  # optioneel overschrijven: button, script, ha_dir, apps_dir, timeout (zie mpc_updater.py)
+
+# Heat flows (house overview + MPC inputs): publishes sensor.hf_* every minute. Zone temperatures
+# fall back per zone, so one dead sensor (or a dead template platform) does not stop the model:
+#   1. the room temperature sensor (template: reference sensor, or the wall-box model itself),
+#   2. the room's reference sensor (thermostat / Zigbee sensor),
+#   3. the fitted wall-box model  T_room = a + b·T_box + c·T_out  (refit against the reference
+#      sensor on a few days of 5-minute statistics; test RMSE 0.5-1.1 K per room).
+# The first tier with a value wins; within a tier the mean is taken. The source used per zone is
+# published in the temperature_source attribute of sensor.hf_loss_<zone>, in heatflows.json
+# (t_sources) and in the log whenever it changes. Accuracy-loss feedback: sensor.hf_data_quality
+# ("ok" / "fallback" / "wall model", estimated extra error in W per zone) plus one persistent
+# notification in the HA sidebar while any zone runs below its primary tier (cleared on recovery).
+# Without this block the built-in chains from
+# heat_flows.py apply; most people without wall-box sensors only need tiers 1 and 2.
+# heat_flows:
+#   module: heat_flows
+#   class: HeatFlows
+#   temps:                      # zone -> ordered tiers; each tier a list of entity ids (averaged)
+#     living_room:
+#       - [sensor.living_room_air_temperature]
+#       - [sensor.living_room_thermostat_current_temperature]
+#   wall_model:                 # zone -> [box_entity, a, b, c]; omit a zone to disable its wall model
+#     kitchen: [sensor.kitchen_wall_box_temperature, 19.457, 0.0902, -0.0604]
+
+
+# Appliance learning mode (separate learning mode, 29-11-2026): automatically watches all
+# electrical appliances and learns which room each one warms (on/off contrast of the room
+# temperature excess vs the house mean, night window first, t-test, warming direction only).
+# The user accepts or rejects proposals with an HA event "mpc_corr":
+#   {"cmd": "accept", "appliance": "apollo", "zone": "attic"}   (or reject / reset / scan / list)
+# Accepted pairs publish live per-zone electricity gains: sensor.hf_gain_electric_<zone>
+# (EMA tau=1 h) + sensor.mpc_appliance_correlations; new proposals give one persistent
+# notification. Discovery finds power sensors by itself; add or rename in apps.yaml.
+# Phase 3 (30-11-2026): accepted links also publish live on sensor.mpc_appliance_links
+# (kind, direction, delta_k, watts, on/off) and the MPC engine turns them into a per-zone
+# heat input in watts via the model's DC-gain (cooling appliances = negative internal gain;
+# power-link watts are subtracted from the house-total internal gains, no double counting).
+# A fan entity enables the fan-band analysis: per band (default 20/35/50/75/100 %) the
+# room-temperature-excess contrast against the lowest band, night window first, Welch t-test.
+mpc_appliances:
+  module: mpc_appliances
+  class: ApplianceLearning
+  # discover: true
+  # appliances:
+  #   apollo: sensor.apollo_electricity_power
+  # zones:
+  #   living: sensor.livingroom_air_temperature
+  # fan: fan.your_ventilation_fan        # fan.* (percentage attribute) or a 0-100 % sensor
+  # fan_bands: [20, 35, 50, 75, 100]    # bands of the analysis; lowest band = reference

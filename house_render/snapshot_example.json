@@ -1,0 +1,83 @@
+{
+ "tijd": "2026-11-26 21:43",
+ "T": {
+  "living": 22.6,
+  "kitchen": 21.4,
+  "bedroom": 21.6,
+  "office": 21.9,
+  "guest": 21.5,
+  "bath": 22.1,
+  "office": 19.3,
+  "zolder": 24.2,
+  "buiten": -2.6
+ },
+ "sp": {
+  "living": 23.6,
+  "kitchen": 22.3,
+  "bedroom": 23.5,
+  "office": 20.9,
+  "guest": 21.8
+ },
+ "rh": {
+  "living": 37.4,
+  "kitchen": 40.2,
+  "bedroom": 39.0,
+  "office": 42.5,
+  "guest": 41.4
+ },
+ "co2": {
+  "bedroom": 1443,
+  "office": 761,
+  "guest": 556,
+  "living": null
+ },
+ "rad": {
+  "living": true,
+  "kitchen": true,
+  "bedroom": true,
+  "office": false,
+  "guest": false
+ },
+ "hf_loss": {
+  "living": 729.0,
+  "kitchen": 592.1,
+  "bedroom": 260.7,
+  "office": 181.1,
+  "bath": 52.7,
+  "guest": 259.4,
+  "attic": 1154.5
+ },
+ "hf": {
+  "vent": 1193.8,
+  "infil": 380.7,
+  "walls": 203.6,
+  "windows": 1430.5,
+  "roof": 933.5,
+  "roofwin": 221.0,
+  "floor": 440.9,
+  "gains": 2826.5,
+  "losses": 4803.9,
+  "storage": -1977.5,
+  "gain_heating": 1792.7,
+  "gain_electric": 875.5,
+  "gain_solar": 2.5,
+  "gain_people": 155.8,
+  "dhw": 6600.0
+ },
+ "zon": {
+  "house": 0.0,
+  "rad": 0.0
+ },
+ "wp": {
+  "p": 2601.0,
+  "hz": 51.0,
+  "tank": 43.0,
+  "outlet": 49.0,
+  "dhw": true
+ },
+ "pv": 0.0,
+ "ev": 10599.0,
+ "vent": 189.1,
+ "prijs": 0.471,
+ "model_x": 1.31
+}
