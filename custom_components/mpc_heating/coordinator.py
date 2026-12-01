@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
+from .house import build_house
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,7 +33,9 @@ class MPCCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self) -> dict:
         data = {"shadow": True, "zones": {}, "sensors": {}}
-        for entity_id in self.entry.data.get("zones", []):
+        zone_entities = [z["climate"] for z in build_house(self.entry.data).get("zones", [])
+                         if z.get("climate")]
+        for entity_id in zone_entities:
             state = self.hass.states.get(entity_id)
             if state is None:
                 data["zones"][entity_id] = None

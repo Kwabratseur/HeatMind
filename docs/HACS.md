@@ -55,31 +55,46 @@ Later (als de HACS-versie echt gaat sturen): state-handover — de HACS-integrat
 
 ## 3. Setup-wizard (config flow)
 
-Geïmplementeerd in `custom_components/mpc_heating/config_flow.py`:
+Geïmplementeerd in `custom_components/mpc_heating/config_flow.py` (fase 2 — per-kamer ontwerp):
 
 1. **Naam** (default "Home Heating MPC", unique-id afleiding, abort bij dubbel).
-2. **Zones**: multi-select van alle `climate.*`-entiteiten — één per geregelde zone (verplicht).
-3. **Sensoren (optioneel)**: buitentemperatuur, warmtepompvermogen, energieprijs (single-select met custom_value, dus ook handmatig in te typen).
+2. **Kamers (menu, herhaalbaar)**: `rooms_menu` → `room` per kamer — naam, verdieping, geregeld?
+   (thermostaat), climate-entiteit, temperatuursensor, priors (envelope/solar/internal/emitter),
+   buren (multi-select van de andere kamers). Opnieuw toevoegen met dezelfde naam = bewerken;
+   kamers zijn vrij toe te voegen/verwijderbaar. De **huistekening wordt hieruit gegenereerd**:
+   `house.py::to_house_yaml()` produceert een huis.yaml-compatibel dict voor `house_render`,
+   `house.py::build_house()` de engine-format (`load_house`-output). Getest in `tests/test_hacs_house.py`.
+3. **Huis-niveau**: vloerschil (W/K), calibratie-prior, zoldersensoren.
+4. **Sensoren (optioneel)**: buitentemperatuur, warmtepompvermogen, energieprijs.
 
 Entry start **altijd in shadow-mode** (marker UIT).
 
 Latere stappen (fase 2/3), in logische volgorde, mirror van de apps.yaml-blokken:
 
-4. master thermostaat + modus (gate/house/follow) en offset;
-5. heatpump: supply setpoint/readback, vermogen, dhw/boiler (incl. `boiler:`-banden);
-6. prijsmodel (entiteit met uurtarieven, fallback, wind), solcast, EV, accu;
-7. gewichten/criteria, panel-helpers, fan/blinds/cooling;
-8. import van bestaande `state.json` (fit/trust) — "wil je verdergaan waar de AppDaemon-versie stopte?"
+5. master thermostaat + modus (gate/house/follow) en offset;
+6. heatpump: supply setpoint/readback, vermogen, dhw/boiler (incl. `boiler:`-banden);
+7. prijsmodel (entiteit met uurtarieven, fallback, wind), solcast, EV, accu;
+8. gewichten/criteria, panel-helpers, fan/blinds/cooling;
+9. import van bestaande `state.json` (fit/trust) — "wil je verdergaan waar de AppDaemon-versie stopte?";
+10. reconfigure/options flow om kamers later te wijzigen zonder de entry opnieuw aan te maken.
 
 Migratie apps.yaml → config entry: mappingtabel in §5.
 
 ## 4. UI
 
-- **Nu**: de bestaande static dashboards onder `/local/house/` blijven leidend (mpc.json + live.json). De HACS-skeleton toont alleen de marker switch met diagnostische attributen (zones/sensoren-snapshot).
-- **Later**: een custom Lovelace-card als aparte HACS **plugin**-repo, geïnspireerd op
-  [heatpump-hydraulic-card](https://github.com/Sturmi77/heatpump-hydraulic-card): card-editor met
-  presets, zone-mapping assistant, en een diagnostiek-sectie (mode, trust, rmse, events,
-  hacs_marker). Data via de integratie (coordinator) of via de bestaande `mpc.json`/`live.json`.
+Zie **[UI-LOVELACE.md](UI-LOVELACE.md)** voor de volledige conversiestudie (inventaris van
+mpc.html/house-pagina's → card-mapping → dual-rendering strategie).
+
+- **Nu**: `www/house/*.html` blijft leidend (dual rendering); `view_mpc_hacs.yaml` is een
+  gemengde native view die alles wat al uit HA-entiteiten leest als gewone cards toont
+  (status/marker, bediening, thermostaten, history-graphs, huistekening als `picture`-card)
+  met de mpc.html-iframe als fallback voor de rich visuals.
+- **Fase 3**: de integratie exponeert mpc.json/live.json als sensor-attributes → native cards
+  nemen alles over.
+- **Custom card** `mpc-heating-card` (aparte HACS **plugin**-repo, geïnspireerd op
+  [heatpump-hydraulic-card](https://github.com/Sturmi77/heatpump-hydraulic-card)): card-editor
+  met presets, per-kamer mapping uit de wizard, diagnostiek (mode, trust, rmse, hacs_marker),
+  network/sankey-weergave. Neemt detail/network/params/learn over van de iframes.
   Card en integratie als aparte HACS-repo's houden de marketplace-route open.
 
 ## 5. Migratie: apps.yaml → config entry (mapping)
