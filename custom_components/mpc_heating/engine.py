@@ -22,14 +22,18 @@ from .const import DOMAIN
 from .house import build_house, effective_config
 
 
-def _num(state) -> float | None:
-    if state is None:
+def _numv(v):
+    if v is None:
         return None
     try:
-        v = float(state.state)
-        return v if np.isfinite(v) else None
+        f = float(v)
+        return f if np.isfinite(f) else None
     except (TypeError, ValueError):
         return None
+
+
+def _num(state):
+    return None if state is None else _numv(state.state)
 
 
 class ShadowEngine:
@@ -44,9 +48,10 @@ class ShadowEngine:
         self.floor_envelope = float(house.get("floor_envelope", 3.0))
         self.calibration = float(house.get("calibration", 1.0))
         self.cfg = cfg
+        # configure the vendored core now: _forecast_inputs sizes Iz with mc.NZ, so the
+        # topology must be set before the first run_cycle (not only inside run_shadow_plan)
+        self._p, self._plant = plan_mod.build_model(self.house, self.floor_envelope, self.calibration)
         self._est = None
-        self._p = None
-        self._plant = None
         self.store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
         self.last_fit = None
         self._track = {"rmse_1h": [], "rmse_1h_n": 0, "holds": {}, "probes": {}, "fitted": False}
@@ -77,17 +82,23 @@ class ShadowEngine:
         temps, names = [], []
         for room in self.house["rooms"]:
             names.append(room["name"])
+            t = None
             ent = room.get("climate") if room.get("controlled") else None
             st = self.hass.states.get(ent) if ent else None
-            if st is None and not room.get("controlled"):
-                sensor = next((u["sensor"] for u in self.house["uncontrolled"] if u["id"] == room["id"]), None)
+            if st is not None:
+                t = _numv(st.attributes.get("current_temperature"))
+            if t is None:
+                sensor = room.get("sensor") or next(
+                    (u["sensor"] for u in self.house["uncontrolled"] if u["id"] == room["id"]), None)
                 st = self.hass.states.get(sensor) if sensor else None
-            temps.append(_num(st) if st is not None else 20.0)
+                t = _num(st) if st is not None else None
+            temps.append(t if t is not None else 20.0)
         sps = []
         for z in self.house["zones"]:
             st = self.hass.states.get(z.get("climate")) if z.get("climate") else None
             sp = st.attributes.get("temperature") if st is not None else None
-            sps.append(float(sp) if sp is not None else 21.0)
+            v = _numv(sp)
+            sps.append(v if v is not None else 21.0)
         return temps, sps, names
 
     def _forecast_inputs(self, n):
@@ -122,8 +133,8 @@ class ShadowEngine:
             self._est, self._p, self._plant = out["est"], out["p"], out["plant"]
             summary = plan_mod.plan_summary(out, names)
             summary.update({"t_out": t_out, "price": price,
-                            "measured": {nm: round(t, 2) for nm, t in zip(names, temps)},
-                            "setpoints": {z["name"]: round(s, 2) for z, s in zip(self.house["zones"], sps)},
+                            "measured": {nm: (round(t, 2) if t is not None else None) for nm, t in zip(names, temps)},
+                            "setpoints": {z["name"]: (round(s, 2) if s is not None else None) for z, s in zip(self.house["zones"], sps)},
                             "fit": self.last_fit})
             self._update_trust(out, temps, sps, names, cfg, summary)
             return summary
