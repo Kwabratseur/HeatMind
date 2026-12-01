@@ -18,8 +18,8 @@ grep '"version"' custom_components/mpc_heating/manifest.json
 git add custom_components/mpc_heating/manifest.json
 git -c commit.gpgsign=false -c user.name="Kwabratseur" -c user.email="Kwabratseur@users.noreply.github.com" \
     commit -q -m "release v$V (manifest version bump)"
-git -c tag.gpgsign=false tag -a "v$V" -m "HeatMind v$V"
-git push origin release
+git push origin release   # push branch FIRST, then tag the pushed HEAD (a tag must never point at a pre-rebase commit)
+git -c tag.gpgsign=false -c user.name="Kwabratseur" -c user.email="Kwabratseur@users.noreply.github.com" tag -a "v$V" -m "HeatMind v$V"
 git push origin "v$V"
 echo "OK: tag v$V gepusht — release.yml bouwt nu de release (mpc_verwarming.zip)."
 echo "HACS -> HeatMind -> Update verschijnt als v$V; daarna HA herstarten."
