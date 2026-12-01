@@ -68,6 +68,25 @@ def test_build_fit_data_rejects_without_outdoor():
     assert hist.build_fit_data(rows, grid, [{"climate": "climate.living"}], []) is None
 
 
+def test_build_fit_data_tolerates_sparse_climate_rows():
+    # live case: Tado-style climate entities only report on change (gaps up to ~8 h in the
+    # recorder). With the old 2 h max_age no 24 h fit segment survived; the fit path carries
+    # samples up to 6 h (FIT_MAX_AGE_S).
+    grid = np.arange(0, 4 * 86400, mc.DT, dtype=float)
+    rows = {"t_out": [(t, str(5 + 5 * np.sin(t / 86400 * 2 * np.pi)), {}) for t in grid[::2]]}
+    for z in ("climate.living", "climate.kitchen"):
+        rows[z] = [(t, "heat", {"current_temperature": 20 + 0.5 * np.sin(t / 43200),
+                                "hvac_action": "heating"})
+                   for t in range(0, 4 * 86400, 3 * 3600)]   # every 3 h, like the real recorder rows
+    data = hist.build_fit_data(rows, grid, [{"climate": "climate.living"}, {"climate": "climate.kitchen"}],
+                               [], t_att_default=10.0)
+    assert data is not None
+    valid = ~np.isnan(data["Tz"][:, :2]).any(axis=1)
+    assert valid.mean() > 0.9, f"sparse climate rows must still cover >90%: {valid.mean():.2f}"
+    starts = mc.make_segments(len(grid) - 1, 4 * 24, 4 * 12, valid)
+    assert len(starts) >= 3, f"24 h fit segments: {len(starts)}"
+
+
 def test_weather_forecast_parsing():
     grid = np.arange(1_000_000, 1_000_000 + 6 * 3600, mc.DT, dtype=float)
     attrs = {"temperature": 8.0, "forecast": [

@@ -19,6 +19,8 @@ except ImportError:  # offline tests
 
 DT = mc.DT
 MAX_AGE_S = 2 * 3600          # a sample older than this no longer counts for a grid point
+FIT_MAX_AGE_S = 6 * 3600      # for fitting: climate entities only report on change (gaps up to ~8 h),
+                              # so 2 h would leave too many NaN rows to form a 24 h fit segment
 
 
 def _to_float(v):
@@ -51,21 +53,24 @@ def build_fit_data(rows_by_entity, grid, zones, uncontrolled, t_att_default=None
     from the valve state (heating/not) times a nominal emitter power; the Kalman disturbance
     absorbs the rest. Returns None when there is too little outdoor data.
     """
-    t_out = series_from_rows(rows_by_entity.get("t_out"), grid)
-    t_att = series_from_rows(rows_by_entity.get("t_att"), grid)
+    t_out = series_from_rows(rows_by_entity.get("t_out"), grid, max_age=FIT_MAX_AGE_S)
+    t_att = series_from_rows(rows_by_entity.get("t_att"), grid, max_age=FIT_MAX_AGE_S)
     if t_att_default is not None:
         t_att = np.where(np.isnan(t_att), t_att_default, t_att)
-    tz_cols = [series_from_rows(rows_by_entity.get(z["climate"]),
-                                grid, mapper=lambda r: (r[2] or {}).get("current_temperature"))
+    tz_cols = [series_from_rows(rows_by_entity.get(z["climate"]), grid,
+                                mapper=lambda r: (r[2] or {}).get("current_temperature"),
+                                max_age=FIT_MAX_AGE_S)
                for z in zones]
-    tz_cols += [series_from_rows(rows_by_entity.get(u.get("sensor")), grid) for u in uncontrolled]
+    tz_cols += [series_from_rows(rows_by_entity.get(u.get("sensor")), grid, max_age=FIT_MAX_AGE_S)
+                for u in uncontrolled]
     if not tz_cols:
         return None
     tz = np.column_stack(tz_cols)
     valve = np.column_stack([
         series_from_rows(rows_by_entity.get(z["climate"]), grid,
                          mapper=lambda r: 1.0 if (r[2] or {}).get("hvac_action") == "heating"
-                         else (0.0 if r[1] != "off" else np.nan))
+                         else (0.0 if r[1] != "off" else np.nan),
+                         max_age=FIT_MAX_AGE_S)
         for z in zones])
     qrad = np.zeros((len(grid), mc.NZ))
     n_c = min(len(zones), mc.NC)
