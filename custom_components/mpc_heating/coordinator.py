@@ -41,6 +41,7 @@ class MPCCoordinator(DataUpdateCoordinator):
             self._loaded = True
         data = {"shadow": True, "zones": {}, "sensors": {}, "plan": None}
         data["plan"] = await self.hass.async_add_executor_job(self.engine.run_cycle)
+        await self.engine.async_save_if_dirty()  # engine ran in a worker thread; save on the loop
         # actuator writes ONLY when the marker switch is on (AppDaemon then sits in shadow)
         data["wrote"] = await async_apply_plan(
             self.hass, self.entry, self.engine.house.get("zones", []), data["plan"],

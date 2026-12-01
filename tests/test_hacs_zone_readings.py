@@ -73,8 +73,10 @@ class FakeStates:
 class FakeHass:
     def __init__(self, table):
         self.states = FakeStates(table)
+        self.tasks = []
 
     def async_create_task(self, coro):
+        self.tasks.append(coro)
         coro.close()
 
 
@@ -140,6 +142,19 @@ def test_run_cycle_no_round_none_crash():
     assert summary["measured"]["Living room"] == 21.3, summary["measured"]
     assert summary["setpoints"]["Living room"] == 21.5, summary["setpoints"]
     assert summary["optimised"] in (True, False)  # baseline mag, crash niet
+
+
+def test_run_cycle_never_touches_event_loop_api():
+    # live bug (v1.0.9): run_cycle runs in an executor thread; calling
+    # hass.async_create_task from there raised RuntimeError and killed the plan
+    import asyncio
+    hass = FakeHass(TABLE)
+    eng = engine.ShadowEngine(hass, FakeEntry(DATA))
+    eng.run_cycle()
+    assert hass.tasks == [], "run_cycle must not call hass.async_create_task from a worker thread"
+    assert eng._dirty, "trust update should mark the store dirty"
+    asyncio.run(eng.async_save_if_dirty())
+    assert not eng._dirty
 
 
 if __name__ == "__main__":

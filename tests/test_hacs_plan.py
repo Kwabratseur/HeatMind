@@ -93,6 +93,14 @@ def test_plan_summary_shape():
     assert s["zones"]["Woonkamer"]["sp_now"] is not None
 
 
+def test_vendored_extend_inputs_keeps_2d_zone_shape():
+    # same regression as tests/test_mpc_core.py: scalar reps in np.tile broke 2-D Iz
+    inp = {"T_o": np.full(96, 5.0), "Iz": np.ones((96, mc.NZ))}
+    e = mc.extend_inputs(inp, 96 * 7)
+    assert e["Iz"].shape == (96 * 7, mc.NZ), e["Iz"].shape
+    assert e["T_o"].shape == (96 * 7,)
+
+
 if __name__ == "__main__":
     for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
         fn()

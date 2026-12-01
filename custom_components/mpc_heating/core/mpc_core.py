@@ -1184,7 +1184,9 @@ def extend_inputs(inp, n):
             continue
         last = v[-day:] if len(v) >= day else v
         reps = int(math.ceil((n - len(v)) / len(last)))
-        out[k] = np.concatenate([v, np.tile(last, reps)])[:n]
+        # 2-D arrays (Iz: n x NZ) must repeat along axis 0 only; a scalar reps would tile
+        # every column (np.tile((96, 7), 4) -> (96, 28)) and break the concatenate
+        out[k] = np.concatenate([v, np.tile(last, (reps,) + (1,) * (v.ndim - 1))])[:n]
     return out
 
 

@@ -58,6 +58,16 @@ def test_simulate_iz_cools_zone_and_costs_heat():
     assert abs(q_extra - 1.0 / dc[1]) < 0.1 * (1.0 / dc[1]), (q_extra, 1.0 / dc[1])
 
 
+def test_extend_inputs_keeps_2d_zone_shape():
+    # live bug: np.tile with a scalar reps tiled the columns of 2-D Iz (96,7) -> (96,28),
+    # breaking mc.autonomy every cycle ("autonomy failed: ... size 7 ... size 28")
+    inp = {"T_o": np.full(96, 5.0), "Iz": np.ones((96, mc.NZ))}
+    e = mc.extend_inputs(inp, 96 * 7)
+    assert e["T_o"].shape == (96 * 7,), e["T_o"].shape
+    assert e["Iz"].shape == (96 * 7, mc.NZ), e["Iz"].shape
+    assert np.allclose(e["Iz"], 1.0)
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):

@@ -55,6 +55,7 @@ class ShadowEngine:
         self.store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
         self.last_fit = None
         self._track = {"rmse_1h": [], "rmse_1h_n": 0, "holds": {}, "probes": {}, "fitted": False}
+        self._dirty = False  # set from the executor thread; saved on the event loop (see coordinator)
 
     async def async_load(self):
         """Load fitted params + trust track from storage (once per setup)."""
@@ -191,7 +192,14 @@ class ShadowEngine:
                 if zones[nm].get("sp_now") is not None:
                     zones[nm]["sp_now"] = round(zones[nm]["sp_now"] + delta, 2)
             summary["probe"] = {"zone": zone_ids[z], "delta_k": delta}
-        self.hass.async_create_task(self._save())
+        # never call hass.async_create_task from here: run_cycle runs in an executor thread
+        self._dirty = True
+
+    async def async_save_if_dirty(self):
+        """Persist track/params on the event loop after a run_cycle (thread-safe handoff)."""
+        if self._dirty:
+            self._dirty = False
+            await self._save()
 
     async def run_fit(self, days=8) -> dict:
         """Fit the building model on recorder history (mc.fit_building) and persist it."""
