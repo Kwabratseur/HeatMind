@@ -101,7 +101,10 @@ master release curve), and a diagnosis report.
 A steady-state component model, updated every minute, per room and per category (walls, windows,
 roof, ventilation, ...): `Q = k·U·A·b·(T_in − T_out)`, calibrated so the whole model matches the
 measured heat-loss coefficient (14-day fit). Publishes `sensor.hf_*` (W, positive = heat leaving the
-zone / flowing upward) and writes `heatflows.json` for the Sankey page. Ventilation from the fan
+zone / flowing upward) and writes `heatflows.json` for the Sankey page. All entity ids it reads are
+configurable via `entities:` in apps.yaml (plus `t_out` for the outdoor temperature, a single entity or
+a list); zones come from `temps:`/`wall_model:` and unknown zone ids fall back to a default envelope.
+Ventilation from the fan
 model, infiltration from the CO2 balance, between floors via the slab. Gains are smoothed
 (compressor cycles, τ = 1 h). Tap water is detected from the boiler temperature rising or the
 outlet running far above the heating setpoint, published separately as `sensor.hf_to_dhw` and kept
