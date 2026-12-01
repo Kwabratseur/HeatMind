@@ -6,6 +6,7 @@ when the marker switch is on (actuators.async_apply_plan, called from the coordi
 The AppDaemon app remains the fallback: its hacs_marker puts it in shadow exactly when this
 integration takes over (docs/HACS.md §1).
 """
+import logging
 import time
 
 import numpy as np
@@ -25,6 +26,8 @@ from . import plan as plan_mod
 from . import trust as trust_mod
 from .const import DOMAIN
 from .house import build_house, effective_config
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _numv(v):
@@ -355,7 +358,10 @@ class ShadowEngine:
         cfg = effective_config(self.entry)
         data = await hist.async_fetch_fit_data(self.hass, cfg, self.house, days=days)
         if data is None:
+            _LOGGER.warning("fit: onvoldoende buitendata (t_out/tz leeg uit recorder)")
             return {"ok": False, "reason": "onvoldoende buitendata"}
+        _LOGGER.info("fit: %d dagen grid, T_o %d/%d samples, Tz kolommen %d",
+                     days, int(np.isfinite(data["T_o"]).sum()), len(data["T_o"]), data["Tz"].shape[1])
         try:
             p_new, sc = mc.fit_building(data, p_init=self._p)
         except ValueError as err:

@@ -63,6 +63,8 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "sensors": data.get("sensors", {}),
             "shadow": self.native_value == "shadow",
             "plan": plan,
+            "fit_result": data.get("fit_result"),
+            "wrote": data.get("wrote"),
         }
 
 

@@ -85,34 +85,49 @@ def build_fit_data(rows_by_entity, grid, zones, uncontrolled, t_att_default=None
 
 # ---------------------------------------------------------------- HA side
 async def async_fetch_rows(hass, entity_ids, start, end):
-    """Fetch state rows per entity from the recorder: {key: [(epoch, state, attributes)]}."""
+    """Fetch state rows per entity from the recorder: {key: [(epoch, state, attributes)]}.
+
+    Uses get_significant_states (one call, stable entity_ids-list API) with
+    significant_changes_only=False so attribute updates of climate entities (the
+    current_temperature we need) are included. Falls back per-entity to
+    state_changes_during_period, whose 4th arg changed from entity_ids=[...] to a
+    singular entity_id='...' in HA 2026.x (a positional list crashes with
+    "'list' object has no attribute 'lower'"), picking the keyword by signature.
+    """
     import inspect
 
     from homeassistant.components.recorder import get_instance
-    from homeassistant.components.recorder.history import state_changes_during_period
     from homeassistant.util import dt as dt_util
 
-    # HA 2026.x renamed the 4th arg to a singular entity_id (str); older versions take
-    # entity_ids (list). Passing a list positionally crashes 2026.x with
-    # "'list' object has no attribute 'lower'", so pick the keyword by signature.
-    params = inspect.signature(state_changes_during_period).parameters
+    ids = [e for e in entity_ids if e]
+    s_dt = dt_util.utc_from_timestamp(start)
+    e_dt = dt_util.utc_from_timestamp(end)
 
     def _fetch():
         out = {}
-        for eid in entity_ids:
-            if not eid:
-                continue
-            s_dt = dt_util.utc_from_timestamp(start)
-            e_dt = dt_util.utc_from_timestamp(end)
-            if "entity_ids" in params:
-                res = state_changes_during_period(hass, s_dt, e_dt, entity_ids=[eid])
-            elif "entity_id" in params:
-                res = state_changes_during_period(hass, s_dt, e_dt, entity_id=eid)
-            else:
-                res = state_changes_during_period(hass, s_dt, e_dt, [eid])
-            out[eid] = [(s.last_updated.timestamp(), s.state, dict(s.attributes))
-                        for s in (res.get(eid) or [])]
-        return out
+        try:
+            from homeassistant.components.recorder.history import get_significant_states
+            res = get_significant_states(hass, s_dt, e_dt, entity_ids=ids,
+                                         include_start_time_state=True,
+                                         significant_changes_only=False,
+                                         no_attributes=False)
+            for eid in ids:
+                out[eid] = [(s.last_updated.timestamp(), s.state, dict(s.attributes))
+                            for s in (res.get(eid) or [])]
+            return out
+        except Exception:
+            from homeassistant.components.recorder.history import state_changes_during_period
+            params = inspect.signature(state_changes_during_period).parameters
+            for eid in ids:
+                if "entity_ids" in params:
+                    r = state_changes_during_period(hass, s_dt, e_dt, entity_ids=[eid])
+                elif "entity_id" in params:
+                    r = state_changes_during_period(hass, s_dt, e_dt, entity_id=eid)
+                else:
+                    r = state_changes_during_period(hass, s_dt, e_dt, [eid])
+                out[eid] = [(s.last_updated.timestamp(), s.state, dict(s.attributes))
+                            for s in (r.get(eid) or [])]
+            return out
 
     return await get_instance(hass).async_add_executor_job(_fetch)
 
