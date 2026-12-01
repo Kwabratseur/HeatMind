@@ -1,0 +1,13 @@
+{
+  "domain": "mpc_heating",
+  "name": "Home Heating MPC",
+  "codeowners": ["@Kwabratseur"],
+  "config_flow": true,
+  "documentation": "https://github.com/Kwabratseur/home-heating-mpc",
+  "integration_type": "hub",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Kwabratseur/home-heating-mpc/issues",
+  "loggers": ["mpc_heating"],
+  "requirements": [],
+  "version": "0.1.0"
+}

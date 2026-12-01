@@ -36,6 +36,10 @@ CI draait de volledige testsuite.
 
 ## Fase 1 — HACS (aanbevolen eerste stap naar delen)
 
+**In progress op branch `vibe/hacs-transition-b12d9f` — zie [HACS.md](HACS.md) voor het uitgewerkte plan**
+(hacs.json + custom_components/mpc_heating skeleton + config-flow wizard + coëxistentie-protocol via
+`switch.mpc_heating_active`, zodat de HACS-versie parallel getest kan worden naast de AppDaemon-MPC).
+
 HACS ondersteunt **AppDaemon-apps** als eigen categorie (`appdaemon`). Dat betekent: geen code-rewrite
 nodig, het project wordt als AppDaemon-app distributed.
 

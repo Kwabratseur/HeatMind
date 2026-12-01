@@ -57,6 +57,10 @@ DEFAULTS = {
     "calibration": 1.0,                 # prior: label U·A -> reality (1.0 = no correction)
     "heat_nominal_w": 6000,             # level 0 only: heat output when the thermostat calls for heat
     "toggle": "input_boolean.mpc_active",
+    # marker entity of a parallel HACS integration (custom_components/mpc_heating, switch.mpc_heating_active).
+    # While it is "on", this engine forces shadow mode, so AppDaemon-MPC and the HACS integration never write
+    # at once; empty string disables the check (see docs/HACS.md, coexistence protocol).
+    "hacs_marker": "switch.mpc_heating_active",
     "master": None,                     # a master thermostat that gates the heat pump, e.g. climate.master_thermostat; null = none
     "master_offset": 0.5,
     # gate:   (default) MPC decides whether the heat pump runs: the plan's heat need (which already weighs the ATG
@@ -454,9 +458,20 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         self.log(text)
         self.st.setdefault("events", []).append({"t": int(time.time()), "text": text})
 
+    def hacs_active(self):
+        """True when a parallel HACS integration owns control (its marker entity is "on").
+
+        The marker is ``switch.mpc_heating_active`` of custom_components/mpc_heating; an empty
+        ``hacs_marker`` config disables the check. See docs/HACS.md for the coexistence protocol.
+        """
+        ent = self.cfg.get("hacs_marker")
+        return bool(ent) and self.get_state(ent) == "on"
+
     def mode(self):
-        """Current mode: ``shadow`` (switch off), ``fallback`` or ``active``."""
+        """Current mode: ``shadow`` (switch off or a parallel HACS integration in control), ``fallback`` or ``active``."""
         if self.get_state(self.cfg["toggle"]) != "on":
+            return "shadow"
+        if self.hacs_active():
             return "shadow"
         return "fallback" if self.st.get("fallback") else "active"
 
@@ -1447,6 +1462,14 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         t0 = floor_step(now)
         self.level = mh.detect(self)
         mode = self.mode()
+        hacs = self.hacs_active()
+        prev_hacs = self.st.get("hacs_active")
+        if hacs != prev_hacs:
+            self.st["hacs_active"] = hacs
+            if hacs:
+                self.event(f"HACS-integratie neemt over ({self.cfg.get('hacs_marker')} aan): MPC blijft in shadow-mode")
+            elif prev_hacs:
+                self.event("HACS-integratie niet meer actief: MPC hervat de normale werking")
         self.wake_heat_pump(force=(mode == "active"))
         self.refresh_week()
         m = self.last_interval(t0)
@@ -2627,6 +2650,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             "overrides": [{"zone": k, "value": v["value"], "until": int(v["until"])} for k, v in self.st["overrides"].items()],
             "events": self.st.get("events", [])[-12:],
             "toggle": self.cfg["toggle"],
+            "hacs_marker": {"entity": self.cfg.get("hacs_marker"), "active": self.hacs_active()},
         }
         path = self.cfg["json_path"]
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -2645,6 +2669,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             t0 = lp.get("t0")
             data = {"t": int(now), "generated": datetime.fromtimestamp(now, timezone.utc).isoformat(),
                     "mode": self.mode(),
+                    "hacs_active": self.hacs_active(),
                     "cycle": {"t0": t0, "dt": DT, "next_in_s": None if t0 is None else max(0, int(t0 + DT - now))},
                     "now_values": self.now_values()}
             path = self.cfg.get("live_path")

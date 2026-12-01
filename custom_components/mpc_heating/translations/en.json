@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Home Heating MPC",
+        "description": "Shadow-mode setup next to (or instead of) the AppDaemon MPC. Nothing is written to the heating until you turn on the marker switch.",
+        "data": {
+          "name": "Name"
+        }
+      },
+      "zones": {
+        "title": "Heating zones",
+        "description": "Select the climate entities of the zones the MPC controls (one per zone).",
+        "data": {
+          "zones": "Climate entities (zones)"
+        }
+      },
+      "sensors": {
+        "title": "Sensors (optional)",
+        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.",
+        "data": {
+          "t_out": "Outdoor temperature sensor",
+          "hp_power": "Heat-pump power sensor",
+          "price": "Energy price sensor"
+        }
+      }
+    },
+    "error": {},
+    "abort": {
+      "already_configured": "An integration with this name already exists."
+    }
+  }
+}

@@ -64,6 +64,9 @@ class FS:
     def mode(self):
         return "active"
 
+    def hacs_active(self):
+        return False
+
     def now_values(self):
         return me.MPCEngine.now_values(self)
 

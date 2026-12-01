@@ -159,6 +159,7 @@ Full documentation lives in **[`docs/wiki/`](docs/wiki/Home.md)** (mirrored on t
 - [Configuration reference](docs/wiki/Configuration-reference.md) — every `apps.yaml` key with its default
 - [House description](docs/wiki/House-description.md), [House render](docs/wiki/House-render.md), [Troubleshooting](docs/wiki/Troubleshooting.md)
 - [Roadmap](docs/ROADMAP.md) — must-haves before sharing, then HACS (AppDaemon app) and a full custom-integration path
+- [HACS transition plan](docs/HACS.md) — branch `vibe/hacs-transition-b12d9f`: coexistence with a parallel HACS integration via `switch.mpc_heating_active`, config-flow wizard skeleton in `custom_components/mpc_heating/`
 
 ## Tests
 

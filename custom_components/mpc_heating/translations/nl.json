@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Home Heating MPC",
+        "description": "Shadow-mode instellingen naast (of in plaats van) de AppDaemon-MPC. Er wordt niets naar de verwarming geschreven tot je de marker-schakelaar aanzet.",
+        "data": {
+          "name": "Naam"
+        }
+      },
+      "zones": {
+        "title": "Verwarmingszones",
+        "description": "Kies de climate-entiteiten van de zones die de MPC regelt (één per zone).",
+        "data": {
+          "zones": "Climate-entiteiten (zones)"
+        }
+      },
+      "sensors": {
+        "title": "Sensoren (optioneel)",
+        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.",
+        "data": {
+          "t_out": "Buitentemperatuursensor",
+          "hp_power": "Vermogenssensor warmtepomp",
+          "price": "Energieprijssensor"
+        }
+      }
+    },
+    "error": {},
+    "abort": {
+      "already_configured": "Er bestaat al een integratie met deze naam."
+    }
+  }
+}
