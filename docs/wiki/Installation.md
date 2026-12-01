@@ -117,6 +117,11 @@ gets a (simpler) model:
 
 The Health tab shows your level, what is missing for the next one, and a diagnosis report.
 
+**Tip — snapshot your config before an update:** `python3 tools/export_config.py` prints the
+built-in `DEFAULTS` as an apps.yaml block. Run it against the *old* code (`--engine /path/to/old_mpc_engine.py`)
+before updating to a version whose defaults changed, paste the output into your `apps.yaml`, and your
+installation keeps its own zones/entities instead of inheriting the built-in (demo) defaults.
+
 ## Tests
 
 ```
