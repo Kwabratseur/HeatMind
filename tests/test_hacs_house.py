@@ -77,6 +77,19 @@ def test_to_house_yaml_shape():
     assert y["buiten"][0]["temperatuur"] == ["sensor.outdoor_temperature"]
 
 
+def test_controlled_first_regardless_of_wizard_order():
+    data = {"rooms": [
+        {"name": "Zolder", "floor": 2, "controlled": False, "sensor": "sensor.attic"},
+        {"name": "Woonkamer", "floor": 0, "controlled": True, "climate": "climate.living"},
+        {"name": "Badkamer", "floor": 1, "controlled": False, "sensor": "sensor.bath"},
+    ]}
+    h = house.build_house(data)
+    ctrl = [r["controlled"] for r in h["rooms"]]
+    assert ctrl == [True, False, False], "geregeld eerst, ook als de wizard ze anders invoerde"
+    assert [z["id"] for z in h["zones"]] == ["woonkamer"]
+    assert [u["id"] for u in h["uncontrolled"]] == ["zolder", "badkamer"]
+
+
 def test_empty_rooms_is_valid():
     h = house.build_house({})
     assert h["rooms"] == [] and h["zones"] == [] and h["attic_sensors"] == []

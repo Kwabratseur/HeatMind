@@ -5,6 +5,7 @@
 # v=35: fase 3: koppelingen met richting en live wattage, fan-banden per kamer.
 # v=37: fan-banden als grafiek, leermodus-voortgangslijntje, CV-chips op de overzichtskaart, apparaten per kamer in Detail.
 # v=38: nieuw tabblad Leren (alle leermodi bij elkaar) en Parameters (R/C-tabel, prestatiebullets verplaatst).
+# v=42: type: switch card verwijderd in HA 2026.x -> type: toggle
 # v=39: dynamische horizon in de kengetallen (72 u bij een koufront), sparklines in de Parameters-tabellen.
 # v=40: sparks bij geleerde data en in het Model-blok (validatiefout, Kalman), compactere leermodus-spark, sleutelgetallen met verloop.
 # v=41: near-realtime meetwaarden via live.json (poll 5 s, herteken bij wijziging ~1x/min); boilerkaart toont live tanktemperatuur.

@@ -55,6 +55,8 @@ def build_house(data):
             uncontrolled.append({"id": rid, "name": room["name"], "sensor": r.get("sensor"),
                                  "floor": room["floor"]})
         rooms.append(room)
+    # mpc_core.configure requires controlled zones first — keep the wizard order within each group
+    rooms = [r for r in rooms if r["controlled"]] + [r for r in rooms if not r["controlled"]]
     house = data.get("house") or {}
     return {"rooms": rooms, "zones": zones, "uncontrolled": uncontrolled,
             "attic_sensors": list(house.get("attic") or []), "notes": []}
