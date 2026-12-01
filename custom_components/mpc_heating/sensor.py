@@ -46,15 +46,20 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self) -> dict:
         house = build_house(effective_config(self._entry))
         data = self.coordinator.data or {}
+        plan = data.get("plan") or {}
+        measured = plan.get("measured") or {}
+        layout = [{"name": r["name"], "floor": r["floor"], "controlled": r["controlled"],
+                   "temp": measured.get(r["name"])} for r in house.get("rooms", [])]
         return {
             "marker_entity": "switch.mpc_heating_active",
             "marker_on": self.native_value == "active",
             "rooms": [z["name"] for z in house.get("zones", [])],
             "uncontrolled": [u["name"] for u in house.get("uncontrolled", [])],
+            "layout": layout,
             "zones": data.get("zones", {}),
             "sensors": data.get("sensors", {}),
             "shadow": self.native_value == "shadow",
-            "plan": data.get("plan"),
+            "plan": plan,
         }
 
 
