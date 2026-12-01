@@ -49,7 +49,7 @@ mpc_engine:
   t_attic: []                 # zoldertemperatuur(en); leeg = geschat uit binnen en buiten
 
   toggle: input_boolean.mpc_active              # schakelaar schaduwmodus / MPC stuurt
-  master: null                # thermostaat die de warmtepomp vrijgeeft (bijv. Tado), anders null
+  master: null                # thermostaat die de warmtepomp vrijgeeft (bijv. master thermostat), anders null
   master_offset: 0.5
 
   # ---------------------------------------------------------------- niveau 1: elektrisch vermogen

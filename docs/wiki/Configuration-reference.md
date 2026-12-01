@@ -43,7 +43,7 @@ their meaning and default in the tables below.
 | `calibration` | `1.47` | prior: label U·A -> reality |
 | `heat_nominal_w` | `6000` | level 0 only: heat output when the thermostat calls for heat |
 | `toggle` | `"input_boolean.mpc_active"` |  |
-| `master` | `"climate.tado_home_su1411475456_local_climate"` | set to null if it does not gate the heat pump |
+| `master` | `"climate.master_thermostat"` | set to null if it does not gate the heat pump |
 | `master_offset` | `0.5` |  |
 | `master_mode` | `"gate"` | gate:   (default) MPC decides whether the heat pump runs: the plan's heat need (which already weighs the ATG limits, the comfort band and your preferences) switches the Tado clearly on (above max(Tado, house average) + max(x90, 0.5) + 0.3) or off (1 K under min(Tado, house average)), with hysteresis. Outside active control (shadow, fallback, switch off) the Tado gets the house temperature as below. house:  the Tado is the house thermostat it always was: its temperature is calibrated to the house average (House thermostat automation) and its setpoint becomes the planned house temperature (mean of the planned zone setpoints, corrected by the learned release threshold). Pre-heating raises it; otherwise the Tado's own switching stops the heat pump when the house is warm enough. follow: Tado setpoint = highest zone setpoint + offset (once its release curve is learned: just enough above its own temperature to release, but never above that cap) gate:   as follow while the plan needs heat, otherwise 1 K under the Tado's own temperature, so the heat pump stops (no buffer losses and no passive emission of the convectors) |
 | `master_ref` | `"sensor.average_house_temperature"` | fresh house average (the Tado reading arrives only at polls) |
@@ -57,43 +57,43 @@ their meaning and default in the tables below.
 | `master_lower_k` | `0.3` |  |
 | `master_override_hours` | `3` | Tado set by someone else: MPC leaves it alone this long |
 | `master_house_offset` | `0.0` | house mode: extra K on the planned house temperature              # lower the Tado only when at least this much lower (and an hour after the last write) |
-| `supply_setpoint` | `"number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint"` | the real heating setpoint; it goes unavailable after a restart until the tuya-local value below is changed once |
-| `supply_readback` | `["number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint",
+| `supply_setpoint` | `"number.heat_pump_heating_setpoint"` | the real heating setpoint; it goes unavailable after a restart until the heat-pump-local value below is changed once |
+| `supply_readback` | `["number.heat_pump_heating_setpoint",
                        …` |  |
-| `wake_entity` | `"number.tuya_heat_pump_local_d0xizu_heating_temperature"` |  |
+| `wake_entity` | `"number.heat_pump_heating_temperature"` |  |
 | `wake_in_shadow` | `True` | also wake the integration in shadow mode (setpoint +1 K for 30 s, then restored) |
 | `h_reference` | `190.0` | W/K, measured heat-loss coefficient incl. ventilation (heat_flows.py) |
 | `floor_area` | `105` | m² gebruiksoppervlak, voor kentallen per m² |
 | `elements` | `{"wall_rc": 6.34, "roof_rc": 3.0, "floor_rc": 8.6, "window_u": 2.9}` | opgegeven schilwaarden (energielabel/blad); het model rekent er een effectieve waarde uit terug |
 | `supply_limits` | `[28, 50]` |  |
-| `supply_baseline` | `"sensor.boiler_setpoint"` | your weather-compensated supply setpoint = what "normal" would do |
-| `t_out` | `"sensor.garden_temperature"` |  |
-| `t_out_fallback` | `"sensor.tuya_heat_pump_local_d0xizu_ambient_temperature"` |  |
-| `t_attic` | `["sensor.sonoff_snzb_02d_temperature_3", "sensor.ruuvitag_92a2_temperature"]` |  |
+| `supply_baseline` | `"sensor.supply_setpoint_baseline"` | your weather-compensated supply setpoint = what "normal" would do |
+| `t_out` | `"sensor.outdoor_temperature"` |  |
+| `t_out_fallback` | `"sensor.heat_pump_ambient_temperature"` |  |
+| `t_attic` | `["sensor.attic_temperature", "sensor.corridor_temperature"]` |  |
 | `house_file` | `"huis.yaml"` | house description written by house_discovery (relative to this file, or an absolute path). When it exists, rooms, neighbours, floors, the attic and the uncontrolled rooms come from there instead of zones/t_attic; null = always use zones and t_attic from this config. |
-| `hp_capacity_kw` | `"sensor.tuya_heat_pump_local_d0xizu_heating_cooling_capacity"` |  |
-| `hp_power` | `"sensor.tuya_heat_pump_local_d0xizu_machine_power"` |  |
-| `hp_outlet` | `"sensor.tuya_heat_pump_local_d0xizu_water_outlet_temperature"` |  |
-| `hp_compressor` | `"sensor.tuya_heat_pump_local_d0xizu_compressor_frequency"` |  |
-| `dhw` | `"binary_sensor.heating_tuya_heat_pump_local_d0xizu_producing_hot_water"` | fallback only |
-| `dhw_derivative` | `"sensor.heating_tuya_heat_pump_local_d0xizu_dhw_derivative"` | tap water is being produced when the boiler temperature rises fast; the binary sensor above is also "on" while the heat pump heats the buffer, so it cannot separate space heating from tap water |
+| `hp_capacity_kw` | `"sensor.heat_pump_heating_cooling_capacity"` |  |
+| `hp_power` | `"sensor.heat_pump_machine_power"` |  |
+| `hp_outlet` | `"sensor.heat_pump_water_outlet_temperature"` |  |
+| `hp_compressor` | `"sensor.heat_pump_compressor_frequency"` |  |
+| `dhw` | `"binary_sensor.heat_pump_producing_hot_water"` | fallback only |
+| `dhw_derivative` | `"sensor.heat_pump_dhw_derivative"` | tap water is being produced when the boiler temperature rises fast; the binary sensor above is also "on" while the heat pump heats the buffer, so it cannot separate space heating from tap water |
 | `dhw_threshold` | `5.0` | °C/h boiler rise that counts as loading the boiler |
 | `dhw_outlet_k` | `8.0` | outlet this far above the space-heating setpoint = loading the boiler |
-| `dhw_setpoint` | `"number.tuya_heat_pump_local_d0xizu_hot_water_temperature"` | boiler setpoint |
-| `dhw_tank` | `"sensor.tuya_heat_pump_local_d0xizu_water_tank_temperature"` |  |
+| `dhw_setpoint` | `"number.heat_pump_hot_water_temperature"` | boiler setpoint |
+| `dhw_tank` | `"sensor.heat_pump_water_tank_temperature"` |  |
 | `solar_gain` | `"sensor.hf_gain_solar"` |  |
 | `internal_gains` | `["sensor.hf_gain_electric", "sensor.hf_gain_people"]` |  |
 | `ventilation` | `"sensor.ventilation_rate"` |  |
 | `solcast_now` | `"sensor.solcast_pv_forecast_power_now"` |  |
 | `solcast_days` | `["sensor.solcast_pv_forecast_forecast_today", "sensor.solcast_pv_forecast_forecast_tomo…` | today/tomorrow drive the plan; day 3-7 (disabled by default in the Solcast integration) feed the 7-day outlook |
-| `price` | `"sensor.meter_switchboard_power_balance_shadow_price"` |  |
-| `price_fallback` | `"sensor.energyzero_today_energy_all_in_current_price"` |  |
+| `price` | `"sensor.electricity_price"` |  |
+| `price_fallback` | `"sensor.energy_price_today"` |  |
 | `weather_forecast` | `"sensor.mpc_weather_hourly"` |  |
-| `ventilation_fan` | `"fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan"` | overview / island operation |
-| `ev_power` | `"sensor.192_168_1_205_unit_255_active_power_total"` | W, charger |
+| `ventilation_fan` | `"fan.ventilation"` | overview / island operation |
+| `ev_power` | `"sensor.ev_charger_power"` | W, charger |
 | `ev_plan` | `"sensor.ev_charger_power"` | HAEO plan, kW with forecast |
-| `ev_soc` | `"sensor.polestar_4645_battery_charge_level"` |  |
-| `battery_soc` | `"sensor.shed_solis_inverter_0402_battery_soc"` | % |
+| `ev_soc` | `"sensor.ev_battery_level"` |  |
+| `battery_soc` | `"sensor.pv_inverter_battery_soc"` | % |
 | `battery_capacity_kwh` | `0` | 0 = no home battery yet; set to 32 when installed |
 | `battery_reserve` | `0.10` | fraction the inverter never discharges |
 | `essential_load_w` | `300` | fridge, network, pumps, lights during an outage |
@@ -140,7 +140,7 @@ their meaning and default in the tables below.
 | `comfort_alert_margin` | `1.0` | K below setpoint in the zone p10 band = comfort alert |
 | `attr_members` | `6` | ensemble members per uncertainty source (band attribution) |
 | `fan` | `{
-        "entity": "fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan",
+        "entity": "fan.ventilation",
         "co2": "se…` | ventilation as an actuator (set to null to leave the fan alone) |
 | `blinds` | `{"entity": "cover.blinds_cover", "zone": "living"}` | blinds as an actuator (set to null to leave them alone) |
 

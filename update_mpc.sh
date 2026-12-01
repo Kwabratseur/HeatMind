@@ -11,7 +11,7 @@
 #   1. Alle AppDaemon-apps (.py) naar de apps-map kopiëren (met back-up van wat overschreven wordt).
 #   2. De dashboard-bestanden (mpc.html, house.html, huis_bediening.js, iframe_fit.js) naar
 #      <config>/www/house/ kopiëren, ook met back-up.
-#   3. huis_cromwijk.yaml als huis.yaml in de apps-map (alleen na bevestiging als je huis.yaml
+#   3. huis_voorbeeld.yaml als huis.yaml in de apps-map (alleen na bevestiging als je huis.yaml
 #      daar al staat — house_discovery-beweringen gaan daarin verloren).
 #   4. Het huisoverzicht hergeneren: build_overview.py tekent house_overview.html +
 #      house_section.svg opnieuw uit JOUW huis.yaml (apps-map), installation_example.yaml en
@@ -136,19 +136,19 @@ echo
 # ---------- 3) huis.yaml ----------
 echo "${B}3) Huisbeschrijving (huis.yaml)${N}"
 if [ -d "$APPS_DIR" ]; then
-  if [ -f "$APPS_DIR/huis.yaml" ] && cmp -s "$PKG/huis_cromwijk.yaml" "$APPS_DIR/huis.yaml"; then
+  if [ -f "$APPS_DIR/huis.yaml" ] && cmp -s "$PKG/huis_voorbeeld.yaml" "$APPS_DIR/huis.yaml"; then
     echo "  huis.yaml           ${C}ongewijzigd${N}"; UNCHANGED=$((UNCHANGED+1))
   elif [ -f "$APPS_DIR/huis.yaml" ]; then
-    echo "  Je huis.yaml in de apps-map wijkt af van huis_cromwijk.yaml uit de zip."
+    echo "  Je huis.yaml in de apps-map wijkt af van huis_voorbeeld.yaml uit de zip."
     echo "  (house_discovery-bewerkingen en handmatige aanpassingen staan in jouw versie.)"
     if vraag n "  Overschrijven met de versie uit de zip?"; then
-      backup_van "$APPS_DIR/huis.yaml"; [ "$DRY" = 1 ] || cp -p "$PKG/huis_cromwijk.yaml" "$APPS_DIR/huis.yaml"
+      backup_van "$APPS_DIR/huis.yaml"; [ "$DRY" = 1 ] || cp -p "$PKG/huis_voorbeeld.yaml" "$APPS_DIR/huis.yaml"
       echo "  huis.yaml           ${G}overschreven${N} (back-up gemaakt)"; CHANGED=$((CHANGED+1))
     else
       echo "  huis.yaml           ${C}laten staan${N}"; SKIPPED=$((SKIPPED+1))
     fi
   else
-    kopieer "$PKG/huis_cromwijk.yaml" "$APPS_DIR/huis.yaml" "huis.yaml"
+    kopieer "$PKG/huis_voorbeeld.yaml" "$APPS_DIR/huis.yaml" "huis.yaml"
   fi
 else
   echo "  overgeslagen (apps-map niet gevonden)"; SKIPPED=$((SKIPPED+1))

@@ -1,7 +1,7 @@
 """Learning mode and manual controls for the MPC engine (mixed into MPCEngine).
 
 Why a learning mode: under normal operation the data are poorly exciting. Setpoints repeat every day,
-the supply setpoint hardly moves, and the Tado is always far above its own temperature. Then the fit cannot
+the supply setpoint hardly moves, and the master thermostat is always far above its own temperature. Then the fit cannot
 separate emitter capacity from building capacity or the stooklijn slope from its offset, and parameters
 end up at their bounds. Identification needs inputs that vary independently ("persistent excitation").
 
@@ -9,7 +9,7 @@ So, for a chosen number of days and only while MPC is active, the plan gets smal
   supply setpoint  -4 / 0 / +4 K per 2 h block                   -> stooklijn, emitter capacity, COP
   zone setpoints   -0.4 / 0 / +0.4 K, each zone its own rhythm   -> capacities, couplings between rooms
                    (2, 3 or 4 h blocks), always inside the comfort band
-  Tado offset      0.3 / 0.6 / 1.0 / 1.5 K per block, until the  -> when the Tado really lets the heat pump run
+  master thermostat offset      0.3 / 0.6 / 1.0 / 1.5 K per block, until the  -> when the master thermostat really lets the heat pump run
                    release curve is learned
 Every variation is first simulated: if it would cost comfort (more than 0.5 K·h below the band over 36 h
 compared with the plan) it is halved, and dropped if still too costly. The extra electricity is counted
@@ -397,7 +397,7 @@ class LearnMixin:
         acc["cost_eur"] = round(float(acc.get("cost_eur", 0.0)) + dP * float(price[0]) * DT / 3.6e6, 3)
         acc["kwh"] = round(float(acc.get("kwh", 0.0)) + dP * DT / 3.6e6, 3)
         acc["steps"] = int(acc.get("steps", 0)) + 1
-        # Tado offset sweep until its release curve is known (explicit sessions only: it touches the master)
+        # master thermostat offset sweep until its release curve is known (explicit sessions only: it touches the master)
         if L:
             gate = self.st.get("tado_gate") or {}
             if self.cfg.get("master") and gate.get("x90") is None:
@@ -411,7 +411,7 @@ class LearnMixin:
             self.learn_info = {"state": "actief", "scale": amp * frac,
                                "text": f"Leermodus actief, nog {left:.0f} u ({reason}): aanvoer {sup[0] - opt['sup'][0]:+.0f} K, "
                                        f"setpoints {', '.join(f'{d:+.1f}' for d in sp[0] - opt['sp'][0])} K"
-                                       + (f", Tado-offset {self.learn_master_offset:.1f} K" if self.learn_master_offset else "")
+                                       + (f", master thermostat-offset {self.learn_master_offset:.1f} K" if self.learn_master_offset else "")
                                        + (f"; thermostaatproef: {', '.join(self.zones[z]['name'] for z in sorted(self.probe_zones(fixed)))}"
                                           if self.probe_zones(fixed) else "")}
         else:
@@ -422,7 +422,7 @@ class LearnMixin:
         return new
 
     def learning_json(self):
-        """Learning-mode block of the dashboard JSON, including the learned Tado and thermostat behaviour."""
+        """Learning-mode block of the dashboard JSON, including the learned master thermostat and thermostat behaviour."""
         L = self.st.get("learn")
         return {"active": bool(L), "until": int(L["until"]) if L else None, "days": L.get("days") if L else None,
                 "cost_eur": L.get("cost_eur") if L else None, "kwh": L.get("kwh") if L else None,

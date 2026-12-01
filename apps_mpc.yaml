@@ -2,7 +2,7 @@
 mpc_engine:
   module: mpc_engine
   class: MPCEngine
-  # Zonder verdere instellingen gebruikt de engine de waarden voor Cromwijk 16 (zie DEFAULTS in mpc_engine.py).
+  # Zonder verdere instellingen gebruikt de engine de demo-waarden (zie DEFAULTS in mpc_engine.py).
   # Voor een ander huis: geef de zones op. Alleen id, name en climate zijn verplicht; de rest verbetert de start-
   # waarden van de fit (floor 0 = begane grond, envelope = U·A naar buiten in W/K, emitter = radiator W/K,
   # solar/internal = aandeel in zon- en interne winst, neighbours = zones die warmte uitwisselen).
@@ -21,8 +21,8 @@ mpc_engine:
   # Wat je hier zet blijft staan als je de .py-bestanden vervangt, bijvoorbeeld:
   # elements: {wall_rc: 6.34, roof_rc: 3.0, floor_rc: 8.6, window_u: 2.9}
   # floor_envelope: 2.9          # W/K vloer naar kruipruimte (±52 m² bij Rc 8,6, reductiefactor 0,5)
-  # master: climate.tado_home_su1411475456_local_climate   # null als de Tado de warmtepomp níet vrijgeeft
-  # master_offset: 0.5          # Tado-setpoint = hoogste zone-setpoint + 0,5 K, zodat hij nooit blokkeert
+  # master: climate.master_thermostat   # null als de master thermostat de warmtepomp níet vrijgeeft
+  # master_offset: 0.5          # master thermostat-setpoint = hoogste zone-setpoint + 0,5 K, zodat hij nooit blokkeert
   # supply_limits: [28, 50]
   # override_hours: 3           # handmatige wijziging: zo lang blijft MPC van die zone af
   # hold_hours: 2               # schaduwmodus: huidige setpoints gelden de eerste 2 u, daarna vorige week
@@ -33,7 +33,7 @@ mpc_engine:
   # weights: {w_under: 6.0}     # losse gewichten vastzetten; anders volgt alles het profiel (tabblad Doelen)
   # Ventilatie en zonwering (standaard voor dit huis; null = niet sturen):
   # fan:
-  #   entity: fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan
+  #   entity: fan.ventilation
   #   co2: sensor.guest_room_co2_value_2            # afzuiglucht = huisgemiddelde
   #   co2_guard: [sensor.guest_room_co2_value_2]    # voeg kamersensoren toe zodra ze betrouwbaar zijn
   #   rh_guard: sensor.delta_humidity_bathroom_indoor
@@ -46,14 +46,14 @@ mpc_engine:
   # koeling (ventilatoren op de convectoren) via input_boolean.mpc_koelen_onder_dauwpunt: dan blokkeert het
   # dauwpunt niet meer en volgt de aanvoer de vraag tot sub_dew_floor; met fans-entiteit moet die ook echt
   # draaien (switch aan of vermogen >= fans_min_w). Uitzetten: cooling: {enabled: false}. Standaardwaarden
-  # staan in mpc_cooling.py; dit zijn de entiteiten van Cromwijk 16 ( staan ook al in mpc_engine.py, hier
+  # staan in mpc_cooling.py; dit zijn de entiteiten van Demo 16 ( staan ook al in mpc_engine.py, hier
   # alleen ter referentie):
   # cooling:
-  #   climate: climate.heating_tuya_heat_pump_local_d0xizu        # hvac_mode heat/cool/off (fallback)
-  #   work_mode: select.tuya_heat_pump_local_d0xizu_work_mode    # de echte schakelaar (primair)
+  #   climate: climate.heat_pump        # hvac_mode heat/cool/off (fallback)
+  #   work_mode: select.heat_pump_work_mode    # de echte schakelaar (primair)
   #   work_heat: Hot Water + Heating      # winter/work_off: Hot Water = alleen tapwater
   #   work_cool: Hot Water + Cooling      # zomer
-  #   setpoint: number.heating_tuya_heat_pump_local_d0xizu_cooling_setpoint
+  #   setpoint: number.heat_pump_cooling_setpoint
   #   t_indoor: sensor.average_air_temperature                   # voor het binnendauwpunt
   #   rh_indoor: sensor.average_house_humidity
   #   dew_margin_k: 3.0          # aanvoer minimaal 3 K boven dauwpunt (zonder sub-dauwpunt-toestemming)
@@ -71,18 +71,18 @@ mpc_engine:
   # raam) zijn een NEGATIEVE interne winst; de wattage van power-koppelingen wordt van de
   # huis-totale internal gains afgetrokken (geen dubbeltelling). Uitzetten: appliance_links: null.
   # appliance_links: sensor.mpc_appliance_links
-  # supply_setpoint: number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint   # wordt geschreven
-  # wake_entity: number.tuya_heat_pump_local_d0xizu_heating_temperature            # 1x wijzigen na herstart
+  # supply_setpoint: number.heat_pump_heating_setpoint   # wordt geschreven
+  # wake_entity: number.heat_pump_heating_temperature            # 1x wijzigen na herstart
   # wake_in_shadow: true          # ook in schaduwmodus wakker maken (+1 K, na 30 s teruggezet)
   # h_reference: 190              # W/K gemeten warmteverliescoëfficiënt
   # Eilandbedrijf en overzicht
   # battery_capacity_kwh: 0      # zet op 32 zodra de thuisbatterij is aangesloten
-  # battery_soc: sensor.shed_solis_inverter_0402_battery_soc
+  # battery_soc: sensor.pv_inverter_battery_soc
   # battery_reserve: 0.10        # deel dat de omvormer nooit ontlaadt
   # essential_load_w: 300        # koelkast, netwerk, pompen, licht tijdens een storing
   # survival_temp: 17.0          # eilandbedrijf: elke zone minimaal zo warm
   # ev_plan: sensor.ev_charger_power          # HAEO-laadplan (kW, met forecast)
-  # ev_soc: sensor.polestar_4645_battery_charge_level
+  # ev_soc: sensor.ev_battery_level
   # 7-daagse planning (standaardwaarden in mpc_engine.py DEFAULTS; hier overrulen indien gewenst):
   # snap_delta_k: 4.0, snap_window_h: [24, 120], snap_boost: 1.5, snap_horizon_h: 72   # koufront-lookahead
   # ev_max_w: 7400, ev_daily_kwh: 0, ev_heat_penalty: 0.02                             # EV-laadvensters
@@ -125,7 +125,7 @@ mpc_updater:
 # Warmtestromen (huisoverzicht + MPC-inputs): publiceert sensor.hf_* elke minuut. Zone-temperaturen
 # vallen per zone terug, zodat één dode sensor (of een dood template-platform) het model niet stillegt:
 #   1. de kamertemperatuursensor (template: referentiesensor of zelf het muurdoosmodel),
-#   2. de referentiesensor van de kamer (SNZB / thermostaat),
+#   2. de referentiesensor van de kamer (thermostaat),
 #   3. het gemeten muurdoosmodel  T_kamer = a + b·T_doos + c·T_buiten  (fit 21-28-11-2026,
 #      test-RMSE 0,5-1,1 K per kamer; herfitten zodra de residue drift).
 # De eerste laag met een waarde wint; binnen een laag wordt gemiddeld. De gebruikte bron staat in het
@@ -140,7 +140,7 @@ mpc_updater:
 #   temps:                      # zone -> geordende lagen; elke laag een lijst entiteiten (gemiddeld)
 #     living:
 #       - [sensor.livingroom_air_temperature]
-#       - [sensor.sonoff_snzb_02d_temperature]
+#       - [sensor.room_temperature]
 #   wall_model:                 # zone -> [doos-entiteit, a, b, c]; zone weglaten = geen muurmodel
 #     kitchen: [sensor.kitchen_aht_temperature, 19.457, 0.0902, -0.0604]
 #     bedroom: [sensor.bedroom_aht_temperature, 1.759, 0.5522, -0.0907]
@@ -162,7 +162,7 @@ mpc_updater:
 # mee als elektrische warmtegift. FASE 3: geaccepteerde koppelingen worden live gepubliceerd op
 # sensor.mpc_appliance_links (richting, delta_k, wattage, aan/uit) en de engine rekent ze via de
 # DC-gain van het model om naar watt per zone (koelen = negatieve warmtegift). Met fan wordt de
-# Itho-ventilator per 5 min gelogd en per band (20/35/50/75/100 %) geanalyseerd: koel-/warmwinst
+# Ventilator per 5 min gelogd en per band (20/35/50/75/100 %) geanalyseerd: koel-/warmwinst
 # per kamer t.o.v. de laagste band ('s nachts eerst, Welch-t-toets).
 # Data: <state_dir>/appliances.jsonl (5-min, 30 dagen).
 mpc_appliances:
@@ -172,8 +172,8 @@ mpc_appliances:
   # appliances:                  # extra/vaste apparaten (naam -> entiteit); discovery voegt toe
   #   apollo: sensor.apollo_electricity_power
   # zones:                       # zone -> temperatuursensor (standaard de 7 referentiesensoren)
-  #   living: sensor.sonoff_snzb_02d_temperature
-  fan: fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan   # fan-bandenanalyse (fase 3)
+  #   living: sensor.room_temperature
+  fan: fan.ventilation   # fan-bandenanalyse (fase 3)
   # fan_bands: [20, 35, 50, 75, 100]   # banden van de analyse (default; laagste = referentie)
   # analysis_days: 14             # venster van de analyse (default)
   # analyze_hour: 4               # dagelijkse herscan (default 04:00)

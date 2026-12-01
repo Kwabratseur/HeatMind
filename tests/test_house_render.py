@@ -22,18 +22,18 @@ def _lees(name):
         return f.read()
 
 
-def _cromwijk():
-    """The Cromwijk house sits at the package root (huis_cromwijk.yaml / huis_voorbeeld.yaml)."""
-    for naam in ("huis_cromwijk.yaml", "huis_voorbeeld.yaml"):
+def _demo():
+    """The Demo house sits at the package root (huis_voorbeeld.yaml / huis_voorbeeld.yaml)."""
+    for naam in ("huis_voorbeeld.yaml", "huis_voorbeeld.yaml"):
         pad = os.path.join(ROOT, naam)
         if os.path.exists(pad):
             return pad
-    raise FileNotFoundError("huis_cromwijk.yaml not found in the package root")
+    raise FileNotFoundError("huis_voorbeeld.yaml not found in the package root")
 
 
 SNAP = json.loads(_lees("snapshot_example.json"))
 INST = mini_yaml(_lees("installation_example.yaml"))
-HUIS = mini_yaml(_lees(_cromwijk()))
+HUIS = mini_yaml(_lees(_demo()))
 APART = mini_yaml(_lees("house_apartment.yaml"))
 INST_APART = mini_yaml(_lees("installation_apartment.yaml"))
 
@@ -49,7 +49,7 @@ def test_section_is_valid_svg_with_english_ui():
                   "pill = click for details in Home Assistant"):
         assert tekst in svg, "missing in SVG: " + tekst
     # live tekstwaarden zijn zelf klikbaar (native HA-popup)
-    for klik in ('class="klik" data-entity="sensor.garden_temperature"',
+    for klik in ('class="klik" data-entity="sensor.outdoor_temperature"',
                  'class="klik" data-entity="sensor.hf_roof"',
                  'class="klik" data-entity="sensor.ventilation_rate"',
                  'class="klik" data-entity="sensor.hf_walls"',
@@ -64,9 +64,9 @@ def test_section_is_valid_svg_with_english_ui():
 
 def test_section_variants_render():
     for huis, inst, naam in ((APART, INST_APART, "apartment"),
-                             (HUIS, INST, "cromwijk-balans")):
+                             (HUIS, INST, "demo-balans")):
         inst2 = dict(inst)
-        if naam == "cromwijk-balans":                     # variant: balanced ventilation
+        if naam == "demo-balans":                     # variant: balanced ventilation
             inst2["ventilatie"] = "gebalanceerd"
             inst2["keukenafzuig"] = "centraal"
         svg = doorsnede(huis, inst2, SNAP)
@@ -84,8 +84,8 @@ def test_live_slots_registered():
     alle = {sl.get("e") for sl in SLOTS if sl.get("e")} |            {d for sl in SLOTS if sl.get("m") for d, _, _ in sl["m"]}
     for ent in ("sensor.hf_loss_living", "sensor.hf_total_gains", "sensor.hf_roof",
                 "sensor.hf_ventilation", "sensor.hf_to_dhw",
-                "sensor.tuya_heat_pump_local_d0xizu_water_tank_temperature",
-                "sensor.tuya_heat_pump_local_d0xizu_machine_power"):
+                "sensor.heat_pump_water_tank_temperature",
+                "sensor.heat_pump_machine_power"):
         assert ent in alle, "missing entity in slot table: " + ent
     # radiatorglow met klep-entity
     assert 'data-rad="switch' in svg, "radiator valve not wired to data-rad"
@@ -119,7 +119,7 @@ def test_overview_html_builds():
                   "const SLOTD =", "const ZONES =", "setInterval(liveUpdate, 2000)",
                   "hass-more-info",
                   "getHass", '"ent":', "sensor.hf_gain_heating",
-                  "sensor.garden_temperature", "input_number.solar_radiation",
+                  "sensor.outdoor_temperature", "input_number.solar_radiation",
                   'id="knop-sankey"', 'id="sankop"', "scrollTo", "scrollIntoView",
                   "pasKaartHoogte", "tekenSankey();"):
         assert tekst in html, "missing in HTML: " + tekst

@@ -287,14 +287,14 @@ def test_discovery_filters():
         app = FakeApp(args)
         app.all_states = {
             "sensor.desk_plug_power": "50", "sensor.kitchen_radiator_power": "60",
-            "sensor.shed_solis_inverter_0402_inverter_ac_power": "2000",
+            "sensor.pv_inverter_inverter_ac_power": "2000",
             "sensor.hf_loss_living": "400", "sensor.tv_corner_power": "0.001",
             "sensor.humidity_thing": "55"}
         app.all_attrs = {
             "sensor.desk_plug_power": {"device_class": "power", "unit_of_measurement": "W",
                                        "friendly_name": "Desk plug"},
             "sensor.kitchen_radiator_power": {"device_class": "power", "unit_of_measurement": "W"},
-            "sensor.shed_solis_inverter_0402_inverter_ac_power": {"device_class": "power",
+            "sensor.pv_inverter_inverter_ac_power": {"device_class": "power",
                                                                   "unit_of_measurement": "W"},
             "sensor.hf_loss_living": {"device_class": "power", "unit_of_measurement": "W"},
             "sensor.tv_corner_power": {"device_class": "power", "unit_of_measurement": "W"},

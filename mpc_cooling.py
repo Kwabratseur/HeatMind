@@ -10,8 +10,8 @@ Mixed into MPCEngine as CoolingMixin. Three layers:
   cooling   non-condensing only: the cooling supply temperature follows the indoor dew point plus
             ``dew_margin_k`` (3 K). No dew-point reading, or a dew point that would push the supply
             above ``supply_max``, blocks cooling completely (and stops it at once while running).
-  valves    per zone, a Tado zone valve opens by writing the zone setpoint ``valve_sp_k`` above the
-            room temperature (ceiling 25 °C: Tado never accepts more, so cooling is preventive and
+  valves    per zone, a zone valve opens by writing the zone setpoint ``valve_sp_k`` above the
+            room temperature (ceiling 25 °C: the thermostat never accepts more, so cooling is preventive and
             keeps rooms under the band rather than rescuing an overheated house). Hysteresis per zone
             around the upper comfort band, compressor protection (min run / min idle / swaps per day).
 
@@ -34,8 +34,8 @@ from mpc_actuators import mc_float
 
 COOL_DEFAULTS = {
     "enabled": True,
-    "climate": "climate.heating_tuya_heat_pump_local_d0xizu",       # hvac_mode heat/cool/off
-    "setpoint": "number.heating_tuya_heat_pump_local_d0xizu_cooling_setpoint",
+    "climate": "climate.heat_pump",       # hvac_mode heat/cool/off
+    "setpoint": "number.heat_pump_cooling_setpoint",
     "t_indoor": "sensor.average_air_temperature",                    # house mean for the dew point
     "rh_indoor": "sensor.average_house_humidity",
     "dew_margin_k": 3.0,       # cooling supply at least this above the indoor dew point
@@ -54,7 +54,7 @@ COOL_DEFAULTS = {
     "sensor": "sensor.mpc_cooling",
     # how the heat pump is actually switched: the Tuya work-mode select is the primary route (the climate
     # entity alongside it keeps hvac_mode heat/cool/off as a best-effort fallback)
-    "work_mode": "select.tuya_heat_pump_local_d0xizu_work_mode",
+    "work_mode": "select.heat_pump_work_mode",
     "work_heat": "Hot Water + Heating",
     "work_cool": "Hot Water + Cooling",
     "work_off": "Hot Water",          # handmatig Uit: de warmtepomp doet dan alleen nog tapwater
@@ -64,7 +64,7 @@ COOL_DEFAULTS = {
     "fans": None,                     # optional: entity of the convector fans (switch.* or a power sensor);
                                       # sub-dew cooling then requires it to actually run
     "fans_min_w": 5.0,
-    "capacity": "sensor.tuya_heat_pump_local_d0xizu_heating_cooling_capacity",
+    "capacity": "sensor.heat_pump_heating_cooling_capacity",
                                       # measured heating/cooling capacity of the heat pump; while
                                       # cool_running this becomes attribute cool_w (W, abs) so the
                                       # sankey can draw a "Cooling" lane next to the other heat flows

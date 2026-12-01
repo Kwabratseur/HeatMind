@@ -9,7 +9,7 @@ Generatie in 4 lagen, elk met eigen onzekerheid:
      naar oppervlak_m2 (of gelijk), volgorde geoptimaliseerd op buren, dak uit
      installatie.yaml (punt|plat), zolder/installatie bovenaan.
   2. INSTALLATIE (uit installatie.yaml): warmtebron, boilervat/buffer, ventilatie op
-     zolder; buitenunit rechts-achter, laadpaal+auto links (zoals bij Jeroen), PV op
+     zolder; buitenunit rechts-achter, laadpaal+auto links (zoals bij Resident), PV op
      dak of bijgebouw, accu in bijgebouw of op zolder, zon met data.
   3. SENSOREN (uit huis.yaml): kamernaam + temperatuur, thermostaat- en radiator-
      glyph bij rol: controlled, sensor-dot bij uncontrolled. Elk label is een "slot"

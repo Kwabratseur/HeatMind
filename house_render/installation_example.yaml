@@ -18,13 +18,13 @@ rc_dak: 3.0                # given Rc (m²K/W) for the roof; rc_vloer / rc_muren
 # --- live updates (inside Home Assistant): entity ids of your installation ---
 # Inside HA the page reads these every 2 s and refreshes the pills, room colours,
 # radiator glow and Sankey by itself; outside HA it keeps showing the snapshot.
-ent_buiten: sensor.garden_temperature                       # outdoor temperature (header)
-ent_prijs: sensor.energyzero_today_energy_all_in_current_price   # €/kWh (header + info block)
-ent_ev: sensor.192_168_1_205_unit_255_active_power_total    # EV charge power (W; drawn as kW)
-ent_pv: sensor.shed_solis_inverter_0402_inverter_ac_power  # PV inverter power (W)
-ent_wp: sensor.tuya_heat_pump_local_d0xizu_machine_power       # heat pump electrical power (W)
-ent_hz: sensor.tuya_heat_pump_local_d0xizu_compressor_frequency     # compressor frequency (Hz)
-ent_tank: sensor.tuya_heat_pump_local_d0xizu_water_tank_temperature  # DHW tank temperature
-ent_aanvoer: sensor.tuya_heat_pump_local_d0xizu_water_outlet_temperature # flow / buffer temperature
+ent_buiten: sensor.outdoor_temperature                       # outdoor temperature (header)
+ent_prijs: sensor.energy_price_today   # €/kWh (header + info block)
+ent_ev: sensor.ev_charger_power    # EV charge power (W; drawn as kW)
+ent_pv: sensor.pv_inverter_inverter_ac_power  # PV inverter power (W)
+ent_wp: sensor.heat_pump_machine_power       # heat pump electrical power (W)
+ent_hz: sensor.heat_pump_compressor_frequency     # compressor frequency (Hz)
+ent_tank: sensor.heat_pump_water_tank_temperature  # DHW tank temperature
+ent_aanvoer: sensor.heat_pump_water_outlet_temperature # flow / buffer temperature
 ent_vent: sensor.ventilation_rate                           # ventilation rate (m³/h)
 ent_zon: input_number.solar_radiation                      # solar radiation (W)

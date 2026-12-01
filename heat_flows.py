@@ -32,7 +32,7 @@ per zone in apps.yaml:
     temps:                      # zone -> ordered tiers, tier = list of entity ids
       living:
         - [sensor.livingroom_air_temperature]
-        - [sensor.sonoff_snzb_02d_temperature]
+        - [sensor.room_temperature]
     wall_model:                 # zone -> [box_entity, a, b, c]; omit a zone to disable its wall model
       kitchen: [sensor.kitchen_aht_temperature, 19.457, 0.0902, -0.0604]
 Areas and U-values come from the energy-label sheet; edit them below.
@@ -50,7 +50,7 @@ except ImportError:  # outside AppDaemon (tests): minimal stand-in
             pass
 
 UPDATE_S = 60
-DHW_TANK = "sensor.tuya_heat_pump_local_d0xizu_water_tank_temperature"
+DHW_TANK = "sensor.heat_pump_water_tank_temperature"
 DHW_WINDOW_S = 600             # tank rise measured over the last 10 minutes
 DHW_RISE_K_H = 3.0             # °C/h: faster than this = the heat pump is loading the boiler
 DHW_OUTLET_K = 8.0             # outlet more than this above the space-heating setpoint = loading the boiler
@@ -73,27 +73,27 @@ GLASS_FRAME = 14.9 / 11.68     # sheet glass area incl. frames / window areas in
 
 T = {  # temperature per zone: ordered tiers, first tier with a value wins (mean within a tier)
     "living": [["sensor.livingroom_air_temperature"],
-               ["sensor.sonoff_snzb_02d_temperature"]],
+               ["sensor.room_temperature"]],
     "kitchen": [["sensor.kitchen_air_temperature"],
                 ["sensor.kitchen_kitchen_thermostat_temperature_temperature"]],
     "bedroom": [["sensor.bedroom_air_temperature"],
                 ["sensor.bedroom_thermostat_temperature_temperature"]],
-    "moira":   [["sensor.office_laima_air_temperature"],
-                ["sensor.sonoff_snzb_02d_temperature_2"]],
+    "office":   [["sensor.office_air_temperature"],
+                ["sensor.room_temperature_2"]],
     "bath":    [["sensor.guest_room_bathroom_temperature"]],
     "guest":   [["sensor.guestroom_air_temperature"],
-                ["sensor.office_laima_thermostat_temperature_temperature"]],
-    "attic":   [["sensor.sonoff_snzb_02d_temperature_3", "sensor.ruuvitag_92a2_temperature"]],
+                ["sensor.office_thermostat_temperature_temperature"]],
+    "attic":   [["sensor.attic_temperature", "sensor.corridor_temperature"]],
 }
 
 # Last resort per zone: wall-box model  T_room = a + b·T_box + c·T_out,
 # least-squares fitted against the reference sensor, 21–28 Nov 2026 (5-min stats, cleaned).
-# Test RMSE: kitchen 1.14, bedroom 0.79, moira 0.78, guest 1.01 K. Refit when the residual drifts.
+# Test RMSE: kitchen 1.14, bedroom 0.79, office 0.78, guest 1.01 K. Refit when the residual drifts.
 WALL = {
     "living":  ["sensor.living_room_aht_temperature",         -8.0, 0.939,  0.060],  # template coefficients, not re-fitted (ESP offline)
     "kitchen": ["sensor.kitchen_aht_temperature",             19.457, 0.0902, -0.0604],
     "bedroom": ["sensor.bedroom_aht_temperature",              1.759, 0.5522, -0.0907],
-    "moira":   ["sensor.office_laima_aht_temperature",        13.836, 0.1896, -0.0381],
+    "office":   ["sensor.office_aht_temperature",        13.836, 0.1896, -0.0381],
     "guest":   ["sensor.guest_room_aht_temperature_2",         9.534, 0.5188, -0.0980],
 }
 WALL_TS_RANGE = (0.0, 60.0)    # plausible wall-box temperatures
@@ -103,10 +103,10 @@ WALL_T_RANGE = (5.0, 40.0)     # plausible modelled room temperatures
 # share the reference sensor, so their error is ~0 by construction; the wall model adds its fit
 # RMSE per zone (living is an unrefitted placeholder, hence the conservative 1.5 K).
 SOURCE_ERR_K = {"primary": 0.0, "fallback": 0.0}
-WALL_RMSE_K = {"living": 1.5, "kitchen": 0.75, "bedroom": 0.54, "moira": 0.52, "guest": 0.64}
+WALL_RMSE_K = {"living": 1.5, "kitchen": 0.75, "bedroom": 0.54, "office": 0.52, "guest": 0.64}
 UNKNOWN_ERR_K = 1.5            # any source the tables above do not know about
 
-FLOORS = {"ground": ["living", "kitchen"], "first": ["bedroom", "moira", "bath", "guest"], "attic": ["attic"]}
+FLOORS = {"ground": ["living", "kitchen"], "first": ["bedroom", "office", "bath", "guest"], "attic": ["attic"]}
 
 # envelope per zone: (element, area m², U, b)
 ENVELOPE = {
@@ -115,7 +115,7 @@ ENVELOPE = {
     "kitchen": [("wall", 6.7, U_WALL, 1), ("glass", (1.96 + 0.9) * GLASS_FRAME, U_GLASS, 1),
                 ("floor", 20.0, U_FLOOR, B_FLOOR)],
     "bedroom": [("wall", 6.7, U_WALL, 1), ("glass", 1.875 * GLASS_FRAME, U_GLASS, 1)],
-    "moira":   [("wall", 6.7, U_WALL, 1), ("glass", 1.2 * GLASS_FRAME, U_GLASS, 1)],
+    "office":   [("wall", 6.7, U_WALL, 1), ("glass", 1.2 * GLASS_FRAME, U_GLASS, 1)],
     "bath":    [("wall", 6.65, U_WALL, 1), ("glass", 0.15 * GLASS_FRAME, U_GLASS, 1)],
     "guest":   [("wall", 6.65, U_WALL, 1), ("glass", 1.875 * GLASS_FRAME, U_GLASS, 1)],
     "attic":   [("roof", 90.0, U_ROOF, 1), ("roofwindow", 2.4, U_ROOFWIN, 1)],
@@ -158,8 +158,8 @@ class HeatFlows(hass.Hass):
         if len(hist) >= 2 and hist[-1][0] - hist[0][0] >= DHW_WINDOW_S / 2:
             rate = (hist[-1][1] - hist[0][1]) / (hist[-1][0] - hist[0][0]) * 3600
             rising = rate > DHW_RISE_K_H
-        outlet = self.num("sensor.tuya_heat_pump_local_d0xizu_water_outlet_temperature")
-        sp = self.num("number.tuya_heat_pump_local_d0xizu_heating_temperature")
+        outlet = self.num("sensor.heat_pump_water_outlet_temperature")
+        sp = self.num("number.heat_pump_heating_temperature")
         hot = running and outlet is not None and sp is not None and outlet - sp > DHW_OUTLET_K
         if running and (rising or hot):
             self._dhw_until = now + DHW_HOLD_S
@@ -297,9 +297,9 @@ class HeatFlows(hass.Hass):
         """Compute and publish all heat flows from the current indoor, outdoor and attic temperatures,
         ventilation rate, solar gains and electricity use.
         """
-        t_out = self.num("sensor.garden_temperature")
+        t_out = self.num("sensor.outdoor_temperature")
         if t_out is None:
-            hp = self.num("sensor.tuya_heat_pump_local_d0xizu_ambient_temperature")
+            hp = self.num("sensor.heat_pump_ambient_temperature")
             t_out = hp - 1.7 if hp is not None and -30 < hp < 45 else None
         temps, sources = {}, {}
         for z in self.tiers:
@@ -311,7 +311,7 @@ class HeatFlows(hass.Hass):
         if sources != getattr(self, "_sources", None):
             self.log(f"Zone temperature sources: {sources}")
             self._sources = sources
-        t_in = sum(temps[z] for z in ("living", "kitchen", "bedroom", "moira", "bath", "guest")) / 6
+        t_in = sum(temps[z] for z in ("living", "kitchen", "bedroom", "office", "bath", "guest")) / 6
 
         # transmission per zone and element (uncalibrated)
         raw = {z: {el: u * a * b * (temps[z] - t_out) for el, a, u, b in parts} for z, parts in ENVELOPE.items()}
@@ -371,18 +371,18 @@ class HeatFlows(hass.Hass):
         self.publish("first_to_attic", up2, "first floor to attic", "mdi:arrow-up-down")
 
         # gains (smoothed)
-        running = (self.num("sensor.tuya_heat_pump_local_d0xizu_compressor_frequency", 0) or 0) > 0
+        running = (self.num("sensor.heat_pump_compressor_frequency", 0) or 0) > 0
         dhw = self.producing_dhw(running)
-        q_hp = self.num("sensor.tuya_heat_pump_local_d0xizu_heating_cooling_capacity", 0) * 1000 if running else 0.0
+        q_hp = self.num("sensor.heat_pump_heating_cooling_capacity", 0) * 1000 if running else 0.0
         heat = 0.0 if dhw else q_hp
         self.publish("to_dhw", q_hp if dhw else 0.0, "heat pump to boiler (tap water)", "mdi:water-boiler")
         grid = (self.num("sensor.electricity_meter_power_consumption", 0) - self.num("sensor.electricity_meter_power_production", 0)) * 1000
-        electric = max(0.0, grid + self.num("sensor.shed_solis_inverter_0402_inverter_ac_power", 0)
-                       - self.num("sensor.192_168_1_205_unit_255_active_power_total", 0)
-                       - self.num("sensor.tuya_heat_pump_local_d0xizu_machine_power", 0))
+        electric = max(0.0, grid + self.num("sensor.pv_inverter_inverter_ac_power", 0)
+                       - self.num("sensor.ev_charger_power", 0)
+                       - self.num("sensor.heat_pump_machine_power", 0))
         hour = datetime.now().hour
         adults = int(self.num("input_number.visitors", 0)) + sum(
-            self.get_state(p) == "home" for p in ("person.jeroen_van_t_ende", "person.laima"))
+            self.get_state(p) == "home" for p in ("person.resident_2", "person.resident_1"))
         people = adults * (60 if hour >= 23 or hour < 7 else 70) + 20
         solar = self.num("input_number.ga_house", 0)
         gains = {"Heat pump": self.smooth("heat", heat), "Electricity indoors": self.smooth("el", electric),

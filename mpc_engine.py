@@ -47,73 +47,73 @@ DEFAULTS = {
         {"id": "kitchen", "name": "Keuken", "climate": "climate.kitchen", "floor": 0, "envelope": 11.6,
          "solar": 0.25, "internal": 0.30, "emitter": 60},
         {"id": "bedroom", "name": "Slaapkamer", "climate": "climate.bedroom", "floor": 1, "envelope": 8.0,
-         "solar": 0.17, "internal": 0.14, "emitter": 45, "neighbours": ["moira", "guest"]},
-        {"id": "moira", "name": "Moira", "climate": "climate.laima_office", "floor": 1, "envelope": 5.5,
+         "solar": 0.17, "internal": 0.14, "emitter": 45, "neighbours": ["study", "guest"]},
+        {"id": "study", "name": "Kantoor", "climate": "climate.study", "floor": 1, "envelope": 5.5,
          "solar": 0.11, "internal": 0.12, "emitter": 35, "neighbours": ["guest"]},
         {"id": "guest", "name": "Logeerkamer", "climate": "climate.guest_room", "floor": 1, "envelope": 8.0,
          "solar": 0.17, "internal": 0.12, "emitter": 45},
     ],
-    "floor_envelope": 2.9,              # W/K ground floor to crawl space: ±52 m², Rc 8,6, b ≈ 0,5
-    "calibration": 1.47,                # prior: label U·A -> reality
+    "floor_envelope": 3.0,              # W/K ground floor to crawl space (example value; measure or estimate yours)
+    "calibration": 1.0,                 # prior: label U·A -> reality (1.0 = no correction)
     "heat_nominal_w": 6000,             # level 0 only: heat output when the thermostat calls for heat
     "toggle": "input_boolean.mpc_active",
-    "master": "climate.tado_home_su1411475456_local_climate",   # set to null if it does not gate the heat pump
+    "master": None,                     # a master thermostat that gates the heat pump, e.g. climate.master_thermostat; null = none
     "master_offset": 0.5,
     # gate:   (default) MPC decides whether the heat pump runs: the plan's heat need (which already weighs the ATG
-    #         limits, the comfort band and your preferences) switches the Tado clearly on (above max(Tado, house
-    #         average) + max(x90, 0.5) + 0.3) or off (1 K under min(Tado, house average)), with hysteresis.
-    #         Outside active control (shadow, fallback, switch off) the Tado gets the house temperature as below.
-    # house:  the Tado is the house thermostat it always was: its temperature is calibrated to the house
+    #         limits, the comfort band and your preferences) switches the master thermostat clearly on (above max(master thermostat, house
+    #         average) + max(x90, 0.5) + 0.3) or off (1 K under min(master thermostat, house average)), with hysteresis.
+    #         Outside active control (shadow, fallback, switch off) the master thermostat gets the house temperature as below.
+    # house:  the master thermostat is the house thermostat it always was: its temperature is calibrated to the house
     #         average (House thermostat automation) and its setpoint becomes the planned house temperature
     #         (mean of the planned zone setpoints, corrected by the learned release threshold). Pre-heating raises
-    #         it; otherwise the Tado's own switching stops the heat pump when the house is warm enough.
-    # follow: Tado setpoint = highest zone setpoint + offset (once its release curve is learned: just enough above
+    #         it; otherwise the master thermostat's own switching stops the heat pump when the house is warm enough.
+    # follow: master thermostat setpoint = highest zone setpoint + offset (once its release curve is learned: just enough above
     #         its own temperature to release, but never above that cap)
-    # gate:   as follow while the plan needs heat, otherwise 1 K under the Tado's own temperature, so the heat pump
+    # gate:   as follow while the plan needs heat, otherwise 1 K under the master thermostat's own temperature, so the heat pump
     #         stops (no buffer losses and no passive emission of the convectors)
     "master_mode": "gate",
-    "master_ref": "sensor.average_house_temperature",   # fresh house average (the Tado reading arrives only at polls)
+    "master_ref": None,                 # fresh house-average temperature sensor (the master's own reading often arrives only at polls)
     "gate_on_w": 400,                   # gate: release when the plan needs at least this much heat in the next 30 min
     "gate_off_w": 100,
     "gate_warm_k": 0.5,                 # gate veto: house average this much above the preferred temperature
     "gate_hot_k": 0.5,                  # gate veto: a room this much above preference + warm_k (default 1 K)
     "gate_sun_w": 1500,                 # gate veto: expected window gain in the next hour (W), house not cold
     "gate_cold_k": 0.5,                 # a room this far under its lower limit lifts the room and sun veto                  # gate: block below this (in between the last state stays: hysteresis)
-    "master_max_writes": 30,            # Tado cloud quota: at most this many setpoint writes per day
+    "master_max_writes": 30,            # master thermostat cloud quota: at most this many setpoint writes per day
     "master_lower_k": 0.3,
-    "master_override_hours": 3,         # Tado set by someone else: MPC leaves it alone this long
-    "master_house_offset": 0.0,         # house mode: extra K on the planned house temperature              # lower the Tado only when at least this much lower (and an hour after the last write)
-    # the real heating setpoint; it goes unavailable after a restart until the tuya-local value below is changed once
-    "supply_setpoint": "number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint",
-    "supply_readback": ["number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint",
-                        "number.tuya_heat_pump_local_d0xizu_heating_temperature"],
-    "wake_entity": "number.tuya_heat_pump_local_d0xizu_heating_temperature",
+    "master_override_hours": 3,         # master thermostat set by someone else: MPC leaves it alone this long
+    "master_house_offset": 0.0,         # house mode: extra K on the planned house temperature              # lower the master thermostat only when at least this much lower (and an hour after the last write)
+    # the real heating setpoint; it goes unavailable after a restart until the heat-pump-local value below is changed once
+    "supply_setpoint": "number.heat_pump_heating_setpoint",
+    "supply_readback": ["number.heat_pump_heating_setpoint",
+                        "number.heat_pump_heating_temperature"],
+    "wake_entity": "number.heat_pump_heating_temperature",
     "wake_in_shadow": True,             # also wake the integration in shadow mode (setpoint +1 K for 30 s, then restored)
-    "h_reference": 190.0,               # W/K, measured heat-loss coefficient incl. ventilation (heat_flows.py)
-    "floor_area": 105,                  # m² gebruiksoppervlak, voor kentallen per m²
+    "h_reference": None,                # W/K, measured heat-loss coefficient incl. ventilation (heat_flows.py); null = fit it
+    "floor_area": 100,                  # m² usable floor area, for per-m² indicators
     # opgegeven schilwaarden (energielabel/blad); het model rekent er een effectieve waarde uit terug
-    "elements": {"wall_rc": 6.34, "roof_rc": 3.0, "floor_rc": 8.6, "window_u": 2.9},
+    "elements": {"wall_rc": 6.0, "roof_rc": 4.0, "floor_rc": 8.0, "window_u": 2.9},   # typical label-sheet values as prior
     "supply_limits": [28, 50],
-    "supply_baseline": "sensor.boiler_setpoint",   # your weather-compensated supply setpoint = what "normal" would do
-    "t_out": "sensor.garden_temperature",
-    "t_out_fallback": "sensor.tuya_heat_pump_local_d0xizu_ambient_temperature",
-    "t_attic": ["sensor.sonoff_snzb_02d_temperature_3", "sensor.ruuvitag_92a2_temperature"],
+    "supply_baseline": "sensor.supply_setpoint_baseline",   # your weather-compensated supply setpoint = what "normal" would do
+    "t_out": "sensor.outdoor_temperature",
+    "t_out_fallback": "sensor.heat_pump_ambient_temperature",
+    "t_attic": ["sensor.attic_temperature", "sensor.corridor_temperature"],
     # house description written by house_discovery (relative to this file, or an absolute path). When it exists,
     # rooms, neighbours, floors, the attic and the uncontrolled rooms come from there instead of zones/t_attic;
     # null = always use zones and t_attic from this config.
     "house_file": "huis.yaml",
-    "hp_capacity_kw": "sensor.tuya_heat_pump_local_d0xizu_heating_cooling_capacity",
-    "hp_power": "sensor.tuya_heat_pump_local_d0xizu_machine_power",
-    "hp_outlet": "sensor.tuya_heat_pump_local_d0xizu_water_outlet_temperature",
-    "hp_compressor": "sensor.tuya_heat_pump_local_d0xizu_compressor_frequency",
-    "dhw": "binary_sensor.heating_tuya_heat_pump_local_d0xizu_producing_hot_water",   # fallback only
+    "hp_capacity_kw": "sensor.heat_pump_heating_cooling_capacity",
+    "hp_power": "sensor.heat_pump_machine_power",
+    "hp_outlet": "sensor.heat_pump_water_outlet_temperature",
+    "hp_compressor": "sensor.heat_pump_compressor_frequency",
+    "dhw": "binary_sensor.heat_pump_producing_hot_water",   # fallback only
     # tap water is being produced when the boiler temperature rises fast; the binary sensor above is also
     # "on" while the heat pump heats the buffer, so it cannot separate space heating from tap water
-    "dhw_derivative": "sensor.heating_tuya_heat_pump_local_d0xizu_dhw_derivative",
+    "dhw_derivative": "sensor.heat_pump_dhw_derivative",
     "dhw_threshold": 5.0,               # °C/h boiler rise that counts as loading the boiler
     "dhw_outlet_k": 8.0,                # outlet this far above the space-heating setpoint = loading the boiler
-    "dhw_setpoint": "number.tuya_heat_pump_local_d0xizu_hot_water_temperature",   # boiler setpoint
-    "dhw_tank": "sensor.tuya_heat_pump_local_d0xizu_water_tank_temperature",
+    "dhw_setpoint": "number.heat_pump_hot_water_temperature",   # boiler setpoint
+    "dhw_tank": "sensor.heat_pump_water_tank_temperature",
     "solar_gain": "sensor.hf_gain_solar",
     "internal_gains": ["sensor.hf_gain_electric", "sensor.hf_gain_people"],
     # fase 3: de geaccepteerde apparaat-koppelingen (mpc_appliances) als per-zone warmtegift:
@@ -127,15 +127,15 @@ DEFAULTS = {
                      "sensor.solcast_pv_forecast_forecast_day_3", "sensor.solcast_pv_forecast_forecast_day_4",
                      "sensor.solcast_pv_forecast_forecast_day_5", "sensor.solcast_pv_forecast_forecast_day_6",
                      "sensor.solcast_pv_forecast_forecast_day_7"],
-    "price": "sensor.meter_switchboard_power_balance_shadow_price",
-    "price_fallback": "sensor.energyzero_today_energy_all_in_current_price",
+    "price": "sensor.mpc_energy_prices",     # created by configuration_mpc.yaml (template sensor over your price source)
+    "price_fallback": None,
     "weather_forecast": "sensor.mpc_weather_hourly",
     # overview / island operation
-    "ventilation_fan": "fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan",
-    "ev_power": "sensor.192_168_1_205_unit_255_active_power_total",     # W, charger
+    "ventilation_fan": "fan.ventilation",
+    "ev_power": "sensor.ev_charger_power",     # W, charger
     "ev_plan": "sensor.ev_charger_power",                               # HAEO plan, kW with forecast
-    "ev_soc": "sensor.polestar_4645_battery_charge_level",
-    "battery_soc": "sensor.shed_solis_inverter_0402_battery_soc",       # %
+    "ev_soc": "sensor.ev_battery_level",
+    "battery_soc": "sensor.pv_inverter_battery_soc",       # %
     "battery_capacity_kwh": 0,          # 0 = no home battery yet; set to 32 when installed
     "battery_reserve": 0.10,            # fraction the inverter never discharges
     "essential_load_w": 300,            # fridge, network, pumps, lights during an outage
@@ -193,7 +193,7 @@ DEFAULTS = {
     "attr_members": 6,                  # ensemble members per uncertainty source (band attribution)
     # ventilation as an actuator (set to null to leave the fan alone)
     "fan": {
-        "entity": "fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan",
+        "entity": "fan.ventilation",
         "co2": "sensor.guest_room_co2_value_2",          # extract air = house average
         "co2_guard": ["sensor.guest_room_co2_value_2"],  # add the room sensors once they are reliable
         "rh_guard": "sensor.delta_humidity_bathroom_indoor",
@@ -206,8 +206,8 @@ DEFAULTS = {
     # non-condensing floor cooling; in summer (or hand koelen/uit) the heating plan is vetoed, with
     # hand verwarmen/koelen/uit via input_select.mpc_cv_modus (see mpc_cooling.py)
     "cooling": {
-        "climate": "climate.heating_tuya_heat_pump_local_d0xizu",      # hvac_mode heat/cool/off
-        "setpoint": "number.heating_tuya_heat_pump_local_d0xizu_cooling_setpoint",
+        "climate": "climate.heat_pump",      # hvac_mode heat/cool/off
+        "setpoint": "number.heat_pump_cooling_setpoint",
         "t_indoor": "sensor.average_air_temperature",                   # for the indoor dew point
         "rh_indoor": "sensor.average_house_humidity",
     },
@@ -424,6 +424,8 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             with open(self.state_path) as f:
                 st = json.load(f)
             st["ring"] = {int(k): v for k, v in st.get("ring", {}).items()}
+            if "tado_gate" in st and "master_gate" not in st:
+                st["master_gate"] = st.pop("tado_gate")
             return st
         except (OSError, ValueError):
             return {"ring": {}, "fit": {}, "overrides": {}, "events": [], "refits": []}
@@ -551,7 +553,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
 
         Returns:
             dict of arrays (Tz, sp, valve, T_o, T_att, Qhp, Pel, dhw, Tw_meas, sup_sp, S, I, Qv, price, and when
-            configured fan, co2, E, blind, tado_*), gap-filled, plus ``avail`` (data coverage per source) and
+            configured fan, co2, E, blind, master_*), gap-filled, plus ``avail`` (data coverage per source) and
             ``failed`` (entities whose history could not be fetched).
         """
         self._hcache = {}
@@ -608,9 +610,9 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         if self.blind_cfg:
             d["blind"] = self.series(self.blind_cfg["entity"], grid, attribute="current_position")
         if c.get("master"):
-            d["tado_T"] = self.series(c["master"], grid, "current_temperature")
-            d["tado_sp"] = self.series(c["master"], grid, mapper=lambda r: to_float((r.get("attributes") or {}).get("temperature")), attrs=True)
-            d["tado_on"] = self.series(c["master"], grid, mapper=lambda r: (None if r.get("state") in (None, "unavailable", "unknown") else
+            d["master_T"] = self.series(c["master"], grid, "current_temperature")
+            d["master_sp"] = self.series(c["master"], grid, mapper=lambda r: to_float((r.get("attributes") or {}).get("temperature")), attrs=True)
+            d["master_on"] = self.series(c["master"], grid, mapper=lambda r: (None if r.get("state") in (None, "unavailable", "unknown") else
                                        1.0 if (r.get("attributes") or {}).get("hvac_action") == "heating" else 0.0), attrs=True)
         d = self.fill(d)
         if self.attic_outdoor:
@@ -635,7 +637,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         space heating and loads the boiler. There is no reliable signal for that, so it is detected per 5 minutes
         from two signs, either one is enough:
 
-        - the boiler temperature rises faster than ``dhw_threshold`` (°C/h, tuya-local tank sensor);
+        - the boiler temperature rises faster than ``dhw_threshold`` (°C/h, heat-pump-local tank sensor);
         - the outlet runs more than ``dhw_outlet_k`` above the space-heating setpoint while the compressor runs
           (catches the start, before the boiler sensor shows its first whole degree).
 
@@ -874,14 +876,14 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             fan_fit = self.fit_fan_curve(data)
         except Exception as err:
             fan_fit = {"skipped": repr(err)}
-        if "tado_on" in data:
+        if "master_on" in data:
             try:
-                gate = mc.gating_curve(data["tado_sp"] - data["tado_T"], data["tado_on"])
+                gate = mc.gating_curve(data["master_sp"] - data["master_T"], data["master_on"])
                 if gate:
                     gate["t"] = int(t0)
-                    self.st["tado_gate"] = gate
+                    self.st["master_gate"] = gate
             except Exception as err:
-                self.log(f"tado gating fit failed: {err!r}", level="WARNING")
+                self.log(f"master gating fit failed: {err!r}", level="WARNING")
         n_val = 2 * 96
         train = {k: (v[:-n_val] if isinstance(v, np.ndarray) else v) for k, v in data.items()}
         val = {k: (v[-n_val - 1:] if isinstance(v, np.ndarray) else v) for k, v in data.items()}
@@ -987,7 +989,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                     self.plant[k] = plant[k]
             self.st["plant"] = {k: v for k, v in self.plant.items()}
         # learned behaviour per fit attempt (accepted or not): feeds the sparklines on the Leren-tab
-        gate = self.st.get("tado_gate") or {}
+        gate = self.st.get("master_gate") or {}
         self.st.setdefault("learn_hist", []).append({
             "t": int(t0), "x50": gate.get("x50"), "x90": gate.get("x90"),
             "th": [round(float(v), 2) if v is not None else None for v in (self.plant.get("th_offset") or [])]})
@@ -1731,7 +1733,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
 
     # ------------------------------------------------------------------ actuators
     def apply(self, opt, sp_base, fixed):
-        """Write the first step of the plan: zone setpoints, Tado and supply.
+        """Write the first step of the plan: zone setpoints, master thermostat and supply.
 
         Args:
             opt: Optimiser result.
@@ -1741,7 +1743,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         self.write_setpoints(opt["sp"][0], float(opt["sup"][0]), fixed, demand=self.plan_demand(opt))
 
     def write_setpoints(self, sp, sup, fixed, demand=None):
-        """Write zone setpoints, the Tado setpoint and the supply setpoint where they differ.
+        """Write zone setpoints, the master thermostat setpoint and the supply setpoint where they differ.
 
         Args:
             sp: Setpoint per zone (°C), limited to 15–25.
@@ -1773,20 +1775,20 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             self.call_service("number/set_value", entity_id=self.cfg["supply_setpoint"], value=v)
 
     def write_master(self, v, now, gate=None):
-        """Write the Tado setpoint sparingly and robustly.
+        """Write the master thermostat setpoint sparingly and robustly.
 
-        The Tado cloud API has a daily quota and the integration may poll only hourly (at night), so after a
+        The master thermostat cloud API has a daily quota and the integration may poll only hourly (at night), so after a
         write Home Assistant can show the old setpoint for up to an hour. Until the entity has been updated
         after MPC's last write, that write is taken as the current value. A setpoint that differs from MPC's
         last write after such an update was set by someone else (app, dashboard, schedule): MPC then leaves
-        the Tado alone for master_override_hours when the change came from a person through Home Assistant; a
-        difference that only shows up at a poll (usually the Tado schedule ending the overlay) is written again.
+        the master thermostat alone for master_override_hours when the change came from a person through Home Assistant; a
+        difference that only shows up at a poll (usually the master thermostat schedule ending the overlay) is written again.
 
         Values are rounded to 0.5 K. Raising is written at once; lowering only when it is at least
         master_lower_k lower and the last write is half an hour old. At most master_max_writes writes a day.
 
         Args:
-            v: Wanted Tado setpoint (°C).
+            v: Wanted master thermostat setpoint (°C).
             now: Current time (epoch s).
         """
         c = self.cfg
@@ -1809,11 +1811,11 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                     # changed by a person through Home Assistant: respect it
                     hours = c["master_override_hours"]
                     self.st["master_override"] = now + hours * 3600
-                    self.event(f"Tado-setpoint is door een gebruiker op {ha_val:.1f} °C gezet: MPC laat de Tado {hours} u met rust")
+                    self.event(f"master thermostat-setpoint is door een gebruiker op {ha_val:.1f} °C gezet: MPC laat de master thermostat {hours} u met rust")
                     return
-                # only seen at a poll: most often the Tado's own schedule ending the overlay set from HA
-                self.event(f"Tado staat op {ha_val:.1f} °C (eigen schema of de Tado-app); MPC zet hem terug op {v:.1f} °C. "
-                           "Stel in de Tado-app handmatige wijzigingen in op 'tot ik het wijzig' om dit te voorkomen.")
+                # only seen at a poll: most often the master thermostat's own schedule ending the overlay set from HA
+                self.event(f"master thermostat staat op {ha_val:.1f} °C (eigen schema of de master thermostat-app); MPC zet hem terug op {v:.1f} °C. "
+                           "Stel in de master thermostat-app handmatige wijzigingen in op 'tot ik het wijzig' om dit te voorkomen.")
                 cur = ha_val
         day = datetime.now().date().isoformat()
         cnt = self.st.setdefault("master_writes", {})
@@ -1821,9 +1823,9 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             cnt.clear()
             cnt.update({"day": day, "n": 0})
         if cur is not None and gate is not None:
-            # switch mode: only write when the Tado is not clearly on the right side of its own temperature
-            t_tado, t_avg = self.tado_refs()
-            refs = [t for t in (t_tado, t_avg) if t is not None]
+            # switch mode: only write when the master thermostat is not clearly on the right side of its own temperature
+            t_master, t_avg = self.master_refs()
+            refs = [t for t in (t_master, t_avg) if t is not None]
             if refs and ((gate and cur >= max(refs) + 0.5) or (not gate and cur <= min(refs) - 0.5)):
                 return
         elif cur is not None:
@@ -1834,7 +1836,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         if cnt["n"] >= c["master_max_writes"]:
             if not cnt.get("warned"):
                 cnt["warned"] = True
-                self.event(f"Tado: dagbudget van {c['master_max_writes']} schrijfacties bereikt, MPC laat hem tot morgen staan")
+                self.event(f"master thermostat: dagbudget van {c['master_max_writes']} schrijfacties bereikt, MPC laat hem tot morgen staan")
             return
         cnt["n"] += 1
         self.st["master_last"] = {"v": v, "t": now}
@@ -1843,7 +1845,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         self.ad_user()
 
     def read_supply(self):
-        """Current heating setpoint: the real entity, else the tuya-local read-back, else the last good value."""
+        """Current heating setpoint: the real entity, else the heat-pump-local read-back, else the last good value."""
         for e in self.cfg["supply_readback"]:
             v = to_float(self.get_state(e))
             if v is not None:
@@ -1854,14 +1856,14 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         return self.st.get("last_supply_ok")
 
     def wake_heat_pump(self, force=False):
-        """After a restart the heating_ entities stay unavailable until the tuya-local heating temperature
+        """After a restart the heating_ entities stay unavailable until the heat-pump-local heating temperature
         is changed once. Nudge it by 1 K, then restore the last known setpoint 30 s later."""
         c = self.cfg
         state = self.get_state(c["supply_setpoint"]) if c.get("supply_setpoint") else None
         if state is None:
             return False                       # not configured or does not exist: nothing to wake
         if state != "unavailable":
-            # a number or "unknown": tuya-local only learns the value of this parameter group when the
+            # a number or "unknown": heat-pump-local only learns the value of this parameter group when the
             # heat pump sends it, but writing works fine in the meantime
             return True
         if not (force or c["wake_in_shadow"]) or not c.get("wake_entity"):
@@ -1904,7 +1906,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                 self.event("Wakker maken gestopt na 3 pogingen; zet de heating temperature één keer met de hand")
                 try:
                     self.call_service("persistent_notification/create", notification_id="mpc_wake", title="MPC: warmtepomp-integratie",
-                                      message="De heating setpoint blijft unavailable. Verander de tuya heating temperature één keer met de hand.")
+                                      message="De heating setpoint blijft unavailable. Verander de heating temperature van de warmtepomp één keer met de hand.")
                 except Exception:
                     pass
         self.save_state()                    # keep the attempt counter across AppDaemon restarts
@@ -1955,11 +1957,11 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
     def on_toggle(self, entity, attribute, old, new, kwargs):
         """Listener for the main switch.
 
-        On is a clean start: fallback, manual overrides (zones, Tado, fan, blinds), zone holds and the error
+        On is a clean start: fallback, manual overrides (zones, master thermostat, fan, blinds), zone holds and the error
         counter are cleared, and MPC plans and writes at once. Off restores the normal plan (shadow mode).
         """
         if new == "on":
-            cleared = [n for n, k in (("zones", "overrides"), ("Tado", "master_override"), ("ventilator", "fan_override"),
+            cleared = [n for n, k in (("zones", "overrides"), ("master thermostat", "master_override"), ("ventilator", "fan_override"),
                                       ("zonwering", "blind_override"), ("vangnet", "zone_hold"))
                        if self.st.get(k) and (not isinstance(self.st.get(k), (int, float)) or self.st[k] > time.time())]
             self.st["fallback"] = None
@@ -1968,7 +1970,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             self.st["bad_cycles"] = 0
             for k in ("master_override", "fan_override", "blind_override", "fan_guard_until"):
                 self.st[k] = 0
-            self.st.pop("master_last", None)          # write the Tado again even if HA still shows our old value
+            self.st.pop("master_last", None)          # write the master thermostat again even if HA still shows our old value
             self.event("MPC actief: setpoints worden door MPC gestuurd" +
                        (f" (handmatige wijzigingen gewist: {', '.join(cleared)})" if cleared else ""))
             self.save_state()
@@ -1986,12 +1988,12 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         Q = opt["res"]["Q"][:2].sum(axis=1)
         return float(np.mean(Q)) if len(Q) else 0.0
 
-    def tado_refs(self):
-        """(Tado's own temperature, house average): the Tado reading arrives only at polls, the average is fresh."""
+    def master_refs(self):
+        """(master thermostat's own temperature, house average): the master thermostat reading arrives only at polls, the average is fresh."""
         c = self.cfg
-        t_tado = to_float(self.get_state(c["master"], attribute="current_temperature"))
+        t_master = to_float(self.get_state(c["master"], attribute="current_temperature"))
         t_avg = to_float(self.get_state(c["master_ref"])) if c.get("master_ref") else None
-        return t_tado, t_avg
+        return t_master, t_avg
 
     def gate_veto(self):
         """Reason to keep the heat pump off even though the plan asks for heat, or None.
@@ -2021,16 +2023,16 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         return None
 
     def master_value(self, sp_row, live=False, demand=None, peek=False):
-        """Setpoint for the thermostat that releases the heat pump (Tado). See master_mode in DEFAULTS.
+        """Setpoint for the thermostat that releases the heat pump (master thermostat). See master_mode in DEFAULTS.
 
         Args:
             sp_row: Zone setpoints of the current step.
-            live: Read the Tado's current temperature (needed for gate / follow).
+            live: Read the master thermostat's current temperature (needed for gate / follow).
             demand: Heat the plan needs now (W, from :meth:`plan_demand`); None outside active control.
             peek: Compute only, without changing the remembered gate state.
 
         Returns:
-            Tado setpoint (°C), or None without a configured Tado.
+            master thermostat setpoint (°C), or None without a configured master thermostat.
         """
         c = self.cfg
         if not c.get("master"):
@@ -2038,7 +2040,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         off = self.learn_master_offset if self.learn_master_offset is not None else c["master_offset"]
         cap = float(np.max(sp_row)) + off
         v = cap
-        gate = self.st.get("tado_gate") or {}
+        gate = self.st.get("master_gate") or {}
         th = np.asarray(self.plant.get("th_offset") or mc.THERMOSTAT_OFFSET, float)
         x50 = gate.get("x50")
         house = (float(np.mean(np.asarray(sp_row, float) - th)) + (float(np.clip(x50, 0.0, 0.6)) if x50 is not None else 0.15)
@@ -2046,9 +2048,9 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         mode = c.get("master_mode", "gate")
         if mode == "gate" and demand is not None and self.learn_master_offset is None:
             # MPC decides whether the heat pump runs (the plan already weighs ATG limits, band and preferences);
-            # the Tado is only the switch, set clearly above or below its own temperature
-            t_tado, t_avg = self.tado_refs()
-            refs = [t for t in (t_tado, t_avg) if t is not None]
+            # the master thermostat is only the switch, set clearly above or below its own temperature
+            t_master, t_avg = self.master_refs()
+            refs = [t for t in (t_master, t_avg) if t is not None]
             if refs:
                 on = self.st.get("gate_on", True)
                 if demand >= c["gate_on_w"]:
@@ -2062,21 +2064,21 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                     on, why = False, veto
                 if not peek:
                     if on != self.st.get("gate_on"):
-                        self.event(f"Warmtepomp {'vrijgegeven' if on else 'geblokkeerd'} via de Tado ({why})")
+                        self.event(f"Warmtepomp {'vrijgegeven' if on else 'geblokkeerd'} via de master thermostat ({why})")
                     self.st["gate_on"] = on
                     self.st["gate_reason"] = why
                 margin = max(float(gate.get("x90") or 0.5), 0.5) + 0.3
                 v = max(refs) + margin if on else min(refs) - 1.0
                 return round(float(np.clip(v, 5, 25)), 1)
         if mode in ("house", "gate"):
-            # outside active control, and in house mode: the Tado is the house thermostat it always was
+            # outside active control, and in house mode: the master thermostat is the house thermostat it always was
             return round(float(np.clip(house, 5, 25)), 1)
-        t_tado = to_float(self.get_state(c["master"], attribute="current_temperature")) if live else None
-        if live and self.learn_master_offset is None and t_tado is not None:
+        t_master = to_float(self.get_state(c["master"], attribute="current_temperature")) if live else None
+        if live and self.learn_master_offset is None and t_master is not None:
             if gate.get("x90") is not None:
-                # release reliably, but never above the highest zone setpoint + offset: the Tado (calibrated to
+                # release reliably, but never above the highest zone setpoint + offset: the master thermostat (calibrated to
                 # the house average) stays the limit that stops the heat pump when the house is warm enough
-                v = min(cap, t_tado + gate["x90"] + 0.2)
+                v = min(cap, t_master + gate["x90"] + 0.2)
         return round(float(np.clip(v, 5, 25)), 1)
 
     def island(self, sysd, inp):
@@ -2271,7 +2273,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
                 "forecast": fc(opt["sp"][:, z])})
 
     def publish_trust_learning(self):
-        """Publish sensor.mpc_trust (authority per zone) and sensor.mpc_learning (learning mode, learned Tado
+        """Publish sensor.mpc_trust (authority per zone) and sensor.mpc_learning (learning mode, learned master thermostat
         release) with flat numeric attributes, so InfluxDB / Grafana can store them."""
         tj = self.trust_json()
         if tj:
@@ -2283,13 +2285,13 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
             mean = float(np.mean([z["alpha"] for z in tj["zones"]])) * tj["g"]
             self.set_state("sensor.mpc_trust", state=round(100 * mean), attributes=attrs)
         L = self.st.get("learn") or {}
-        gate = self.st.get("tado_gate") or {}
+        gate = self.st.get("master_gate") or {}
         info = (self.learn_info or {}).get("state") if L else None
         attrs = {"friendly_name": "MPC leermodus", "icon": "mdi:school-outline",
                  "cost_eur": L.get("cost_eur", 0.0), "kwh": L.get("kwh", 0.0), "steps": L.get("steps", 0),
                  "dropped": L.get("dropped", 0), "hours_left": round(max(0.0, (L["until"] - time.time()) / 3600), 1) if L else 0}
         if gate.get("x90") is not None:
-            attrs.update({"tado_x50": gate["x50"], "tado_x90": gate["x90"]})
+            attrs.update({"master_x50": gate["x50"], "master_x90": gate["x90"]})
         th = self.plant.get("th_offset")
         if th:
             attrs.update({f"th_offset_{z['id']}": round(float(v), 2) for z, v in zip(self.zones, th)})
@@ -2443,7 +2445,7 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         default_ids = [z["id"] for z in DEFAULTS["zones"]]
         return {"nodes": nodes, "edges": edges, "T_out": round(T_o, 1), "T_attic": round(T_att, 1),
                 "attic": not self.attic_outdoor, "uncontrolled": mc.NZ - mc.NC,
-                "layout": "cromwijk" if [r["id"] for r in self.rooms] == default_ids else "auto", "floors": mc.NF,
+                "layout": "demo" if [r["id"] for r in self.rooms] == default_ids else "auto", "floors": mc.NF,
                 "H_tr": round(mc.model_h(self.p), 1), "h_ref": self.cfg.get("h_reference"),
                 "flow_hist": self.flow_history(len(edges)),
                 "perf": self.performance(),

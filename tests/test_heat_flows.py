@@ -51,12 +51,12 @@ def base_states():
         "sensor.livingroom_air_temperature": "20.6",
         "sensor.kitchen_air_temperature": "19.4",
         "sensor.bedroom_air_temperature": "19.6",
-        "sensor.office_laima_air_temperature": "19.9",
+        "sensor.office_air_temperature": "19.9",
         "sensor.guestroom_air_temperature": "19.5",
         "sensor.guest_room_bathroom_temperature": "20.0",
-        "sensor.sonoff_snzb_02d_temperature_3": "17.0",
-        "sensor.ruuvitag_92a2_temperature": "15.0",
-        "sensor.garden_temperature": "5.0",
+        "sensor.attic_temperature": "17.0",
+        "sensor.corridor_temperature": "15.0",
+        "sensor.outdoor_temperature": "5.0",
     }
 
 
@@ -70,7 +70,7 @@ def test_primary_wins():
 def test_fallback_tier_used_when_primary_dead():
     st = base_states()
     st["sensor.livingroom_air_temperature"] = UNAVAIL
-    st["sensor.sonoff_snzb_02d_temperature"] = "21.1"
+    st["sensor.room_temperature"] = "21.1"
     app = FakeApp(st)
     app.initialize()
     v, src = app.zone_temp("living", 5.0)
@@ -130,7 +130,7 @@ def test_update_warns_when_zone_has_no_source():
 def test_update_publishes_sources():
     st = base_states()
     st["sensor.livingroom_air_temperature"] = UNAVAIL  # living falls back to its reference
-    st["sensor.sonoff_snzb_02d_temperature"] = "21.1"
+    st["sensor.room_temperature"] = "21.1"
     st["sensor.ventilation_rate"] = "189.0"
     app = FakeApp(st)
     app.initialize()
@@ -177,7 +177,7 @@ def test_config_override():
 def test_quality_sensor_and_notification():
     st = base_states()
     st["sensor.livingroom_air_temperature"] = UNAVAIL  # living drops to its reference tier
-    st["sensor.sonoff_snzb_02d_temperature"] = "21.1"
+    st["sensor.room_temperature"] = "21.1"
     st["sensor.ventilation_rate"] = "189.0"
     app = FakeApp(st)
     app.initialize()

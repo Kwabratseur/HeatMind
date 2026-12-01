@@ -4,7 +4,7 @@
   "living": 22.6,
   "kitchen": 21.4,
   "bedroom": 21.6,
-  "moira": 21.9,
+  "office": 21.9,
   "guest": 21.5,
   "bath": 22.1,
   "office": 19.3,
@@ -15,19 +15,19 @@
   "living": 23.6,
   "kitchen": 22.3,
   "bedroom": 23.5,
-  "moira": 20.9,
+  "office": 20.9,
   "guest": 21.8
  },
  "rh": {
   "living": 37.4,
   "kitchen": 40.2,
   "bedroom": 39.0,
-  "moira": 42.5,
+  "office": 42.5,
   "guest": 41.4
  },
  "co2": {
   "bedroom": 1443,
-  "moira": 761,
+  "office": 761,
   "guest": 556,
   "living": null
  },
@@ -35,14 +35,14 @@
   "living": true,
   "kitchen": true,
   "bedroom": true,
-  "moira": false,
+  "office": false,
   "guest": false
  },
  "hf_loss": {
   "living": 729.0,
   "kitchen": 592.1,
   "bedroom": 260.7,
-  "moira": 181.1,
+  "office": 181.1,
   "bath": 52.7,
   "guest": 259.4,
   "attic": 1154.5

@@ -1,6 +1,6 @@
 """Offline test of step 2: the RC network from huis.yaml, with uncontrolled rooms.
 
-Builds the network for huis_cromwijk.yaml at the package root (5 controlled zones, 2 uncontrolled rooms, 3 floors, no attic),
+Builds the network for huis_voorbeeld.yaml at the package root (5 controlled zones, 2 uncontrolled rooms, 3 floors, no attic),
 generates 8 days of data from a 'true' model, fits the model and checks that
 - the uncontrolled rooms get no emitter heat and are predicted from their neighbours,
 - the fit recovers the true behaviour (open loop and closed loop),
@@ -38,15 +38,15 @@ def weather(n, seed=3):
 
 
 def run(verbose=True):
-    # huis_cromwijk.yaml sits at the package root in the flat layout (git repo / zip v2); older zips kept it in tests/
-    huis_pad = os.path.join(os.path.dirname(HERE), "huis_cromwijk.yaml")
+    # huis_voorbeeld.yaml sits at the package root in the flat layout (git repo / zip v2); older zips kept it in tests/
+    huis_pad = os.path.join(os.path.dirname(HERE), "huis_voorbeeld.yaml")
     if not os.path.exists(huis_pad):
-        huis_pad = os.path.join(HERE, "huis_cromwijk.yaml")
+        huis_pad = os.path.join(HERE, "huis_voorbeeld.yaml")
     h = hd.load_house(huis_pad, engine_zones())
     info = mc.configure({"zones": h["rooms"], "attic": bool(h["attic_sensors"])})
     assert info == {"zones": 5, "uncontrolled": 2, "floors": 3, "neighbours": 5, "vertical": 6}, info
-    assert mc.ZONES[mc.NC:] == ["office_jeroen", "bathroom"] and not mc.ATTIC
-    assert list(mc.TOP) == [False] * 5 + [True, False]          # only office jeroen is under the roof
+    assert mc.ZONES[mc.NC:] == ["top_floor_office", "bathroom"] and not mc.ATTIC
+    assert list(mc.TOP) == [False] * 5 + [True, False]          # only office resident is under the roof
     kinds = {k for _, _, _, k in mc.network_edges(mc.default_params())}
     assert "dak" in kinds and "vloer/plafond" in kinds and "plafond" not in kinds
     n = 8 * 96
@@ -102,7 +102,7 @@ def run(verbose=True):
     assert o["sp"].shape == (N, mc.NC) and o["res"]["T"].shape == (N + 1, mc.NX)
     # parameters carried over from the old 5-zone model by room id and floor level
     old = {"Cz": [1.0e6, 1.1e6, 1.2e6, 1.3e6, 1.4e6], "Cm": [3e7, 2e7], "g": [0.3, 0.25, 0.17, 0.11, 0.17]}
-    pm = mc.params_from_json(old, ["living", "kitchen", "bedroom", "moira", "guest"], [0, 1])
+    pm = mc.params_from_json(old, ["living", "kitchen", "bedroom", "study", "guest"], [0, 1])
     assert list(pm["Cz"][:5]) == old["Cz"] and pm["Cm"][0] == 3e7 and pm["Cm"][1] == 2e7
     assert abs(pm["g"].sum() - sum(old["g"])) < 1e-9
     return {"house": h, "p_fit": p_fit, "p_true": pt, "data": d, "plant": plant, "score": sc, "prior": prior_sc,

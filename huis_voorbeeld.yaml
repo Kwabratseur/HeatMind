@@ -13,7 +13,7 @@
 # controleer / let_op: punten om na te kijken; haal ze weg als het klopt
 
 versie: 1
-gescand: 2026-11-24T23:31
+gescand: 2026-11-24T22:44
 verdiepingen:
 - id: ground_level
   naam: ground level
@@ -25,50 +25,37 @@ verdiepingen:
   naam: second floor
   niveau: 2
 kamers:
-- id: office_jeroen
-  naam: office jeroen
-  area: office_jeroen_2
+- id: top_floor_office
+  naam: office resident
+  area: top_floor_office_2
   verdieping: second_floor
   rol: uncontrolled
-  temperatuur: sensor.sonoff_snzb_02d_temperature_3
-  controleer: 'sensoren verschillen meer dan 1 K; kies de juiste kamertemperatuur; vul buren in: met welke kamers deelt deze
-    ruimte een wand of vloer?'
-  vocht: sensor.sonoff_snzb_02d_humidity_3
-  co2: sensor.office_jeroen_co2_value
-  let_op: 'sensor.sonoff_snzb_02d_temperature_3 is nu de zoldersensor van de engine, maar hangt in deze kamer; kies voor de
-    zolder een andere sensor of zet deze kamer op rol: ignore'
+  temperatuur: sensor.attic_temperature
+  vocht: sensor.attic_humidity
+  co2: sensor.top_floor_office_co2_value
   oppervlak_m2: null
-  buren: []
+  buren:
+  - guest
+  - bedroom
   kandidaten:
-  - sensor.sonoff_snzb_02d_temperature_3 (18.7)
+  - sensor.attic_temperature (18.7)
   - sensor.air_quality_oj_temperature (21.0)
-  - sensor.tp357s_4347_temperature (12.9)
-  - sensor.tp357s_477a_temperature (19.2)
-  - sensor.office_jeroen_temperature (17.1875)
-  - sensor.office_jeroen_co2_temperature (20.0)
-  - sensor.office_jeroen_aht_temperature (20.2891368865967)
-  - sensor.octoprint_actual_bed_temp_2 (17.77)
-  - sensor.octoprint_actual_tool0_temp_2 (17.66)
-  - sensor.plant_1_temperature (unknown)
-  - sensor.plant_sensor_e7d9_temperature (unavailable)
-  - sensor.octoprint_target_bed_temp_2 (0.0)
+  - sensor.top_floor_office_temperature (17.1875)
+  - sensor.top_floor_office_co2_temperature (20.0)
+  - sensor.top_floor_office_aht_temperature (20.2891368865967)
 - id: bathroom
   naam: Bathroom
-  area: office_jeroen
+  area: top_floor_office
   verdieping: first
   rol: uncontrolled
   temperatuur: sensor.guest_room_bathroom_temperature
   vocht: sensor.guest_room_bathroom_humidity
-  co2: sensor.guest_room_co2_value_2
-  let_op: 'gekozen sensoren dragen de naam van een andere kamer (klopt de toewijzing in HA?): sensor.guest_room_co2_value_2'
   oppervlak_m2: null
-  buren: []
+  buren:
+  - guest
+  - kitchen
   kandidaten:
   - sensor.guest_room_bathroom_temperature (20.1949996948242)
-  - sensor.guest_room_co2_temperature_2 (22.0)
-  - sensor.guest_room_aht_temperature_2 (22.8628158569336)
-  - sensor.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_temperature (22.5)
-  controleer: 'vul buren in: met welke kamers deelt deze ruimte een wand of vloer?'
 - id: bedroom
   naam: Slaapkamer
   area: bedroom
@@ -81,8 +68,10 @@ kamers:
   klep: switch.shellyplus1pm_0cdc7ef62198_switch_0
   oppervlak_m2: null
   buren:
-  - moira
+  - study
   - guest
+  - living
+  - top_floor_office
   kandidaten:
   - sensor.bedroom_thermostat_temperature_temperature (21.2)
   - sensor.air_quality_temperature (21.0)
@@ -94,35 +83,35 @@ kamers:
   verdieping: first
   rol: controlled
   climate: climate.guest_room
-  temperatuur: sensor.office_laima_thermostat_temperature_temperature
-  vocht: sensor.office_laima_thermostat_temperature_humidity
-  let_op: 'gekozen sensoren dragen de naam van een andere kamer (klopt de toewijzing in HA?): sensor.office_laima_thermostat_temperature_humidity,
-    sensor.office_laima_thermostat_temperature_temperature'
+  temperatuur: sensor.office_thermostat_temperature_temperature
+  vocht: sensor.office_thermostat_temperature_humidity
+  co2: sensor.guest_room_co2_value_2
   oppervlak_m2: null
   buren:
   - bedroom
-  - moira
+  - study
+  - living
+  - top_floor_office
   kandidaten:
-  - sensor.office_laima_thermostat_temperature_temperature (21.3)
-- id: moira
-  naam: Moira
-  area: office_laima
+  - sensor.office_thermostat_temperature_temperature (21.3)
+- id: study
+  naam: Study
+  area: office_study
   verdieping: first
   rol: controlled
-  climate: climate.laima_office
-  temperatuur: sensor.sonoff_snzb_02d_temperature_2
-  vocht: sensor.sonoff_snzb_02d_humidity_2
-  co2: sensor.office_laima_mh_z19_co2_value
-  controleer: CO2-sensor staat op zijn maximum of is niet beschikbaar
-  klep: switch.laima_office_radiator_switch_0
+  climate: climate.study
+  temperatuur: sensor.room_temperature_2
+  vocht: sensor.room_humidity_2
+  co2: sensor.office_mh_z19_co2_value
+  klep: switch.study_radiator_switch_0
   oppervlak_m2: null
   buren:
   - bedroom
   - guest
   kandidaten:
-  - sensor.sonoff_snzb_02d_temperature_2 (21.1)
-  - sensor.office_laima_mh_z19_temperature (25.0)
-  - sensor.office_laima_aht_temperature (40.6513214111328)
+  - sensor.room_temperature_2 (21.1)
+  - sensor.office_mh_z19_temperature (25.0)
+  - sensor.office_aht_temperature (40.6513214111328)
 - id: kitchen
   naam: Keuken
   area: kitchen
@@ -135,6 +124,8 @@ kamers:
   oppervlak_m2: null
   buren:
   - living
+  - bathroom
+  - guest
   kandidaten:
   - sensor.kitchen_kitchen_thermostat_temperature_temperature (21.2)
   - sensor.kitchen_aht_temperature (18.3857345581055)
@@ -144,30 +135,20 @@ kamers:
   verdieping: ground_level
   rol: controlled
   climate: climate.livingroom
-  temperatuur: sensor.sonoff_snzb_02d_temperature
-  vocht: sensor.sonoff_snzb_02d_humidity
+  temperatuur: sensor.room_temperature
+  vocht: sensor.room_humidity
   co2: sensor.living_room_co2_value
-  controleer: CO2-sensor staat op zijn maximum of is niet beschikbaar
   klep: switch.shellyplus1pm_0cdc7ef621bc_switch_0
   zonwering:
   - cover.blinds_cover
   oppervlak_m2: null
   buren:
   - kitchen
+  - bedroom
   kandidaten:
-  - sensor.sonoff_snzb_02d_temperature (22.0)
+  - sensor.room_temperature (22.0)
   - sensor.living_room_co2_temperature (unavailable)
   - sensor.living_room_aht_temperature (unavailable)
-zolder:
-- area: corridor_attic
-  naam: corridor attic
-  verdieping: second_floor
-  temperatuur:
-  - sensor.sonoff_snzb_02d_temperature_3
-  - sensor.ruuvitag_92a2_temperature
-  kandidaten: []
-  controleer: 'sensoren overgenomen uit de engine-config; ze hangen in HA in: sensor.sonoff_snzb_02d_temperature_3 -> office
-    jeroen, sensor.ruuvitag_92a2_temperature -> meter'
 buiten:
 - area: front_door
   naam: Front door
@@ -179,7 +160,7 @@ buiten:
 - area: shed
   naam: shed
   temperatuur:
-  - sensor.garden_temperature
+  - sensor.outdoor_temperature
   - sensor.shed_temperature
 - area: bbq
   naam: bbq
@@ -190,6 +171,21 @@ overgeslagen:
   reden: technische ruimte
 - area: heating
   naam: Heating
-  reden: technische ruimte (o.a. climate.heating_tuya_heat_pump_local_d0xizu)
+  reden: technische ruimte (o.a. climate.heat_pump)
 opmerkingen:
-- 'meter: sensor.ruuvitag_92a2_temperature hangt hier, maar de engine gebruikt hem als zoldersensor'
+- 'meter: sensor.corridor_temperature hangt hier, maar de engine gebruikt hem als zoldersensor'
+bekend:
+- bbq
+- bedroom
+- corridor_attic
+- front_door
+- garden
+- guest_room
+- heating
+- kitchen
+- living_room
+- meter
+- top_floor_office
+- top_floor_office_2
+- office_study
+- shed

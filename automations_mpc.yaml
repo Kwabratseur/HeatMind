@@ -12,7 +12,7 @@
 
 # ---------------------------------------------------------------------------------------------------------
 # House thermostat (warmtepomp)
-#  - aanvoer-setpoint = jouw stooklijn sensor.boiler_setpoint (template: T_binnen + 5 + (T_binnen - T_buiten)),
+#  - aanvoer-setpoint = jouw stooklijn sensor.supply_setpoint_baseline (template: T_binnen + 5 + (T_binnen - T_buiten)),
 #    alleen als MPC niet stuurt en alleen bij >= 1 K verschil. MPC gebruikt dezelfde sensor als "normaal".
 #  - niemand thuis en kouder dan 15 °C: aanvoer 35 °C (vorstbeveiliging), ook alleen als MPC niet stuurt
 #  - Tado lokaal aan: alleen als hij nog niet op heat/auto staat
@@ -31,17 +31,17 @@
   variables:
     mpc: "{{ is_state('input_boolean.mpc_active', 'on') }}"
     someone_home: >-
-      {{ is_state('person.laima', 'home') or is_state('person.jeroen_van_t_ende', 'home')
+      {{ is_state('person.resident_1', 'home') or is_state('person.resident_2', 'home')
          or states('sensor.person_count_co2') | float(0) > 0.4 or is_state('calendar.thermostat', 'on') }}
     avg: "{{ states('sensor.average_house_temperature') | float(20) }}"
-    hp_sp_now: "{{ states('number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint') | float(0) }}"
-    stooklijn: "{{ states('sensor.boiler_setpoint') | float(40) | round(0) }}"
+    hp_sp_now: "{{ states('number.heat_pump_heating_setpoint') | float(0) }}"
+    stooklijn: "{{ states('sensor.supply_setpoint_baseline') | float(40) | round(0) }}"
   actions:
     - choose:
         - alias: Warmte gewenst (iemand thuis, Tado vraagt meer dan het huisgemiddelde)
           conditions:
             - condition: template
-              value_template: "{{ state_attr('climate.tado_smart_thermostat_su1411475456', 'temperature') | float(0) > avg }}"
+              value_template: "{{ state_attr('climate.master_thermostat', 'temperature') | float(0) > avg }}"
             - condition: template
               value_template: "{{ someone_home }}"
           sequence:
@@ -49,28 +49,28 @@
                 - condition: not
                   conditions:
                     - condition: state
-                      entity_id: climate.tado_home_su1411475456_local_climate
+                      entity_id: climate.master_thermostat
                       state: [heat, auto]
               then:
                 - action: climate.turn_on
                   target:
-                    entity_id: climate.tado_home_su1411475456_local_climate
+                    entity_id: climate.master_thermostat
             - if:
                 - condition: template
                   value_template: "{{ not mpc and (hp_sp_now - stooklijn) | abs >= 1 }}"
               then:
                 - action: number.set_value
                   target:
-                    entity_id: number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint
+                    entity_id: number.heat_pump_heating_setpoint
                   data:
                     value: "{{ stooklijn }}"
         - alias: Niemand thuis, kouder dan 15 °C (vorstbeveiliging)
           conditions:
             - condition: state
-              entity_id: person.laima
+              entity_id: person.resident_1
               state: not_home
             - condition: state
-              entity_id: person.jeroen_van_t_ende
+              entity_id: person.resident_2
               state: not_home
             - condition: numeric_state
               entity_id: sensor.average_house_temperature
@@ -82,15 +82,15 @@
               then:
                 - action: number.set_value
                   target:
-                    entity_id: number.heating_tuya_heat_pump_local_d0xizu_heating_setpoint
+                    entity_id: number.heat_pump_heating_setpoint
                   data:
                     value: 35
     - alias: Tado-temperatuur kalibreren op het huisgemiddelde (zuinig met API-calls)
       if:
         - condition: template
           value_template: >-
-            {% set tado = state_attr('climate.tado_smart_thermostat_su1411475456', 'current_temperature') | float(none) %}
-            {% set off_changed = states.number.tado_su02_su1411475456_temperature_offset.last_changed %}
+            {% set tado = state_attr('climate.master_thermostat', 'current_temperature') | float(none) %}
+            {% set off_changed = states.number.master_thermostat_offset.last_changed %}
             {% set t_updated = states.sensor.tado_smart_thermostat_su1411475456_current_temperature.last_updated %}
             {{ tado is not none
                and (avg - tado) | abs >= 0.3
@@ -99,22 +99,22 @@
       then:
         - action: number.set_value
           target:
-            entity_id: number.tado_su02_su1411475456_temperature_offset
+            entity_id: number.master_thermostat_offset
           data:
             value: >-
-              {% set tado = state_attr('climate.tado_smart_thermostat_su1411475456', 'current_temperature') | float %}
-              {% set off = states('number.tado_su02_su1411475456_temperature_offset') | float(0) %}
+              {% set tado = state_attr('climate.master_thermostat', 'current_temperature') | float %}
+              {% set off = states('number.master_thermostat_offset') | float(0) %}
               {{ [[off + avg - tado, -5] | max, 5] | min | round(1) }}
     - alias: Prijsbewuste boilertemperatuur (alleen bij verschil)
       if:
         - condition: template
           value_template: >-
-            {{ (states('number.heating_tuya_heat_pump_local_d0xizu_hot_water_setpoint') | float(0)
+            {{ (states('number.heat_pump_hot_water_setpoint') | float(0)
                 - states('sensor.dhw_setpoint') | float(0)) | abs >= 0.5 }}
       then:
         - action: number.set_value
           target:
-            entity_id: number.heating_tuya_heat_pump_local_d0xizu_hot_water_setpoint
+            entity_id: number.heat_pump_hot_water_setpoint
           data:
             value: "{{ states('sensor.dhw_setpoint') | float }}"
     - alias: Noodketel (OpenTherm), alleen als input_boolean.gas_boiler_on aan staat
@@ -131,7 +131,7 @@
                 - action: opentherm_gw.set_control_setpoint
                   data:
                     gateway_id: nefit_smartline_hr
-                    temperature: "{{ states('sensor.boiler_setpoint') if someone_home else 60 }}"
+                    temperature: "{{ states('sensor.supply_setpoint_baseline') if someone_home else 60 }}"
                 - action: opentherm_gw.set_central_heating_ovrd
                   data:
                     gateway_id: nefit_smartline_hr
@@ -175,7 +175,7 @@
   variables:
     mpc_fan: "{{ is_state('input_boolean.mpc_active', 'on') and is_state('input_boolean.mpc_ventilatie_actief', 'on') }}"
     want: "{{ states('sensor.calculated_fan_setting') | int(0) }}"
-    now_pct: "{{ state_attr('fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan', 'percentage') | int(0) if is_state('fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan', 'on') else 0 }}"
+    now_pct: "{{ state_attr('fan.ventilation', 'percentage') | int(0) if is_state('fan.ventilation', 'on') else 0 }}"
   actions:
     - if:
         - condition: template
@@ -187,12 +187,12 @@
           then:
             - if:
                 - condition: state
-                  entity_id: fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan
+                  entity_id: fan.ventilation
                   state: 'on'
               then:
                 - action: fan.turn_off
                   target:
-                    entity_id: fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan
+                    entity_id: fan.ventilation
           else:
             - if:
                 - condition: template
@@ -200,7 +200,7 @@
               then:
                 - action: fan.set_percentage
                   target:
-                    entity_id: fan.itho_wifi_nrg_itho_24b4_nrg_itho_24b4_fan
+                    entity_id: fan.ventilation
                   data:
                     percentage: "{{ want }}"
     - alias: if fan > 99 & humid > 14 ON else if fan < 80 & humid < 5 OFF

@@ -172,8 +172,8 @@ closed-loop-identificatie.</p>
 <h3>Wat er verder geleerd wordt</h3>
 <ul>
 <li><b>Ventilatorcurve</b>: debiet = a + b·% uit ventilatorstand en gemeten debiet.</li>
-<li><b>Tado-vrijgave</b>: logistische fit van <code>hvac_action</code> tegen setpoint − eigen temperatuur
-(x50, x90). Daarna zet MPC de Tado minimaal op eigen temperatuur + x90 + 0,2 K.</li>
+<li><b>master-vrijgave</b>: logistische fit van <code>hvac_action</code> tegen setpoint − eigen temperatuur
+(x50, x90). Daarna zet MPC de masterthermostaat minimaal op eigen temperatuur + x90 + 0,2 K.</li>
 <li><b>Thermostaat-offset per zone</b>: mediaan van setpoint − temperatuur tijdens het schakelen
 (minimaal 40 kwartieren).</li>
 <li><b>CO2-bron</b>: elke dag uit de gemeten CO2 terugberekend, voor het CO2-model.</li>
@@ -283,11 +283,11 @@ Drie lagen, van model naar harde regel:</p>
 <li><b>Plafond</b> op setpoints (<code>raise_max</code>, zie Optimaliseren).</li>
 <li><b>Kostenterm</b> <code>w_warm</code> voor graad·uren boven voorkeur + <code>warm_k</code>; telt ook de lekafgifte
 naar kamers die geen warmte vragen.</li>
-<li><b>Veto op de Tado-vrijgave</b> (<code>gate_veto</code>), los van het model: geen vrijgave als het huis
+<li><b>Veto op de master-vrijgave</b> (<code>gate_veto</code>), los van het model: geen vrijgave als het huis
 gemiddeld <code>gate_warm_k</code> (0,5 K) boven voorkeur zit, een kamer <code>gate_hot_k</code> (0,5 K) boven
 voorkeur + 1 K, of als het komende uur meer dan <code>gate_sun_w</code> (1500 W) zon verwacht wordt terwijl het
 huis niet koud is (gemiddeld minder dan 0,8 K onder voorkeur). Een kamer die meer dan <code>gate_cold_k</code>
-(0,5 K) onder haar ondergrens zit, heft het kamer- en zonveto op. De reden staat op de Tado-kaart en in het logboek.</li>
+(0,5 K) onder haar ondergrens zit, heft het kamer- en zonveto op. De reden staat op de master-kaart en in het logboek.</li>
 </ul>"""
 
 
@@ -327,14 +327,14 @@ def ch_learn(c):
             ("<code>discover</code>", "–", "huis scannen en <code>huis.yaml</code> bijwerken (app <code>house_discovery</code>)")]
     return f"""
 <p>Onder normaal gebruik zijn de data weinig exciterend: elke dag dezelfde setpoints, een vaste aanvoer, een
-Tado die altijd vrijgeeft. De leermodus varieert, alleen als MPC stuurt en binnen de comfortband, zodat de fit
+Masterthermostaat die altijd vrijgeeft. De leermodus varieert, alleen als MPC stuurt en binnen de comfortband, zodat de fit
 radiatorvermogen, capaciteiten en koppelingen uit elkaar kan halen.</p>
 <p>In kwartieren met veel verwachte zon varieert hij alleen naar beneden (aanvoer en setpoints), en een
 variatie die meer dan 0,25 K·u "te warm" geeft (<code>kh_warm</code>) wordt halveerd of overgeslagen.</p>
 <p><b>Thermostaatproef.</b> Het schakelpunt van een thermostaat (<code>th_offset</code>) leert MPC alleen uit
 kwartieren waarin die thermostaat aan en uit schakelt, met een setpoint dat al een uur gelijk is. Zones waarvan
 het setpoint ver onder de kamertemperatuur ligt, schakelen bijna nooit. Daar zag de fit 0–3 bruikbare kwartieren
-(keuken, Moira). Zolang een zone minder dan <code>learn_probe_target</code> (40) heeft, zet de leermodus hem in
+(keuken, Office). Zolang een zone minder dan <code>learn_probe_target</code> (40) heeft, zet de leermodus hem in
 rustige uren (het nachtvenster, anders 01:00–06:00) per blok van 2 uur vast op ongeveer zijn eigen temperatuur:
 voorspelde temperatuur + huidige offset + 0, +0,2 of −0,1 K. De waarde per blok wordt bewaard, zodat hij niet
 meeschuift met de voorspelling. Zo schakelt de thermostaat rond zijn setpoint. Dat kost wat nachtverlaging; de
@@ -373,7 +373,7 @@ laat jouw kamers staan.</p>
 <code>cmd: discover</code>). Het resultaat verschijnt bij Gebeurtenissen.</li></ul>
 <h3>Rollen</h3>
 {_table(["Rol", "Herkend aan", "Wat MPC ermee doet"], rows)}
-<p>Thermostaten die apparatuur zijn (warmtepomp, boiler, de Tado-master) of <i>unavailable</i> zijn, maken van een
+<p>Thermostaten die apparatuur zijn (warmtepomp, boiler, de masterthermostaat) of <i>unavailable</i> zijn, maken van een
 ruimte geen gestuurde kamer. Bestaande zones houden hun id, naam en buren uit de engine-config, herkend aan hun
 <code>climate</code>-entiteit; buren worden in beide richtingen ingevuld.</p>
 <h3>Welke sensor is de kamertemperatuur</h3>
@@ -432,7 +432,7 @@ De modelkwaliteit, het vertrouwen en het vangnet kijken alleen naar de gestuurde
 <p>Stap 3 tekent het huisplaatje op de huispagina uit hetzelfde bestand; stap 4 is de vergelijking met de oude
 opzet op echte data.</p>
 <p class="note">Test zonder Home Assistant: <code>python3 tests/test_network.py</code> bouwt het netwerk uit
-<code>tests/huis_cromwijk.yaml</code>, fit het op 8 dagen gesimuleerde data en controleert simulatie, optimalisatie,
+<code>tests/huis_voorbeeld.yaml</code>, fit het op 8 dagen gesimuleerde data en controleert simulatie, optimalisatie,
 Kalman-filter en het overnemen van parameters. <code>python3 tests/test_house_discovery.py</code> draait de scan op
 <code>tests/registry_fixture.json</code> (een momentopname van het register van dit huis) en schrijft
 <code>tests/huis_voorbeeld.yaml</code>.</p>
@@ -593,7 +593,7 @@ Nederlands–Engels.</li>
 <a href="handleiding/House_Heating_Guide_2pages.pdf">PDF</a> en als losse afbeeldingen
 (<a href="handleiding/House_Heating_Guide_page1.png">pagina 1</a>,
 <a href="handleiding/House_Heating_Guide_page2.png">pagina 2</a>). Pagina 1 is het Huis-scherm met de
-bedieningsbalk, pagina 2 het Regeling-scherm met de standen, wat normaal is en wanneer je Jeroen waarschuwt.</li>
+bedieningsbalk, pagina 2 het Regeling-scherm met de standen, wat normaal is en wanneer je Resident waarschuwt.</li>
 </ul>
 <p class="note">Bijwerken: de screenshots komen uit een nagebootst dashboard met de echte toestand van HA
 (Huis-scherm) en voorbeelddata (Regeling-scherm). De PDF's en afbeeldingen worden gemaakt met Playwright vanuit

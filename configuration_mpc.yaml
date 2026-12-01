@@ -111,8 +111,8 @@ input_number:
     step: 0.5
     mode: box
     unit_of_measurement: "°C"
-  mpc_voorkeur_moira:
-    name: MPC voorkeur Moira (0 = weekpatroon)
+  mpc_voorkeur_study:
+    name: MPC voorkeur Office (0 = weekpatroon)
     min: 0
     max: 25
     step: 0.5
@@ -229,29 +229,29 @@ template:
     action:
       - action: weather.get_forecasts
         target:
-          entity_id: weather.forecast_cende
+          entity_id: weather.home
         data:
           type: hourly
         response_variable: wf
       - action: weather.get_forecasts
         target:
-          entity_id: weather.forecast_cende
+          entity_id: weather.home
         data:
           type: daily
         response_variable: wd
     sensor:
       - name: MPC weather hourly
         unique_id: mpc_weather_hourly
-        state: "{{ wf['weather.forecast_cende'].forecast[0].temperature }}"
+        state: "{{ wf['weather.home'].forecast[0].temperature }}"
         unit_of_measurement: "°C"
         attributes:
-          forecast: "{{ wf['weather.forecast_cende'].forecast[:48] }}"
+          forecast: "{{ wf['weather.home'].forecast[:48] }}"
           # voor de 7-daagse vooruitblik: alle uren compact als [tijd, temperatuur], en de dagverwachting
           # (met wind: de prijsvoorspeller gebruikt die na de uurverwachting)
           t_long: >-
-            {% set ns = namespace(o=[]) %}{% for f in wf['weather.forecast_cende'].forecast[48:] %}{% set ns.o = ns.o + [[f.datetime, f.temperature]] %}{% endfor %}{{ ns.o }}
+            {% set ns = namespace(o=[]) %}{% for f in wf['weather.home'].forecast[48:] %}{% set ns.o = ns.o + [[f.datetime, f.temperature]] %}{% endfor %}{{ ns.o }}
           daily: >-
-            {% set ns = namespace(o=[]) %}{% for f in wd['weather.forecast_cende'].forecast[:8] %}{% set ns.o = ns.o + [{'datetime': f.datetime, 'temperature': f.temperature, 'templow': f.templow, 'wind_speed': f.wind_speed}] %}{% endfor %}{{ ns.o }}
+            {% set ns = namespace(o=[]) %}{% for f in wd['weather.home'].forecast[:8] %}{% set ns.o = ns.o + [{'datetime': f.datetime, 'temperature': f.temperature, 'templow': f.templow, 'wind_speed': f.wind_speed}] %}{% endfor %}{{ ns.o }}
 
 # 4) Houd de grote plan-attributen uit de database (voeg samen met je bestaande recorder: blok)
 recorder:

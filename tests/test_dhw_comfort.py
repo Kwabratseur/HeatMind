@@ -134,7 +134,7 @@ def test_publish_dhw_floor():
     assert state == 50.0, state                           # floor lifts it
     assert "comfortvloer" in attrs["reason"], attrs["reason"]
     assert attrs["comfort_until"], attrs
-    assert app.calls == [("number.tuya_heat_pump_local_d0xizu_hot_water_temperature", 50.0)], app.calls
+    assert app.calls == [("number.heat_pump_hot_water_temperature", 50.0)], app.calls
     assert len([e for e in app.events if "Tapwater" in e]) == 1
 
 

@@ -30,7 +30,7 @@ DT = mc.DT
 H = 3600.0
 
 PRICE_DEFAULTS = {
-    "actual": "sensor.energyzero_today_energy_all_in_current_price",   # all-in price per hour (EUR/kWh), history
+    "actual": "sensor.mpc_energy_prices",   # all-in price per hour (EUR/kWh), history; created by configuration_mpc.yaml
     "prices_entity": "sensor.mpc_energy_prices",   # published day-ahead prices (attribute 'prices'), see configuration_mpc.yaml
     "wind": "sensor.wind_speed",                                         # local wind speed (km/h), history
     "train_days": 21,                   # days of history (limited by what the recorder keeps)
@@ -231,10 +231,10 @@ def _ts(s):
 
 # ----------------------------------------------------------------------------- boiler (tap water) setpoint
 DHW_DEFAULTS = {
-    "entity": "number.tuya_heat_pump_local_d0xizu_hot_water_temperature",   # boiler setpoint of the heat pump
+    "entity": "number.heat_pump_hot_water_temperature",   # boiler setpoint of the heat pump (placeholder; null = advice only)
     "toggle": "input_boolean.mpc_boiler_actief",   # on (and MPC active) = MPC writes the setpoint; off = advice only
     "min": 45.0, "max": 60.0,
-    "tank": "sensor.tuya_heat_pump_local_d0xizu_water_tank_temperature",   # tank temperature: a shower makes it drop
+    "tank": "sensor.heat_pump_water_tank_temperature",   # tank temperature: a shower makes it drop
     # comfort floor after a big tap-water draw: the setpoint stays at least comfort_floor_c until
     # comfort_after_h hours after the draw, whatever the prices do (higher is always allowed)
     "comfort_floor_c": 50.0,

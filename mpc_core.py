@@ -35,13 +35,13 @@ THERMOSTAT_OFFSET = 0.15        # on/off thermostat (cold tolerance 0.3, hot 0) 
 
 # ----------------------------------------------------------------------------- building description
 # Everything that differs per house lives here and is set with configure(); the defaults below are
-# Cromwijk 16 (5 zones on 2 floors). Other modules read these globals at call time.
+# Demo 16 (5 zones on 2 floors). Other modules read these globals at call time.
 DEFAULT_BUILDING = {
     "zones": [
         {"id": "living", "floor": 0, "envelope": 14.8, "solar": 0.30, "internal": 0.32, "emitter": 80, "neighbours": ["kitchen"]},
         {"id": "kitchen", "floor": 0, "envelope": 11.6, "solar": 0.25, "internal": 0.30, "emitter": 60},
-        {"id": "bedroom", "floor": 1, "envelope": 8.0, "solar": 0.17, "internal": 0.14, "emitter": 45, "neighbours": ["moira", "guest"]},
-        {"id": "moira", "floor": 1, "envelope": 5.5, "solar": 0.11, "internal": 0.12, "emitter": 35, "neighbours": ["guest"]},
+        {"id": "bedroom", "floor": 1, "envelope": 8.0, "solar": 0.17, "internal": 0.14, "emitter": 45, "neighbours": ["study", "guest"]},
+        {"id": "study", "floor": 1, "envelope": 5.5, "solar": 0.11, "internal": 0.12, "emitter": 35, "neighbours": ["guest"]},
         {"id": "guest", "floor": 1, "envelope": 8.0, "solar": 0.17, "internal": 0.12, "emitter": 45},
     ],
     "floor_envelope": 2.9,      # W/K ground floor to crawl space / soil (±52 m² at Rc 8.6, incl. b-factor 0.5)

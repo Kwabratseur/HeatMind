@@ -10,9 +10,10 @@ model from recorder history, tracks its own prediction error, plans setpoints pe
 quarter-hour price/weather horizon, and only acts when it trusts itself. Everything it does is
 inspectable in dashboards served straight from `/local/house/`.
 
-> **Status:** private development repo. It currently contains the author's own house
-> configuration (floor plan, entity ids, dashboards). See `PUBLIC_FLIP.md` before making it
-> public. No license has been chosen yet: all rights reserved.
+> **Status:** public repo with a generic **demo house** — zones, entity ids and dashboards are
+> placeholders; fill in your own in `apps.yaml` (start from `apps_mpc_template.yaml`).
+> Licensed under **MIT** (see `LICENSE`). `PUBLIC_FLIP.md` documents what was neutralized
+> before publishing.
 
 ## Screenshots
 
@@ -25,16 +26,8 @@ always capped to the visible screen:
 
 ![House cross-section](www/house/house_section.svg)
 
-**Dashboards** (screenshots in `docs/screenshots/`):
-
-| | |
-|---|---|
-| ![House page](docs/screenshots/house.jpg) | ![Controls page](docs/screenshots/regeling.jpg) |
-| *House page: cross-section + control bar* | *Controls page: plan per zone* |
-| ![Rooms](docs/screenshots/rooms.jpg) | ![Goals](docs/screenshots/doelen.jpg) |
-| *Per-room panel: temperature, preference, override* | *Goals: profiles, air quality, cost breakdown* |
-| ![7 days](docs/screenshots/week.jpg) | ![Phone](docs/screenshots/phone.jpg) |
-| *7-day outlook with calibrated uncertainty band* | *Control bar on a phone* |
+The MPC dashboard (`mpc.html`) and house page (`house.html`) are served from `/local/house/`
+after install; see the [user guide](docs/wiki/User-guide.md) for what each tab shows.
 
 ## What is in the box
 

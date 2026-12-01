@@ -185,7 +185,7 @@ MPC minimaliseert één totaalbedrag in euro's. Elke term heeft een gewicht dat 
   buiten het massa-residu zodat de balans sluit. Uitzetten met
   `cooling: {enabled: false}` of `cooling: null`.
 - **De warmtepomp wordt via de werkmodus-select geschakeld** (`work_mode`, bijv.
-  `select.tuya_heat_pump_local_d0xizu_work_mode`): `work_heat` (bijv. "Hot Water + Heating") in de winter,
+  `select.heat_pump_work_mode`): `work_heat` (bijv. "Hot Water + Heating") in de winter,
   `work_cool` ("Hot Water + Cooling") als er gekoeld moet worden, `work_off` ("Hot Water") als de CV uit is
   (dan alleen tapwater). De climate-entiteit ernaast (hvac_mode heat/cool/off) blijft als fallback
   meeschrijven, maar is vaak unavailable: de select is de echte schakelaar.
@@ -354,7 +354,7 @@ Sinds `mpc.html` `?v=38` staat naast het RC-netwerk een tabblad **Parameters**, 
 - **Prestatie: waar staat dit huis?** (voorheen onderaan het RC-netwerk): bullets met referentiebanden per bouwperiode en glassoort.
 
 ## Je eigen automations naast MPC (automations_mpc.yaml)
-- `House thermostat`: `sensor.boiler_setpoint` is de stooklijn van de warmtepomp (template: T_binnen + 5 +
+- `House thermostat`: `sensor.supply_setpoint_baseline` is de stooklijn van de warmtepomp (template: T_binnen + 5 +
   (T_binnen − T_buiten)), ondanks de naam. De automation zet de aanvoer alleen nog op die waarde als MPC niet stuurt (en alleen bij
   ≥ 1 K verschil). MPC gebruikt diezelfde sensor als "normaal" (`supply_baseline`). De Tado-offsetkalibratie
   schrijft hooguit eens per 30 min, alleen bij ≥ 0,3 K verschil en pas als de Tado-temperatuur na de vorige
@@ -450,7 +450,7 @@ Ze worden bij elke wijziging aan dashboard of gedrag bijgewerkt. Ze staan ook al
 
 ## Prijsvoorspeller (mpc_price.py, nieuw bestand)
 
-Na de gepubliceerde dagprijzen voorspelt MPC de stroomprijs uit wind, zon, buitentemperatuur, uur en werkdag/weekend. Dat gebeurt met een ridge-regressie op 21 dagen historie van `sensor.energyzero_today_energy_all_in_current_price` en `sensor.wind_speed`.
+Na de gepubliceerde dagprijzen voorspelt MPC de stroomprijs uit wind, zon, buitentemperatuur, uur en werkdag/weekend. Dat gebeurt met een ridge-regressie op 21 dagen historie van `sensor.energy_price_today` en `sensor.wind_speed`.
 
 De voorspelling wordt gebruikt:
 - in het MPC-plan voor de uren na de bekende prijzen;
@@ -500,12 +500,12 @@ Nieuw bestand `house_discovery.py` (AppDaemon-appsmap) plus het blok `house_disc
 
 De engine leest `huis.yaml` bij de start (sleutel `house_file`, standaard naast de apps; `null` = alleen de `zones`-config).
 
-- **Nieuw in het RC-netwerk:** elke kamer uit `huis.yaml` is een knoop. Ongestuurde kamers (office jeroen, Bathroom) hebben geen radiator. Ze worden voorspeld uit hun buren, buiten, zon en interne winst, en die voorspelling telt mee voor de buren. Hun sensoren doen mee in de fit en het Kalman-filter.
+- **Nieuw in het RC-netwerk:** elke kamer uit `huis.yaml` is een knoop. Ongestuurde kamers (office resident, Bathroom) hebben geen radiator. Ze worden voorspeld uit hun buren, buiten, zon en interne winst, en die voorspelling telt mee voor de buren. Hun sensoren doen mee in de fit en het Kalman-filter.
 - **Buren:** dezelfde verdieping wordt een wand (`K`), een andere verdieping vloer/plafond (nieuwe parameter `Kv`). Eén kant noemen is genoeg.
-- **Geen zolder:** staat er geen `zolder` in `huis.yaml`, dan heeft de bovenste verdieping (nu office jeroen) het dak naar buiten en wordt `t_attic` niet meer gebruikt. Daarmee is de dubbelrol van de sonoff in office jeroen weg: hij is nu de kamertemperatuur.
+- **Geen zolder:** staat er geen `zolder` in `huis.yaml`, dan heeft de bovenste verdieping (nu office resident) het dak naar buiten en wordt `t_attic` niet meer gebruikt. Daarmee is de dubbelrol van de sonoff in office resident weg: hij is nu de kamertemperatuur.
 - **Overstap:** bij de eerste start met `huis.yaml` neemt de engine het bestaande model over per kamer-id en verdieping, start meteen een fit op de achtergrond (die vervangt het overgezette model zonder 5 %-toets) en meldt dat bij Gebeurtenissen. Tot die fit klaar is (± 1–2 min) rekenen de twee nieuwe kamers met startwaarden.
 - **Dashboard:** kaarten voor de ongestuurde kamers op Alle regelingen, gestippelde knoppen bij Per zone, gestippelde knopen in het RC-netwerk, en op Gezondheid hun voorspelfout apart. Kwaliteit, vertrouwen en het vangnet kijken alleen naar de gestuurde kamers.
-- **Let op:** de zip bevat geen `huis.yaml` in de hoofdmap, dus je eigen bestand wordt niet overschreven. `tests/huis_cromwijk.yaml` is een kopie voor de tests.
+- **Let op:** de zip bevat geen `huis.yaml` in de hoofdmap, dus je eigen bestand wordt niet overschreven. `tests/huis_voorbeeld.yaml` is een kopie voor de tests.
 - Na het aanpassen van `huis.yaml`: AppDaemon herstarten.
 - **Opstart op de achtergrond:** het inladen van een week historie bij de start (± 1,5 min) draait nu in een eigen thread; de kwartiercyclus wacht daarop. Logregels van vóór de nieuwe kamers worden overal aangevuld met "onbekend" (gezondheidscheck, 7-daagse vooruitblik, voorspelfout).
 - Dashboard: `view_mpc.yaml` gebruikt nu `mpc.html?v=26`.

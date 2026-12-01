@@ -618,7 +618,7 @@ function renderOverview() {
         { name: "gemeten", data: pastOnly(u.T), color: C("meas"), width: 1.8 },
       ] });
   });
-  if (D.has_master) card({ title: "Tado (vrijgave warmtepomp)", tag: loopTag("_master"), value: num(nv.master ?? last(D.past.master)), unit: "°C setpoint", common,
+  if (D.has_master) card({ title: "Master thermostaat (vrijgave warmtepomp)", tag: loopTag("_master"), value: num(nv.master ?? last(D.past.master)), unit: "°C setpoint", common,
     sub: D.mode === "active" && D.goals?.gate_on != null
       ? `warmtepomp ${D.goals.gate_on ? "vrijgegeven" : "geblokkeerd"} door MPC: ${D.goals.gate_reason || `plan vraagt ${num(D.goals.gate_demand_w, 0)} W`}`
       : "huisthermostaat: setpoint = geplande huistemperatuur",
@@ -947,7 +947,7 @@ function renderNetwork() {
   $("#netnote").textContent = `Transmissie model ${num(N.H_tr, 0)} W/K` + (N.h_ref ? ` (gemeten totaal incl. ventilatie ${num(N.h_ref, 0)} W/K)` : "") +
     `. Lijndikte = warmtestroom nu, stippen lopen van warm naar koud. Per weerstand: grijs = gefitte geleiding per fit, gekleurd = warmtestroom afgelopen 24 u (lijn = 0). ` +
     `Balk in elke zone: bronnen naar rechts, putten naar links. Knijp of scroll om in te zoomen, sleep om te schuiven.`;
-  const L = N.layout === "cromwijk" ? { nb: NB, routes: ROUTES, vb: [1200, 805], bars: { left: [40, 150, 40, 470], right: [1120, 150, 40, 470],
+  const L = N.layout === "demo" ? { nb: NB, routes: ROUTES, vb: [1200, 805], bars: { left: [40, 150, 40, 470], right: [1120, 150, 40, 470],
               attic: [250, 30, 700, 28], crawl: [470, 770, 260, 26] }, legend: [870, 740] } : autoLayout(N);
   const svg = el("svg", { viewBox: `0 0 ${L.vb[0]} ${L.vb[1]}`, role: "img", "aria-label": "RC-netwerk van het huis" }, wrap);
   enableZoom(svg, wrap, L.vb);
@@ -1339,7 +1339,7 @@ function renderGoals() {
 function renderCooling() {
   const gs = $("#goalset");
   const CV = "input_select.mpc_cv_modus", SD = "input_boolean.mpc_koelen_onder_dauwpunt",
-        WM = "select.tuya_heat_pump_local_d0xizu_work_mode";
+        WM = "select.heat_pump_work_mode";
   const card = document.createElement("div");
   card.style.marginTop = "12px";
   const h3 = document.createElement("h3"); h3.textContent = "Zomer & koelen"; card.append(h3);
@@ -1571,15 +1571,15 @@ function renderControls() {
   rb.disabled = !Lr.prev_model; rb.style.opacity = Lr.prev_model ? 1 : .45;
   rb.title = Lr.prev_model ? `Zet het model van ${Lr.prev_model.replace("T", " ")} terug` : "Er is nog geen vorig model";
   rb.onclick = () => sendCmd({ cmd: "restore" }, "Vorig model", rb);
-  const g = Lr.tado_gate, th = Lr.th_offset || [], thn = Lr.th_offset_n || [];
+  const g = Lr.master_gate, th = Lr.th_offset || [], thn = Lr.th_offset_n || [];
   $("#learned").innerHTML = [
-    ["Tado geeft vrij", g ? (g.x50 != null ? `vanaf setpoint − eigen temperatuur ≈ ${num(g.x50, 2)} K (half), ${num(g.x90, 2)} K (90 %) · ${g.n_on} van ${g.n} kwartieren aan`
+    ["Master geeft vrij", g ? (g.x50 != null ? `vanaf setpoint − eigen temperatuur ≈ ${num(g.x50, 2)} K (half), ${num(g.x90, 2)} K (90 %) · ${g.n_on} van ${g.n} kwartieren aan`
                                           : g.note || "nog niet bepaald") : "nog niet bepaald (na de nachtelijke fit)"],
-    ["Tado-setpoint", g && g.x90 != null ? `minimaal eigen temperatuur + ${num(g.x90 + .2, 1)} K als er warmte nodig kan zijn` : `hoogste zone + ${num((D.model?.plant || {}).master_offset ?? .5, 1)} K (vast)`],
+    ["Master-setpoint", g && g.x90 != null ? `minimaal eigen temperatuur + ${num(g.x90 + .2, 1)} K als er warmte nodig kan zijn` : `hoogste zone + ${num((D.model?.plant || {}).master_offset ?? .5, 1)} K (vast)`],
     ...D.zones.map((z, i) => [`Thermostaat ${z.name}`, thn[i] != null && thn[i] < 40 ? `standaard ${num(th[i] ?? .15, 2)} K onder setpoint (pas ${thn[i]} kwartieren waarin hij schakelt, 40 nodig)`
       : th[i] != null ? `houdt ${num(th[i], 2)} K onder setpoint${thn[i] != null ? ` (${thn[i]} kwartieren)` : ""}` : "–"]),
   ].map(([a, b]) => `<li><time style="min-width:150px">${a}</time><span>${b}</span></li>`).join("");
-  // sparks bij de geleerde data: Tado-vrijgave (x90) en thermostaat-offset per zone, over alle fitpogingen
+  // sparks bij de geleerde data: master-vrijgave (x90) en thermostaat-offset per zone, over alle fitpogingen
   const lh = Lr.learn_hist || [];
   const lis = $("#learned").querySelectorAll("li");
   if (lis[0]) liSpark(lis[0], lh.map(h => h.x90), C("pv"));
@@ -1645,7 +1645,7 @@ function renderHealth() {
 // ---------- databronnen: welke sensor levert de zone-temperatuur (live uit HA, niet uit mpc.json)
 const SRC_TXT = { primary: "primaire sensor", fallback: "referentiesensor", "wall model": "muurdoosmodel" };
 const SRC_COL = { primary: "price", fallback: "sp", "wall model": "bad" };
-const ZONE_NL = { living: "woonkamer", kitchen: "keuken", bedroom: "slaapkamer", moira: "moira", bath: "badkamer", guest: "gastenkamer", attic: "zolder (kantoor)" };
+const ZONE_NL = { living: "woonkamer", kitchen: "keuken", bedroom: "slaapkamer", study: "kantoor", bath: "badkamer", guest: "gastenkamer", attic: "zolder" };
 function renderSources() {
   const h = hass(), s = h && h.states["sensor.hf_data_quality"], a = (s && s.attributes) || {};
   const zs = a.zone_sources || {}, err = a.estimated_error_w_per_zone || {};

@@ -2,7 +2,7 @@
 
 Automatically watches the electrical appliances in the house and learns which room each one warms.
 Why: the MPC engine currently splits the measured internal gains over the zones with fixed shares
-(mpc_core INT_SHARE). Apollo, the desktop in Jeroen's office, is a few hundred watts that land in
+(mpc_core INT_SHARE). Apollo, the desktop in Resident's office, is a few hundred watts that land in
 ONE room, not spread over the house. Once a correlation is accepted, heat_flows-style per-zone
 electric gains (sensor.hf_gain_electric_<zone>) become measurable, which is the input the engine
 needs to credit the right room with the right internal gain.
@@ -77,13 +77,13 @@ NIGHT = (23, 7)
 
 # rooms and their reference temperature sensors (the physical source of the air-temperature templates)
 DEFAULT_ZONES = {
-    "living": "sensor.sonoff_snzb_02d_temperature",
+    "living": "sensor.room_temperature",
     "kitchen": "sensor.kitchen_kitchen_thermostat_temperature_temperature",
     "bedroom": "sensor.bedroom_thermostat_temperature_temperature",
-    "moira": "sensor.sonoff_snzb_02d_temperature_2",
+    "study": "sensor.room_temperature_2",
     "bath": "sensor.guest_room_bathroom_temperature",
-    "guest": "sensor.office_laima_thermostat_temperature_temperature",
-    "attic": "sensor.sonoff_snzb_02d_temperature_3",      # Jeroen's office (second floor)
+    "guest": "sensor.office_thermostat_temperature_temperature",
+    "attic": "sensor.attic_temperature",      # Resident's office (second floor)
 }
 
 # sensors that are NOT an appliance in a room (the heating itself, energy flows, PV, planner

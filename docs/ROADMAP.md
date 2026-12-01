@@ -14,17 +14,21 @@ Huidige staat (na PR #1 en de realtime-UI PR):
 
 ---
 
-## Fase 0 — Must-haves vóór delen (blokkeert alles anders)
+## Fase 0 — Must-haves vóór delen ✅ (geregeld)
+
+Gedaan: MIT-licentie (`LICENSE`), alle persoonlijke data uit code/voorbeeldbestanden/docs
+(zie `PUBLIC_FLIP.md`), demo-huis als standaard, screenshots van het eigen dashboard verwijderd,
+CI draait de volledige testsuite.
 
 1. **Licentie kiezen** en `LICENSE` toevoegen (MIT of Apache-2.0) — nu "all rights reserved".
 2. **Persoonlijke data eruit** (checklist in `PUBLIC_FLIP.md`):
    - `DEFAULTS` in `mpc_engine.py` / `mpc_core.py` / `mpc_learn.py`: zones, entity-id's, master-thermostaat
      vervangen door een generiek demo-huis óf zones verplicht maken in `apps.yaml` (aanbevolen: verplicht,
      met een werkend demo-huis als fallback).
-   - `huis_cromwijk.yaml`, `house_render/installation_example.yaml`, `snapshot_example.json`, `apps_mpc.yaml`,
+   - `huis_voorbeeld.yaml`, `house_render/installation_example.yaml`, `snapshot_example.json`, `apps_mpc.yaml`,
      `www/house/*.html` vervangen door demo-versies (`huis_voorbeeld.yaml` bestaat al; maak dazu
      `installation_demo.yaml`, `snapshot_demo.json`, `apps_mpc_demo.yaml`).
-   - Sweep: `grep -rn "sensor\.\|climate\.\|192\.168\|tado\|tuya" .` — geen echte entity-id's/IP's meer.
+   - Sweep: `grep -rn "sensor\.\|climate\.\|192\.168" .` — geen echte entity-id's/IP's meer.
 3. **Docs Engels** (README is al Engels; `LEESMIJ.md` vertalen of verhuizen naar `docs/wiki/`), screenshots neutraal.
 4. **CI groen** (klaar) + **versietags** (bestaat al via `release.yml`).
 5. **Beveiligingsnotitie** in README: token alleen read-only, staat in tokenbestand met chmod 600,

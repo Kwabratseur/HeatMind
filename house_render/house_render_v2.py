@@ -316,7 +316,7 @@ def doorsnede(huis, inst, snap):
 
 
     for kid, (x1, y1, x2, y2, k) in pos.items():
-        zone = {"office_jeroen": "office", "bathroom": "bath"}.get(kid, kid)
+        zone = {"office": "office", "bathroom": "bath"}.get(kid, kid)
         ZONES[zone] = {"t": k.get("temperatuur"), "rad": k.get("klep")}
         t = T.get(zone)
         controlled = k.get("rol") == "controlled"
@@ -377,7 +377,7 @@ def doorsnede(huis, inst, snap):
     # stijgleidingen lopen als paar door de linkerwand en raken zo de ring
     # van elke verdieping.
     x_rijs_a, x_rijs_r = X0 + 30, X0 + 42
-    zonevan = lambda kid: {"office_jeroen": "office", "bathroom": "bath"}.get(kid, kid)
+    zonevan = lambda kid: {"office": "office", "bathroom": "bath"}.get(kid, kid)
     for v, top, bot in banden:
         rrs = [(x2, y2, bool(RAD.get(zonevan(kid))))
                for kid, (x1, y1, x2, y2, k) in pos.items()
@@ -420,8 +420,8 @@ def doorsnede(huis, inst, snap):
         for b in (k.get("buren") or []):
             if b not in pos or k["id"] not in pos or b <= k["id"]:
                 continue
-            z1 = {"office_jeroen": "office", "bathroom": "bath"}.get(k["id"], k["id"])
-            z2 = {"office_jeroen": "office", "bathroom": "bath"}.get(b, b)
+            z1 = {"office": "office", "bathroom": "bath"}.get(k["id"], k["id"])
+            z2 = {"office": "office", "bathroom": "bath"}.get(b, b)
             t1, t2 = T.get(z1), T.get(z2)
             if not (isinstance(t1, (int, float)) and isinstance(t2, (int, float))) or abs(t1 - t2) < 0.5:
                 continue

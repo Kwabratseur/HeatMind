@@ -119,7 +119,7 @@ already publishes in Home Assistant (`sensor.hf_*`, `sensor.mpc_*`):
 }
 ```
 
-The room keys are the room ids from `huis.yaml` (`office_jeroen` → `office`, `bathroom` → `bath`).
+The room keys are the room ids from `huis.yaml` (`office` → `office`, `bathroom` → `bath`).
 `heat_flows.py` writes the same heat-flow numbers to `/config/www/house/heatflows.json`,
 so a snapshot is easy to assemble with one template or a small script.
 
