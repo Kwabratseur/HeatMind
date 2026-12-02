@@ -11,6 +11,7 @@ docs/HACS.md §1: the AppDaemon MPC remains the fallback option as long as the m
 EV charging is exposed as plan data only for now (no charger writes yet).
 """
 import logging
+import time
 
 from homeassistant.core import HomeAssistant
 
@@ -35,8 +36,12 @@ async def _set_temperature(hass, entity, value):
                                     {"entity_id": entity, "temperature": value}, blocking=True)
 
 
-async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg) -> dict:
+async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg, act=None) -> dict:
     """Write the first plan step (zones, supply, master gate, boiler) — only when marker on.
+
+    ``act`` is the engine's persisted actuator state (overrides, master write quota, last writes);
+    when given, zone overrides are honoured (the zone keeps its manual setpoint) and master writes
+    respect the daily quota + manual-override hold (control.master_write_decision, AppDaemon parity).
 
     Returns {"wrote": bool, "gate": ..., "boiler": ...}. Never raises.
     """
@@ -53,10 +58,15 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg)
         cooling = extras.get("cooling") or {}
         # in an active cooling branch the valve setpoints replace the heating plan setpoints
         cool_sps = cooling.get("setpoints") or {} if cooling.get("active") else {}
-        for z, info in zip(zones, (plan_summary.get("zones") or {}).values()):
+        plan_zones = plan_summary.get("zones") or {}
+        for z, info in zip(zones, plan_zones.values()):
             sp = cool_sps.get(z.get("id"), (info or {}).get("sp_now"))
             if z.get("climate") and sp is not None:
+                if act is not None and (info or {}).get("override"):
+                    continue                      # manual override active: leave the zone alone
                 await _set_temperature(hass, z["climate"], sp)
+                if act is not None:
+                    act.setdefault("zone_last_written", {})[z["climate"]] = [float(sp), time.time()]
         # cooling: hvac mode on the heat pump + cooling supply setpoint
         if cooling.get("active"):
             ccfg = (cfg.get("extras") or {}).get("cooling") or {}
@@ -118,8 +128,23 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg)
             sp = control.master_setpoint(gate, master_temp, house_avg,
                                          offset=float(cfg.get("master_offset", 0.8)))
             if sp is not None:
-                await _set_temperature(hass, master, sp)
-            out["gate"] = gate
+                if act is not None:
+                    allowed, why = control.master_write_decision(
+                        time.time(), act.setdefault("master_writes", {}),
+                        quota=int(cfg.get("master_max_writes", 30)),
+                        override_until_ts=float(act.get("master_override") or 0.0),
+                        last_write_ts=float(act.get("master_last_write") or 0.0))
+                    if not allowed:
+                        out["gate"] = gate
+                        out["gate_skipped"] = why
+                    else:
+                        await _set_temperature(hass, master, sp)
+                        act["master_writes"]["n"] = int(act["master_writes"].get("n", 0)) + 1
+                        act["master_last_write"] = time.time()
+                        out["gate"] = gate
+                else:
+                    await _set_temperature(hass, master, sp)
+                    out["gate"] = gate
 
         # DHW boiler: full price-rank plan + comfort floor + min_move throttle when configured
         # via extras.boiler, else the simple band fallback (control.boiler_target)

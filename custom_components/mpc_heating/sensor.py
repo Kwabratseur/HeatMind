@@ -65,6 +65,10 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "plan": plan,
             "fit_result": data.get("fit_result"),
             "wrote": data.get("wrote"),
+            "live": data.get("live"),
+            "health": (plan.get("health") if isinstance(plan, dict) else None) or data.get("health"),
+            "outlook": (plan.get("outlook") if isinstance(plan, dict) else None) or data.get("outlook"),
+            "house_scan": data.get("house_scan"),
         }
 
 

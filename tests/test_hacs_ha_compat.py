@@ -36,6 +36,7 @@ STUBS = {
         "class SelectSelector:\n    def __init__(self, cfg): self.cfg = cfg\n"),
     "homeassistant/helpers/event.py": (
         "def async_track_point_in_utc_time(*a, **k): return lambda: None\n"
+        "def async_track_state_change_event(*a, **k): return lambda: None\n"
         "{track_time}"),  # {track_time} filled per variant
     "homeassistant/helpers/storage.py": "class Store:\n    def __init__(self, *a): pass\n",
     "homeassistant/helpers/update_coordinator.py": (
