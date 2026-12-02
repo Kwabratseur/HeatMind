@@ -210,8 +210,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload the entry when its options change (options flow)."""
+    """Reload the entry when its options change (options flow), then run a cycle immediately
+    so the new rooms/entities/layout are published (sensor attrs, mpc.json/live.json) at once
+    instead of waiting for the next 15-minute timer."""
     await hass.config_entries.async_reload(entry.entry_id)
+    coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if coordinator is not None:
+        await coordinator.async_request_refresh()
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
