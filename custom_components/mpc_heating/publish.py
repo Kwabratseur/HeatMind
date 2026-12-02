@@ -11,8 +11,6 @@ empty values, so the render degrades gracefully instead of crashing.
 """
 import time
 
-from .const import SOURCE_LABEL
-
 STEP_S = 900  # 15-min grid, same as the AppDaemon app
 
 
@@ -173,7 +171,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
         "events": [],
         "toggle": "switch.mpc_heating_active",
         "hacs_marker": {"entity": "switch.mpc_heating_active", "active": bool(marker_on)},
-        "source": SOURCE_LABEL,
+        "source": "mpc_heating (HACS)",   # keep literal: this module is loaded standalone by the offline tests
     }
 
 
@@ -192,7 +190,7 @@ def live_json_payload(data, marker_on, now=None):
     now = time.time() if now is None else float(now)
     live = data.get("live") or {}
     return {"t": int(now), "mode": "active" if marker_on else "shadow",
-            "source": SOURCE_LABEL,
+            "source": "mpc_heating (HACS)",   # keep literal: this module is loaded standalone by the offline tests
             "cycle": {"next_in_s": live.get("next_cycle_in_s")},
             "now_values": live_now_values(live)}
 
