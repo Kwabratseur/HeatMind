@@ -9,6 +9,9 @@ Steps:
                      re-added (edit by re-adding with the same name) and skipped.
 4. ``house``       - house-level: floor envelope (W/K), calibration prior, attic sensors.
 5. ``sensors``     - optional sensors: outdoor temperature, heat-pump power, energy price.
+6. ``advanced``    - optional extended entities: heat-pump internals (supply temp, compressor,
+                     capacity), writable supply setpoint, DHW, weather forecast, PV forecast,
+                     internal gains, master thermostat, battery, fallback sensors, battery kWh.
 
 The created entry starts in shadow mode; the marker switch ``switch.mpc_heating_active``
 decides whether this integration or the AppDaemon MPC is in control (docs/HACS.md).
@@ -24,7 +27,8 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
-from .const import (CONF_ATTIC, CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
+from .const import (ADVANCED_DOMAINS, ADVANCED_ENTITIES, CONF_ATTIC, CONF_BATTERY_CAPACITY_KWH,
+                    CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
                     CONF_PRICE, CONF_ROOMS, CONF_T_OUT, DEFAULT_NAME, DOMAIN, ROOM_CLIMATE,
                     ROOM_CONTROLLED, ROOM_EMITTER, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL,
                     ROOM_NAME, ROOM_NEIGHBOURS, ROOM_SENSOR, ROOM_SOLAR)
@@ -43,6 +47,27 @@ def _single_selector(hass: HomeAssistant, domain: str) -> selector.SelectSelecto
     return selector.SelectSelector(
         selector.SelectSelectorConfig(options=options, multiple=False, custom_value=True)
     )
+
+
+def _domain_selector(hass: HomeAssistant, domains) -> selector.SelectSelector:
+    options = sorted({e for d in domains for e in _entities(hass, d)})
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=e, label=e) for e in options],
+            multiple=False, custom_value=True)
+    )
+
+
+def _advanced_schema(hass: HomeAssistant, current: dict) -> vol.Schema:
+    """Optional extended entities (step "advanced"); current values are suggested."""
+    schema = {}
+    for key in ADVANCED_ENTITIES:
+        schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
+            _domain_selector(hass, ADVANCED_DOMAINS[key])
+    schema[vol.Optional(CONF_BATTERY_CAPACITY_KWH,
+                       description={"suggested_value": current.get(CONF_BATTERY_CAPACITY_KWH)})] = \
+        vol.All(vol.Coerce(float), vol.Range(min=0.0))
+    return vol.Schema(schema)
 
 
 def _multi_sensor_selector(hass: HomeAssistant) -> selector.SelectSelector:
@@ -146,16 +171,29 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="house", data_schema=schema)
 
     async def async_step_sensors(self, user_input=None):
-        """Step: optional sensors; creates the (shadow-mode) entry."""
+        """Step: optional basic sensors; continues to the advanced step."""
         if user_input is not None:
-            data = {"name": self._name, CONF_ROOMS: self._rooms, CONF_HOUSE: self._house}
-            for key in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE):
-                if user_input.get(key):
-                    data[key] = user_input[key]
-            return self.async_create_entry(title=self._name, data=data)
+            self._sensors = dict(user_input)
+            return await self.async_step_advanced()
         schema = vol.Schema({
             vol.Optional(CONF_T_OUT): _single_selector(self.hass, "sensor"),
             vol.Optional(CONF_HP_POWER): _single_selector(self.hass, "sensor"),
             vol.Optional(CONF_PRICE): _single_selector(self.hass, "sensor"),
         })
         return self.async_show_form(step_id="sensors", data_schema=schema)
+
+    async def async_step_advanced(self, user_input=None):
+        """Step: optional extended entities (heat-pump internals, DHW, battery, EV, ...);
+        creates the (shadow-mode) entry."""
+        if user_input is not None:
+            data = {"name": self._name, CONF_ROOMS: self._rooms, CONF_HOUSE: self._house}
+            for key in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE):
+                if self._sensors.get(key):
+                    data[key] = self._sensors[key]
+            for key in ADVANCED_ENTITIES:
+                if user_input.get(key):
+                    data[key] = user_input[key]
+            if user_input.get(CONF_BATTERY_CAPACITY_KWH) is not None:
+                data[CONF_BATTERY_CAPACITY_KWH] = float(user_input[CONF_BATTERY_CAPACITY_KWH])
+            return self.async_create_entry(title=self._name, data=data)
+        return self.async_show_form(step_id="advanced", data_schema=_advanced_schema(self.hass, {}))

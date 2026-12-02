@@ -3,6 +3,7 @@ from datetime import timedelta
 
 DOMAIN = "mpc_heating"
 DEFAULT_NAME = "HeatMind"   # config-entry default name; domain stays mpc_heating (switch.mpc_heating_active is the AppDaemon hacs_marker)
+SOURCE_LABEL = "mpc_heating (HACS)"   # bron-label op sensoren + mpc.json/live.json, zodat HACS- vs AppDaemon-status te onderscheiden is
 
 SCAN_INTERVAL = timedelta(minutes=15)   # full MPC cycle (later phase; the skeleton only snapshots)
 LIVE_INTERVAL = timedelta(seconds=60)    # near-realtime diagnostics, like live.json in the AppDaemon app
@@ -13,6 +14,43 @@ CONF_HOUSE = "house"            # {floor_envelope, calibration, attic: [sensor, 
 CONF_T_OUT = "t_out"            # outdoor temperature sensor (optional)
 CONF_HP_POWER = "hp_power"      # heat-pump power sensor (optional)
 CONF_PRICE = "price"            # dynamic energy price sensor (optional)
+
+# extended entity keys (wizard/options step "advanced"); consumed by health.detect() and the engine
+CONF_T_OUT_FALLBACK = "t_out_fallback"            # reserve outdoor temperature sensor
+CONF_WEATHER = "weather"                          # weather entity with hourly forecast
+CONF_HP_CAPACITY_KW = "hp_capacity_kw"            # heat-pump thermal capacity (number/sensor, kW)
+CONF_HP_OUTLET = "hp_outlet"                      # supply (aanvoer) temperature sensor
+CONF_HP_COMPRESSOR = "hp_compressor"              # compressor frequency sensor
+CONF_SUPPLY_SETPOINT = "supply_setpoint"          # writable supply setpoint (number)
+CONF_SUPPLY_BASELINE = "supply_baseline"          # weather-dependent baseline sensor
+CONF_DHW = "dhw"                                  # tap-water signal (binary_sensor)
+CONF_SOLCAST_NOW = "solcast_now"                  # PV forecast sensor (e.g. solcast)
+CONF_INTERNAL_GAINS = "internal_gains"            # internal gains sensor (W)
+CONF_MASTER = "master"                            # master thermostat (climate/switch)
+CONF_BATTERY_SOC = "battery_soc"                  # home battery SoC sensor
+CONF_BATTERY_CAPACITY_KWH = "battery_capacity_kwh"  # home battery capacity (kWh, plain number)
+CONF_PRICE_FALLBACK = "price_fallback"            # reserve price sensor
+
+# entity keys of the "advanced" step, with the HA domains offered in the selector
+ADVANCED_ENTITIES = [CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_HP_CAPACITY_KW, CONF_HP_OUTLET,
+                     CONF_HP_COMPRESSOR, CONF_SUPPLY_SETPOINT, CONF_SUPPLY_BASELINE, CONF_DHW,
+                     CONF_SOLCAST_NOW, CONF_INTERNAL_GAINS, CONF_MASTER, CONF_BATTERY_SOC,
+                     CONF_PRICE_FALLBACK]
+ADVANCED_DOMAINS = {
+    CONF_T_OUT_FALLBACK: ("sensor",),
+    CONF_WEATHER: ("weather",),
+    CONF_HP_CAPACITY_KW: ("number", "sensor"),
+    CONF_HP_OUTLET: ("sensor",),
+    CONF_HP_COMPRESSOR: ("sensor",),
+    CONF_SUPPLY_SETPOINT: ("number", "climate"),
+    CONF_SUPPLY_BASELINE: ("sensor",),
+    CONF_DHW: ("binary_sensor", "sensor"),
+    CONF_SOLCAST_NOW: ("sensor",),
+    CONF_INTERNAL_GAINS: ("sensor",),
+    CONF_MASTER: ("climate", "switch"),
+    CONF_BATTERY_SOC: ("sensor",),
+    CONF_PRICE_FALLBACK: ("sensor",),
+}
 
 # per-room keys (wizard step "room")
 ROOM_NAME = "name"
