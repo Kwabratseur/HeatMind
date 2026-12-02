@@ -12,7 +12,8 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import (CONF_ATTIC, CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
+from .const import (ADVANCED_DOMAINS, ADVANCED_ENTITIES, CONF_ATTIC, CONF_BATTERY_CAPACITY_KWH,
+                    CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
                     CONF_PRICE, CONF_ROOMS, CONF_T_OUT, ROOM_CLIMATE, ROOM_CONTROLLED, ROOM_EMITTER,
                     ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL, ROOM_NAME, ROOM_NEIGHBOURS, ROOM_SENSOR,
                     ROOM_SOLAR)
@@ -32,6 +33,27 @@ def _single_selector(hass, domain: str) -> selector.SelectSelector:
     )
 
 
+def _domain_selector(hass, domains) -> selector.SelectSelector:
+    options = sorted({e for d in domains for e in _entities(hass, d)})
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=e, label=e) for e in options],
+            multiple=False, custom_value=True)
+    )
+
+
+def _advanced_schema(hass, current: dict) -> vol.Schema:
+    """Optional extended entities (step "advanced"); current values are suggested."""
+    schema = {}
+    for key in ADVANCED_ENTITIES:
+        schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
+            _domain_selector(hass, ADVANCED_DOMAINS[key])
+    schema[vol.Optional(CONF_BATTERY_CAPACITY_KWH,
+                       description={"suggested_value": current.get(CONF_BATTERY_CAPACITY_KWH)})] = \
+        vol.All(vol.Coerce(float), vol.Range(min=0.0))
+    return vol.Schema(schema)
+
+
 class MPCOptionsFlow(config_entries.OptionsFlow):
     """Edit rooms/house/sensors of an existing entry."""
 
@@ -41,6 +63,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         self._rooms: list[dict] = [dict(r) for r in data.get(CONF_ROOMS, [])]
         self._house: dict = dict(data.get(CONF_HOUSE, {}))
         self._sensors: dict = {k: data[k] for k in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE) if data.get(k)}
+        self._advanced: dict = {k: data[k] for k in (*ADVANCED_ENTITIES, CONF_BATTERY_CAPACITY_KWH) if data.get(k)}
 
     async def async_step_init(self, user_input=None):
         return await self.async_step_rooms_menu()
@@ -49,6 +72,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         """Menu; async_show_menu dispatches options to async_step_<option>."""
         menu = ["add_room", "remove_room"] if self._rooms else ["add_room"]
         menu.append("finish_rooms")
+        menu.append("advanced")
         menu.append("extras")
         return self.async_show_menu(step_id="rooms_menu", menu_options=menu)
 
@@ -57,6 +81,17 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_finish_rooms(self, user_input=None):
         return await self.async_step_house()
+
+    async def async_step_advanced(self, user_input=None):
+        """Menu option advanced -> the extended-entities form; afterwards to extras."""
+        if user_input is not None:
+            for key in (*ADVANCED_ENTITIES, CONF_BATTERY_CAPACITY_KWH):
+                if user_input.get(key) not in (None, ""):
+                    self._advanced[key] = user_input[key]
+                else:
+                    self._advanced.pop(key, None)
+            return await self.async_step_extras()
+        return self.async_show_form(step_id="advanced", data_schema=_advanced_schema(self.hass, self._advanced))
 
     async def async_step_room(self, user_input=None):
         if user_input is not None:
@@ -123,7 +158,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                     self._sensors[key] = user_input[key]
                 else:
                     self._sensors.pop(key, None)
-            return await self.async_step_extras()
+            return await self.async_step_advanced()
         schema = vol.Schema({
             vol.Optional(CONF_T_OUT, description={"suggested_value": self._sensors.get(CONF_T_OUT)}): _single_selector(self.hass, "sensor"),
             vol.Optional(CONF_HP_POWER, description={"suggested_value": self._sensors.get(CONF_HP_POWER)}): _single_selector(self.hass, "sensor"),
@@ -160,6 +195,11 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                     CONF_ROOMS: self._rooms, CONF_HOUSE: self._house}
             for key, val in self._sensors.items():
                 data[key] = val
+            for key in (*ADVANCED_ENTITIES, CONF_BATTERY_CAPACITY_KWH):
+                if key in self._advanced:
+                    data[key] = self._advanced[key]
+                else:
+                    data.pop(key, None)
             raw = (user_input.get("extras") or "").strip()
             if raw:
                 try:

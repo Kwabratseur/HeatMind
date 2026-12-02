@@ -49,6 +49,26 @@
           "hp_power": "Heat-pump power sensor",
           "price": "Energy price sensor"
         }
+      },
+      "advanced": {
+        "title": "Advanced (optional)",
+        "description": "Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.",
+        "data": {
+          "t_out_fallback": "Outdoor temperature (fallback)",
+          "weather": "Weather entity (hourly forecast)",
+          "hp_capacity_kw": "Heat-pump thermal capacity (kW)",
+          "hp_outlet": "Supply temperature sensor",
+          "hp_compressor": "Compressor frequency sensor",
+          "supply_setpoint": "Writable supply setpoint (number)",
+          "supply_baseline": "Weather-dependent baseline sensor",
+          "dhw": "Tap-water signal",
+          "solcast_now": "PV forecast sensor (e.g. solcast)",
+          "internal_gains": "Internal gains sensor (W)",
+          "master": "Master thermostat",
+          "battery_soc": "Battery SoC sensor",
+          "battery_capacity_kwh": "Battery capacity (kWh)",
+          "price_fallback": "Price sensor (fallback)"
+        }
       }
     },
     "error": {},
@@ -75,7 +95,8 @@
           "add_room": "Add / edit a room",
           "remove_room": "Remove a room",
           "finish_rooms": "Done with rooms, continue",
-          "extras": "Actuators (fan/blinds/cooling/boiler/EV)"
+          "extras": "Actuators (fan/blinds/cooling/boiler/EV)",
+          "advanced": "Advanced sensors/entities"
         }
       },
       "room": {
@@ -130,6 +151,26 @@
         },
         "errors": {
           "invalid_json": "Not valid JSON — expected an object like {\"fan\": {...}}."
+        }
+      },
+      "advanced": {
+        "title": "Advanced (optional)",
+        "description": "Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.",
+        "data": {
+          "t_out_fallback": "Outdoor temperature (fallback)",
+          "weather": "Weather entity (hourly forecast)",
+          "hp_capacity_kw": "Heat-pump thermal capacity (kW)",
+          "hp_outlet": "Supply temperature sensor",
+          "hp_compressor": "Compressor frequency sensor",
+          "supply_setpoint": "Writable supply setpoint (number)",
+          "supply_baseline": "Weather-dependent baseline sensor",
+          "dhw": "Tap-water signal",
+          "solcast_now": "PV forecast sensor (e.g. solcast)",
+          "internal_gains": "Internal gains sensor (W)",
+          "master": "Master thermostat",
+          "battery_soc": "Battery SoC sensor",
+          "battery_capacity_kwh": "Battery capacity (kWh)",
+          "price_fallback": "Price sensor (fallback)"
         }
       }
     }

@@ -49,6 +49,26 @@
           "hp_power": "Vermogenssensor warmtepomp",
           "price": "Energieprijssensor"
         }
+      },
+      "advanced": {
+        "title": "Geavanceerd (optioneel)",
+        "description": "Extra entiteiten voor de hogere niveaus: interne warmtepompdata, aanvoersturing, tapwater, weers-/PV-verwachting, accu, masterthermostaat. Laat leeg wat je niet hebt; later ook in te vullen via Opties.",
+        "data": {
+          "t_out_fallback": "Buitentemperatuur (reserve)",
+          "weather": "Weer-entiteit (uurlijkse verwachting)",
+          "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
+          "hp_outlet": "Aanvoertemperatuursensor",
+          "hp_compressor": "Compressorfrequentiesensor",
+          "supply_setpoint": "Schrijfbare aanvoer-setpoint (number)",
+          "supply_baseline": "Weersafhankelijke baseline-sensor",
+          "dhw": "Tapwater-signaal",
+          "solcast_now": "PV-voorspellingssensor (bijv. solcast)",
+          "internal_gains": "Interne-winstsensor (W)",
+          "master": "Masterthermostaat",
+          "battery_soc": "Accu-SoC-sensor",
+          "battery_capacity_kwh": "Accucapaciteit (kWh)",
+          "price_fallback": "Prijssensor (reserve)"
+        }
       }
     },
     "error": {},
@@ -75,7 +95,8 @@
           "add_room": "Kamer toevoegen / bewerken",
           "remove_room": "Kamer verwijderen",
           "finish_rooms": "Klaar met kamers, doorgaan",
-          "extras": "Actuatoren (ventilator/jaloezieën/koeling/boiler/EV)"
+          "extras": "Actuatoren (ventilator/jaloezieën/koeling/boiler/EV)",
+          "advanced": "Geavanceerde sensoren/entiteiten"
         }
       },
       "room": {
@@ -130,6 +151,26 @@
         },
         "errors": {
           "invalid_json": "Geen geldige JSON — verwacht een object zoals {\"fan\": {...}}."
+        }
+      },
+      "advanced": {
+        "title": "Geavanceerd (optioneel)",
+        "description": "Extra entiteiten voor de hogere niveaus: interne warmtepompdata, aanvoersturing, tapwater, weers-/PV-verwachting, accu, masterthermostaat. Laat leeg wat je niet hebt; later ook in te vullen via Opties.",
+        "data": {
+          "t_out_fallback": "Buitentemperatuur (reserve)",
+          "weather": "Weer-entiteit (uurlijkse verwachting)",
+          "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
+          "hp_outlet": "Aanvoertemperatuursensor",
+          "hp_compressor": "Compressorfrequentiesensor",
+          "supply_setpoint": "Schrijfbare aanvoer-setpoint (number)",
+          "supply_baseline": "Weersafhankelijke baseline-sensor",
+          "dhw": "Tapwater-signaal",
+          "solcast_now": "PV-voorspellingssensor (bijv. solcast)",
+          "internal_gains": "Interne-winstsensor (W)",
+          "master": "Masterthermostaat",
+          "battery_soc": "Accu-SoC-sensor",
+          "battery_capacity_kwh": "Accucapaciteit (kWh)",
+          "price_fallback": "Prijssensor (reserve)"
         }
       }
     }
