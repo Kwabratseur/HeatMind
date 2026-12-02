@@ -45,8 +45,10 @@ def _schedule_daily(hass, entry, action, fit_time):
             nxt += dt.timedelta(days=1)
         return nxt
 
-    def _fire(now):
-        hass.async_create_task(action(now))
+    async def _fire(now):
+        # coroutine callback: async_track_point_in_utc_time schedules it on the event loop,
+        # so no hass.async_create_task from a foreign thread (frame.py warning)
+        await action(now)
         entry.async_on_unload(async_track_point_in_utc_time(hass, _fire, _next_occurrence()))
 
     return async_track_point_in_utc_time(hass, _fire, _next_occurrence())
@@ -163,9 +165,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(_schedule_daily(hass, entry, _nightly_fit, fit_time))
 
     # near-realtime live updates (live.json equivalent): every LIVE_INTERVAL refresh only the
-    # measured fields on the coordinator, without running a full 15-min engine cycle
-    def _live_tick(now):
-        hass.async_create_task(coordinator.async_update_live())
+    # measured fields on the coordinator, without running a full 15-min engine cycle.
+    # Coroutine callback on purpose: it must run on the event loop (frame.py thread-safety check).
+    async def _live_tick(now):
+        await coordinator.async_update_live()
         entry.async_on_unload(async_track_point_in_utc_time(
             hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL))
 
