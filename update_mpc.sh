@@ -131,6 +131,20 @@ WWW="$HA_DIR/www/house"
 for f in mpc.html house.html huis_bediening.js iframe_fit.js house_overview.html house_section.svg; do
   kopieer "$PKG/www/house/$f" "$WWW/$f" "$f"
 done
+
+# 2b) dashboard-pagina's (mpc.html, house_overview.html, ...) naar de HACS-community-map,
+#     waar heatmind-dashboard.js vandaan geladen wordt — de heatmind-page card leest ze daar.
+DASH_PKG="${DASH_PKG:-${TMPDIR:-/tmp}/mpc-pull-dash}"
+[ -d "$DASH_PKG" ] || DASH_PKG="$(echo "$DASH_PKG"/* 2>/dev/null | head -1)"
+DASH_WWW="$HA_DIR/www/community/heatmind-dashboard/www/house"
+if [ -d "$HA_DIR/www/community/heatmind-dashboard" ] && [ -d "$DASH_PKG/www/house" ]; then
+  echo "${B}2b) Dashboard-www -> HACS-map (www/community/heatmind-dashboard/www/house)${N}"
+  for f in "$DASH_PKG"/www/house/*; do
+    kopieer "$f" "$DASH_WWW/$(basename "$f")" "hacs/www/house/$(basename "$f")"
+  done
+else
+  echo "  (HACS-community-map of dashboard-pakket niet gevonden — 2b overgeslagen)"
+fi
 echo
 
 # ---------- 3) huis.yaml ----------

@@ -156,6 +156,38 @@ if [ -n "${GITHUB_TOKEN:-}" ] && [ -d "$DOEL/.git" ]; then
   git -C "$DOEL" remote set-url origin "https://github.com/${REPO}.git" 2>/dev/null || true
 fi
 
+# ---------- dashboard-repo (heatmind-dashboard) meepullen voor www/house ----------
+# update_mpc.sh kopieert www/house hieruit naar www/community/heatmind-dashboard/www/house
+# (de HACS-locatie waar heatmind-dashboard.js vandaan geladen wordt).
+DASH_REPO="Kwabratseur/heatmind-dashboard"
+DASH_DOEL="${TMPDIR:-/tmp}/mpc-pull-dash"
+DASH_API="https://api.github.com/repos/${DASH_REPO}/zipball"
+DASH_ZIP="${DASH_DOEL}.zip"
+echo "dashboard-repo $DASH_REPO -> $DASH_DOEL ..."
+if command -v python3 >/dev/null 2>&1; then
+  MPC_API="$DASH_API" MPC_ZIP="$DASH_ZIP" \
+  MPC_AUTH="${GITHUB_TOKEN:+${GIT_USER}:${GITHUB_TOKEN}}" python3 <<'PY'
+import base64, os, urllib.request
+req = urllib.request.Request(os.environ["MPC_API"], headers={"User-Agent": "pull_mpc"})
+auth = os.environ.get("MPC_AUTH", "")
+if auth:
+    req.add_header("Authorization", "Basic " + base64.b64encode(auth.encode()).decode())
+with urllib.request.urlopen(req, timeout=120) as r, open(os.environ["MPC_ZIP"], "wb") as out:
+    out.write(r.read())
+PY
+elif command -v curl >/dev/null 2>&1; then
+  curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} -o "$DASH_ZIP" "$DASH_API"
+else
+  wget -q -O "$DASH_ZIP" ${GITHUB_TOKEN:+--user="$GIT_USER" --password="$GITHUB_TOKEN"} "$DASH_API"
+fi
+rm -rf "$DASH_DOEL"; mkdir -p "$DASH_DOEL"
+if command -v unzip >/dev/null 2>&1; then
+  unzip -q "$DASH_ZIP" -d "$DASH_DOEL"
+else
+  python3 -m zipfile -e "$DASH_ZIP" "$DASH_DOEL"
+fi
+rm -f "$DASH_ZIP"
+
 echo
 echo "update_mpc.sh draait vanuit $DOEL ..."
 cd "$DOEL"
