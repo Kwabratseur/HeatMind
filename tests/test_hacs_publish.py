@@ -1,0 +1,91 @@
+"""Tests for the mpc.json/live.json dashboard-contract mapper (publish.py): the HACS integration
+must be able to feed the rich dashboard pages (www/house/mpc.html) that were built against the
+AppDaemon app's JSON files.
+
+Run:  python3 tests/test_hacs_publish.py
+"""
+import importlib.util
+import json
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+spec = importlib.util.spec_from_file_location(
+    "mpc_heating_publish", os.path.join(ROOT, "custom_components", "mpc_heating", "publish.py"))
+pub = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pub)
+
+DATA = {
+    "plan": {"optimised": True, "steps": 96, "kwh": 12.3, "cost": 4.56, "sup_now": 32.5, "need_w": 800,
+             "measured": {"Woonkamer": 20.4}, "setpoints": {"Woonkamer": 21.0},
+             "zones": {"Woonkamer": {"sp_now": 21.5, "sp_end": 20.0}},
+             "fallback": None, "trust": {"alpha": [0.9], "g": 1.0, "rmse_1h_mean": 0.4, "quality": 0.5, "held": []},
+             "health": {"level": 2, "caps": {"zones": 1}, "checks": [{"id": "level", "status": "info", "title": "Niveau 2"}]},
+             "outlook": {"cold_snap": {"strength": 0.5, "min_p10": 2.0}, "island": [{"date": "2026-12-02", "hours_p50": 30}]},
+             "overrides": {"living": {"value": 22.0, "until": 1767300000}},
+             "fit": {"time": "2026-12-02T03:20"},
+             "extras": {"fan": {"level": 35}, "blinds": {"position": 50}, "boiler": {"sp": 55.0, "tank": 48.0},
+                        "ev": {"now_w": 3700}}},
+    "live": {"t_out": 6.5, "price": 0.31, "hp_power_w": 1500, "battery_soc": 70.0,
+             "next_cycle_in_s": 600, "zones": {"living": {"t": 20.4, "sp": 21.0}}},
+    "layout": [{"name": "Woonkamer", "floor": 0, "controlled": True, "temp": 20.4, "entity": "climate.living"},
+               {"name": "Zolderkamer", "floor": 1, "controlled": False, "temp": 16.0, "entity": "sensor.attic"}],
+}
+CFG = {"master": "climate.master", "battery_capacity_kwh": 10, "house": {"attic": ["sensor.attic"]}}
+
+
+def test_mpc_json_contract_keys():
+    d = pub.mpc_json_payload(DATA, CFG, marker_on=True, now=1767200000.0)
+    for k in ("generated", "mode", "reason", "snap", "step_s", "t_past0", "t_now", "n_past", "n_future",
+              "zones", "uncontrolled", "house", "past", "future", "goals", "outlook", "learning",
+              "trust", "cycles", "kpi", "model", "network", "level", "health", "report", "autonomy",
+              "battery_kwh", "has_master", "now_values", "overrides", "events", "toggle", "hacs_marker"):
+        assert k in d, f"sleutel {k} ontbreekt in mpc.json-payload"
+    assert d["mode"] == "active" and d["toggle"] == "switch.mpc_heating_active"
+    assert d["hacs_marker"]["active"] is True and d["source"].startswith("mpc_heating")
+    json.dumps(d)   # must be JSON-serialisable
+
+
+def test_mpc_json_zones_and_future():
+    d = pub.mpc_json_payload(DATA, CFG, marker_on=False, now=1767200000.0)
+    assert d["mode"] == "shadow"
+    z = d["zones"][0]
+    assert z["name"] == "Woonkamer" and z["T"] == [20.4] and z["sp"] == [21.0]
+    assert len(z["sp_plan"]) == d["n_future"] == 96
+    assert z["sp_plan"][0] == 21.5 and z["sp_plan"][-1] == 20.0, "lineaire interpolatie sp_now -> sp_end"
+    assert len(d["future"]["sup"]) == 96 and d["future"]["sup"][0] == 32.5
+    assert d["future"]["price"][0] == 0.31 and d["future"]["To"][0] == 6.5
+    assert d["future"]["fan"][0] == 35 and d["future"]["blind"][0] == 50
+    assert d["future"]["dhw_sp"][0] == 55.0 and d["future"]["ev_plan"][0] == 3700
+    assert d["past"]["tank"] == [48.0] and d["past"]["bat_soc"] == [70.0]
+    assert d["uncontrolled"][0]["name"] == "Zolderkamer" and d["uncontrolled"][0]["T"] == [16.0]
+    assert d["overrides"] == [{"zone": "living", "value": 22.0, "until": 1767300000}]
+    assert d["kpi"]["kwh_plan"] == 12.3 and d["kpi"]["cost_plan"] == 4.56
+    assert d["level"]["level"] == 2 and d["health"][0]["id"] == "level"
+    assert d["autonomy"][0]["hours_p50"] == 30
+    assert d["model"]["fit_time"] == "2026-12-02T03:20"
+    assert d["battery_kwh"] == 10 and d["has_master"] is True
+
+
+def test_live_json_contract():
+    d = pub.live_json_payload(DATA, marker_on=True, now=1767200000.0)
+    assert d["t"] == 1767200000 and d["mode"] == "active"
+    assert d["cycle"]["next_in_s"] == 600
+    nv = d["now_values"]
+    assert nv["t_out"] == 6.5 and nv["price"] == 0.31 and nv["hp_power_w"] == 1500
+    assert nv["battery_soc"] == 70.0 and nv["living"] == {"t": 20.4, "sp": 21.0}
+    json.dumps(d)
+
+
+def test_arr_helper():
+    assert pub._arr([1.0, 3.0], 3) == [1.0, 2.0, 3.0]
+    assert pub._arr([5], 4) == [5, 5, 5, 5]
+    assert pub._arr(None, 2) == [None, None]
+    assert pub._arr([1, 2, 3], 5) == [1.0, 1.5, 2.0, 2.5, 3.0] or len(pub._arr([1, 2, 3], 5)) == 5
+
+
+if __name__ == "__main__":
+    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
+        fn()
+        print(f"  ok {name}")

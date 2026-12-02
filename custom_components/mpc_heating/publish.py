@@ -1,0 +1,186 @@
+"""Publish the HACS integration's data as the mpc.json / live.json dashboard contract.
+
+The rich dashboard pages (heatmind-dashboard repo, www/house/mpc.html + house_overview.html) were
+built against the AppDaemon app's ``www/house/mpc.json`` / ``live.json``. So the HACS integration
+writes the SAME files (``<config>/www/house/mpc.json`` every 15-min cycle, ``live.json`` every
+60-s live tick): the pages keep working unchanged, now fed by the integration instead of AppDaemon.
+
+This module is the pure mapper (coordinator data -> mpc.json schema); the file writing happens in
+the coordinator. Keys the pages use but the HACS side (yet) doesn't compute are present with safe
+empty values, so the render degrades gracefully instead of crashing.
+"""
+import time
+
+STEP_S = 900  # 15-min grid, same as the AppDaemon app
+
+
+def _arr(v, n):
+    """Array of length n: interpolate first->last when two values are given, else repeat/null-fill."""
+    if n <= 0:
+        return []
+    if isinstance(v, (list, tuple)):
+        if len(v) == n:
+            return list(v)
+        if len(v) == 1:
+            return [v[0]] * n
+        # linear interpolation between first and last
+        a, b = v[0], v[-1]
+        if a is None and b is None:
+            return [None] * n
+        return [None if (a is None or b is None) else round(a + (b - a) * i / max(n - 1, 1), 3)
+                for i in range(n)]
+    return [v] * n
+
+
+def _nulls(n):
+    return [None] * n
+
+
+def mpc_json_payload(data, cfg, marker_on, now=None):
+    """Coordinator ``data`` -> mpc.json-shaped dict (the AppDaemon dashboard contract).
+
+    Args:
+        data: coordinator.data ({plan, live, zones, sensors, wrote, ...}).
+        cfg: effective config dict.
+        marker_on: switch.mpc_heating_active state.
+        now: epoch seconds (injectable for tests).
+
+    Returns:
+        dict with the mpc.json keys (zones, past, future, goals, outlook, trust, kpi, model,
+        level, health, report, now_values, overrides, events, toggle, ...).
+    """
+    now = time.time() if now is None else float(now)
+    plan = data.get("plan") or {}
+    live = data.get("live") or {}
+    health = plan.get("health") or {}
+    outlook = plan.get("outlook") or {}
+    trust = plan.get("trust") or {}
+    zones_plan = plan.get("zones") or {}
+    measured = plan.get("measured") or {}
+    setpoints = plan.get("setpoints") or {}
+    layout = data.get("layout") or []
+    n_future = int(plan.get("steps") or 96)
+    n_past = 1  # the HACS side keeps no 48 h ring (yet); one current sample keeps the charts alive
+    t_now = int(now)
+
+    zones = []
+    for r in layout:
+        if not r.get("controlled"):
+            continue
+        nm = r["name"]
+        zp = zones_plan.get(nm) or {}
+        zones.append({
+            "id": nm, "name": nm,
+            "T": [measured.get(nm)], "pred6": _nulls(n_past), "pred1": _nulls(n_past),
+            "sp": [setpoints.get(nm)], "sp_plan_past": _nulls(n_past), "sp_base_past": _nulls(n_past),
+            "T_plan": _nulls(n_future), "T_base": _nulls(n_future),
+            "sp_plan": _arr([zp.get("sp_now"), zp.get("sp_end")], n_future),
+            "sp_base": _arr([setpoints.get(nm)], n_future),
+            "lower": _arr([None if setpoints.get(nm) is None else setpoints[nm] - 1.0], n_future),
+            "upper": _arr([None if setpoints.get(nm) is None else setpoints[nm] + 1.0], n_future),
+            "rmse_1h": None, "rmse_6h": None, "d": 0.0, "d_hist": _nulls(n_past),
+        })
+    uncontrolled = [{"id": r["name"], "name": r["name"], "sensor": r.get("entity"), "level": r.get("floor"),
+                     "T": [r.get("temp")], "pred6": _nulls(n_past), "pred1": _nulls(n_past),
+                     "T_plan": _nulls(n_future), "T_base": _nulls(n_future),
+                     "rmse_1h": _nulls(n_past), "rmse_6h": _nulls(n_past), "neighbours": [],
+                     "d": 0.0, "d_hist": _nulls(n_past)}
+                    for r in layout if not r.get("controlled")]
+
+    extras = plan.get("extras") or {}
+    past_keys = ("sup", "sup_plan", "sup_base", "P", "P_plan", "price", "To", "applied", "mode",
+                 "master", "master_plan", "Qv", "cop", "cop_pred", "fan", "fan_plan", "blind", "tank",
+                 "tank_sp", "dhw", "blind_plan", "co2", "co2_pred1", "fan_mpc", "blind_mpc", "ev",
+                 "ev_soc", "bat_soc")
+    past = {k: _nulls(n_past) for k in past_keys}
+    past["price"] = [live.get("price")]
+    past["To"] = [live.get("t_out")]
+    past["P"] = [live.get("hp_power_w")]
+    if extras.get("fan"):
+        past["fan"] = [extras["fan"].get("level")]
+    if extras.get("blinds"):
+        past["blind"] = [extras["blinds"].get("position")]
+    if extras.get("boiler"):
+        past["tank"] = [extras["boiler"].get("tank")]
+    if live.get("battery_soc") is not None:
+        past["bat_soc"] = [live["battery_soc"]]
+
+    future_keys = ("master_plan", "dhw_sp", "Qv", "ev_plan", "sup", "sup_base", "Tw", "P", "cop",
+                   "heating", "P_base", "price", "To", "pv", "fan", "fan_base", "blind", "blind_base",
+                   "co2", "co2_base", "night", "price_eff")
+    future = {k: _nulls(n_future) for k in future_keys}
+    future["sup"] = _arr([plan.get("sup_now")], n_future)
+    future["price"] = _arr([live.get("price")], n_future)
+    future["To"] = _arr([live.get("t_out")], n_future)
+    if extras.get("ev"):
+        future["ev_plan"] = _arr([extras["ev"].get("now_w")], n_future)
+    if extras.get("fan"):
+        future["fan"] = _arr([extras["fan"].get("level")], n_future)
+    if extras.get("blinds"):
+        future["blind"] = _arr([extras["blinds"].get("position")], n_future)
+    if extras.get("boiler"):
+        future["dhw_sp"] = _arr([extras["boiler"].get("sp")], n_future)
+
+    overrides = [{"zone": k, "value": v.get("value"), "until": int(v.get("until") or 0)}
+                 for k, v in (plan.get("overrides") or {}).items()]
+    fit = plan.get("fit") or {}
+    return {
+        "generated": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(now)),
+        "mode": "active" if marker_on else "shadow",
+        "reason": plan.get("fallback"),
+        "snap": outlook.get("cold_snap"),
+        "step_s": STEP_S, "t_past0": t_now - (n_past - 1) * STEP_S, "t_now": t_now,
+        "n_past": n_past, "n_future": n_future,
+        "zones": zones, "uncontrolled": uncontrolled,
+        "house": {"file": "config-entry", "rooms": len(layout),
+                  "controlled": len(zones), "attic": bool((cfg.get("house") or {}).get("attic")),
+                  "notes": []},
+        "past": past, "future": future,
+        "goals": {},
+        "outlook": outlook,
+        "learning": {},
+        "trust": {"alpha": trust.get("alpha"), "g": trust.get("g"), "rmse_1h_mean": trust.get("rmse_1h_mean"),
+                  "quality": trust.get("quality"), "held": trust.get("held")},
+        "cycles": None,
+        "kpi": {"cost_plan": plan.get("cost"), "cost_base": None,
+                "starts_plan_day": None, "starts_base_day": None,
+                "kwh_plan": plan.get("kwh"), "kwh_base": None,
+                "under_kh_plan": None, "under_kh_base": None,
+                "rmse_1h": trust.get("rmse_1h_mean"), "rmse_6h": None,
+                "terminal": None},
+        "model": {"fit_time": fit.get("time"), "reason": None, "plant_info": None,
+                  "last_attempt": {}, "val_rmse_6h": None, "train_rmse_6h": None,
+                  "mismatch": 0, "refits": [], "plant": {}},
+        "network": None,
+        "level": {"level": health.get("level"), "caps": health.get("caps")},
+        "health": health.get("checks") or [],
+        "report": health,
+        "autonomy": outlook.get("island"),
+        "battery_kwh": cfg.get("battery_capacity_kwh") or 0,
+        "has_master": bool(cfg.get("master")),
+        "now_values": live_now_values(live),
+        "overrides": overrides,
+        "events": [],
+        "toggle": "switch.mpc_heating_active",
+        "hacs_marker": {"entity": "switch.mpc_heating_active", "active": bool(marker_on)},
+        "source": "mpc_heating (HACS)",
+    }
+
+
+def live_now_values(live):
+    """mpc.json's now_values block from the live snapshot."""
+    nv = {"t_out": live.get("t_out"), "price": live.get("price"), "hp_power_w": live.get("hp_power_w"),
+          "fan_pct": live.get("fan_pct"), "blinds_pos": live.get("blinds_pos"), "tank_c": live.get("tank_c"),
+          "battery_soc": live.get("battery_soc")}
+    for zid, z in (live.get("zones") or {}).items():
+        nv[zid] = {"t": z.get("t"), "sp": z.get("sp")}
+    return nv
+
+
+def live_json_payload(data, marker_on, now=None):
+    """live.json-shaped dict: the near-realtime snapshot + cycle countdown."""
+    now = time.time() if now is None else float(now)
+    live = data.get("live") or {}
+    return {"t": int(now), "mode": "active" if marker_on else "shadow",
+            "cycle": {"next_in_s": live.get("next_cycle_in_s")},
+            "now_values": live_now_values(live)}

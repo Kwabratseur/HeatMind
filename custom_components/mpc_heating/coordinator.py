@@ -12,6 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from . import publish as pub
 from .actuators import async_apply_plan
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
 from .engine import ShadowEngine
@@ -50,6 +51,14 @@ class MPCCoordinator(DataUpdateCoordinator):
             effective_config(self.entry), act=self.engine._act)
         self._last_cycle = time.time()
         data["live"] = self._live_snapshot()
+        house = build_house(effective_config(self.entry))
+        measured = (data["plan"] or {}).get("measured") or {}
+        sensor_of = {u["id"]: u.get("sensor") for u in house.get("uncontrolled", [])}
+        data["layout"] = [{"name": r["name"], "floor": r["floor"], "controlled": r["controlled"],
+                           "temp": measured.get(r["name"]),
+                           "entity": r.get("climate") or sensor_of.get(r["id"])}
+                          for r in house.get("rooms", [])]
+        await self._publish(data, full=True)
         zone_entities = [z["climate"] for z in build_house(effective_config(self.entry)).get("zones", [])
                          if z.get("climate")]
         for entity_id in zone_entities:
@@ -92,3 +101,27 @@ class MPCCoordinator(DataUpdateCoordinator):
         marker = self.hass.states.get("switch.mpc_heating_active")
         data["shadow"] = not (marker is not None and marker.state == "on")
         self.async_set_updated_data(data)
+        await self._publish(data, full=False)
+
+    async def _publish(self, data, full):
+        """Write www/house/mpc.json (per cycle) and live.json (per live tick) — the dashboard
+        contract the AppDaemon app used, now fed by this integration. Best effort, never fatal."""
+        try:
+            marker = self.hass.states.get("switch.mpc_heating_active")
+            marker_on = marker is not None and marker.state == "on"
+            cfg = effective_config(self.entry)
+            base = self.hass.config.path("www", "house")
+
+            def _write():
+                import json as _json
+                import os
+                os.makedirs(base, exist_ok=True)
+                if full:
+                    with open(os.path.join(base, "mpc.json"), "w") as fh:
+                        _json.dump(pub.mpc_json_payload(data, cfg, marker_on), fh)
+                with open(os.path.join(base, "live.json"), "w") as fh:
+                    _json.dump(pub.live_json_payload(data, marker_on), fh)
+
+            await self.hass.async_add_executor_job(_write)
+        except Exception as err:
+            _LOGGER.debug("publish json mislukt: %r", err)
