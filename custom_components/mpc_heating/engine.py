@@ -26,6 +26,7 @@ from . import history as hist
 from . import learn as learn_mod
 from . import live as live_mod
 from . import outlook as outlook_mod
+from . import pareto as pareto_mod
 from . import plan as plan_mod
 from . import price as price_mod
 from . import trust as trust_mod
@@ -65,6 +66,7 @@ class ShadowEngine:
         # topology must be set before the first run_cycle (not only inside run_shadow_plan)
         self._p, self._plant = plan_mod.build_model(self.house, self.floor_envelope, self.calibration)
         self._est = None
+        self._last_plan = None          # plan pieces of the last cycle, for the hourly pareto
         self.store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
         self.last_fit = None
         self._track = {"rmse_1h": [], "rmse_1h_n": 0, "holds": {}, "probes": {}, "fitted": False}
@@ -221,6 +223,11 @@ class ShadowEngine:
                             "fit": self.last_fit})
             self._update_trust(out, temps, sps, names, cfg, summary)
             self._apply_overrides(summary, cfg, sps)
+            # keep the last plan's pieces in memory for the hourly pareto (profile trade-off)
+            self._last_plan = {"inp": inp, "sp_base": np.tile(np.asarray(sps, float)[:plan_mod.mc.NC], (n, 1)),
+                               "sup_base": sup_base if sup_base is not None else np.full(n, plan_mod.DEFAULT_SUPPLY),
+                               "ctx": out.get("ctx"), "terms": (out["plan"].get("terms") or {}),
+                               "profile": cfg.get("profile", "Balans")}
             summary["extras"] = self._extras(cfg, inp, grid, temps, sps)
             summary["health"] = self._health(cfg)
             self._maybe_outlook(cfg, summary)
@@ -331,7 +338,19 @@ class ShadowEngine:
                "battery": outlook_mod.battery_plan(
                    price_h, p90_h + 300.0, pv_h, float(cfg.get("battery_capacity_kwh") or 0), cfg,
                    soc_pct=_numv(self._snum(cfg.get("battery_soc")))),
-               "island": None, "comfort_alerts": []}
+               "island": None, "comfort_alerts": [], "pareto": None}
+        lp = getattr(self, "_last_plan", None)
+        if lp and self._est is not None:
+            try:
+                out["pareto"] = pareto_mod.compute_pareto_rows(
+                    (self._est.Ad, self._est.Bd), self._p, self._plant, self._est.T, self._est.d,
+                    lp["inp"], lp["sp_base"], lp["sup_base"], lp["ctx"],
+                    active_profile=lp["profile"], active_terms=lp["terms"],
+                    weights_override=cfg.get("weights"),
+                    sup_limits=tuple(cfg.get("supply_limits") or plan_mod.SUPPLY_LIMITS),
+                    supply_control=bool(cfg.get("supply_setpoint")))
+            except Exception as err:
+                out["pareto"] = {"error": repr(err)}
         if float(cfg.get("battery_capacity_kwh") or 0) > 0 and self._track.get("fitted") and self._est is not None:
             try:
                 inp = plan_mod.make_inputs(24 * plan_mod.STEPS_PER_H, float(t_o[0]), float(t_o[0]) + 5.0)
