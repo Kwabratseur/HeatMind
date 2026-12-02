@@ -202,12 +202,48 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             out.append({"entry_id": e.entry_id, "imported": sorted(mapped)})
         return {"entries": out}
 
+    async def _presence_control(call: ServiceCall) -> dict:
+        """Presence-actions vanuit de dashboard-pagina's: "ik ben weg" (met timer), away_k en
+        predict aan/uit. away_k/predict worden als entry-optie opgeslagen; away zet een timer
+        op de engine (presence_away_until)."""
+        entry_id = call.data.get("entry_id")
+        coordinators = [hass.data[DOMAIN][entry_id]] if entry_id and entry_id in hass.data.get(DOMAIN, {}) \
+            else list(hass.data.get(DOMAIN, {}).values())
+        away = call.data.get("away")
+        hours = call.data.get("away_hours")
+        away_k = call.data.get("away_k")
+        predict = call.data.get("predict")
+        out = []
+        for coordinator in coordinators:
+            entry = coordinator.entry
+            eng = coordinator.engine
+            if away is not None:
+                if away:
+                    h = float(hours if hours is not None else (entry.options.get("presence_away_hours") or 8))
+                    eng._act["presence_away_until"] = time.time() + h * 3600
+                else:
+                    eng._act.pop("presence_away_until", None)
+                eng._dirty = True
+                await eng.async_save_if_dirty()
+            new_opts = {}
+            if away_k is not None:
+                new_opts["presence_away_k"] = float(away_k)
+            if predict is not None:
+                new_opts["presence_predict"] = bool(predict)
+            if new_opts:
+                hass.config_entries.async_update_entry(entry, options={**entry.options, **new_opts})
+            await coordinator.async_request_refresh()
+            out.append({"entry_id": entry.entry_id,
+                        "away_until": eng._act.get("presence_away_until")})
+        return {"entries": out}
+
     hass.services.async_register(DOMAIN, "refresh", _refresh)
     hass.services.async_register(DOMAIN, "fit_now", _fit_now)
     hass.services.async_register(DOMAIN, "outlook_now", _outlook_now)
     hass.services.async_register(DOMAIN, "discover_house", _discover_house)
     hass.services.async_register(DOMAIN, "import_state", _import_state)
     hass.services.async_register(DOMAIN, "import_appdaemon_config", _import_appdaemon_config)
+    hass.services.async_register(DOMAIN, "presence_control", _presence_control)
     return True
 
 

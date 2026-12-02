@@ -12,7 +12,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import (ADVANCED_DOMAINS, ADVANCED_ENTITIES, ADVANCED_NUMBERS, CONF_ATTIC,
+from .const import (ADVANCED_BOOLS, ADVANCED_DOMAINS, ADVANCED_ENTITIES, ADVANCED_NUMBERS, CONF_ATTIC,
                     CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
                     CONF_PRICE, CONF_ROOMS, CONF_T_OUT, ROOM_CLIMATE, ROOM_CONTROLLED, ROOM_EMITTER,
                     ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL, ROOM_NAME, ROOM_NEIGHBOURS, ROOM_SENSOR,
@@ -51,6 +51,9 @@ def _advanced_schema(hass, current: dict) -> vol.Schema:
     for key in ADVANCED_NUMBERS:
         schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
             vol.All(vol.Coerce(float), vol.Range(min=0.0))
+    for key in ADVANCED_BOOLS:
+        schema[vol.Optional(key, description={"suggested_value": bool(current.get(key, True))})] = \
+            selector.BooleanSelector()
     return vol.Schema(schema)
 
 
@@ -63,7 +66,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         self._rooms: list[dict] = [dict(r) for r in data.get(CONF_ROOMS, [])]
         self._house: dict = dict(data.get(CONF_HOUSE, {}))
         self._sensors: dict = {k: data[k] for k in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE) if data.get(k)}
-        self._advanced: dict = {k: data[k] for k in (*ADVANCED_ENTITIES, *ADVANCED_NUMBERS) if data.get(k)}
+        self._advanced: dict = {k: data[k] for k in (*ADVANCED_ENTITIES, *ADVANCED_NUMBERS, *ADVANCED_BOOLS) if data.get(k) is not None}
 
     async def async_step_init(self, user_input=None):
         return await self.async_step_rooms_menu()
@@ -85,7 +88,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
     async def async_step_advanced(self, user_input=None):
         """Menu option advanced -> the extended-entities form; afterwards to extras."""
         if user_input is not None:
-            for key in (*ADVANCED_ENTITIES, *ADVANCED_NUMBERS):
+            for key in (*ADVANCED_ENTITIES, *ADVANCED_NUMBERS, *ADVANCED_BOOLS):
                 if user_input.get(key) not in (None, ""):
                     self._advanced[key] = user_input[key]
                 else:
@@ -195,7 +198,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                     CONF_ROOMS: self._rooms, CONF_HOUSE: self._house}
             for key, val in self._sensors.items():
                 data[key] = val
-            for key in (*ADVANCED_ENTITIES, *ADVANCED_NUMBERS):
+            for key in (*ADVANCED_ENTITIES, *ADVANCED_NUMBERS, *ADVANCED_BOOLS):
                 if key in self._advanced:
                     data[key] = self._advanced[key]
                 else:
