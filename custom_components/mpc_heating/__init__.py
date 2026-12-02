@@ -198,7 +198,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             mapped["extras"] = extras
         out = []
         for e in entries:
-            hass.config_entries.async_update(e, options={**e.options, **mapped})
+            hass.config_entries.async_update_entry(e, options={**e.options, **mapped})
             out.append({"entry_id": e.entry_id, "imported": sorted(mapped)})
         return {"entries": out}
 
