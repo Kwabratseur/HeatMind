@@ -187,6 +187,12 @@ wijzigingen, deze branch draagt fases 2–3.
   - ✅ accu-config (`battery_capacity_kwh`, `battery_soc`, `battery_reserve`, `essential_load_w`,
     `survival_temp`) + eiland-samenvatting in de outlook; `live`-attribuut meldt SoC/kWh;
   - ✅ service `mpc_heating.import_state` — leest AppDaemon `state.json` (fit/trust) in bij overname.
+  - ✅ `publish.py` — de integratie schrijft zelf `www/house/mpc.json` (per 15-min cyclus) en
+    `live.json` (per 60-s live-tick) in hetzelfde schema als de AppDaemon-app: de rich pages
+    (`mpc.html` in heatmind-dashboard) lezen `/local/house/...` eerst en vallen terug op het
+    AppDaemon-pad. Inclusief plan-series (sp/sup/T/P), netwerk (nodes/edges), learning en het
+    pareto-profieltrade-off (`pareto.py`, per uur in de outlook) — de plan/network/params/learn
+    grafieken krijgen zo echte HACS-data.
   - EV-laadplan blijft **plan-data** (net als in AppDaemon: de lader zelf wordt door HAEO aangestuurd,
     MPC schrijft er nooit naar); writes naar de lader zijn dus expres géén doel.
   ⬜ nog te doen: pareto-front over de 36 h-planprofielen (AppDaemon `compute_pareto`), volledige
