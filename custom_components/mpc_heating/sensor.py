@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MARKER_SWITCH_NAME
+from .const import DOMAIN, MARKER_SWITCH_NAME, SOURCE_LABEL
 from .house import build_house, effective_config
 
 
@@ -54,6 +54,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
                    "entity": r.get("climate") or sensor_of.get(r["id"])}
                   for r in house.get("rooms", [])]
         return {
+            "source": SOURCE_LABEL,
             "marker_entity": "switch.mpc_heating_active",
             "marker_on": self.native_value == "active",
             "rooms": [z["name"] for z in house.get("zones", [])],
@@ -95,4 +96,6 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
-        return (self.coordinator.data or {}).get("plan") or {}
+        plan = dict((self.coordinator.data or {}).get("plan") or {})
+        plan["source"] = SOURCE_LABEL
+        return plan

@@ -3,6 +3,7 @@ from datetime import timedelta
 
 DOMAIN = "mpc_heating"
 DEFAULT_NAME = "HeatMind"   # config-entry default name; domain stays mpc_heating (switch.mpc_heating_active is the AppDaemon hacs_marker)
+SOURCE_LABEL = "mpc_heating (HACS)"   # bron-label op sensoren + mpc.json/live.json, zodat HACS- vs AppDaemon-status te onderscheiden is
 
 SCAN_INTERVAL = timedelta(minutes=15)   # full MPC cycle (later phase; the skeleton only snapshots)
 LIVE_INTERVAL = timedelta(seconds=60)    # near-realtime diagnostics, like live.json in the AppDaemon app
