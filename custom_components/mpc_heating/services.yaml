@@ -72,3 +72,45 @@ import_appdaemon_config:
       example: "mpc_heating:NEFA"
       selector:
         text:
+
+presence_control:
+  name: Presence bedienen
+  description: >-
+    Presence-actie vanuit de dashboard-pagina's: "ik ben weg" starten/stoppen (met timer in uren),
+    de verlaging bij afwezigheid (away_k) aanpassen of de geleerde presence-predictie aan/uit zetten.
+    away_k en predict worden als entry-optie opgeslagen; daarna volgt automatisch een MPC-cyclus.
+  fields:
+    away:
+      name: Weg nu
+      description: true = start de "ik ben weg"-timer, false = terug naar automatische detectie.
+      selector:
+        boolean:
+    away_hours:
+      name: Duur (uren)
+      description: Hoe lang de "ik ben weg"-timer loopt (alleen bij away=true; leeg = ingestelde standaard).
+      selector:
+        number:
+          min: 0.5
+          max: 720
+          step: 0.5
+          unit_of_measurement: h
+    away_k:
+      name: Verlaging bij afwezigheid (K)
+      description: Hoeveel K de setpoints zakken als niemand thuis is. Wordt opgeslagen als optie.
+      selector:
+        number:
+          min: 0
+          max: 10
+          step: 0.5
+          unit_of_measurement: K
+    predict:
+      name: Predictie volgen
+      description: true = de geleerde presence-predictie mag het setpoint bij unknown-status bijsturen.
+      selector:
+        boolean:
+    entry_id:
+      name: Config entry
+      description: Optioneel; leeg = alle entries.
+      example: "mpc_heating:NEFA"
+      selector:
+        text:

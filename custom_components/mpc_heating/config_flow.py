@@ -27,7 +27,7 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
-from .const import (ADVANCED_DOMAINS, ADVANCED_ENTITIES, ADVANCED_NUMBERS, CONF_ATTIC,
+from .const import (ADVANCED_BOOLS, ADVANCED_DOMAINS, ADVANCED_ENTITIES, ADVANCED_NUMBERS, CONF_ATTIC,
                     CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
                     CONF_PRICE, CONF_ROOMS, CONF_T_OUT, DEFAULT_NAME, DOMAIN, ROOM_CLIMATE,
                     ROOM_CONTROLLED, ROOM_EMITTER, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL,
@@ -67,6 +67,9 @@ def _advanced_schema(hass: HomeAssistant, current: dict) -> vol.Schema:
     for key in ADVANCED_NUMBERS:
         schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
             vol.All(vol.Coerce(float), vol.Range(min=0.0))
+    for key in ADVANCED_BOOLS:
+        schema[vol.Optional(key, description={"suggested_value": bool(current.get(key, True))})] = \
+            selector.BooleanSelector()
     return vol.Schema(schema)
 
 
@@ -196,5 +199,8 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             for key in ADVANCED_NUMBERS:
                 if user_input.get(key) is not None:
                     data[key] = float(user_input[key])
+            for key in ADVANCED_BOOLS:
+                if user_input.get(key) is not None:
+                    data[key] = bool(user_input[key])
             return self.async_create_entry(title=self._name, data=data)
         return self.async_show_form(step_id="advanced", data_schema=_advanced_schema(self.hass, {}))

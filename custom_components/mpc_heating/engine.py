@@ -250,18 +250,53 @@ class ShadowEngine:
         table = getattr(states, "table", None) or {}
         return sorted(k for k in table if k.startswith("person."))
 
+    def _presence_bucket(self, t):
+        lt = time.localtime(t)
+        return (lt.tm_wday, lt.tm_hour)
+
+    def _predict_presence(self, now):
+        """Learned prediction from presence_hist: mean of the samples in the same
+        (weekday, hour) bucket over the past week; None when nothing is known."""
+        hist = self._act.get("presence_hist") or []
+        vals = [h["present"] for h in hist
+                if h.get("present") is not None and self._presence_bucket(h["t"]) == self._presence_bucket(now)]
+        if not vals:
+            return None
+        return sum(1 for v in vals if v) * 2 >= len(vals)
+
+    def _presence_forecast(self, now, hours=168):
+        hist = self._act.get("presence_hist") or []
+        buckets = {}
+        for h in hist:
+            if h.get("present") is None:
+                continue
+            buckets.setdefault(self._presence_bucket(h["t"]), []).append(h["present"])
+        base = now - (now % 3600)
+        out = []
+        for i in range(hours):
+            t = base + i * 3600
+            vals = buckets.get(self._presence_bucket(t))
+            out.append((sum(1 for v in vals if v) * 2 >= len(vals)) if vals else None)
+        return out
+
     def _presence_adjust(self, sps, cfg):
-        """Presence-aware comfort. With a presence entity configured and nobody home, every zone
-        setpoint is lowered by presence_away_k. Heavy thermal mass (sum of emitter W/K) scales the
-        drop down (min 25 %), so a massive house is not over-cooled/over-heated while away.
-        Without a presence entity nothing changes: heating stays manually switchable (master /
-        marker), and zone overrides still win via _apply_overrides. The presence state is recorded
-        in the summary + store so it can be learned and predicted later."""
+        """Presence-aware comfort. Priority: "ik ben weg" timer (presence_away_until) wins, then the
+        manual override (presence_override), then the configured presence entity (or auto person.*),
+        then — when presence_predict is on — the learned prediction. When nobody is home every zone
+        setpoint is lowered by presence_away_k; heavy thermal mass scales the drop down (min 25 %).
+        Without any presence signal nothing changes: heating stays manually switchable."""
         ent = cfg.get("presence")
         ov = cfg.get("presence_override")
         persons = self._person_entities()
+        now = time.time()
+        away_until = float(self._act.get("presence_away_until") or 0)
+        if away_until and away_until <= now:
+            self._act.pop("presence_away_until", None)
+            away_until = 0.0
         present = None
-        if ov:   # handmatige override (input_boolean/switch) wint boven de person-entiteit
+        if away_until:   # "ik ben weg" timer actief
+            present = False
+        elif ov:   # handmatige override (input_boolean/switch) wint boven de person-entiteit
             st = self.hass.states.get(ov)
             if st is not None:
                 present = st.state == "on"
@@ -271,21 +306,30 @@ class ShadowEngine:
                 present = st.state not in ("not_home", "off", "unavailable", "unknown", "")
         if present is None and not ent and persons:
             present = any((self.hass.states.get(p) or None) and self.hass.states.get(p).state == "home" for p in persons)
+        predict_on = bool(cfg.get("presence_predict", True))
+        predicted = self._predict_presence(now) if predict_on else None
+        if present is None and predicted is not None:
+            present = predicted
         away_k = float(cfg.get("presence_away_k") or 2.0)
+        away_hours = float(cfg.get("presence_away_hours") or 8.0)
         mass = sum(float(z.get("emitter") or 40.0) for z in self.house.get("zones", []))
         factor = 1.0 if mass <= 200.0 else max(0.25, 200.0 / mass)
         drop = away_k * factor if present is False else 0.0
+        hist = self._act.setdefault("presence_hist", [])
+        hist.append({"t": int(now), "present": present})
+        del hist[:-24 * 7 * 4]   # keep a week of quarter-hour samples
         self._act["presence"] = {"entity": ent or (f"auto: {', '.join(persons)}" if persons else None),
                                  "auto": bool(not ent and persons),
                                  "persons": persons,
                                  "state": (self.hass.states.get(ent).state if ent and self.hass.states.get(ent) else None),
                                  "override_entity": ov,
                                  "override_state": (self.hass.states.get(ov).state if ov and self.hass.states.get(ov) else None),
+                                 "away_until": away_until or None, "away_active": bool(away_until),
+                                 "away_hours": away_hours,
+                                 "predict": predict_on, "predicted": predicted,
+                                 "hist": hist[-168:], "pred": self._presence_forecast(now),
                                  "present": present, "away_k": away_k, "mass_factor": round(factor, 3),
-                                 "drop_applied_k": round(drop, 2), "t": time.time()}
-        hist = self._act.setdefault("presence_hist", [])
-        hist.append({"t": int(time.time()), "present": present})
-        del hist[:-24 * 7]   # keep a week of hourly samples
+                                 "drop_applied_k": round(drop, 2), "t": now}
         if present is not False:
             return sps
         return [round(float(s) - drop, 2) if s is not None else s for s in sps]
