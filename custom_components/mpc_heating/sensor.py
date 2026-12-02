@@ -23,6 +23,19 @@ async def async_setup_entry(
     async_add_entities([MPCStatusSensor(coordinator, entry), MPCPlanSensor(coordinator, entry)])
 
 
+def _slim_plan(plan):
+    """Plan-copy voor sensor-attributes: de zware presence-historie/voorspelling eruit, zodat het
+    attribuut onder de 16 kB recorder-limiet blijft (mpc.json houdt de volledige reeksen)."""
+    plan = dict(plan or {})
+    pr = plan.get("presence")
+    if isinstance(pr, dict):
+        pr = dict(pr)
+        pr.pop("hist", None)
+        pr.pop("pred", None)
+        plan["presence"] = pr
+    return plan
+
+
 class MPCStatusSensor(CoordinatorEntity, SensorEntity):
     """Status of the HACS integration: shadow/active + diagnostic attributes."""
 
@@ -64,7 +77,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "zones": data.get("zones", {}),
             "sensors": data.get("sensors", {}),
             "shadow": self.native_value == "shadow",
-            "plan": plan,
+            "plan": _slim_plan(plan),
             "fit_result": data.get("fit_result"),
             "wrote": data.get("wrote"),
             "live": data.get("live"),
@@ -97,6 +110,6 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
-        plan = dict((self.coordinator.data or {}).get("plan") or {})
+        plan = _slim_plan((self.coordinator.data or {}).get("plan") or {})
         plan["source"] = SOURCE_LABEL
         return plan
