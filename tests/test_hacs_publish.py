@@ -24,12 +24,17 @@ DATA = {
              "health": {"level": 2, "caps": {"zones": 1}, "checks": [{"id": "level", "status": "info", "title": "Niveau 2"}]},
              "outlook": {"cold_snap": {"strength": 0.5, "min_p10": 2.0}, "island": [{"date": "2026-12-02", "hours_p50": 30}]},
              "overrides": {"living": {"value": 22.0, "until": 1767300000}},
+             "series": {"t0": 1767200000.0, "step_s": 900.0,
+                        "sp": [[21.5] + [21.0] * 95], "sup": [32.5] * 96,
+                        "T": [[20.4] * 96], "P": [1500.0] * 96},
+             "inp_series": {"price": [0.31] * 96, "T_o": [6.5] * 96},
              "fit": {"time": "2026-12-02T03:20"},
              "extras": {"fan": {"level": 35}, "blinds": {"position": 50}, "boiler": {"sp": 55.0, "tank": 48.0},
                         "ev": {"now_w": 3700}}},
     "live": {"t_out": 6.5, "price": 0.31, "hp_power_w": 1500, "battery_soc": 70.0,
              "next_cycle_in_s": 600, "zones": {"living": {"t": 20.4, "sp": 21.0}}},
-    "layout": [{"name": "Woonkamer", "floor": 0, "controlled": True, "temp": 20.4, "entity": "climate.living"},
+    "layout": [{"name": "Woonkamer", "floor": 0, "controlled": True, "temp": 20.4, "entity": "climate.living",
+                "neighbours": ["Zolderkamer"]},
                {"name": "Zolderkamer", "floor": 1, "controlled": False, "temp": 16.0, "entity": "sensor.attic"}],
 }
 CFG = {"master": "climate.master", "battery_capacity_kwh": 10, "house": {"attic": ["sensor.attic"]}}
@@ -53,7 +58,7 @@ def test_mpc_json_zones_and_future():
     z = d["zones"][0]
     assert z["name"] == "Woonkamer" and z["T"] == [20.4] and z["sp"] == [21.0]
     assert len(z["sp_plan"]) == d["n_future"] == 96
-    assert z["sp_plan"][0] == 21.5 and z["sp_plan"][-1] == 20.0, "lineaire interpolatie sp_now -> sp_end"
+    assert z["sp_plan"][0] == 21.5, "series sp -> sp_plan (geen interpolatie-fallback meer nodig)"
     assert len(d["future"]["sup"]) == 96 and d["future"]["sup"][0] == 32.5
     assert d["future"]["price"][0] == 0.31 and d["future"]["To"][0] == 6.5
     assert d["future"]["fan"][0] == 35 and d["future"]["blind"][0] == 50
@@ -84,6 +89,25 @@ def test_arr_helper():
     assert pub._arr(None, 2) == [None, None]
     assert pub._arr([1, 2, 3], 5) == [1.0, 1.5, 2.0, 2.5, 3.0] or len(pub._arr([1, 2, 3], 5)) == 5
 
+
+
+def test_series_drive_plan_graphs():
+    d = pub.mpc_json_payload(DATA, CFG, marker_on=True, now=1767200000.0)
+    z = d["zones"][0]
+    assert z["sp_plan"][0] == 21.5 and len(z["sp_plan"]) == 96, "series sp -> sp_plan"
+    assert z["T_plan"][0] == 20.4, "series T -> T_plan"
+    assert d["future"]["sup"][0] == 32.5 and d["future"]["P"][0] == 1500.0
+    assert d["future"]["price"][0] == 0.31 and d["future"]["To"][0] == 6.5
+
+
+def test_network_and_learning_payloads():
+    d = pub.mpc_json_payload(DATA, CFG, marker_on=False, now=1767200000.0,
+                             track={"probes": {"living": {"delta_k": 0.3}}, "rmse_1h_mean": 0.4})
+    net = d["network"]
+    assert net["nodes"][0]["name"] == "Woonkamer" and net["nodes"][0]["T"] == 20.4
+    assert net["edges"] == [{"a": "Woonkamer", "b": "Zolderkamer", "G": None, "kind": "neighbour", "flow": None}]
+    assert d["learning"]["probes"] == [{"zone": "living", "delta_k": 0.3}]
+    assert d["learning"]["rmse_1h_mean"] == 0.4
 
 if __name__ == "__main__":
     for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):

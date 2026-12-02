@@ -89,8 +89,13 @@ def run_shadow_plan(house, floor_envelope, calibration, zone_temps, zone_setpoin
     return {"est": est, "p": p, "plant": plant, "n": n, "plan": opt, "ctx": ctx}
 
 
-def plan_summary(out, zone_names):
-    """Coordinator/sensor-friendly summary of a run_shadow_plan result."""
+def plan_summary(out, zone_names, grid=None):
+    """Coordinator/sensor-friendly summary of a run_shadow_plan result.
+
+    With ``grid`` (epoch per step) the summary also carries ``series``: the planned setpoints,
+    supply temperature, predicted zone temperatures and forecast inputs over the whole horizon —
+    the data the dashboard's plan graphs draw (published as mpc.json by publish.py).
+    """
     plan = out["plan"]
     res = plan.get("res", {})
     sp = plan.get("sp", res.get("sp"))
@@ -102,7 +107,21 @@ def plan_summary(out, zone_names):
     sup = plan.get("sup")
     q = res.get("Q")
     need_w = round(float(q[:2].sum()), 0) if q is not None and len(q) else None   # heat need next 30 min
-    return {"optimised": bool(plan.get("optimised", False)), "steps": out["n"],
-            "kwh": terms.get("kwh"), "cost": terms.get("energie"), "zones": zones,
-            "sup_now": None if sup is None or len(sup) == 0 else round(float(sup[0]), 1),
-            "need_w": need_w}
+    summary = {"optimised": bool(plan.get("optimised", False)), "steps": out["n"],
+               "kwh": terms.get("kwh"), "cost": terms.get("energie"), "zones": zones,
+               "sup_now": None if sup is None or len(sup) == 0 else round(float(sup[0]), 1),
+               "need_w": need_w}
+    if grid is not None:
+        n = out["n"]
+        series = {"t0": float(grid[0]), "step_s": float(mc.DT),
+                  "sp": [[round(float(sp[k][i]), 2) for k in range(n)] for i in range(mc.NC)]
+                          if sp is not None and len(sp) >= n else None,
+                  "sup": [round(float(v), 1) for v in sup[:n]] if sup is not None and len(sup) >= n else None}
+        T = res.get("T")
+        if T is not None and len(T) > n:
+            series["T"] = [[round(float(T[k][i]), 2) for k in range(n)] for i in range(mc.NC)]
+        P = res.get("P")
+        if P is not None and len(P) >= n:
+            series["P"] = [round(float(v), 0) for v in P[:n]]
+        summary["series"] = series
+    return summary

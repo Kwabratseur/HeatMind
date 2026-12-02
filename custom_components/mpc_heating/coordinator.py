@@ -118,7 +118,9 @@ class MPCCoordinator(DataUpdateCoordinator):
                 os.makedirs(base, exist_ok=True)
                 if full:
                     with open(os.path.join(base, "mpc.json"), "w") as fh:
-                        _json.dump(pub.mpc_json_payload(data, cfg, marker_on), fh)
+                        _json.dump(pub.mpc_json_payload(data, cfg, marker_on,
+                                                       params=self.engine._p,
+                                                       track=self.engine._track), fh)
                 with open(os.path.join(base, "live.json"), "w") as fh:
                     _json.dump(pub.live_json_payload(data, marker_on), fh)
 

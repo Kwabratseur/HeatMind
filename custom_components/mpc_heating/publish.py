@@ -36,14 +36,17 @@ def _nulls(n):
     return [None] * n
 
 
-def mpc_json_payload(data, cfg, marker_on, now=None):
+def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
     """Coordinator ``data`` -> mpc.json-shaped dict (the AppDaemon dashboard contract).
 
     Args:
-        data: coordinator.data ({plan, live, zones, sensors, wrote, ...}).
+        data: coordinator.data ({plan, live, zones, sensors, wrote, layout, ...}).
         cfg: effective config dict.
         marker_on: switch.mpc_heating_active state.
         now: epoch seconds (injectable for tests).
+        params: fitted model params (engine._p); when given, the network tab gets real
+            conductances/flows via mc.network_edges.
+        track: engine trust/learn track (probes, rmse) for the learning block.
 
     Returns:
         dict with the mpc.json keys (zones, past, future, goals, outlook, trust, kpi, model,
@@ -63,18 +66,21 @@ def mpc_json_payload(data, cfg, marker_on, now=None):
     n_past = 1  # the HACS side keeps no 48 h ring (yet); one current sample keeps the charts alive
     t_now = int(now)
 
+    series = plan.get("series") or {}
+    inp_series = plan.get("inp_series") or {}
     zones = []
-    for r in layout:
-        if not r.get("controlled"):
-            continue
+    for zi, r in enumerate([r for r in layout if r.get("controlled")]):
         nm = r["name"]
         zp = zones_plan.get(nm) or {}
+        sp_plan = series.get("sp")[zi] if series.get("sp") and zi < len(series["sp"]) else \
+            _arr([zp.get("sp_now"), zp.get("sp_end")], n_future)
+        t_plan = series.get("T")[zi] if series.get("T") and zi < len(series["T"]) else _nulls(n_future)
         zones.append({
             "id": nm, "name": nm,
             "T": [measured.get(nm)], "pred6": _nulls(n_past), "pred1": _nulls(n_past),
             "sp": [setpoints.get(nm)], "sp_plan_past": _nulls(n_past), "sp_base_past": _nulls(n_past),
-            "T_plan": _nulls(n_future), "T_base": _nulls(n_future),
-            "sp_plan": _arr([zp.get("sp_now"), zp.get("sp_end")], n_future),
+            "T_plan": t_plan, "T_base": _nulls(n_future),
+            "sp_plan": sp_plan,
             "sp_base": _arr([setpoints.get(nm)], n_future),
             "lower": _arr([None if setpoints.get(nm) is None else setpoints[nm] - 1.0], n_future),
             "upper": _arr([None if setpoints.get(nm) is None else setpoints[nm] + 1.0], n_future),
@@ -109,9 +115,10 @@ def mpc_json_payload(data, cfg, marker_on, now=None):
                    "heating", "P_base", "price", "To", "pv", "fan", "fan_base", "blind", "blind_base",
                    "co2", "co2_base", "night", "price_eff")
     future = {k: _nulls(n_future) for k in future_keys}
-    future["sup"] = _arr([plan.get("sup_now")], n_future)
-    future["price"] = _arr([live.get("price")], n_future)
-    future["To"] = _arr([live.get("t_out")], n_future)
+    future["sup"] = series.get("sup") or _arr([plan.get("sup_now")], n_future)
+    future["P"] = series.get("P") or _nulls(n_future)
+    future["price"] = inp_series.get("price") or _arr([live.get("price")], n_future)
+    future["To"] = inp_series.get("T_o") or _arr([live.get("t_out")], n_future)
     if extras.get("ev"):
         future["ev_plan"] = _arr([extras["ev"].get("now_w")], n_future)
     if extras.get("fan"):
@@ -138,7 +145,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None):
         "past": past, "future": future,
         "goals": {},
         "outlook": outlook,
-        "learning": {},
+        "learning": learning_payload(track),
         "trust": {"alpha": trust.get("alpha"), "g": trust.get("g"), "rmse_1h_mean": trust.get("rmse_1h_mean"),
                   "quality": trust.get("quality"), "held": trust.get("held")},
         "cycles": None,
@@ -151,7 +158,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None):
         "model": {"fit_time": fit.get("time"), "reason": None, "plant_info": None,
                   "last_attempt": {}, "val_rmse_6h": None, "train_rmse_6h": None,
                   "mismatch": 0, "refits": [], "plant": {}},
-        "network": None,
+        "network": network_payload(layout, measured, params),
         "level": {"level": health.get("level"), "caps": health.get("caps")},
         "health": health.get("checks") or [],
         "report": health,
@@ -184,3 +191,46 @@ def live_json_payload(data, marker_on, now=None):
     return {"t": int(now), "mode": "active" if marker_on else "shadow",
             "cycle": {"next_in_s": live.get("next_cycle_in_s")},
             "now_values": live_now_values(live)}
+
+
+def network_payload(layout, measured, params=None):
+    """Network-tab payload: nodes = rooms with measured temperature; edges = neighbour pairs.
+
+    With fitted ``params`` the conductances and heat flows come from the model
+    (mc.network_edges); without them the edges are listed with G/flow null.
+    """
+    nodes = [{"id": r["name"], "name": r["name"], "T": measured.get(r["name"]) if r.get("controlled")
+              else r.get("temp"), "controlled": bool(r.get("controlled")), "floor": r.get("floor")}
+             for r in layout]
+    edges = []
+    seen = set()
+    for r in layout:
+        for n in (r.get("neighbours") or []):
+            key = tuple(sorted([r["name"], str(n)]))
+            if key in seen:
+                continue
+            seen.add(key)
+            edges.append({"a": r["name"], "b": str(n), "G": None, "kind": "neighbour", "flow": None})
+    if params is not None:
+        try:
+            from .core import mpc_core as mc
+            edges = []
+            for a, b, G, kind in mc.network_edges(params):
+                na = params["rooms"][a]["name"] if isinstance(a, int) and a < len(params.get("rooms", [])) else a
+                nb = params["rooms"][b]["name"] if isinstance(b, int) and b < len(params.get("rooms", [])) else b
+                edges.append({"a": na, "b": nb, "G": round(float(G), 1), "kind": kind, "flow": None})
+        except Exception:
+            pass
+    return {"nodes": nodes, "edges": edges}
+
+
+def learning_payload(track):
+    """Learning-tab payload from the engine's trust/learn track (probes, rmse)."""
+    track = track or {}
+    probes = track.get("probes") or {}
+    return {"active": False, "until": None, "days": None, "cost_eur": None, "kwh": None,
+            "steps": None, "scaled": None, "dropped": None, "info": {}, "history": [],
+            "auto": {"active": False, "today_kwh": None, "today_eur": None, "steps": None},
+            "last_command": None, "learn_hist": [],
+            "probes": [{"zone": k, "delta_k": v.get("delta_k")} for k, v in probes.items()],
+            "rmse_1h_mean": track.get("rmse_1h_mean"), "rmse_1h_n": track.get("rmse_1h_n")}

@@ -209,7 +209,12 @@ class ShadowEngine:
                                            horizon_h=24, est=self._est, p=self._p,
                                            plant=self._plant, inp=inp, grid=grid, sup_base=sup_base)
             self._est, self._p, self._plant = out["est"], out["p"], out["plant"]
-            summary = plan_mod.plan_summary(out, names)
+            summary = plan_mod.plan_summary(out, names, grid=grid)
+            inp_p = (inp or {}).get("price")
+            inp_t = (inp or {}).get("T_o")
+            summary["inp_series"] = {
+                "price": [round(float(v), 3) for v in inp_p[:len(grid)]] if inp_p is not None else None,
+                "T_o": [round(float(v), 1) for v in inp_t[:len(grid)]] if inp_t is not None else None}
             summary.update({"t_out": t_out, "price": price,
                             "measured": {nm: (round(t, 2) if t is not None else None) for nm, t in zip(names, temps)},
                             "setpoints": {z["name"]: (round(s, 2) if s is not None else None) for z, s in zip(self.house["zones"], sps)},
