@@ -67,7 +67,9 @@
           "master": "Masterthermostaat",
           "battery_soc": "Accu-SoC-sensor",
           "battery_capacity_kwh": "Accucapaciteit (kWh)",
-          "price_fallback": "Prijssensor (reserve)"
+          "price_fallback": "Prijssensor (reserve)",
+          "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",
+          "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)"
         }
       }
     },
@@ -170,7 +172,9 @@
           "master": "Masterthermostaat",
           "battery_soc": "Accu-SoC-sensor",
           "battery_capacity_kwh": "Accucapaciteit (kWh)",
-          "price_fallback": "Prijssensor (reserve)"
+          "price_fallback": "Prijssensor (reserve)",
+          "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",
+          "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)"
         }
       }
     }
