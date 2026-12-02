@@ -69,7 +69,8 @@
           "battery_capacity_kwh": "Battery capacity (kWh)",
           "price_fallback": "Price sensor (fallback)",
           "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
-          "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)"
+          "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
+          "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)"
         }
       }
     },
@@ -188,7 +189,8 @@
           "battery_capacity_kwh": "Battery capacity (kWh)",
           "price_fallback": "Price sensor (fallback)",
           "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
-          "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)"
+          "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
+          "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)"
         }
       }
     }

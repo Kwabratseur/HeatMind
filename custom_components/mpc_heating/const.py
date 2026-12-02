@@ -31,13 +31,14 @@ CONF_BATTERY_SOC = "battery_soc"                  # home battery SoC sensor
 CONF_BATTERY_CAPACITY_KWH = "battery_capacity_kwh"  # home battery capacity (kWh, plain number)
 CONF_PRICE_FALLBACK = "price_fallback"            # reserve price sensor
 CONF_PRESENCE = "presence"                        # presence entity (person/binary_sensor/input_boolean/device_tracker)
+CONF_PRESENCE_OVERRIDE = "presence_override"      # manual override (input_boolean/switch); wins over the person entity
 CONF_PRESENCE_AWAY_K = "presence_away_k"          # setpoint drop (K) when nobody is home (plain number)
 
 # entity keys of the "advanced" step, with the HA domains offered in the selector
 ADVANCED_ENTITIES = [CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_HP_CAPACITY_KW, CONF_HP_OUTLET,
                      CONF_HP_COMPRESSOR, CONF_SUPPLY_SETPOINT, CONF_SUPPLY_BASELINE, CONF_DHW,
                      CONF_SOLCAST_NOW, CONF_INTERNAL_GAINS, CONF_MASTER, CONF_BATTERY_SOC,
-                     CONF_PRICE_FALLBACK, CONF_PRESENCE]
+                     CONF_PRICE_FALLBACK, CONF_PRESENCE, CONF_PRESENCE_OVERRIDE]
 ADVANCED_NUMBERS = [CONF_BATTERY_CAPACITY_KWH, CONF_PRESENCE_AWAY_K]
 ADVANCED_DOMAINS = {
     CONF_T_OUT_FALLBACK: ("sensor",),
@@ -54,6 +55,7 @@ ADVANCED_DOMAINS = {
     CONF_BATTERY_SOC: ("sensor",),
     CONF_PRICE_FALLBACK: ("sensor",),
     CONF_PRESENCE: ("binary_sensor", "person", "input_boolean", "device_tracker"),
+    CONF_PRESENCE_OVERRIDE: ("input_boolean", "switch"),
 }
 
 # per-room keys (wizard step "room")

@@ -251,22 +251,31 @@ class ShadowEngine:
         marker), and zone overrides still win via _apply_overrides. The presence state is recorded
         in the summary + store so it can be learned and predicted later."""
         ent = cfg.get("presence")
+        ov = cfg.get("presence_override")
         present = None
-        if ent:
+        if ov:   # handmatige override (input_boolean/switch) wint boven de person-entiteit
+            st = self.hass.states.get(ov)
+            if st is not None:
+                present = st.state == "on"
+        if present is None and ent:
             st = self.hass.states.get(ent)
             if st is not None:
                 present = st.state not in ("not_home", "off", "unavailable", "unknown", "")
-        self._act["presence"] = {"entity": ent, "state": (self.hass.states.get(ent).state if ent and self.hass.states.get(ent) else None),
-                                 "present": present, "t": time.time()}
-        hist = self._act.setdefault("presence_hist", [])
-        hist.append({"t": int(time.time()), "present": present})
-        del hist[:-24 * 7]   # keep a week of hourly samples
-        if present is not False or not ent:
-            return sps
         away_k = float(cfg.get("presence_away_k") or 2.0)
         mass = sum(float(z.get("emitter") or 40.0) for z in self.house.get("zones", []))
         factor = 1.0 if mass <= 200.0 else max(0.25, 200.0 / mass)
-        drop = away_k * factor
+        drop = away_k * factor if present is False else 0.0
+        self._act["presence"] = {"entity": ent,
+                                 "state": (self.hass.states.get(ent).state if ent and self.hass.states.get(ent) else None),
+                                 "override_entity": ov,
+                                 "override_state": (self.hass.states.get(ov).state if ov and self.hass.states.get(ov) else None),
+                                 "present": present, "away_k": away_k, "mass_factor": round(factor, 3),
+                                 "drop_applied_k": round(drop, 2), "t": time.time()}
+        hist = self._act.setdefault("presence_hist", [])
+        hist.append({"t": int(time.time()), "present": present})
+        del hist[:-24 * 7]   # keep a week of hourly samples
+        if present is not False:
+            return sps
         return [round(float(s) - drop, 2) if s is not None else s for s in sps]
 
     def _apply_overrides(self, summary, cfg, sps):
