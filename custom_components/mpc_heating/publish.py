@@ -145,6 +145,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
         "past": past, "future": future,
         "goals": {},
         "outlook": outlook,
+        "pareto": outlook.get("pareto"),
         "learning": learning_payload(track),
         "trust": {"alpha": trust.get("alpha"), "g": trust.get("g"), "rmse_1h_mean": trust.get("rmse_1h_mean"),
                   "quality": trust.get("quality"), "held": trust.get("held")},
