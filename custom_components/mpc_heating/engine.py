@@ -252,6 +252,7 @@ class ShadowEngine:
         in the summary + store so it can be learned and predicted later."""
         ent = cfg.get("presence")
         ov = cfg.get("presence_override")
+        persons = sorted(s.entity_id for s in self.hass.states.async_all("person"))
         present = None
         if ov:   # handmatige override (input_boolean/switch) wint boven de person-entiteit
             st = self.hass.states.get(ov)
@@ -261,11 +262,15 @@ class ShadowEngine:
             st = self.hass.states.get(ent)
             if st is not None:
                 present = st.state not in ("not_home", "off", "unavailable", "unknown", "")
+        if present is None and not ent and persons:
+            present = any((self.hass.states.get(p) or None) and self.hass.states.get(p).state == "home" for p in persons)
         away_k = float(cfg.get("presence_away_k") or 2.0)
         mass = sum(float(z.get("emitter") or 40.0) for z in self.house.get("zones", []))
         factor = 1.0 if mass <= 200.0 else max(0.25, 200.0 / mass)
         drop = away_k * factor if present is False else 0.0
-        self._act["presence"] = {"entity": ent,
+        self._act["presence"] = {"entity": ent or (f"auto: {', '.join(persons)}" if persons else None),
+                                 "auto": bool(not ent and persons),
+                                 "persons": persons,
                                  "state": (self.hass.states.get(ent).state if ent and self.hass.states.get(ent) else None),
                                  "override_entity": ov,
                                  "override_state": (self.hass.states.get(ov).state if ov and self.hass.states.get(ov) else None),
