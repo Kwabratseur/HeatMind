@@ -205,6 +205,15 @@ def network_payload(layout, measured, params=None):
     nodes = [{"id": r["name"], "name": r["name"], "T": measured.get(r["name"]) if r.get("controlled")
               else r.get("temp"), "controlled": bool(r.get("controlled")), "floor": r.get("floor")}
              for r in layout]
+    if params is not None and isinstance(params.get("g"), (list, tuple)):
+        # learned per-room solar gains: g[i] = share of the global solar input (basis = solcast PV,
+        # global factor = plant sol_ratio); config-flow "solar" share is only the prior.
+        g = list(params["g"])
+        zi = 0
+        for node in nodes:
+            if node["controlled"] and zi < len(g):
+                node["solar_share_learned"] = round(float(g[zi]), 4)
+                zi += 1
     edges = []
     seen = set()
     for r in layout:
