@@ -142,11 +142,72 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             coordinator.engine._dirty = True
             await coordinator.engine.async_save_if_dirty()
 
+    # mapping AppDaemon apps.yaml (mpc_engine-blok) -> HACS config-entry keys (de rollen van health.py)
+    _AD_MAP = {
+        "t_out": "t_out", "t_out_fallback": "t_out_fallback", "weather_forecast": "weather",
+        "hp_power": "hp_power", "hp_capacity_kw": "hp_capacity_kw", "hp_outlet": "hp_outlet",
+        "hp_compressor": "hp_compressor", "supply_setpoint": "supply_setpoint",
+        "supply_baseline": "supply_baseline", "dhw": "dhw", "master": "master",
+        "price": "price", "price_fallback": "price_fallback", "solcast_now": "solcast_now",
+        "battery_soc": "battery_soc", "battery_capacity_kwh": "battery_capacity_kwh",
+        "presence": "presence",
+    }
+
+    async def _import_appdaemon_config(call: ServiceCall) -> dict:
+        """Scan de AppDaemon apps.yaml (mpc_engine-blok) en vul de entry-options ermee in, zodat de
+        config flow/opties automatisch gevuld zijn vanuit de bestaande AppDaemon-setup. Na het updaten
+        van de options draait de update-listener automatisch een reload + directe cyclus."""
+        import yaml
+        path = call.data.get("path") or "appdaemon/apps/apps.yaml"
+        entry_id = call.data.get("entry_id")
+        entries = [hass.data[DOMAIN][entry_id].entry] if entry_id and entry_id in hass.data.get(DOMAIN, {}) \
+            else [c.entry for c in hass.data.get(DOMAIN, {}).values()]
+
+        def _read():
+            with open(hass.config.path(path)) as fh:
+                return yaml.safe_load(fh) or {}
+
+        doc = await hass.async_add_executor_job(_read)
+        engine_cfg = doc.get("mpc_engine") or {}
+        mapped = {}
+        for ad_key, cfg_key in _AD_MAP.items():
+            v = engine_cfg.get(ad_key)
+            if v not in (None, "", []):
+                mapped[cfg_key] = v
+        if engine_cfg.get("solar_gain"):
+            mapped["solcast_now"] = engine_cfg["solar_gain"]
+        if isinstance(engine_cfg.get("internal_gains"), list) and engine_cfg["internal_gains"]:
+            mapped["internal_gains"] = engine_cfg["internal_gains"][0]
+        extras = {}
+        for e in entries:
+            extras.update(e.options.get("extras") or {})
+        fan_cfg = engine_cfg.get("fan")
+        fan_ent = engine_cfg.get("ventilation_fan") or (fan_cfg.get("entity") if isinstance(fan_cfg, dict) else None)
+        if fan_ent:
+            extras.setdefault("fan", {})["entity"] = fan_ent
+        if engine_cfg.get("dhw_tank"):
+            extras.setdefault("boiler", {})["tank"] = engine_cfg["dhw_tank"]
+        if engine_cfg.get("ev_plan") or engine_cfg.get("ev_power"):
+            ev = {}
+            if engine_cfg.get("ev_plan"):
+                ev["plan"] = engine_cfg["ev_plan"]
+            if engine_cfg.get("ev_power"):
+                ev["entity"] = engine_cfg["ev_power"]
+            extras["ev"] = ev
+        if extras:
+            mapped["extras"] = extras
+        out = []
+        for e in entries:
+            hass.config_entries.async_update(e, options={**e.options, **mapped})
+            out.append({"entry_id": e.entry_id, "imported": sorted(mapped)})
+        return {"entries": out}
+
     hass.services.async_register(DOMAIN, "refresh", _refresh)
     hass.services.async_register(DOMAIN, "fit_now", _fit_now)
     hass.services.async_register(DOMAIN, "outlook_now", _outlook_now)
     hass.services.async_register(DOMAIN, "discover_house", _discover_house)
     hass.services.async_register(DOMAIN, "import_state", _import_state)
+    hass.services.async_register(DOMAIN, "import_appdaemon_config", _import_appdaemon_config)
     return True
 
 

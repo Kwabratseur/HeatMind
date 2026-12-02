@@ -171,6 +171,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
         "events": [],
         "toggle": "switch.mpc_heating_active",
         "hacs_marker": {"entity": "switch.mpc_heating_active", "active": bool(marker_on)},
+        "presence": plan.get("presence"),
         "source": "mpc_heating (HACS)",   # keep literal: this module is loaded standalone by the offline tests
     }
 

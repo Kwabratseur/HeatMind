@@ -50,3 +50,25 @@ import_state:
       example: "mpc_heating:NEFA"
       selector:
         text:
+
+import_appdaemon_config:
+  name: Importeer AppDaemon-config
+  description: >-
+    Scan de AppDaemon apps.yaml (mpc_engine-blok) en vul de integratie-opties hier automatisch
+    mee in (t_out, prijs, warmtepomp-internals, master, accu, EV, fan/boiler-extras, ...), zodat de
+    config flow niet handmatig ingevuld hoeft te worden. Na import volgt automatisch een reload
+    en een directe MPC-cyclus.
+  fields:
+    path:
+      name: Pad naar apps.yaml
+      description: Relatief t.o.v. de HA-configmap.
+      example: "appdaemon/apps/apps.yaml"
+      default: "appdaemon/apps/apps.yaml"
+      selector:
+        text:
+    entry_id:
+      name: Config entry
+      description: Optioneel; leeg = alle entries.
+      example: "mpc_heating:NEFA"
+      selector:
+        text:
