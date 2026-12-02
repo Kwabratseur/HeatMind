@@ -221,9 +221,9 @@ echo
 
 # ---------- 7) views + automations ----------
 echo "${B}7) Dashboard-views en automations (handmatig)${N}"
-V_HUIS=$(grep -o '?v=[0-9]*' "$PKG/view_huis.yaml" | tail -1)
-V_MPC=$(grep -o '?v=[0-9]*'  "$PKG/view_mpc.yaml"  | tail -1)
-V_GEN=$(grep -o '?v=[0-9]*' "$PKG/view_huisoverzicht.yaml" | tail -1)
+V_HUIS=$(grep -o '?v=[0-9]*' "$PKG/view_huis.yaml" 2>/dev/null | tail -1 || true)
+V_MPC=$( [ -f "$PKG/view_mpc.yaml" ] && grep -o '?v=[0-9]*' "$PKG/view_mpc.yaml" | tail -1 || true)
+V_GEN=$( [ -f "$PKG/view_huisoverzicht.yaml" ] && grep -o '?v=[0-9]*' "$PKG/view_huisoverzicht.yaml" | tail -1 || true)
 echo "  - ${B}Huis-view${N}: raw editor, vergelijk met view_huis.yaml (house.html$V_HUIS)."
 echo "  - ${B}Regeling-view${N}: raw editor, vergelijk met view_mpc.yaml (mpc.html$V_MPC)."
 echo "    ${C}Belangrijk:${N} zijn mpc.html of house.html zojuist bijgewerkt, verhoog dan het ?v=-nummer"
