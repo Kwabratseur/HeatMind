@@ -202,6 +202,7 @@ class ShadowEngine:
         t_out = _num(self.hass.states.get(cfg.get("t_out"))) or 10.0
         price = _num(self.hass.states.get(cfg.get("price"))) or 0.30
         temps, sps, names = self._zone_readings()
+        sps = self._presence_adjust(sps, cfg)
         try:
             n = int(24 * plan_mod.STEPS_PER_H)
             inp, grid = self._forecast_inputs(n)
@@ -220,7 +221,8 @@ class ShadowEngine:
             summary.update({"t_out": t_out, "price": price,
                             "measured": {nm: (round(t, 2) if t is not None else None) for nm, t in zip(names, temps)},
                             "setpoints": {z["name"]: (round(s, 2) if s is not None else None) for z, s in zip(self.house["zones"], sps)},
-                            "fit": self.last_fit})
+                            "fit": self.last_fit,
+                            "presence": self._act.get("presence")})
             self._update_trust(out, temps, sps, names, cfg, summary)
             self._apply_overrides(summary, cfg, sps)
             # keep the last plan's pieces in memory for the hourly pareto (profile trade-off)
@@ -235,6 +237,32 @@ class ShadowEngine:
             return summary
         except Exception as err:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
+
+    def _presence_adjust(self, sps, cfg):
+        """Presence-aware comfort. With a presence entity configured and nobody home, every zone
+        setpoint is lowered by presence_away_k. Heavy thermal mass (sum of emitter W/K) scales the
+        drop down (min 25 %), so a massive house is not over-cooled/over-heated while away.
+        Without a presence entity nothing changes: heating stays manually switchable (master /
+        marker), and zone overrides still win via _apply_overrides. The presence state is recorded
+        in the summary + store so it can be learned and predicted later."""
+        ent = cfg.get("presence")
+        present = None
+        if ent:
+            st = self.hass.states.get(ent)
+            if st is not None:
+                present = st.state not in ("not_home", "off", "unavailable", "unknown", "")
+        self._act["presence"] = {"entity": ent, "state": (self.hass.states.get(ent).state if ent and self.hass.states.get(ent) else None),
+                                 "present": present, "t": time.time()}
+        hist = self._act.setdefault("presence_hist", [])
+        hist.append({"t": int(time.time()), "present": present})
+        del hist[:-24 * 7]   # keep a week of hourly samples
+        if present is not False or not ent:
+            return sps
+        away_k = float(cfg.get("presence_away_k") or 2.0)
+        mass = sum(float(z.get("emitter") or 40.0) for z in self.house.get("zones", []))
+        factor = 1.0 if mass <= 200.0 else max(0.25, 200.0 / mass)
+        drop = away_k * factor
+        return [round(float(s) - drop, 2) if s is not None else s for s in sps]
 
     def _apply_overrides(self, summary, cfg, sps):
         """Manual zone changes (override_hours): while an override is active the zone keeps its

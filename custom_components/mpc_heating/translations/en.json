@@ -67,7 +67,9 @@
           "master": "Master thermostat",
           "battery_soc": "Battery SoC sensor",
           "battery_capacity_kwh": "Battery capacity (kWh)",
-          "price_fallback": "Price sensor (fallback)"
+          "price_fallback": "Price sensor (fallback)",
+          "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
+          "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)"
         }
       }
     },
@@ -170,7 +172,9 @@
           "master": "Master thermostat",
           "battery_soc": "Battery SoC sensor",
           "battery_capacity_kwh": "Battery capacity (kWh)",
-          "price_fallback": "Price sensor (fallback)"
+          "price_fallback": "Price sensor (fallback)",
+          "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
+          "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)"
         }
       }
     }

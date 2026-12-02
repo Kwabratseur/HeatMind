@@ -27,7 +27,7 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
-from .const import (ADVANCED_DOMAINS, ADVANCED_ENTITIES, CONF_ATTIC, CONF_BATTERY_CAPACITY_KWH,
+from .const import (ADVANCED_DOMAINS, ADVANCED_ENTITIES, ADVANCED_NUMBERS, CONF_ATTIC,
                     CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
                     CONF_PRICE, CONF_ROOMS, CONF_T_OUT, DEFAULT_NAME, DOMAIN, ROOM_CLIMATE,
                     ROOM_CONTROLLED, ROOM_EMITTER, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL,
@@ -64,9 +64,9 @@ def _advanced_schema(hass: HomeAssistant, current: dict) -> vol.Schema:
     for key in ADVANCED_ENTITIES:
         schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
             _domain_selector(hass, ADVANCED_DOMAINS[key])
-    schema[vol.Optional(CONF_BATTERY_CAPACITY_KWH,
-                       description={"suggested_value": current.get(CONF_BATTERY_CAPACITY_KWH)})] = \
-        vol.All(vol.Coerce(float), vol.Range(min=0.0))
+    for key in ADVANCED_NUMBERS:
+        schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
+            vol.All(vol.Coerce(float), vol.Range(min=0.0))
     return vol.Schema(schema)
 
 
@@ -193,7 +193,8 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             for key in ADVANCED_ENTITIES:
                 if user_input.get(key):
                     data[key] = user_input[key]
-            if user_input.get(CONF_BATTERY_CAPACITY_KWH) is not None:
-                data[CONF_BATTERY_CAPACITY_KWH] = float(user_input[CONF_BATTERY_CAPACITY_KWH])
+            for key in ADVANCED_NUMBERS:
+                if user_input.get(key) is not None:
+                    data[key] = float(user_input[key])
             return self.async_create_entry(title=self._name, data=data)
         return self.async_show_form(step_id="advanced", data_schema=_advanced_schema(self.hass, {}))
