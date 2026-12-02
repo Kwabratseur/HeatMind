@@ -86,6 +86,20 @@
     "fit_now": {
       "name": "Fit model now",
       "description": "Fit the thermal house model on the last days of recorder history and persist it."
+    },
+    "import_appdaemon_config": {
+      "name": "Import AppDaemon config",
+      "description": "Scan the AppDaemon apps.yaml (mpc_engine block) and fill the integration options from it automatically (t_out, price, heat-pump internals, master, battery, EV, fan/boiler extras). A reload + immediate MPC cycle follows.",
+      "fields": {
+        "path": {
+          "name": "apps.yaml path",
+          "description": "Relative to the HA config dir."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Optional; empty = all entries."
+        }
+      }
     }
   },
   "options": {
