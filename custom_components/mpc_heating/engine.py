@@ -243,6 +243,13 @@ class ShadowEngine:
         except Exception as err:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
 
+    def _person_entities(self):
+        states = self.hass.states
+        if hasattr(states, "async_all"):
+            return sorted(s.entity_id for s in states.async_all("person"))
+        table = getattr(states, "table", None) or {}
+        return sorted(k for k in table if k.startswith("person."))
+
     def _presence_adjust(self, sps, cfg):
         """Presence-aware comfort. With a presence entity configured and nobody home, every zone
         setpoint is lowered by presence_away_k. Heavy thermal mass (sum of emitter W/K) scales the
@@ -252,7 +259,7 @@ class ShadowEngine:
         in the summary + store so it can be learned and predicted later."""
         ent = cfg.get("presence")
         ov = cfg.get("presence_override")
-        persons = sorted(s.entity_id for s in self.hass.states.async_all("person"))
+        persons = self._person_entities()
         present = None
         if ov:   # handmatige override (input_boolean/switch) wint boven de person-entiteit
             st = self.hass.states.get(ov)
