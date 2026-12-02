@@ -11,15 +11,17 @@ flow edits rooms/house/sensors without re-running the wizard, so a HACS code upd
 requires filling in the wizard again (unless the schema version changes).
 """
 import datetime as dt
+import json
+import time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.event import async_track_point_in_utc_time, async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, LIVE_INTERVAL
 from .coordinator import MPCCoordinator
-from .house import effective_config
+from .house import build_house, effective_config
 
 try:  # removed from homeassistant.helpers.event in HA 2026.x
     from homeassistant.helpers.event import async_track_time as _track_time
@@ -62,8 +64,87 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             result = await coordinator.engine.run_fit()
             coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
 
+    async def _outlook_now(call: ServiceCall) -> None:
+        """Force a 7-day outlook recompute (cold snap, EV windows, battery, island, comfort alerts)."""
+        for coordinator in hass.data.get(DOMAIN, {}).values():
+            cfg = effective_config(coordinator.entry)
+            result = await hass.async_add_executor_job(coordinator.engine.run_outlook, cfg)
+            coordinator.engine._act["outlook"] = result
+            coordinator.engine._act["outlook_t"] = time.time()
+            await coordinator.engine.async_save_if_dirty()
+            plan = dict((coordinator.data or {}).get("plan") or {})
+            plan["outlook"] = result
+            coordinator.async_set_updated_data({**(coordinator.data or {}), "plan": plan})
+
+    async def _discover_house(call: ServiceCall) -> None:
+        """Scan floors/areas/entities and store the proposed house description (huis.yaml equivalent).
+
+        The proposal is merged with the previous scan (manual edits survive) and kept in HA Store;
+        the response returns the new rooms so the caller can review them. Applying the proposal to
+        the entry's rooms happens via the options flow.
+        """
+        from homeassistant.helpers.template import Template
+        from . import discovery as disc
+        entry_id = call.data.get("entry_id")
+        coordinators = [hass.data[DOMAIN][entry_id]] if entry_id and entry_id in hass.data.get(DOMAIN, {}) \
+            else list(hass.data.get(DOMAIN, {}).values())
+        for coordinator in coordinators:
+            entry = coordinator.entry
+            cfg = effective_config(entry)
+            raw = await Template(disc.REGISTRY_TEMPLATE, hass).async_render()
+            registry = json.loads(raw) if isinstance(raw, str) else raw
+            climate_T = {}
+            for a in registry:
+                for e in a.get("entities") or []:
+                    if e[0].startswith("climate."):
+                        st = hass.states.get(e[0])
+                        climate_T[e[0]] = st.attributes.get("current_temperature") if st else None
+            zones = build_house(cfg).get("zones", [])
+            attic = (cfg.get("house") or {}).get("attic") or []
+            prop = disc.propose(registry, zones, attic, cfg.get("t_out"), climate_T)
+            store_key = f"{DOMAIN}_{entry.entry_id}_house"
+            from homeassistant.helpers.storage import Store
+            store = Store(hass, 1, store_key)
+            existing = await store.async_load()
+            desc = disc.merge(existing, prop)
+            await store.async_save(desc)
+            coordinator.async_set_updated_data({**(coordinator.data or {}),
+                                               "house_scan": {"rooms": len(desc.get("kamers") or []),
+                                                              "nieuw": [r["naam"] for r in desc.get("kamers", []) if r.get("nieuw")],
+                                                              "gescand": desc.get("gescand")}})
+
+    async def _import_state(call: ServiceCall) -> None:
+        """Import the AppDaemon app's state.json (fit/trust) so the HACS version continues where it stopped."""
+        path = call.data.get("path")
+        if not path:
+            raise ValueError("path naar state.json ontbreekt")
+        entry_id = call.data.get("entry_id")
+        coordinators = [hass.data[DOMAIN][entry_id]] if entry_id and entry_id in hass.data.get(DOMAIN, {}) \
+            else list(hass.data.get(DOMAIN, {}).values())
+        for coordinator in coordinators:
+            def _read():
+                with open(path) as fh:
+                    return json.load(fh)
+            st = await hass.async_add_executor_job(_read)
+            from .core import mpc_core as mc
+            if st.get("fit") and st.get("params"):
+                coordinator.engine._p = mc.params_from_json(st["params"])
+                coordinator.engine._est = None
+                coordinator.engine.last_fit = st["fit"]
+                coordinator.engine._track["fitted"] = True
+                coordinator.engine._track["fit_val"] = st["fit"]
+            for key in ("rmse_1h", "rmse_1h_n", "rmse_1h_mean", "holds", "probes"):
+                if st.get(key) is not None:
+                    coordinator.engine._track[key] = st[key]
+            await coordinator.engine.async_save_if_dirty()
+            coordinator.engine._dirty = True
+            await coordinator.engine.async_save_if_dirty()
+
     hass.services.async_register(DOMAIN, "refresh", _refresh)
     hass.services.async_register(DOMAIN, "fit_now", _fit_now)
+    hass.services.async_register(DOMAIN, "outlook_now", _outlook_now)
+    hass.services.async_register(DOMAIN, "discover_house", _discover_house)
+    hass.services.async_register(DOMAIN, "import_state", _import_state)
     return True
 
 
@@ -80,6 +161,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     fit_time = dt.time.fromisoformat(str(effective_config(entry).get("fit_time") or DEFAULT_FIT_TIME))
     entry.async_on_unload(_schedule_daily(hass, entry, _nightly_fit, fit_time))
+
+    # near-realtime live updates (live.json equivalent): every LIVE_INTERVAL refresh only the
+    # measured fields on the coordinator, without running a full 15-min engine cycle
+    def _live_tick(now):
+        hass.async_create_task(coordinator.async_update_live())
+        entry.async_on_unload(async_track_point_in_utc_time(
+            hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL))
+
+    entry.async_on_unload(async_track_point_in_utc_time(hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL))
+
+    # manual setpoint changes (a person in HA, not our own writes) -> zone/master override
+    cfg = effective_config(entry)
+    watched = [z.get("climate") for z in build_house(cfg).get("zones", []) if z.get("climate")]
+    if cfg.get("master"):
+        watched.append(cfg["master"])
+
+    def _on_state_change(event):
+        new = event.data.get("new_state")
+        old = event.data.get("old_state")
+        if new is None or new.state in ("unavailable", "unknown"):
+            return
+        ent = new.entity_id
+        if "temperature" not in new.attributes:
+            return
+        sp = new.attributes.get("temperature")
+        old_sp = old.attributes.get("temperature") if old else None
+        if sp is None or (old_sp is not None and abs(float(sp) - float(old_sp)) < 0.05):
+            return
+        coordinator.engine.note_external_change(ent, float(sp))
+
+    if watched:
+        entry.async_on_unload(async_track_state_change_event(hass, watched, _on_state_change))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

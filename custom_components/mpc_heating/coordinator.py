@@ -6,6 +6,7 @@ to climate/number entities: control is a later phase, and until then the marker
 switch decides who is in charge (docs/HACS.md, coexistence protocol).
 """
 import logging
+import time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -34,6 +35,7 @@ class MPCCoordinator(DataUpdateCoordinator):
         self.entry = entry
         self.engine = ShadowEngine(hass, entry)
         self._loaded = False
+        self._last_cycle = None
 
     async def _async_update_data(self) -> dict:
         if not self._loaded:
@@ -45,7 +47,9 @@ class MPCCoordinator(DataUpdateCoordinator):
         # actuator writes ONLY when the marker switch is on (AppDaemon then sits in shadow)
         data["wrote"] = await async_apply_plan(
             self.hass, self.entry, self.engine.house.get("zones", []), data["plan"],
-            effective_config(self.entry))
+            effective_config(self.entry), act=self.engine._act)
+        self._last_cycle = time.time()
+        data["live"] = self._live_snapshot()
         zone_entities = [z["climate"] for z in build_house(effective_config(self.entry)).get("zones", [])
                          if z.get("climate")]
         for entity_id in zone_entities:
@@ -66,3 +70,25 @@ class MPCCoordinator(DataUpdateCoordinator):
             state = self.hass.states.get(entity_id)
             data["sensors"][entity_id] = None if state is None else state.state
         return data
+
+    def _live_snapshot(self):
+        """Near-realtime snapshot (live.json equivalent) on the status sensor's live attribute."""
+        marker = self.hass.states.get("switch.mpc_heating_active")
+        next_in = None
+        if getattr(self, "_last_cycle", None):
+            next_in = max(0, int(self.update_interval.total_seconds() - (time.time() - self._last_cycle)))
+        try:
+            return self.engine.build_live(marker is not None and marker.state == "on",
+                                          next_cycle_in_s=next_in)
+        except Exception:
+            return None
+
+    async def async_update_live(self):
+        """60-s live refresh (LIVE_INTERVAL): only the near-realtime fields, no engine cycle."""
+        if not self._loaded:
+            return
+        data = dict(self.data or {})
+        data["live"] = self._live_snapshot()
+        marker = self.hass.states.get("switch.mpc_heating_active")
+        data["shadow"] = not (marker is not None and marker.state == "on")
+        self.async_set_updated_data(data)

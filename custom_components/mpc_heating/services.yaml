@@ -1,6 +1,52 @@
 refresh:
   name: Refresh
-  description: Force a refresh of the MPC cycle (plan + snapshot) of all HeatMind entries.
+  description: >-
+    Voer nu een volledige MPC-cyclus uit (dezelfde actie als de 15-minuten timer) voor alle
+    geconfigureerde entries.
+
 fit_now:
-  name: Fit model now
-  description: Fit the thermal house model on the last days of recorder history and persist it.
+  name: Fit nu
+  description: >-
+    Fit het huismodel (en het ridge-prijsmodel) nu op de recorder-historie, in plaats van te
+    wachten op de nachtelijke fit.
+
+outlook_now:
+  name: Vooruitblik nu
+  description: >-
+    Bereken nu de 7-daagse vooruitblik (koufront, EV-laadvensters, accuplan, eilandbedrijf,
+    comfortrisico's) in plaats van te wachten op het uurlijkse moment.
+
+discover_house:
+  name: Huis scannen
+  description: >-
+    Scan de verdiepingen, ruimtes en entiteiten in Home Assistant en sla een voorstel voor de
+    huisbeschrijving op (huis.yaml-equivalent). Bestaande handmatige wijzigingen blijven staan;
+    nieuwe ruimtes worden gemarkeerd met nieuw: true. Resultaat staat in het attribuut house_scan
+    van sensor.mpc_heating_status.
+  fields:
+    entry_id:
+      name: Config entry
+      description: Optioneel; leeg = alle entries.
+      example: "mpc_heating:NEFA"
+      selector:
+        text:
+
+import_state:
+  name: Importeer AppDaemon-state
+  description: >-
+    Lees state.json van de AppDaemon-app (fit/trust) in, zodat de HACS-integratie verdergaat waar
+    de AppDaemon-versie stopte. Pad is relatief t.o.v. de HA-configmap.
+  fields:
+    path:
+      name: Pad naar state.json
+      description: Bijvoorbeeld appdaemon/state/mpc_engine/state.json.
+      required: true
+      example: "appdaemon/state/mpc_engine/state.json"
+      selector:
+        text:
+    entry_id:
+      name: Config entry
+      description: Optioneel; leeg = alle entries.
+      example: "mpc_heating:NEFA"
+      selector:
+        text:

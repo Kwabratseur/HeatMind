@@ -15,14 +15,19 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from . import blinds as blinds_mod
+from . import control
 from . import cooling as cool_mod
 from . import dhw as dhw_mod
 from . import ev as ev_mod
 from . import fan as fan_mod
 from . import forecast as fc
+from . import health as health_mod
 from . import history as hist
 from . import learn as learn_mod
+from . import live as live_mod
+from . import outlook as outlook_mod
 from . import plan as plan_mod
+from . import price as price_mod
 from . import trust as trust_mod
 from .const import DOMAIN
 from .house import build_house, effective_config
@@ -65,13 +70,17 @@ class ShadowEngine:
         self._track = {"rmse_1h": [], "rmse_1h_n": 0, "holds": {}, "probes": {}, "fitted": False}
         self._dirty = False  # set from the executor thread; saved on the event loop (see coordinator)
         # persisted actuator state for the extras (fan/blinds/cooling/DHW): overrides, hysteresis,
-        # season bookkeeping, comfort floor, write throttles
+        # season bookkeeping, comfort floor, write throttles; plus zone/master overrides, the
+        # master write quota and the hourly outlook (AppDaemon parity)
         self._act = {"fan_override": 0.0, "fan_guard_until": 0.0, "fan_E": None,
                      "blind_override": 0.0, "blind_last_move": 0.0,
                      "cool_summer": False, "cool_pending": None, "cool_daily": {},
                      "cool_valves": {}, "cool_running": False, "cool_on_t": 0.0,
                      "cool_off_t": 0.0, "cool_swaps": {},
-                     "dhw_comfort_until": 0.0, "dhw_last_write": 0.0, "tank_hist": []}
+                     "dhw_comfort_until": 0.0, "dhw_last_write": 0.0, "tank_hist": [],
+                     "overrides": {}, "zone_last_written": {},
+                     "master_writes": {}, "master_override": 0.0, "master_last_write": 0.0,
+                     "outlook": None, "outlook_t": 0.0}
 
     async def async_load(self):
         """Load fitted params + trust track from storage (once per setup)."""
@@ -121,7 +130,12 @@ class ShadowEngine:
         return temps, sps, names
 
     def _forecast_inputs(self, n):
-        """Per-step inputs from weather/price/solcast entity attributes (constants on failure)."""
+        """Per-step inputs from weather/price/solcast entity attributes (constants on failure).
+
+        The price series beyond the published day-ahead prices is filled by the fitted ridge price
+        model (price_mod.price_fill) when one was fitted with the nightly fit; wind comes from the
+        weather forecast attributes.
+        """
         cfg = self.cfg
         now = time.time()
         grid = np.arange(now, now + n * plan_mod.mc.DT, plan_mod.mc.DT, dtype=float)
@@ -129,12 +143,56 @@ class ShadowEngine:
         wst = self.hass.states.get(t_out_ent) if t_out_ent else None
         weather_ent = cfg.get("weather") or (t_out_ent if (t_out_ent or "").startswith("weather.") else None)
         wst_fc = self.hass.states.get(weather_ent) if weather_ent else None
-        t_out_series = fc.weather_to_t_out(wst_fc.attributes if wst_fc else (wst.attributes if wst else {}), grid)
+        wf_attrs = wst_fc.attributes if wst_fc else (wst.attributes if wst else {})
+        t_out_series = fc.weather_to_t_out(wf_attrs, grid)
         pst = self.hass.states.get(cfg.get("price")) if cfg.get("price") else None
         price_series = fc.price_to_series(pst.attributes if pst else {}, grid, default=0.30)
+        model = (self._track.get("price_model") or {})
+        if model.get("coef"):
+            hourly = np.arange(now, now + 8 * 86400, 3600.0)
+            wpts = [(t, v) for f in (wf_attrs.get("forecast") or [])
+                    for t, v in [(price_mod._ts(f.get("datetime")), _numv(f.get("wind_speed")))]
+                    if t is not None and v is not None]
+            dpts = [(t, v) for f in (wf_attrs.get("daily") or [])
+                    for t, v in [(price_mod._ts(f.get("datetime")), _numv(f.get("wind_speed")))]
+                    if t is not None and v is not None]
+            wind_h = price_mod.wind_series(wpts, dpts, hourly)
+            base_pts = [(t, v) for t, v in zip(
+                np.arange(now, now + len(price_series) * plan_mod.mc.DT, plan_mod.mc.DT), price_series)]
+            market = price_mod.market_points((pst.attributes.get("prices") if pst else None) or [])
+            market_until = (max(t for t, _ in market) + 3600.0) if market else None
+            price_series, _p10, _p90, _known, _ku = price_mod.price_fill(
+                grid, price_series, model, base_pts, market_until,
+                flat_tail_h=price_mod.PRICE_DEFAULTS["flat_tail_h"],
+                wind=np.interp(grid, hourly, wind_h, left=wind_h[0] if len(wind_h) else np.nan,
+                               right=np.nan),
+                sun_kw=np.interp(grid, np.arange(now, now + 8 * 86400, 3600.0),
+                                 fc.solcast_to_solar(wf_attrs, np.arange(now, now + 8 * 86400, 3600.0), default=0.0) / 1000.0,
+                                 left=0.0, right=0.0),
+                temp=t_out_series)
         sst = self.hass.states.get(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
         solar_series = fc.solcast_to_solar(sst.attributes if sst else {}, grid, default=0.0)
         return fc.make_forecast_inputs(grid, t_out_series, price_series, solar_series), grid
+
+    def _supply_baseline(self, n, grid):
+        """Per-step supply baseline: the weather-compensated stooklijn sensor (supply_baseline) when
+        configured, else the constant default. This is what "normal" heating would do (AppDaemon
+        MPCEngine.baseline)."""
+        ent = self.cfg.get("supply_baseline")
+        if ent:
+            st = self.hass.states.get(ent)
+            v = _numv(st.state) if st is not None else None
+            if v is not None:
+                fc_attr = st.attributes.get("forecast") if st else None
+                if fc_attr:
+                    pts = [(price_mod._ts(f.get("datetime") or f.get("start")), _numv(f.get("temperature") or f.get("value")))
+                           for f in fc_attr]
+                    pts = [(t, v) for t, v in pts if t is not None and v is not None]
+                    if pts:
+                        pts.sort()
+                        return np.interp(grid, [p[0] for p in pts], [p[1] for p in pts], right=pts[-1][1])
+                return np.full(n, float(v))
+        return None
 
     def run_cycle(self) -> dict:
         """One shadow cycle. Never raises — a failed plan degrades to diagnostics only."""
@@ -145,10 +203,11 @@ class ShadowEngine:
         try:
             n = int(24 * plan_mod.STEPS_PER_H)
             inp, grid = self._forecast_inputs(n)
+            sup_base = self._supply_baseline(n, grid)
             out = plan_mod.run_shadow_plan(self.house, self.floor_envelope, self.calibration,
                                            temps, sps, t_out, t_out + 5.0, price=price,
                                            horizon_h=24, est=self._est, p=self._p,
-                                           plant=self._plant, inp=inp, grid=grid)
+                                           plant=self._plant, inp=inp, grid=grid, sup_base=sup_base)
             self._est, self._p, self._plant = out["est"], out["p"], out["plant"]
             summary = plan_mod.plan_summary(out, names)
             summary.update({"t_out": t_out, "price": price,
@@ -156,11 +215,149 @@ class ShadowEngine:
                             "setpoints": {z["name"]: (round(s, 2) if s is not None else None) for z, s in zip(self.house["zones"], sps)},
                             "fit": self.last_fit})
             self._update_trust(out, temps, sps, names, cfg, summary)
+            self._apply_overrides(summary, cfg, sps)
             summary["extras"] = self._extras(cfg, inp, grid, temps, sps)
+            summary["health"] = self._health(cfg)
+            self._maybe_outlook(cfg, summary)
             self._dirty = True
             return summary
         except Exception as err:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
+
+    def _apply_overrides(self, summary, cfg, sps):
+        """Manual zone changes (override_hours): while an override is active the zone keeps its
+        manually set value instead of the plan's setpoint (AppDaemon st['overrides'])."""
+        now = time.time()
+        ov = self._act.setdefault("overrides", {})
+        for k in [k for k, v in ov.items() if v.get("until", 0) <= now]:
+            del ov[k]
+        zones = summary.get("zones", {})
+        for i, z in enumerate(self.house.get("zones", [])):
+            if z["id"] in ov and i < len(sps) and z.get("name") in zones:
+                info = zones[z["name"]]
+                if info.get("sp_now") is not None:
+                    info["sp_now"] = round(float(sps[i]), 2)
+                    info["override"] = True
+        if ov:
+            summary["overrides"] = {k: {"value": v.get("value"), "until": v.get("until")} for k, v in ov.items()}
+
+    def note_external_change(self, entity_id, value, now=None):
+        """Record a manual setpoint change (called from the state listener in __init__).
+
+        A climate entity whose setpoint changed to a value MPC did not write gets a zone override
+        (override_hours); the master thermostat gets master_override (master_override_hours).
+        Returns the zone id / "master" / None.
+        """
+        now = time.time() if now is None else float(now)
+        cfg = effective_config(self.entry)
+        last = (self._act.get("zone_last_written") or {}).get(entity_id)
+        if last is not None and abs(float(last[0]) - float(value)) < 0.05:
+            return None                      # this was our own write
+        if entity_id == cfg.get("master"):
+            hours = float(cfg.get("master_override_hours", 3))
+            self._act["master_override"] = now + hours * 3600
+            self._dirty = True
+            return "master"
+        for z in self.house.get("zones", []):
+            if z.get("climate") == entity_id:
+                until = control.override_until(now, float(cfg.get("override_hours", 1)))
+                self._act.setdefault("overrides", {})[z["id"]] = {"value": float(value), "until": until}
+                self._dirty = True
+                return z["id"]
+        return None
+
+    def _health(self, cfg):
+        """Health/capability report (level detection + checks) for the status sensor attribute."""
+        def get_state(e, attribute=None):
+            if not e:
+                return None
+            st = self.hass.states.get(e)
+            if st is None:
+                return None
+            return st.attributes.get(attribute) if attribute else st.state
+        try:
+            return health_mod.report(cfg, self.house.get("zones", []),
+                                     self.house.get("uncontrolled", []),
+                                     get_state=get_state, track=self._track)
+        except Exception as err:
+            return {"error": repr(err)}
+
+    def _maybe_outlook(self, cfg, summary):
+        """Run the 7-day outlook at most once an hour (AppDaemon OutlookMixin, hourly job)."""
+        now = time.time()
+        if now - float(self._act.get("outlook_t") or 0.0) < 3600 and self._act.get("outlook"):
+            summary["outlook"] = self._act["outlook"]
+            return
+        try:
+            summary["outlook"] = self.run_outlook(cfg)
+            self._act["outlook"] = summary["outlook"]
+            self._act["outlook_t"] = now
+        except Exception as err:
+            summary["outlook"] = {"error": repr(err)}
+
+    def run_outlook(self, cfg):
+        """7-day outlook: cold-snap lookahead, EV windows, battery plan, island matrix, comfort alerts.
+
+        Pure computations live in outlook.py; this method only feeds hourly series built from the
+        weather/price/solcast/EV attributes. Island runs only with a configured battery and a fitted model.
+        """
+        nh = 7 * 24
+        now = time.time()
+        grid_h = np.arange(now, now + nh * 3600.0, 3600.0)
+        t_out_ent = cfg.get("t_out")
+        weather_ent = cfg.get("weather") or (t_out_ent if (t_out_ent or "").startswith("weather.") else None)
+        wst = self.hass.states.get(weather_ent) if weather_ent else None
+        attrs = wst.attributes if wst else {}
+        t_o = fc.weather_to_t_out(attrs, grid_h)
+        pst = self.hass.states.get(cfg.get("price")) if cfg.get("price") else None
+        price_h = fc.price_to_series(pst.attributes if pst else {}, grid_h, default=0.30)
+        sst = self.hass.states.get(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
+        pv_h = fc.solcast_to_solar(sst.attributes if sst else {}, grid_h, default=0.0)
+        evcfg = (cfg.get("extras") or {}).get("ev") or {}
+        ev_ent = evcfg.get("plan") or evcfg.get("entity")
+        evst = self.hass.states.get(ev_ent) if ev_ent else None
+        ev_h = ev_mod.ev_plan(evst.attributes.get("forecast") if evst else None, grid_h) if ev_ent else np.zeros(nh)
+        # heat-pump p90 load proxy: hp_power now, spread by the price band as a cheap stand-in
+        hp = _numv(self._snum(cfg.get("hp_power")))
+        p90_h = np.full(nh, hp if hp is not None else 0.0)
+        out = {"t": int(now),
+               "cold_snap": outlook_mod.cold_snap(_numv(self._snum(cfg.get("t_out"))), list(t_o), cfg),
+               "ev_windows": outlook_mod.ev_windows(price_h, p90_h, ev_h, float(grid_h[0]), cfg),
+               "battery": outlook_mod.battery_plan(
+                   price_h, p90_h + 300.0, pv_h, float(cfg.get("battery_capacity_kwh") or 0), cfg,
+                   soc_pct=_numv(self._snum(cfg.get("battery_soc")))),
+               "island": None, "comfort_alerts": []}
+        if float(cfg.get("battery_capacity_kwh") or 0) > 0 and self._track.get("fitted") and self._est is not None:
+            try:
+                inp = plan_mod.make_inputs(24 * plan_mod.STEPS_PER_H, float(t_o[0]), float(t_o[0]) + 5.0)
+                out["island"] = outlook_mod.island_matrix(
+                    (self._est.Ad, self._est.Bd), self._p, self._plant, self._est.T, self._est.d,
+                    inp, t_o, t_o - 2.0, np.maximum(pv_h * 0.1, 0.0), cfg,
+                    soc_pct=_numv(self._snum(cfg.get("battery_soc"))))
+            except Exception as err:
+                out["island"] = {"error": repr(err)}
+        return out
+
+    def _zone_setpoints(self):
+        out = []
+        for z in self.house.get("zones", []):
+            st = self.hass.states.get(z.get("climate")) if z.get("climate") else None
+            v = _numv(st.attributes.get("temperature")) if st is not None else None
+            out.append(v if v is not None else 21.0)
+        return out
+
+    def build_live(self, marker_on, next_cycle_in_s=None):
+        """Near-realtime snapshot (live.json equivalent) for the status sensor's live attribute."""
+        cfg = effective_config(self.entry)
+        def get_state(e, attribute=None):
+            if not e:
+                return None
+            st = self.hass.states.get(e)
+            if st is None:
+                return None
+            return st.attributes.get(attribute) if attribute else st.state
+        return live_mod.build_live(cfg, self.house.get("zones", []), get_state, marker_on,
+                                   next_cycle_in_s=next_cycle_in_s, track=self._track)
 
     def _snum(self, entity, attr=None):
         st = self.hass.states.get(entity) if entity else None
@@ -371,5 +568,38 @@ class ShadowEngine:
         self.last_fit = {"time": time.strftime("%Y-%m-%dT%H:%M"), "score": sc}
         self._track["fitted"] = True
         self._track["fit_val"] = sc
+        price_model = await self._fit_price_model(cfg)
+        if price_model:
+            self._track["price_model"] = price_model
         await self._save({"fit": self.last_fit})
-        return {"ok": True, "score": sc}
+        return {"ok": True, "score": sc, "price_model": bool(price_model)}
+
+    async def _fit_price_model(self, cfg, days=None):
+        """Fit the ridge price model on hourly recorder history (price, wind, solcast, t_out).
+
+        Returns the model dict, or None when there is too little history. Persisted in the track,
+        used by _forecast_inputs to fill the price beyond the published day-ahead prices.
+        """
+        days = int(days or price_mod.PRICE_DEFAULTS["train_days"])
+        pc = dict(price_mod.PRICE_DEFAULTS)
+        pm = cfg.get("price_model") or {}
+        pc.update({k: v for k, v in pm.items() if k in pc})
+        end = int(time.time() // 3600 * 3600)
+        grid = np.arange(end - days * 86400, end, 3600.0)
+        ents = {"price": (cfg.get("price_model") or {}).get("actual") or cfg.get("price"),
+                "wind": pm.get("wind"), "sun": cfg.get("solcast_now"), "temp": cfg.get("t_out")}
+        rows = await hist.async_fetch_rows(self.hass, [e for e in ents.values() if e],
+                                           grid[0], grid[-1] + 3600)
+        if not rows:
+            return None
+        def series(key, default):
+            ent = ents.get(key)
+            if not ent or ent not in rows:
+                return np.full(len(grid), default)
+            return hist.series_from_rows(rows[ent], grid, max_age=7200.0)
+        y = series("price", np.nan)
+        wind = series("wind", np.nan)
+        sun = series("sun", 0.0) / 1000.0
+        temp = series("temp", np.nan)
+        return price_mod.fit_price_model(grid, y, wind, sun, temp,
+                                         ridge=float(pc["ridge"]), min_hours=int(pc["min_train_hours"]))

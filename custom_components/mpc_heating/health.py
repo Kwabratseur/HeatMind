@@ -1,0 +1,253 @@
+"""Health / capability detection for the HACS integration (pure port of the AppDaemon mpc_health.py).
+
+Levels describe what the installation can do with the sensors it has:
+
+  0  one or more thermostats + outdoor temperature     single/multi-zone RC model, pre-heat, cool-down time
+  1  + electric power of the heat pump / boiler          cost-aware pre-heating, COP from defaults
+  2  + per-room temperatures with valve/heating state    coupled multi-zone network, per-room errors
+  3  + heat-pump internals and a writable supply setpoint  stooklijn + COP fit, tap-water detection, supply control
+  4  + ventilation, solar and internal gains, price forecast  the full model incl. island operation
+
+No Home Assistant imports: the engine passes a ``get_state(entity, attribute=None)`` accessor and the
+config dict; the result goes onto the status sensor's ``health`` attribute (the Health-tab data).
+"""
+import math
+
+LEVEL_TEXT = {
+    0: "Thermostaat + buitentemperatuur",
+    1: "+ elektrisch vermogen warmtepomp",
+    2: "+ temperatuur en klepstand per kamer",
+    3: "+ interne warmtepompdata en aanvoer-setpoint",
+    4: "+ ventilatie, zon, interne winst en prijsverwachting",
+}
+LEVEL_GAINS = {
+    0: "RC-model, voorverwarmtijd, afkoeltijd bij stroomuitval",
+    1: "kostenbewust voorverwarmen op de prijs",
+    2: "gekoppeld netwerk per kamer, voorspelfout per kamer",
+    3: "stooklijn- en COP-fit, tapwaterdetectie, aanvoertemperatuur sturen",
+    4: "volledig model incl. eilandbedrijf",
+}
+
+# role, config key, needed for level, critical for a fit
+ROLES = [
+    ("Buitentemperatuur", "t_out", 0, True),
+    ("Buitentemperatuur (reserve)", "t_out_fallback", None, False),
+    ("Weersverwachting (uur)", "weather_forecast", None, False),
+    ("Elektrisch vermogen warmtepomp", "hp_power", 1, False),
+    ("Thermisch vermogen warmtepomp", "hp_capacity_kw", 3, True),
+    ("Aanvoertemperatuur", "hp_outlet", 3, True),
+    ("Compressorfrequentie", "hp_compressor", 3, True),
+    ("Aanvoer-setpoint (schrijven)", "supply_setpoint", 3, False),
+    ("Stooklijn-baseline (weersafhankelijk)", "supply_baseline", None, False),
+    ("Boilertemperatuur", "dhw_tank", None, False),
+    ("Tapwater-signaal", "dhw", None, False),
+    ("Zoldertemperatuur", "t_attic", None, False),
+    ("Ventilatiedebiet", "ventilation", 4, False),
+    ("Zonnewinst ramen", "solar_gain", 4, False),
+    ("Interne winst", "internal_gains", 4, False),
+    ("Prijs (met verwachting)", "price", 4, False),
+    ("PV-verwachting", "solcast_days", None, False),
+    ("Vrijgave-thermostaat", "master", None, False),
+    ("Thuisbatterij", "battery_soc", None, False),
+    ("EV-laadplan", "ev_plan", None, False),
+]
+
+
+def _exists(get_state, e):
+    """True when the entity id is set and the entity exists in Home Assistant."""
+    return bool(e) and get_state(e) is not None
+
+
+def _available(get_state, e):
+    """True when the entity exists and is not unavailable or unknown."""
+    s = get_state(e) if e else None
+    return s is not None and s not in ("unavailable", "unknown")
+
+
+def detect(cfg, zones, uncontrolled=(), get_state=None):
+    """Capabilities and level from what exists in Home Assistant right now.
+
+    Args:
+        cfg: effective config dict (t_out, hp_power, price, extras, ...).
+        zones: engine zones (id, name, climate).
+        uncontrolled: uncontrolled rooms (id, name, sensor).
+        get_state: accessor get_state(entity, attribute=None) -> state value or None.
+
+    Returns:
+        {"level", "caps", "next", "entities", "level_text", "level_gains"}.
+    """
+    get_state = get_state or (lambda e, attribute=None: None)
+    ex = (cfg.get("extras") or {})
+    boiler = ex.get("boiler") or cfg.get("boiler") or {}
+    ev = ex.get("ev") or {}
+    c = {
+        "t_out": cfg.get("t_out"), "t_out_fallback": cfg.get("t_out_fallback"),
+        "weather_forecast": cfg.get("weather") or (cfg.get("t_out") if str(cfg.get("t_out") or "").startswith("weather.") else None),
+        "hp_power": cfg.get("hp_power"),
+        "hp_capacity_kw": cfg.get("hp_capacity_kw"), "hp_outlet": cfg.get("hp_outlet"),
+        "hp_compressor": cfg.get("hp_compressor"),
+        "supply_setpoint": cfg.get("supply_setpoint"), "supply_baseline": cfg.get("supply_baseline"),
+        "dhw_tank": boiler.get("tank"), "dhw": cfg.get("dhw"),
+        "t_attic": (cfg.get("house") or {}).get("attic"),
+        "ventilation": (ex.get("fan") or {}).get("entity"),
+        "solar_gain": cfg.get("solcast_now"), "internal_gains": cfg.get("internal_gains"),
+        "price": cfg.get("price"), "price_fallback": cfg.get("price_fallback"),
+        "solcast_days": cfg.get("solcast_now"),
+        "master": cfg.get("master"), "battery_soc": cfg.get("battery_soc"),
+        "ev_plan": ev.get("plan") or ev.get("entity"), "ev_soc": ev.get("soc"),
+    }
+    ents = lambda k: [e for e in (c.get(k) if isinstance(c.get(k), list) else [c.get(k)]) if e]
+    has = lambda k: any(_exists(get_state, e) for e in ents(k))
+    zones = [z for z in (zones or []) if _exists(get_state, z.get("climate"))]
+    valve = [z for z in zones if get_state(z["climate"], attribute="hvac_action") is not None]
+    caps = {
+        "zones": len(zones),
+        "valves": len(valve),
+        "outdoor": has("t_out") or has("t_out_fallback"),
+        "weather_forecast": bool(get_state(c.get("weather_forecast"), attribute="forecast")) if c.get("weather_forecast") else False,
+        "hp_electric": has("hp_power"),
+        "hp_thermal": has("hp_capacity_kw"),
+        "hp_internal": has("hp_outlet") and has("hp_compressor"),
+        "supply_control": has("supply_setpoint"),
+        "supply_baseline": has("supply_baseline"),
+        "dhw": has("dhw_tank") or has("dhw"),
+        "attic": has("t_attic"),
+        "ventilation": has("ventilation"),
+        "solar": has("solar_gain"),
+        "internal": has("internal_gains"),
+        "price_forecast": bool(get_state(c.get("price"), attribute="forecast")) if c.get("price") else False,
+        "price": has("price") or has("price_fallback"),
+        "master": has("master"),
+        "battery": has("battery_soc") and bool(cfg.get("battery_capacity_kwh")),
+        "ev": has("ev_plan") or has("ev_soc"),
+    }
+    need = {
+        0: caps["zones"] >= 1 and caps["outdoor"],
+        1: caps["hp_electric"] or caps["hp_thermal"],
+        2: caps["zones"] >= 2 and caps["valves"] >= 2,
+        3: caps["hp_thermal"] and caps["hp_internal"] and caps["supply_control"],
+        4: caps["ventilation"] and caps["solar"] and caps["internal"] and caps["price_forecast"],
+    }
+    level = -1
+    for lv in range(5):
+        if need[lv]:
+            level = lv
+        else:
+            break
+    missing_next = []
+    if level < 4:
+        nxt = level + 1
+        for role, key, lv, _ in ROLES:
+            if lv == nxt and not has(key):
+                missing_next.append(role)
+        if nxt == 0 and caps["zones"] == 0:
+            missing_next.append("minstens één thermostaat (climate)")
+        if nxt == 2:
+            if caps["zones"] < 2:
+                missing_next.append("tweede kamer met thermostaat")
+            if caps["valves"] < 2:
+                missing_next.append("klepstand per kamer (hvac_action van de thermostaat)")
+    entities = []
+    for role, key, lv, crit in ROLES:
+        for e in ents(key) or [None]:
+            st = "niet ingesteld" if not e else ("ontbreekt" if not _exists(get_state, e) else
+                                                  "ok" if _available(get_state, e) else "unavailable")
+            entities.append({"role": role, "entity": e, "status": st, "level": lv, "critical": crit})
+    for z in zones:
+        st = "ontbreekt" if not _exists(get_state, z["climate"]) else ("ok" if _available(get_state, z["climate"]) else "unavailable")
+        entities.append({"role": f"Thermostaat {z['name']}", "entity": z["climate"], "status": st, "level": 0, "critical": True})
+    for r in uncontrolled or []:
+        st = "ontbreekt" if not _exists(get_state, r.get("sensor")) else ("ok" if _available(get_state, r.get("sensor")) else "unavailable")
+        entities.append({"role": f"Ongestuurde kamer {r['name']}", "entity": r.get("sensor"), "status": st, "level": None,
+                         "critical": False})
+    return {"level": level, "caps": caps, "next": missing_next, "entities": entities,
+            "level_text": LEVEL_TEXT, "level_gains": LEVEL_GAINS}
+
+
+def _chk(out, key, status, title, detail="", advice=""):
+    """Append one health check result (status ok / info / warn / fail)."""
+    out.append({"id": key, "status": status, "title": title, "detail": detail, "advice": advice})
+
+
+def _num(v):
+    """Float value of a state, or None when it is missing, not numeric or not finite."""
+    try:
+        f = float(v)
+        return f if math.isfinite(f) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def checks(cfg, lv, week=None, track=None):
+    """Health checks; status ok / info / warn / fail.
+
+    Args:
+        cfg: effective config dict.
+        lv: the detect() result.
+        week: optional {"avail": {entity: fraction}, "failed": [..], "dhw_binary_frac", "dhw_tank_frac"}.
+        track: optional engine trust track (fitted, fit_val, rmse_1h_mean, fallback state).
+    """
+    out = []
+    track = track or {}
+    week = week or {}
+    if lv["level"] < 0:
+        _chk(out, "level", "fail", "Te weinig sensoren voor een model",
+             "Nodig: minstens één thermostaat (climate-entiteit) en een buitentemperatuur.",
+             "Vul kamers en t_out in via de integratie-opties.")
+    else:
+        nxt = ", ".join(lv["next"]) if lv["next"] else ""
+        _chk(out, "level", "info", f"Niveau {lv['level']}: {LEVEL_TEXT[lv['level']]}",
+             f"Mogelijk: {LEVEL_GAINS[lv['level']]}." + (f" Voor niveau {lv['level'] + 1} ontbreekt: {nxt}." if nxt else ""))
+    bad = [e for e in lv["entities"] if e["status"] in ("ontbreekt", "unavailable") and e["entity"]]
+    crit = [e for e in bad if e["critical"]]
+    if crit:
+        _chk(out, "entities", "fail", "Belangrijke entiteiten ontbreken of zijn unavailable",
+             "; ".join(f"{e['role']}: {e['entity']} ({e['status']})" for e in crit),
+             "Controleer de entiteitnamen in de integratie-opties of de integratie die ze levert.")
+    elif bad:
+        _chk(out, "entities", "warn", "Sommige entiteiten ontbreken of zijn unavailable",
+             "; ".join(f"{e['role']}: {e['entity']} ({e['status']})" for e in bad),
+             "Niet nodig voor het model, wel voor de functies die ze voeden.")
+    else:
+        _chk(out, "entities", "ok", "Alle ingestelde entiteiten zijn beschikbaar")
+    av = week.get("avail") or {}
+    low = {k: v for k, v in av.items() if v is not None and v < 0.8}
+    if low:
+        _chk(out, "availability", "warn", "Gaten in de historie van de afgelopen week",
+             ", ".join(f"{k} {v * 100:.0f}% beschikbaar" for k, v in low.items()),
+             "Setpoints worden vastgehouden en korte gaten geïnterpoleerd; langere gaten maken de fit zwakker. "
+             "Kijk of de integratie vaak herstart of uitvalt.")
+    elif av:
+        _chk(out, "availability", "ok", "Historie van de afgelopen week is compleet genoeg")
+    failed = week.get("failed") or []
+    if failed:
+        _chk(out, "history", "warn", "History-aanvragen mislukt", ", ".join(failed),
+             "Meestal tijdelijk (direct na een herstart van HA). Blijft het, sluit dan snel veranderende sensoren "
+             "niet uit van de recorder maar verlaag hun updatefrequentie.")
+    if not track.get("fitted"):
+        _chk(out, "fit", "warn", "Nog geen gefit model",
+             "De nachtelijke fit (of mpc_heating.fit_now) draait nog niet of heeft te weinig data.",
+             "Controleer t_out en de kamertemperaturen in de recorder; draai anders mpc_heating.fit_now.")
+    else:
+        q = [v for v in ((track.get("fit_val") or {}).get("rmse_6h") or []) if v is not None]
+        if q:
+            qm = sum(q) / len(q)
+            _chk(out, "fit", "ok" if qm <= 1.5 else "warn",
+                 f"Model gefit (6 u-fout {qm:.2f} K gemiddeld)",
+                 f"{len(q)} zones, {track.get('fit_val', {}).get('score', '?')} score.",
+                 "" if qm <= 1.5 else "Boven 1.5 K: MPC stuurt niet actief (vangnet). Kijk naar missende sensoren of een veranderde huistopologie.")
+    r1 = track.get("rmse_1h_mean")
+    if r1 is not None and track.get("rmse_1h_n", 0) >= 8:
+        _chk(out, "prediction", "ok" if r1 <= 1.5 else "warn",
+             f"Voorspelfout 1 u: {r1:.2f} K ({track.get('rmse_1h_n', 0)} kwartieren)",
+             "Boven de fallback_rmse stopt MPC met sturen (vangnet).",
+             "" if r1 <= 1.5 else "Vergelijk de planning met de meting; controleer zonwering/ventilatie en handmatige overrides.")
+    return out
+
+
+def report(cfg, zones, uncontrolled=(), get_state=None, week=None, track=None):
+    """Full health report: detect() + checks(), ready for the status sensor's ``health`` attribute."""
+    lv = detect(cfg, zones, uncontrolled, get_state)
+    return {"level": lv["level"], "caps": lv["caps"], "next": lv["next"],
+            "level_text": lv["level_text"].get(lv["level"]) if lv["level"] >= 0 else None,
+            "entities": lv["entities"], "checks": checks(cfg, lv, week, track)}

@@ -47,12 +47,14 @@ def build_ctx(n, setpoints, band=1.0, price=0.30, warm_k=1.0):
 
 def run_shadow_plan(house, floor_envelope, calibration, zone_temps, zone_setpoints,
                     t_out, t_att, price=0.30, horizon_h=24, est=None, p=None, plant=None,
-                    inp=None, grid=None):
+                    inp=None, grid=None, sup_base=None):
     """One shadow cycle: estimator step + MPC optimisation. Pure; keeps state via est/p/plant.
 
     ``inp`` (per-step forecast inputs, see forecast.make_forecast_inputs) and ``grid`` override
-    the constant-input default. Returns {"est", "p", "plant", "n", "plan"} where plan is the
-    raw optimise() result, or a baseline simulation with "optimised": False on failure.
+    the constant-input default; ``sup_base`` is the per-step supply baseline (the weather-compensated
+    stooklijn sensor, see engine) — defaults to the constant DEFAULT_SUPPLY.
+    Returns {"est", "p", "plant", "n", "plan"} where plan is the raw optimise() result, or a
+    baseline simulation with "optimised": False on failure.
     """
     if p is None or plant is None:
         p, plant = build_model(house, floor_envelope, calibration)
@@ -68,7 +70,11 @@ def run_shadow_plan(house, floor_envelope, calibration, zone_temps, zone_setpoin
         inp = make_inputs(n, t_out, t_att)
     price_arr = inp.get("price") if inp else None
     sp_base = np.tile(np.asarray(zone_setpoints, float)[:mc.NC], (n, 1))
-    sup_base = np.full(n, DEFAULT_SUPPLY)
+    if sup_base is None:
+        sup_base = np.full(n, DEFAULT_SUPPLY)
+    else:
+        sup_base = np.asarray(sup_base, float)
+        sup_base = sup_base[:n] if len(sup_base) >= n else np.pad(sup_base, (0, n - len(sup_base)), mode="edge")
     ctx = build_ctx(n, zone_setpoints, price=price_arr if price_arr is not None else price)
     sysd = (est.Ad, est.Bd)
     try:

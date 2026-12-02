@@ -97,6 +97,12 @@ Concreet:
 
 ## Fase 3 — Echte Home Assistant-integratie (HACS integration / HA marketplace)
 
+**Status (v1.1.0):** naast de shadow-cyclus nu ook de AppDaemon-paritylaag in `custom_components/mpc_heating/`:
+ridge-prijsmodel (`price.py`), health/level-rapport (`health.py`), 7-daagse vooruitblik incl. accu-plan en
+eilandbedrijf (`outlook.py`), huis-scan via service `mpc_heating.discover_house` (`discovery.py`), 60-s
+live-snapshot (`live.py`), zone/master overrides + master-write-quota, weersafhankelijke supply-baseline en
+`mpc_heating.import_state` voor de AppDaemon `state.json`. Details en tests: zie [HACS.md](HACS.md) §7.
+
 Dit is een **rewrite van de I/O-laag**, niet van de kern:
 
 - **Herbruikbaar zoals ze is**: `mpc_core.py` (model/optimizer/Kalman, pure numpy), `mpc_learn.py`,

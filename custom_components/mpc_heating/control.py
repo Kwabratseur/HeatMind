@@ -54,3 +54,59 @@ def boiler_target(bands, price, tank_temp=None, comfort_floor_c=50.0, very_cheap
     if tank_temp is not None and tank_temp < comfort_floor_c:
         target = max(target, comfort_floor_c)
     return round(min(max(target, min_c), max_c), 1)
+
+
+def override_until(now, override_hours=1.0, next_pattern_change=None, max_h=12.0):
+    """End of a manual zone change (AppDaemon MPCEngine.override_until): the next change in the week
+    pattern, but at least ``override_hours`` and at most ``max_h`` hours ahead.
+
+    Args:
+        now: epoch seconds of the manual change.
+        override_hours: minimum duration of the override.
+        next_pattern_change: epoch of the next scheduled setpoint change in the week pattern, or None.
+        max_h: upper bound of the override window.
+
+    Returns:
+        Epoch until which MPC leaves the zone alone.
+    """
+    lo = now + float(override_hours) * 3600.0
+    hi = now + float(max_h) * 3600.0
+    if next_pattern_change is not None and lo <= next_pattern_change <= hi:
+        return float(next_pattern_change)
+    return lo
+
+
+def master_write_decision(now, writes, day_key=None, quota=30, override_until_ts=0.0,
+                          min_interval_s=1800.0, last_write_ts=0.0):
+    """May MPC write the master thermostat now? (AppDaemon master-write quota + override, mpc_engine).
+
+    The master thermostat cloud API has a daily quota and may only be polled hourly at night, so writes
+    are limited to ``quota`` per day, at most one per ``min_interval_s``, and never while a manual change
+    holds (``override_until_ts``).
+
+    Args:
+        now: epoch seconds.
+        writes: {"day": <iso date>, "n": <count>} persisted counter (mutated when a write is allowed).
+        day_key: iso date of ``now``; when it differs from writes["day"] the counter resets.
+        quota: master_max_writes per day.
+        override_until_ts: manual-change hold on the master, epoch until which no write happens.
+        min_interval_s: minimum time since the last write.
+        last_write_ts: epoch of the last master write.
+
+    Returns:
+        (allowed, reason). When allowed, the caller must record the write (writes["n"] += 1).
+    """
+    if day_key is None:
+        from datetime import datetime as _dt
+        day_key = _dt.fromtimestamp(now).date().isoformat()
+    writes = writes if isinstance(writes, dict) else {}
+    if writes.get("day") != day_key:
+        writes["day"] = day_key
+        writes["n"] = 0
+    if now < float(override_until_ts or 0.0):
+        return False, "handmatige wijziging van de master thermostaat"
+    if writes.get("n", 0) >= int(quota):
+        return False, f"dagbudget van {quota} schrijfacties bereikt"
+    if last_write_ts and now - float(last_write_ts) < float(min_interval_s):
+        return False, "minder dan 30 min sinds de laatste master-schrijfactie"
+    return True, None

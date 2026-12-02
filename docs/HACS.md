@@ -162,8 +162,35 @@ wijzigingen, deze branch draagt fases 2–3.
   prijsband-boiler met comfort floor), writes in `actuators.py` — ALLEEN bij marker aan;
   ✅ eerste Lovelace-card: `www/heatmind/heatmind-card.js` (custom:heatmind-card; handmatig
   als resource `/local/heatmind/heatmind-card.js`, plugin-repo volgt later), in view_mpc_hacs.yaml.
-  ⬜ nog te doen: EV-laadplan schrijven naar de lader, volledige card-editor (presets),
-  card in eigen HACS plugin-repo. Zie §9 voor de werkverdeling.
+  ✅ **AppDaemon-paritylaag (gap-fill)**: de missende I/O-functies uit de AppDaemon-app als pure
+  modules + engine-wiring in de integratie:
+  - ✅ `price.py` — ridge-prijsmodel (uurprofiel weekdag/weekend + wind/zon/temperatuur), gefit met de
+    nachtelijke fit uit recorder-historie; `_forecast_inputs` vult de prijs voorbij de day-ahead
+    publicatie met `price_fill` (p10/p90-band incl. offset t.o.v. de marginale prijs);
+  - ✅ `health.py` — niveau-detectie (0–4) + health-checks als `health`-attribuut van
+    `sensor.mpc_heating_status` (Health-tab equivalent);
+  - ✅ `outlook.py` — 7-daagse vooruitblik, 1x per uur (service `mpc_heating.outlook_now` forceert):
+    koufront-lookahead (`cold_snap`), EV-laadvensters, greedy accu-plan (alleen met geconfigureerde
+    accu), eilandbedrijf per dag (p50/p10, via `mc.autonomy`), comfortrisico's;
+  - ✅ `discovery.py` + service `mpc_heating.discover_house` — huis-scan (floors/areas/entities →
+    voorstel, merge houdt handmatige edits), huis_discovery-equivalent; resultaat in Store +
+    `house_scan`-attribuut;
+  - ✅ `live.py` — near-realtime snapshot elke 60 s (`LIVE_INTERVAL`) als `live`-attribuut
+    (live.json-equivalent), zonder de 15-min cyclus opnieuw te draaien;
+  - ✅ overrides/holds: handmatige setpoint-wijzigingen gedetecteerd via state-listener →
+    zone-override (`control.override_until`, `override_hours`) en master-override
+    (`master_override_hours`); zones met override worden niet geschreven;
+  - ✅ master-write-quota: `control.master_write_decision` — max `master_max_writes`/dag, minstens
+    30 min tussen writes, nooit tijdens een handmatige override;
+  - ✅ supply-baseline: `supply_baseline`-entiteit (weersafhankelijke stooklijn) als `sup_base` in
+    `plan.run_shadow_plan` (constant default als fallback);
+  - ✅ accu-config (`battery_capacity_kwh`, `battery_soc`, `battery_reserve`, `essential_load_w`,
+    `survival_temp`) + eiland-samenvatting in de outlook; `live`-attribuut meldt SoC/kWh;
+  - ✅ service `mpc_heating.import_state` — leest AppDaemon `state.json` (fit/trust) in bij overname.
+  - EV-laadplan blijft **plan-data** (net als in AppDaemon: de lader zelf wordt door HAEO aangestuurd,
+    MPC schrijft er nooit naar); writes naar de lader zijn dus expres géén doel.
+  ⬜ nog te doen: pareto-front over de 36 h-planprofielen (AppDaemon `compute_pareto`), volledige
+  card-editor (presets), card in eigen HACS plugin-repo. Zie §9 voor de werkverdeling.
 
 ## 8. Upgrades & migratie (wizard niet opnieuw nodig)
 
