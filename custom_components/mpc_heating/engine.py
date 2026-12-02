@@ -174,7 +174,12 @@ class ShadowEngine:
                 temp=t_out_series)
         sst = self.hass.states.get(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
         solar_series = fc.solcast_to_solar(sst.attributes if sst else {}, grid, default=0.0)
-        return fc.make_forecast_inputs(grid, t_out_series, price_series, solar_series), grid
+        ig = self.hass.states.get(cfg.get("internal_gains")) if cfg.get("internal_gains") else None
+        internal = (_numv(ig) if ig is not None else None) or 0.0
+        vent = self.hass.states.get(cfg.get("ventilation")) if cfg.get("ventilation") else None
+        ventilation = (_numv(vent) if vent is not None else None) or 0.0
+        return fc.make_forecast_inputs(grid, t_out_series, price_series, solar_series,
+                                       internal=internal, ventilation=ventilation), grid
 
     def _supply_baseline(self, n, grid):
         """Per-step supply baseline: the weather-compensated stooklijn sensor (supply_baseline) when
