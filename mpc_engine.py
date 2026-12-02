@@ -1635,7 +1635,8 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         except Exception:
             self.log("health checks failed:\n" + traceback.format_exc(), level="WARNING")
             self.health = []
-        self.write_json(mode, now)
+        if not self.hacs_active():
+            self.write_json(mode, now)
         self.save_state()
         if time.time() - self.st.get("pareto_t", 0) > 3600:
             self.st["pareto_t"] = time.time()
@@ -2672,6 +2673,8 @@ class MPCEngine(TrustMixin, LearnMixin, OutlookMixin, PriceMixin, BoilerMixin, A
         cycle) that the dashboard polls every few seconds. The full mpc.json still only changes once per
         15-min cycle, because the plan itself is re-optimised there."""
         try:
+            if self.hacs_active():
+                return
             now = time.time()
             lp = self.last_plan or {}
             t0 = lp.get("t0")
