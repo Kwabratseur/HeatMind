@@ -55,6 +55,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
                   for r in house.get("rooms", [])]
         return {
             "source": SOURCE_LABEL,
+            "presence": plan.get("presence") if isinstance(plan, dict) else None,
             "marker_entity": "switch.mpc_heating_active",
             "marker_on": self.native_value == "active",
             "rooms": [z["name"] for z in house.get("zones", [])],
