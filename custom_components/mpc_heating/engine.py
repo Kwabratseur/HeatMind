@@ -208,6 +208,7 @@ class ShadowEngine:
         price = _num(self.hass.states.get(cfg.get("price"))) or 0.30
         temps, sps, names = self._zone_readings()
         sps = self._presence_adjust(sps, cfg)
+        sps = self._controls_adjust(sps, cfg)
         try:
             n = int(24 * plan_mod.STEPS_PER_H)
             inp, grid = self._forecast_inputs(n)
@@ -227,14 +228,15 @@ class ShadowEngine:
                             "measured": {nm: (round(t, 2) if t is not None else None) for nm, t in zip(names, temps)},
                             "setpoints": {z["name"]: (round(s, 2) if s is not None else None) for z, s in zip(self.house["zones"], sps)},
                             "fit": self.last_fit,
-                            "presence": self._act.get("presence")})
+                            "presence": self._act.get("presence"),
+                            "goals": self._goals_block(cfg)})
             self._update_trust(out, temps, sps, names, cfg, summary)
             self._apply_overrides(summary, cfg, sps)
             # keep the last plan's pieces in memory for the hourly pareto (profile trade-off)
             self._last_plan = {"inp": inp, "sp_base": np.tile(np.asarray(sps, float)[:plan_mod.mc.NC], (n, 1)),
                                "sup_base": sup_base if sup_base is not None else np.full(n, plan_mod.DEFAULT_SUPPLY),
                                "ctx": out.get("ctx"), "terms": (out["plan"].get("terms") or {}),
-                               "profile": cfg.get("profile", "Balans")}
+                               "profile": self._state("select.mpc_heating_profiel") or cfg.get("profile", "Balans")}
             summary["extras"] = self._extras(cfg, inp, grid, temps, sps)
             summary["health"] = self._health(cfg)
             self._maybe_outlook(cfg, summary)
@@ -242,6 +244,44 @@ class ShadowEngine:
             return summary
         except Exception as err:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
+
+    def _state(self, entity_id):
+        st = self.hass.states.get(entity_id)
+        return st.state if st is not None and st.state not in ("unavailable", "unknown", "") else None
+
+    def _controls_adjust(self, sps, cfg):
+        """Apply the integration's own control entities (number/select) on the zone setpoints:
+        per-zone voorkeur (number > 0 wins over the climate setpoint) + house-wide offset."""
+        from .const import ENT_OFFSET, ZONE_PREF_PREFIX
+        off = _num(self.hass.states.get(ENT_OFFSET)) or 0.0
+        out = []
+        for i, z in enumerate(self.house.get("zones", [])):
+            v = sps[i] if i < len(sps) else None
+            if v is None:
+                out.append(v)
+                continue
+            pref = _num(self.hass.states.get(f"{ZONE_PREF_PREFIX}{z['id']}"))
+            if pref is not None and pref > 0:
+                v = pref
+            out.append(round(float(v) + off, 2))
+        return out
+
+    def _goals_block(self, cfg):
+        """Doelen-controls als entity-ids + live waarden, voor de mpc.html Doelen-pagina."""
+        from .const import (ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BEZOEKERS, ENT_COMFORTKLASSE,
+                            ENT_CV_MODUS, ENT_LUCHT, ENT_NACHT, ENT_OFFSET,
+                            ENT_PRESENCE_OVERRIDE, ENT_PROFIEL, ZONE_PREF_PREFIX)
+        return {
+            "entities": {"profile": ENT_PROFIEL, "cv": ENT_CV_MODUS, "air": ENT_LUCHT,
+                         "comfort_class": ENT_COMFORTKLASSE, "night": ENT_NACHT,
+                         "offset": ENT_OFFSET, "visitors": ENT_BEZOEKERS,
+                         "presence_override": ENT_PRESENCE_OVERRIDE,
+                         "away_k": ENT_AWAY_K, "away_hours": ENT_AWAY_HOURS,
+                         "zone_pref_prefix": ZONE_PREF_PREFIX},
+            "profile": self._state(ENT_PROFIEL) or cfg.get("profile", "Balans"),
+            "air": self._state(ENT_LUCHT), "cls": self._state(ENT_COMFORTKLASSE),
+            "cv": self._state(ENT_CV_MODUS), "night": self._state(ENT_NACHT) == "on",
+        }
 
     def _person_entities(self):
         states = self.hass.states
@@ -286,7 +326,8 @@ class ShadowEngine:
         setpoint is lowered by presence_away_k; heavy thermal mass scales the drop down (min 25 %).
         Without any presence signal nothing changes: heating stays manually switchable."""
         ent = cfg.get("presence")
-        ov = cfg.get("presence_override")
+        from .const import ENT_PRESENCE_OVERRIDE
+        ov = cfg.get("presence_override") or ENT_PRESENCE_OVERRIDE
         persons = self._person_entities()
         now = time.time()
         away_until = float(self._act.get("presence_away_until") or 0)

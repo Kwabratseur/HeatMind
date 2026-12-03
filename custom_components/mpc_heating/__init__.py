@@ -28,7 +28,7 @@ try:  # removed from homeassistant.helpers.event in HA 2026.x
 except ImportError:
     _track_time = None
 
-PLATFORMS = ["switch", "sensor"]
+PLATFORMS = ["switch", "sensor", "select", "number"]
 DEFAULT_FIT_TIME = "03:20:00"
 
 

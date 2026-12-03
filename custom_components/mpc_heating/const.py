@@ -81,3 +81,21 @@ CONF_ATTIC = "attic"
 # (hacs_marker in apps.yaml) forces itself into shadow mode. Default OFF, so installing
 # this integration next to a running AppDaemon MPC changes nothing until you flip it.
 MARKER_SWITCH_NAME = "MPC heating active"   # -> entity switch.mpc_heating_active (must stay: AppDaemon hacs_marker default)
+
+# control-entities van de integratie (allemaal onder het device in Apparaten & services)
+PROFILES = ["Comfort", "Balans", "Zuinig", "Goedkoop", "Gezonde lucht", "Zon", "Eigen"]
+CV_MODES = ["Auto", "Verwarmen", "Koelen", "Uit"]
+AIR_MODES = ["Ruim", "Normaal", "Zuinig"]
+COMFORT_CLASSES = ["I", "II", "III"]
+
+ENT_PROFIEL = "select.mpc_heating_profiel"
+ENT_CV_MODUS = "select.mpc_heating_cv_modus"
+ENT_LUCHT = "select.mpc_heating_lucht"
+ENT_COMFORTKLASSE = "select.mpc_heating_comfortklasse"
+ENT_NACHT = "switch.mpc_heating_nachtverlaging"
+ENT_OFFSET = "number.mpc_heating_offset"
+ENT_BEZOEKERS = "number.mpc_heating_bezoekers"
+ENT_PRESENCE_OVERRIDE = "switch.mpc_heating_presence_override"
+ENT_AWAY_K = "number.mpc_heating_away_k"
+ENT_AWAY_HOURS = "number.mpc_heating_away_hours"
+ZONE_PREF_PREFIX = "number.mpc_heating_voorkeur_"   # + zone id
