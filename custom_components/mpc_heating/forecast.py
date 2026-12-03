@@ -110,3 +110,58 @@ def make_forecast_inputs(grid, t_out_series, price_series, solar_series,
             "Qv": np.full(n, float(ventilation)),
             "Iz": np.zeros((n, mc.NZ)),
             "price": np.asarray(price_series, float)[:n] if len(price_series) >= n else np.full(n, 0.30)}
+
+
+def _fc_ts(f):
+    import datetime as _dt
+    ts = f.get("datetime", f.get("start", f.get("time")))
+    if isinstance(ts, _dt.datetime):
+        return ts.timestamp()
+    if isinstance(ts, str):
+        try:
+            return _dt.datetime.fromisoformat(ts).timestamp()
+        except ValueError:
+            return None
+    return float(ts) if isinstance(ts, (int, float)) else None
+
+
+def outdoor_long(hourly, daily, grid, t_now=None):
+    """Outdoor temperature for the 7-day outlook (AppDaemon OutlookMixin.outdoor_long).
+
+    The hourly forecast first; after it the daily max/min as a cosine with the maximum at 15 h; beyond
+    every forecast the mean of the last known day. The start is pulled to the measured temperature
+    (6 h decay). Returns (T, beyond): beyond marks the steps without any forecast (wider band there).
+    """
+    import datetime as _dt
+    import math as _m
+    grid = np.asarray(grid, float)
+    pts = {}
+    for f in hourly or []:
+        t, v = _fc_ts(f), f.get("temperature")
+        if t is not None and v is not None:
+            pts[t] = float(v)
+    last_h = max(pts) if pts else None
+    for f in daily or []:
+        t, tx, tn = _fc_ts(f), f.get("temperature"), f.get("templow")
+        if t is None or tx is None:
+            continue
+        tx = float(tx)
+        tn = float(tn) if tn is not None else tx - 6.0
+        day0 = _dt.datetime.fromtimestamp(t).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        for h in range(24):
+            th = day0 + h * 3600
+            if last_h is not None and th <= last_h:
+                continue
+            pts.setdefault(th, (tx + tn) / 2 + (tx - tn) / 2 * _m.cos(2 * _m.pi * (h - 15) / 24))
+    if not pts:
+        base = 10.0 if t_now is None else float(t_now)
+        return np.full(len(grid), base), np.ones(len(grid), bool)
+    ts = np.array(sorted(pts))
+    vs = np.array([pts[t] for t in ts])
+    T = np.interp(grid, ts, vs)
+    beyond = grid > ts[-1]
+    if beyond.any() and (~beyond).sum() >= 96:
+        T = np.where(beyond, float(np.mean(T[~beyond][-96:])), T)
+    if t_now is not None:
+        T = T + (float(t_now) - T[0]) * np.exp(-(grid - grid[0]) / (6 * 3600))
+    return T, beyond
