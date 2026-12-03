@@ -51,7 +51,7 @@ def merge_cooling(user):
     if user is None:
         return None
     cfg = dict(COOL_DEFAULTS, **(user or {}))
-    if not cfg.get("enabled") or not cfg.get("climate"):
+    if not cfg.get("enabled") or not (cfg.get("climate") or cfg.get("work_mode")):
         return None
     return cfg
 
@@ -109,6 +109,26 @@ def cool_supply(dp, cfg, sub_dew=False):
                      float(cfg["supply_max"])), 1)
 
 
+def sub_dew_allowed(helper_on, fans_state, fans_min_w=5.0):
+    """(allowed, fans_ok): cooling below the dew point needs the helper on and, when a convector-fans
+    entity is configured, those fans actually running (switch on or power above fans_min_w)."""
+    fans_ok = None
+    if fans_state is not False:
+        cur = fans_state
+        if cur is None:
+            fans_ok = None
+        elif cur in ("", "unavailable", "unknown"):
+            fans_ok = False
+        elif cur == "on":
+            fans_ok = True
+        else:
+            try:
+                fans_ok = float(cur) >= float(fans_min_w)
+            except (TypeError, ValueError):
+                fans_ok = False
+    return bool(helper_on) and fans_ok is not False, fans_ok
+
+
 def cooling_decision(cfg, *, now, Tz, upper, dp, sub_dew=False, valves=None, running=False,
                      on_t=0.0, off_t=0.0, swaps=None, sp_base=None, cv_mode="auto"):
     """Cooling branch decision for one cycle. Port of CoolingMixin.summer_control.
@@ -127,10 +147,19 @@ def cooling_decision(cfg, *, now, Tz, upper, dp, sub_dew=False, valves=None, run
     if ov == "off":
         return {"active": True, "hvac": "off", "running": False, "supply": None, "blocked": False,
                 "valves": {z: False for z in valves}, "setpoints": {}, "swaps": swaps,
-                "reason": "CV-modus handmatig Uit"}
+                "reason": "CV-modus handmatig Uit",
+                "notes": [("uit", "CV-modus staat handmatig op Uit: de warmtepomp doet alleen nog tapwater")]}
+    if ov == "heat":
+        # hand heating: the heat pump stays on heating, also in the middle of summer
+        return {"active": False, "hvac": "heat", "hand_heat": True, "running": False, "supply": None,
+                "blocked": False, "valves": {}, "setpoints": {}, "swaps": swaps,
+                "reason": "CV-modus handmatig Verwarmen"}
     if not summer and ov != "cool":
         return {"active": False, "hvac": "heat", "running": False, "supply": None, "blocked": False,
                 "valves": valves, "setpoints": {}, "swaps": swaps, "reason": None}
+    notes = []
+    if ov == "cool" and not summer:
+        notes.append(("koelenwinter", "CV-modus staat handmatig op Koelen, buiten het zomerseizoen: op eigen verzoek"))
     supply = cool_supply(dp, cfg, sub_dew)
     blocked = supply is None
     zone_ids = cfg.get("_zone_ids") or [f"z{i}" for i in range(len(Tz))]
@@ -150,6 +179,9 @@ def cooling_decision(cfg, *, now, Tz, upper, dp, sub_dew=False, valves=None, run
         running = False
         off_t = now
         swaps["n"] = swaps.get("n", 0) + 1
+        if blocked:
+            notes.append(("dewpoint", f"Koelen gestopt: dauwpunt te hoog voor niet-condenserend koelen"
+                                      + (f" (dauwpunt {dp:.1f} °C)" if dp is not None else "")))
     if (not running) and need and not blocked \
             and now - off_t >= float(cfg["min_idle_min"]) * 60 \
             and swaps.get("n", 0) < int(cfg["max_swaps_per_day"]):
@@ -165,7 +197,10 @@ def cooling_decision(cfg, *, now, Tz, upper, dp, sub_dew=False, valves=None, run
         else:
             v = round(float(np.clip(sp_base[z] if z < len(sp_base) else 21.0, 15.0, 25.0)), 1)
         setpoints[zid] = v
-    return {"active": True, "hvac": "cool" if running else "off", "running": running,
+    if running and sub_dew:
+        notes.append(("subdew", f"Koelt onder het dauwpunt (aanvoer tot {supply:.1f} °C): "
+                                "veronderstelt draaiende ventilatoren op de convectoren"))
+    return {"active": True, "notes": notes, "hvac": "cool" if running else "off", "running": running,
             "supply": supply, "blocked": blocked, "valves": valves, "setpoints": setpoints,
             "swaps": swaps, "on_t": on_t, "off_t": off_t,
             "reason": "dauwpunt te hoog" if blocked else ("koelen" if running else "geen koelvraag")}

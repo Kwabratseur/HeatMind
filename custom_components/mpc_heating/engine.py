@@ -924,6 +924,10 @@ class ShadowEngine:
             self._prev_dec = (dec, time.time()) if dec else None
             self._apply_learning(out, inp, grid, price, cfg)
             self._opt_now = out.get("plan") or {}
+            try:
+                self._last_upper = np.asarray((out.get("ctx") or {}).get("upper"), float)[0]
+            except Exception:
+                self._last_upper = None
             summary = plan_mod.plan_summary(out, names, grid=grid)
             summary["gate_veto"] = self._gate_veto(out, temps, cfg, inp)
             inp_p = (inp or {}).get("price")
@@ -1876,10 +1880,27 @@ class ShadowEngine:
             dp = cool_mod.dew_point(self._snum(ccfg.get("t_indoor")), self._snum(ccfg.get("rh_indoor")))
             ccfg["_summer"] = summer
             ccfg["_zone_ids"] = zone_ids
+            if bool(act.get("cool_summer_prev")) != bool(summer) and act.get("cool_summer_prev") is not None:
+                # the season really flipped: event + notification (AppDaemon _season_flipped)
+                act["cool_valves"] = {}
+                txt = ("Zomermodus actief: verwarming gepauzeerd; er wordt alleen niet-condenserend gekoeld boven "
+                       "het dauwpunt" if summer else "Zomer voorbij: HeatMind schakelt terug op verwarming")
+                self.event(txt)
+                act.setdefault("notify", []).append(["mpc_summer", "HeatMind: seizoen", txt])
+            act["cool_summer_prev"] = bool(summer)
+            from .const import ENT_CV_MODUS
+            cv_mode = self._sstate(ccfg.get("cv_modus")) or self._sstate(ENT_CV_MODUS) or "auto"
+            sub_ok, fans_ok = cool_mod.sub_dew_allowed(
+                self._sstate(ccfg.get("sub_dew_helper")) == "on",
+                self._sstate(ccfg.get("fans")) if ccfg.get("fans") else False, ccfg.get("fans_min_w", 5.0))
+            # upper comfort limit from the plan context (ATG), else setpoint + 1 K
+            upper = [float(s) + 1.0 for s in sps]
+            if getattr(self, "_criteria", None) is not None and getattr(self, "_last_upper", None) is not None:
+                upper = list(self._last_upper[:len(zone_ids)])
             dec = cool_mod.cooling_decision(
                 ccfg, now=now, Tz=list(temps[:len(zone_ids)]),
-                upper=[float(s) + 1.0 for s in sps], dp=dp,
-                sub_dew=self._sstate(ccfg.get("sub_dew_helper")) == "on",
+                upper=upper, dp=dp,
+                sub_dew=sub_ok,
                 valves=act.get("cool_valves"), running=bool(act.get("cool_running")),
                 on_t=act.get("cool_on_t", 0.0), off_t=act.get("cool_off_t", 0.0),
                 swaps=act.get("cool_swaps"), sp_base=list(sps),
@@ -1892,6 +1913,14 @@ class ShadowEngine:
             out["cooling"] = {k: dec[k] for k in ("active", "hvac", "running", "supply", "blocked",
                                                   "valves", "setpoints", "reason")}
             out["cooling"].update({"summer": summer, "trm": trm, "dp": None if dp is None else round(dp, 1)})
+            out["cooling"].update({"hand_heat": bool(dec.get("hand_heat")), "cv_mode": cv_mode,
+                                   "fans_ok": fans_ok, "sub_dew": bool(sub_ok)})
+            notes = act.setdefault("cool_notes", {})
+            for key, txt in dec.get("notes") or []:
+                if now - float(notes.get(key) or 0) > 6 * 3600:      # once per 6 h per kind
+                    notes[key] = now
+                    self.event(txt)
+                    act.setdefault("notify", []).append([f"mpc_cooling_{key}", "HeatMind: koelen / CV-modus", txt])
 
         bcfg2 = dhw_mod.merge_dhw(ex.get("boiler"))
         if bcfg2:

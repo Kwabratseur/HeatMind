@@ -168,3 +168,23 @@ def test_heatflows_on_the_model_balance():
     assert abs(out["storage"] - (2440.0 - out["losses"])) < 0.5
     worst, attrs = hf.data_quality({"a": ("primary", 0.0), "b": ("wall model", 0.6)})
     assert worst == "wall model" and attrs["degraded_zones"] == ["b"]
+
+
+cool = __import__("importlib").import_module("custom_components.mpc_heating.cooling")
+
+
+def test_cooling_hand_modes_notes_and_fans():
+    cfg = dict(cool.COOL_DEFAULTS, climate="climate.hp", _zone_ids=["a", "b"], _summer=False)
+    d = cool.cooling_decision(cfg, now=NOW, Tz=[24.0, 22.0], upper=[24.5, 24.5], dp=12.0, cv_mode="Verwarmen")
+    assert d["hand_heat"] and not d["active"] and d["hvac"] == "heat"
+    d = cool.cooling_decision(cfg, now=NOW, Tz=[24.0, 22.0], upper=[24.5, 24.5], dp=12.0, cv_mode="Uit")
+    assert d["active"] and d["hvac"] == "off" and d["notes"][0][0] == "uit"
+    d = cool.cooling_decision(cfg, now=NOW, Tz=[24.5, 22.0], upper=[24.5, 24.5], dp=12.0, cv_mode="Koelen")
+    assert d["active"] and d["running"] and any(k == "koelenwinter" for k, _ in d["notes"])
+    d = cool.cooling_decision(dict(cfg, _summer=True), now=NOW, Tz=[24.5, 22.0], upper=[24.5, 24.5], dp=19.0,
+                              running=True, on_t=NOW - 3600)
+    assert not d["running"] and any(k == "dewpoint" for k, _ in d["notes"])
+    assert cool.sub_dew_allowed(True, False) == (True, None)          # no fans entity configured
+    assert cool.sub_dew_allowed(True, "off") == (False, False)
+    assert cool.sub_dew_allowed(True, "12.0") == (True, True)
+    assert cool.merge_cooling({"work_mode": "select.wm"}) is not None
