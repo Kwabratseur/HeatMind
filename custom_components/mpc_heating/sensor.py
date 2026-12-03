@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .entity import device_info
 from .const import DOMAIN, MARKER_SWITCH_NAME, SOURCE_LABEL
 from .house import build_house, effective_config
 
@@ -70,6 +71,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_status"
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self) -> str:
@@ -122,6 +124,8 @@ class MPCHfDataQuality(CoordinatorEntity, SensorEntity):
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_hf_data_quality"
+        self._attr_device_info = device_info(entry)
         self._entry = entry
 
     @property
@@ -150,6 +154,8 @@ class MPCApplianceLinks(CoordinatorEntity, SensorEntity):
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_appliance_links"
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self):
@@ -167,6 +173,8 @@ class MPCApplianceCorrelations(CoordinatorEntity, SensorEntity):
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_appliance_correlations"
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self):
@@ -185,6 +193,7 @@ class MPCHfLossSensor(CoordinatorEntity, SensorEntity):
         self._zone = zone
         self._attr_name = f"hf_loss_{zone}"
         self._attr_unique_id = f"{entry.entry_id}_hf_loss_{zone}"
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self):
@@ -204,6 +213,7 @@ class MPCHfTotalSensor(CoordinatorEntity, SensorEntity):
         self._key = key
         self._attr_name = name
         self._attr_unique_id = f"{entry.entry_id}_{name}"
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self):
@@ -225,6 +235,7 @@ class MPCHfFlowSensor(CoordinatorEntity, SensorEntity):
         self._entry = entry
         self._a, self._b = a, b
         self._attr_unique_id = f"{entry.entry_id}_hf_flow_{a}_{b}"
+        self._attr_device_info = device_info(entry)
         self.entity_id = f"sensor.mpc_heating_hf_flow_{a}_{b}"
         self._attr_name = f"MPC heating hf flow {a} {b}"
 
@@ -253,6 +264,7 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_plan"
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self) -> str:

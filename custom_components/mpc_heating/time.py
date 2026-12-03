@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .entity import device_info
 from .const import DOMAIN, ENT_NACHT_END, ENT_NACHT_START
 
 
@@ -16,6 +17,7 @@ class _MPCTime(RestoreEntity, TimeEntity):
     def __init__(self, entry, entity_id, name, default, icon):
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
+        self._attr_device_info = device_info(entry)
         self.entity_id = entity_id
         self._attr_name = name
         self._attr_native_value = default

@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .entity import device_info
 from .const import (AIR_MODES, COMFORT_CLASSES, CV_MODES, DOMAIN, ENT_COMFORTKLASSE,
                     ENT_CV_MODUS, ENT_LUCHT, ENT_PROFIEL, PROFILES)
 
@@ -19,6 +20,7 @@ class _MPCSelect(RestoreEntity, SelectEntity):
     def __init__(self, entry: ConfigEntry, entity_id: str, name: str, options: list, default: str, icon: str) -> None:
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
+        self._attr_device_info = device_info(entry)
         self.entity_id = entity_id
         self._attr_name = name
         self._attr_options = options
