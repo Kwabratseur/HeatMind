@@ -187,17 +187,35 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
             await step(f"zone:{z.get('climate')}", _wz())
     if fallback:
         return out
+    # persistent notifications queued by the engine (season flip, cooling notes)
+    if act is not None and act.get("notify"):
+        for nid, title, msg in act.pop("notify"):
+            await step("notify", _svc(hass, "persistent_notification", "create",
+                                      {"notification_id": nid, "title": title, "message": msg}))
+    # hand heating (CV-modus Verwarmen): the heat pump goes / stays on heating, also in summer
+    if cooling.get("hand_heat"):
+        ccfg = (cfg.get("extras") or {}).get("cooling") or {}
+        wm = ccfg.get("work_mode")
+        if wm and ccfg.get("work_heat") and (hass.states.get(wm) is None or hass.states.get(wm).state != ccfg.get("work_heat", "Hot Water + Heating")):
+            await step("cooling:workmode", _svc(hass, "select", "select_option",
+                                               {"entity_id": wm, "option": ccfg.get("work_heat", "Hot Water + Heating")}))
+        clim = ccfg.get("climate")
+        if clim and hass.states.get(clim) is not None and hass.states.get(clim).state not in ("heat", "unavailable", "unknown"):
+            await step("cooling:hvac", _svc(hass, "climate", "set_hvac_mode", {"entity_id": clim, "hvac_mode": "heat"}))
     # cooling: hvac mode on the heat pump + cooling supply setpoint
     if cooling.get("active"):
         ccfg = (cfg.get("extras") or {}).get("cooling") or {}
         clim = ccfg.get("climate")
-        if clim and cooling.get("hvac") in ("cool", "off", "heat"):
+        cst = hass.states.get(clim) if clim else None
+        if clim and cooling.get("hvac") in ("cool", "off", "heat") and cst is not None \
+                and cst.state not in ("unavailable", "unknown") and cst.state != cooling["hvac"]:
             await step("cooling:hvac", _svc(hass, "climate", "set_hvac_mode",
                                            {"entity_id": clim, "hvac_mode": cooling["hvac"]}))
         wm = ccfg.get("work_mode")
         target = {"heat": ccfg.get("work_heat"), "cool": ccfg.get("work_cool"),
                   "off": ccfg.get("work_off")}.get(cooling.get("hvac"))
-        if wm and target:
+        wst = hass.states.get(wm) if wm else None
+        if wm and target and wst is not None and wst.state not in ("unavailable", "unknown") and wst.state != target:
             await step("cooling:workmode", _svc(hass, "select", "select_option",
                                                {"entity_id": wm, "option": target}))
         if cooling.get("running") and ccfg.get("setpoint") and cooling.get("supply") is not None:
@@ -223,7 +241,9 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                                       {"entity_id": bcfg["entity"], "position": int(round(float(bex["position"])))}) )
             out["blinds"] = bex["position"]
     # supply setpoint (aanvoer) — bij een unavailable Tuya-number faalt dit los, de rest gaat door
-    sup_ent = cfg.get("supply_setpoint")
+    # summer / hand cooling or off: no heating writes (AppDaemon cool_heat_veto)
+    heat_veto = bool(cooling.get("active"))
+    sup_ent = cfg.get("supply_setpoint") if not heat_veto else None
     sup = plan_summary.get("sup_now")
     if sup_ent and sup is not None:
         sst = hass.states.get(sup_ent)
@@ -245,7 +265,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                 act["pending_supply"] = sup        # restored by the wake procedure once it is back
 
     # master thermostat gate
-    master = cfg.get("master")
+    master = cfg.get("master") if not heat_veto else None
     if master:
         mst = hass.states.get(master)
         master_temp = _num(mst) or (mst.attributes.get("current_temperature") if mst else 20.0)

@@ -203,9 +203,11 @@ class MPCCoordinator(DataUpdateCoordinator):
     def _with_hf(self, data):
         """Voeg natief berekende warmtestromen (hf) toe aan de live snapshot (voor house_gen/Sankey)."""
         try:
-            from .heatflows import compute_hf
             live = dict(data.get("live") or {})
-            live["hf"] = compute_hf(self.hass, effective_config(self.entry), data)
+            hf = self.engine.live_heatflows(self.hass)
+            if hf is None:
+                return data
+            live["hf"] = hf
             data["live"] = live
             # warmtestromen per edge in de past-ring (voor flow_hist op het RC-netwerk tabblad)
             ring = self.engine._act.setdefault("past_ring", {})

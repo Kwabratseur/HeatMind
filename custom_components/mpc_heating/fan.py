@@ -86,3 +86,70 @@ def fan_decision(cfg, *, now, cur=None, demand=None, rh=None, co2_vals=(), E=Non
     base = fan_need_base(cfg.get("levels") or FAN_DEFAULTS["levels"], a, b, [e], target,
                          float(cfg.get("infiltration", 45.0)), float(cfg.get("co2_out", 420.0)))[0]
     return float(base), "CO2-behoefte"
+
+
+FAN_MODEL_DEFAULTS = {"power_w": 40.0, "levels": [20, 35, 50, 75, 100]}
+
+
+def emission_profile(grid, week_grid, E_week, default=15000.0):
+    """CO2 source E (ppm·m³/h) for the horizon: last week's value at the same time; where that is
+    unknown the median of the same hour of the day over the week (a whole-week median carried daytime
+    occupancy into the night and drove the night fan up); default without data."""
+    import time as _t
+    grid = np.asarray(grid, float)
+    if week_grid is None or E_week is None or not np.isfinite(E_week).any():
+        return np.full(len(grid), float(default))
+    g = np.asarray(week_grid, float)
+    E_week = np.asarray(E_week, float)
+    idx = np.round((grid - 7 * 86400 - g[0]) / 900).astype(int)
+    ok = (idx >= 0) & (idx < len(g))
+    E = np.full(len(grid), np.nan)
+    E[ok] = E_week[idx[ok]]
+    wh = np.array([_t.localtime(float(t)).tm_hour for t in g])
+    med = float(np.nanmedian(E_week))
+    med_h = np.array([float(np.nanmedian(E_week[(wh == h) & np.isfinite(E_week)])) if
+                      ((wh == h) & np.isfinite(E_week)).any() else med for h in range(24)])
+    gh = np.array([_t.localtime(float(t)).tm_hour for t in grid])
+    return np.where(np.isfinite(E), E, med_h[gh])
+
+
+def co2_model(cfg, C0, E):
+    """CO2 model of the house for the optimiser, or None without a plausible reading."""
+    if C0 is None or not (300 < float(C0) < 5000):
+        return None
+    return {"C0": float(C0), "E": np.asarray(E, float), "qinf": float(cfg.get("infiltration", 45.0)),
+            "V": float(cfg.get("volume", 268.0)), "cout": float(cfg.get("co2_out", 420.0))}
+
+
+def fan_curve(cfg, fan_fit=None):
+    """(a, b) of Qv = a + b·pct: the fitted curve, else the configured one, else the default."""
+    if fan_fit and fan_fit.get("b"):
+        return float(fan_fit["a"]), float(fan_fit["b"])
+    return float(cfg.get("qv_offset") or 0.0), float(cfg.get("qv_per_pct") or 1.89)
+
+
+def fan_model(cfg, grid, co2, target, *, cur=None, fixed_val=None, fixed_until=0.0, writes=True,
+              fan_fit=None):
+    """Fan model for the optimiser (AppDaemon fan_model).
+
+    The base per step is the smallest level that keeps the CO2 source under the target. A guard or a
+    manual change fixes the steps until it ends; without MPC writing (shadow, switch off) the first
+    hour stays at the current level. The fan only follows the CO2 need and the guards push it UP: left
+    free, the optimiser used it as a cooling knob and blew heated air outside all night.
+    """
+    grid = np.asarray(grid, float)
+    a, b = fan_curve(cfg, fan_fit)
+    levels = [float(x) for x in (cfg.get("levels") or FAN_MODEL_DEFAULTS["levels"])]
+    if co2 is not None:
+        E = np.where(np.isfinite(co2["E"]), co2["E"], 15000.0)
+        base = fan_need_base(levels, a, b, E, target, co2["qinf"], co2["cout"])
+    else:
+        base = np.full(len(grid), float(min(levels)))
+    fixed = np.full(len(grid), np.nan)
+    if fixed_val is not None:
+        fixed[grid < max(float(fixed_until), float(grid[0]) + 900)] = float(fixed_val)
+    elif not writes and cur is not None:
+        fixed[:4] = float(cur)
+    fixed = np.where(np.isnan(fixed), base, fixed)
+    return {"levels": levels, "base": base, "fixed": fixed, "qv_a": a, "qv_b": b,
+            "power_w": float(cfg.get("power_w", FAN_MODEL_DEFAULTS["power_w"])), "current": cur}

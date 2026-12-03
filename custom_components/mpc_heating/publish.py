@@ -187,11 +187,13 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     if extras.get("ev") and series.get("ev_plan") is None:
         future["ev_plan"] = _arr([extras["ev"].get("now_w")], n_future)
     if extras.get("fan"):
-        future["fan"] = _arr([extras["fan"].get("level")], n_future)
-        future["fan_plan"] = _arr([extras["fan"].get("level")], n_future)   # geen aparte fan-planreeks; huidig niveau als plan
+        fp = extras["fan"].get("plan")
+        future["fan"] = (list(fp) + [None] * n_future)[:n_future] if fp else _arr([extras["fan"].get("level")], n_future)
+        future["fan_plan"] = future["fan"]
         future["co2"] = _arr([ring.get("co2", [[None, None]])[-1][1]], n_future) if ring.get("co2") else _nulls(n_future)
     if extras.get("blinds"):
-        future["blind"] = _arr([extras["blinds"].get("position")], n_future)
+        bp = extras["blinds"].get("plan")
+        future["blind"] = (list(bp) + [None] * n_future)[:n_future] if bp else _arr([extras["blinds"].get("position") if extras["blinds"].get("position") is not None else extras["blinds"].get("current")], n_future)
     if extras.get("boiler"):
         b = extras["boiler"]
         if b.get("sp_series"):

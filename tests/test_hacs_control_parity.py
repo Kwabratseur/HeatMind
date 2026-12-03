@@ -91,3 +91,100 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+crit = __import__("importlib").import_module("custom_components.mpc_heating.criteria")
+fan_mod = __import__("importlib").import_module("custom_components.mpc_heating.fan")
+bl_mod = __import__("importlib").import_module("custom_components.mpc_heating.blinds")
+
+
+def test_criteria_profiles_eigen_and_night():
+    house_mod.build_house(CFG)
+    st = {"select.p": "Comfort", "select.a": "Ruim", "select.c": "I", "switch.n": "on",
+          "time.s": "23:00:00", "time.e": "07:00:00"}
+    nums = {"number.nm": 17.5, "number.wc": 9.0, "number.b": 0.4}
+    ents = {"profile": "select.p", "air": "select.a", "comfort_class": "select.c", "night": "switch.n",
+            "night_start": "time.s", "night_end": "time.e", "night_min": "number.nm", "w_comfort": "number.wc", "band": "number.b"}
+    cr = crit.criteria(mc, st.get, nums.get, ents)
+    assert cr["profile"] == "Comfort" and cr["w"]["band"] == mc.PROFILES["Comfort"]["band"]
+    assert cr["co2_target"] == 800 and cr["cls"] == "I" and cr["night_min"] == 17.5
+    st["select.p"] = "Eigen"
+    cr = crit.criteria(mc, st.get, nums.get, ents)
+    assert cr["w"]["w_under"] == 9.0 and cr["w"]["band"] == 0.4
+    grid = np.arange(NOW, NOW + 96 * 900, 900.0)
+    m = crit.night_mask(grid, cr)
+    assert m is not None and 0 < m.sum() < 96
+
+
+def test_profile_changes_the_plan_and_fan_blinds_are_planned():
+    house = house_mod.build_house(CFG)
+    plan.build_model(house)
+    n = 48
+    grid = np.arange(NOW, NOW + n * 900, 900.0)
+    inp = {"T_o": np.full(n, 22.0), "T_att": np.full(n, 22.0), "S": np.full(n, 600.0), "I": np.full(n, 300.0),
+           "Qv": np.full(n, 60.0), "Iz": np.zeros((n, mc.NZ)), "price": np.full(n, 0.25)}
+    sp = [20.0, 19.0]
+    res = {}
+    for prof in ("Comfort", "Zuinig"):
+        cr = crit.criteria(mc, {"p": prof}.get, lambda e: None, {"profile": "p"})
+        trm = np.full(n, 10.0)
+        ctx = crit.build_ctx(mc, grid, np.tile(sp, (n, 1)), inp, inp["price"], cr, trm)
+        ctx["co2"] = fan_mod.co2_model({}, 900.0, np.full(n, 30000.0))
+        ctx["fan"] = fan_mod.fan_model({"levels": [20, 50, 100]}, grid, ctx["co2"], cr["co2_target"])
+        ctx["blind"] = bl_mod.blind_model({"levels": [0, 50, 100]}, grid, inp["T_o"], 0)
+        out = plan.run_shadow_plan(house, 3.0, 1.0, [20.0, 19.0], sp, 22.0, 22.0, horizon_h=12, inp=inp,
+                                   grid=grid, ctx=ctx, weights=cr["w"])
+        res[prof] = out["plan"]
+        assert out["plan"]["optimised"] and out["plan"].get("fan") is not None and out["plan"].get("blind") is not None
+    assert res["Comfort"]["terms"] != res["Zuinig"]["terms"]
+
+
+hf = __import__("importlib").import_module("custom_components.mpc_heating.heatflows")
+
+
+def test_zone_temp_fallback_chain_and_wall_fit():
+    room = {"id": "kitchen", "name": "kitchen", "controlled": True, "climate": "climate.k", "sensor": "sensor.k_ref"}
+    st = {("climate.k", "current_temperature"): 20.4}
+    get = lambda e, a=None: st.get((e, a))
+    assert hf.zone_temp(room, get, 5.0) == (20.4, "primary", 0.0)
+    st = {("sensor.k_ref", None): 20.1}
+    assert hf.zone_temp(room, get, 5.0)[1] == "fallback"
+    st = {("sensor.box", None): 26.0}
+    t, src, err = hf.zone_temp(room, get, 5.0, {"wall": ["sensor.box", 19.457, 0.0902, -0.0604]})
+    assert src == "wall model" and abs(t - (19.457 + 0.0902 * 26 - 0.0604 * 5)) < 1e-9
+    rng = np.random.default_rng(0)
+    box, to = rng.uniform(20, 30, 500), rng.uniform(-5, 15, 500)
+    fit = hf.fit_wall(10 + 0.4 * box - 0.05 * to + rng.normal(0, 0.1, 500), box, to)
+    assert abs(fit["b"] - 0.4) < 0.02 and fit["rmse"] < 0.15
+
+
+def test_heatflows_on_the_model_balance():
+    house = house_mod.build_house(CFG)
+    p, plant = plan.build_model(house)
+    out = hf.compute(mc, p, house["rooms"], {r["id"]: 20.0 for r in house["rooms"]}, 5.0, qv=100.0,
+                     gains={"heating": 2000.0, "electric": 300.0, "solar": 0.0, "people": 140.0},
+                     sources={"woonkamer": ("primary", 0.0)})
+    assert out["walls"] > 0 and out["vent"] > 0 and out["losses"] > out["walls"]
+    assert abs(out["storage"] - (2440.0 - out["losses"])) < 0.5
+    worst, attrs = hf.data_quality({"a": ("primary", 0.0), "b": ("wall model", 0.6)})
+    assert worst == "wall model" and attrs["degraded_zones"] == ["b"]
+
+
+cool = __import__("importlib").import_module("custom_components.mpc_heating.cooling")
+
+
+def test_cooling_hand_modes_notes_and_fans():
+    cfg = dict(cool.COOL_DEFAULTS, climate="climate.hp", _zone_ids=["a", "b"], _summer=False)
+    d = cool.cooling_decision(cfg, now=NOW, Tz=[24.0, 22.0], upper=[24.5, 24.5], dp=12.0, cv_mode="Verwarmen")
+    assert d["hand_heat"] and not d["active"] and d["hvac"] == "heat"
+    d = cool.cooling_decision(cfg, now=NOW, Tz=[24.0, 22.0], upper=[24.5, 24.5], dp=12.0, cv_mode="Uit")
+    assert d["active"] and d["hvac"] == "off" and d["notes"][0][0] == "uit"
+    d = cool.cooling_decision(cfg, now=NOW, Tz=[24.5, 22.0], upper=[24.5, 24.5], dp=12.0, cv_mode="Koelen")
+    assert d["active"] and d["running"] and any(k == "koelenwinter" for k, _ in d["notes"])
+    d = cool.cooling_decision(dict(cfg, _summer=True), now=NOW, Tz=[24.5, 22.0], upper=[24.5, 24.5], dp=19.0,
+                              running=True, on_t=NOW - 3600)
+    assert not d["running"] and any(k == "dewpoint" for k, _ in d["notes"])
+    assert cool.sub_dew_allowed(True, False) == (True, None)          # no fans entity configured
+    assert cool.sub_dew_allowed(True, "off") == (False, False)
+    assert cool.sub_dew_allowed(True, "12.0") == (True, True)
+    assert cool.merge_cooling({"work_mode": "select.wm"}) is not None

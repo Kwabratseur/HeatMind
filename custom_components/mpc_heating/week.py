@@ -95,6 +95,11 @@ def week_spec(cfg, house):
     for u in house.get("uncontrolled", []):
         if u.get("sensor"):
             spec.append((f"{u['name']}|T", u["sensor"], st))
+    srcs = cfg.get("temp_sources") or (cfg.get("extras") or {}).get("temp_sources") or {}
+    for r in house.get("rooms", []):
+        wall = (srcs.get(r["id"]) or srcs.get(r["name"]) or {}).get("wall")
+        if wall:
+            spec.append((f"{r['name']}|box", wall[0], st))
     return [(k, e, m) for k, e, m in spec if e]
 
 
