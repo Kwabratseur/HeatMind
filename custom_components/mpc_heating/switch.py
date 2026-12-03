@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .entity import device_info
 from .const import DOMAIN, ENT_BOILER, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
 from .house import build_house, effective_config
 
@@ -31,6 +32,7 @@ class MPCControlSwitch(RestoreEntity, SwitchEntity):
     def __init__(self, entry: ConfigEntry, entity_id: str, name: str, icon: str) -> None:
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
+        self._attr_device_info = device_info(entry)
         self.entity_id = entity_id
         self._attr_name = name
         self._attr_icon = icon
@@ -61,6 +63,7 @@ class MPCActiveSwitch(RestoreEntity, SwitchEntity):
     def __init__(self, entry: ConfigEntry) -> None:
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_active"
+        self._attr_device_info = device_info(entry)
         self._attr_is_on = False
 
     async def async_added_to_hass(self) -> None:

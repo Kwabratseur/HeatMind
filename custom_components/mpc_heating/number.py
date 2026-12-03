@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .entity import device_info
 from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_NACHT_MIN,
                     ENT_OFFSET, ENT_W_AIR, ENT_W_CALM, ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN, ZONE_PREF_PREFIX,
                     CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K)
@@ -20,6 +21,7 @@ class _MPCNumber(RestoreEntity, NumberEntity):
     def __init__(self, entry, entity_id, name, default, min_v, max_v, step, unit, icon):
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
+        self._attr_device_info = device_info(entry)
         self.entity_id = entity_id
         self._attr_name = name
         self._attr_native_value = default
