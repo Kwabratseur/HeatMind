@@ -24,10 +24,10 @@ _ENT_MAP = {
 }
 
 
-def _num(hass, ent):
+def _num(hass, ent, states=None):
     if not ent:
         return None
-    st = hass.states.get(ent)
+    st = (states.get(ent) if states is not None else hass.states.get(ent))
     if st is None or st.state in ("unavailable", "unknown", ""):
         return None
     try:
@@ -36,7 +36,7 @@ def _num(hass, ent):
         return None
 
 
-def build_snapshot(hass, cfg, data):
+def build_snapshot(hass, cfg, data, states=None):
     plan = (data or {}).get("plan") or {}
     house = build_house(cfg)
     id_of = {r["name"]: r["id"] for r in house.get("rooms", [])}
@@ -49,7 +49,7 @@ def build_snapshot(hass, cfg, data):
     for name, z in zones.items():
         if name in id_of and z.get("sp_now") is not None:
             sp[id_of[name]] = round(float(z["sp_now"]), 2)
-    t_out = _num(hass, cfg.get("t_out"))
+    t_out = _num(hass, cfg.get("t_out"), states)
     T["buiten"] = round(t_out, 1) if t_out is not None else 0.0
     live = (data or {}).get("live") or {}
     hf = live.get("hf") or {}
@@ -61,21 +61,25 @@ def build_snapshot(hass, cfg, data):
         "tijd": time.strftime("%Y-%m-%d %H:%M"),
         "T": T, "sp": sp, "rh": {}, "co2": {}, "rad": {},
         "buiten": T.get("buiten") if T.get("buiten") is not None else 0.0,
-        "prijs": _num(hass, cfg.get("price")) or 0.0,
-        "wp": {"W": _num(hass, cfg.get("hp_power")) or 0.0, "p": _num(hass, cfg.get("hp_power")) or 0.0,
-               "hz": _num(hass, cfg.get("hp_compressor")) or 0.0},
-        "pv": _num(hass, cfg.get("pv")) or 0,
-        "ev": _num(hass, cfg.get("ev_plan")) or 0,
-        "vent": _num(hass, cfg.get("ventilation")) or 0,
-        "zon": {"W": _num(hass, cfg.get("solcast_now")) or 0},
+        "prijs": _num(hass, cfg.get("price"), states) or 0.0,
+        "wp": {"W": _num(hass, cfg.get("hp_power"), states) or 0.0, "p": _num(hass, cfg.get("hp_power"), states) or 0.0,
+               "hz": _num(hass, cfg.get("hp_compressor"), states) or 0.0},
+        "pv": _num(hass, cfg.get("pv"), states) or 0,
+        "ev": _num(hass, cfg.get("ev_plan"), states) or 0,
+        "vent": _num(hass, cfg.get("ventilation"), states) or 0,
+        "zon": {"W": _num(hass, cfg.get("solcast_now"), states) or 0},
         "hf": live.get("hf") or {},
         "delta_t": None,
         "model_x": None,
     }
 
 
-def render_house_page(hass, entry, data):
-    """Volledige gegenereerde huis-pagina (HTML) vanuit de config entry + live data."""
+def render_house_page(hass, entry, data, states=None):
+    """Volledige gegenereerde huis-pagina (HTML) vanuit de config entry + live data.
+
+    ``states`` is optioneel een StatesView (snapshot vanaf de event loop) voor als deze
+    functie in een executor-thread draait."""
+
     cfg = dict(entry.data)
     cfg.update(entry.options or {})
     huis = to_house_yaml(cfg)
@@ -86,7 +90,7 @@ def render_house_page(hass, entry, data):
     for ent_key, cfg_key in _ENT_MAP.items():
         if cfg.get(cfg_key):
             inst[ent_key] = cfg[cfg_key]
-    snap = build_snapshot(hass, cfg, data)
+    snap = build_snapshot(hass, cfg, data, states)
     hrv2.SLOTS.clear()
     hrv2.ZONES.clear()
     svg = hrv2.doorsnede(huis, inst, snap)
