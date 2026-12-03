@@ -721,6 +721,28 @@ class ShadowEngine:
         await self.async_save_if_dirty()
         return {"appliances": len(cands), "checked": len(res), "proposals": len(prop)}
 
+    async def async_compute_cycles(self, force=False):
+        """Compressor cycles per day over the last week (cycles.py), at most every 6 h."""
+        from . import cycles as cyc_mod
+        cfg = effective_config(self.entry)
+        ent = cfg.get("hp_compressor")
+        now = time.time()
+        if not ent or (not force and now - float((self._act.get("cycles") or {}).get("t") or 0) < 6 * 3600):
+            return None
+        rows = await hist.async_fetch_rows(self.hass, [ent], now - 8 * 86400, now)
+        st = self.hass.states.get(ent)
+        unit = st.attributes.get("unit_of_measurement") if st is not None else None
+        vals = []
+        for t, v, _a in rows.get(ent) or []:
+            try:
+                vals.append((t, float(v)))
+            except (TypeError, ValueError):
+                vals.append((t, None))
+        self._act["cycles"] = await self.hass.async_add_executor_job(
+            cyc_mod.compute, vals, unit, self._act.get("mode_days") or {}, now)
+        self._dirty = True
+        return self._act["cycles"]
+
     async def appliance_command(self, data):
         """mpc_corr event: scan / accept / reject / reset."""
         cmd = (data or {}).get("cmd")
@@ -785,10 +807,16 @@ class ShadowEngine:
             out = plan_mod.run_shadow_plan(self.house, self.floor_envelope, self.calibration,
                                            temps, sps, t_out, t_out + 5.0, price=price,
                                            horizon_h=PLAN_H, est=self._est, p=self._p,
-                                           plant=self._plant, inp=inp, grid=grid, sup_base=sup_base)
+                                           plant=self._plant, inp=inp, grid=grid, sup_base=sup_base,
+                                           d_slow=self._persistent_disturbance(names),
+                                           init=self._shift_decisions(),
+                                           supply_control=bool(cfg.get("supply_setpoint")))
             self._est, self._p, self._plant = out["est"], out["p"], out["plant"]
+            dec = (out.get("plan") or {}).get("decisions")
+            self._prev_dec = (dec, time.time()) if dec else None
             self._apply_learning(out, inp, grid, price, cfg)
             summary = plan_mod.plan_summary(out, names, grid=grid)
+            summary["gate_veto"] = self._gate_veto(out, temps, cfg, inp)
             inp_p = (inp or {}).get("price")
             inp_t = (inp or {}).get("T_o")
             inp_s = getattr(self, "_pv_raw", None)
@@ -873,6 +901,62 @@ class ShadowEngine:
         return {"loaded": True, "days": round((wk["grid"][-1] - wk["grid"][0]) / 86400, 1),
                 "age_min": round((time.time() - self._week_t) / 60), "rows": rows,
                 "heat_source": fitdata_mod.heat_source(cfg, wk)}
+
+    def _persistent_disturbance(self, names, now=None):
+        """80 % of the mean Kalman disturbance per room over the last 24 h (W), limited to +-400 W
+        (AppDaemon persistent_disturbance); zeros with fewer than 48 quarter samples."""
+        mc = plan_mod.mc
+        now = time.time() if now is None else float(now)
+        ring = self._act.get("past_ring") or {}
+        out = np.zeros(mc.NZ)
+        enough = False
+        for i, nm in enumerate(names[:mc.NZ]):
+            pts = [v for t, v in (ring.get(f"{nm}|d") or []) if now - 86400 <= t <= now and v is not None]
+            if len(pts) >= 48:
+                out[i] = float(np.clip(0.8 * np.mean(pts), -400.0, 400.0))
+                enough = True
+        return out if enough else None
+
+    def _shift_decisions(self, now=None):
+        """Warm start: the previous plan's 2 h block decisions; on a 2 h boundary they move one block
+        (AppDaemon shift_decisions). Dropped when older than an hour (a restart, a long gap)."""
+        prev = getattr(self, "_prev_dec", None)
+        now = time.time() if now is None else float(now)
+        if not prev or now - prev[1] > 3600:
+            return None
+        dec = prev[0]
+        if int(now // DT_S * DT_S) % (2 * 3600) == 0:
+            return {k: (list(v) if k == "zoff" else list(v[1:]) + list(v[-1:])) for k, v in dec.items()}
+        return {k: list(v) for k, v in dec.items()}
+
+    def _gate_veto(self, out, temps, cfg, inp):
+        """Reason to keep the heat pump off although the plan asks for heat, or None (AppDaemon
+        gate_veto): the house already warmer than wanted, a room clearly too warm (unless another
+        is really cold), or strong sun on the windows the coming hour."""
+        mc = plan_mod.mc
+        ctx = out.get("ctx") or {}
+        if ctx.get("warm") is None or ctx.get("lower") is None:
+            return None
+        nc = mc.NC
+        T = np.array([np.nan if t is None else float(t) for t in list(temps)[:nc]], float)
+        warm = np.asarray(ctx["warm"][0], float)[:nc]
+        lower = np.asarray(ctx["lower"][0], float)[:nc]
+        pref = np.asarray(ctx["pref"][0], float)[:nc]
+        ok = np.isfinite(T)
+        if not ok.any():
+            return None
+        names = [z["name"] for z in self.house.get("zones", [])][:nc]
+        dev = float(np.mean((T - pref)[ok]))
+        cold = bool(np.any((lower - T)[ok] > float(cfg.get("gate_cold_k", 0.5))))
+        hot = [names[z] for z in range(nc) if ok[z] and T[z] >= warm[z] + float(cfg.get("gate_hot_k", 0.5))]
+        if dev >= float(cfg.get("gate_warm_k", 0.5)):
+            return f"huis al {dev:+.1f} K boven de voorkeur"
+        if hot and not cold:
+            return f"te warm in {', '.join(hot)}"
+        sun = float(np.mean(np.asarray((inp or {}).get("S", [0.0]), float)[:4]))
+        if sun >= float(cfg.get("gate_sun_w", 1500.0)) and dev >= -0.8 and not cold:
+            return f"zon op de ramen ({sun:.0f} W verwacht het komende uur)"
+        return None
 
     def _mpc_active(self):
         """True while the integration writes to the heating (marker switch on, no fallback)."""

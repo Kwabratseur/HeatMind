@@ -138,6 +138,14 @@ class MPCCoordinator(DataUpdateCoordinator):
             self.engine.append_ring(extra=extra)
         except Exception as err:
             _LOGGER.debug("append_ring mislukt: %r", err)
+        from . import cycles as _cyc
+        _cyc.count_mode(self.engine._act.setdefault("mode_days", {}), bool((data.get("wrote") or {}).get("wrote")),
+                        time.time())
+        data["cycles"] = self.engine._act.get("cycles")
+        try:
+            self.hass.async_create_background_task(self.engine.async_compute_cycles(), "mpc_heating cycles")
+        except Exception:
+            pass
         # 8-day dataset + ring backfill: background, after the plan was written (never delays control)
         try:
             self.hass.async_create_background_task(self.engine.async_refresh_week(), "mpc_heating week dataset")
