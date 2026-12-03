@@ -638,6 +638,15 @@ class ShadowEngine:
                 self._track, getattr(self, "_learn_info", None), self._learn_auto_cfg(),
                 self._mpc_active(), self._plant,
                 ((getattr(self, "_prev_model", None) or {}).get("fit") or {}).get("time"))
+            try:   # learned solar gain factor per room (share of the window-sun input, model order)
+                g = self._p.get("g") if self._p is not None else None
+                ratio = float((self._plant or {}).get("sol_ratio", 1.0))
+                summary["learning"]["solar_g"] = None if g is None else {
+                    "rooms": [r["name"] for r in self.house.get("rooms", [])],
+                    "g": [round(float(v), 4) for v in g], "sol_ratio": round(ratio, 3),
+                    "sol_ratio_h": (self._plant or {}).get("sol_ratio_h")}
+            except Exception:
+                pass
             summary["master_learn"] = {
                 "margin": learn_mod.master_margin(self._track.get("master_gate"), float(cfg.get("master_offset", 0.8))),
                 "sweep": getattr(self, "_learn_master", None)}
@@ -1122,7 +1131,8 @@ class ShadowEngine:
             extra = health_mod.extra_checks(
                 cfg, get_state, track=self._track, week=self._week, ring=self._act.get("past_ring"),
                 summary=summary, outlook=self._act.get("outlook"), cycle_s=self._act.get("cycle_s"),
-                zones=self.house.get("zones", []), uncontrolled=self.house.get("uncontrolled", []))
+                zones=self.house.get("zones", []), uncontrolled=self.house.get("uncontrolled", []),
+                wrote=getattr(self, "_last_wrote", None), events=self._act.get("events"), act=self._act)
             # AppDaemon names: the extra checks replace a same-id basic check ('prediction' -> 'tracking')
             rep["checks"] = [c for c in rep.get("checks") or []
                              if c.get("id") not in {e["id"] for e in extra} and c.get("id") != "prediction"] + extra
@@ -1428,6 +1438,17 @@ class ShadowEngine:
             out["boiler"] = {"sp": sp, "reason": why, "allowed": allowed, "current": cur,
                              "tank": tank, "comfort_until": until, "drop": drop,
                              "plan": [{"t": int(t), "sp": s, "rank": r} for t, s, r in plan[:8]]}
+            # setpoint per step (hourly plan, then held) and the expected tank temperature
+            try:
+                sp_steps = np.full(len(grid), float(sp if sp is not None else (cur or bcfg2["min"])))
+                for t, s_, _r in plan:
+                    sp_steps[grid >= t] = s_
+                out["boiler"]["sp_series"] = [round(float(v), 1) for v in sp_steps]
+                prof = dhw_mod.tank_profile(self._week)
+                out["boiler"]["tank_pred"] = dhw_mod.tank_forecast(grid, tank, sp_steps, prof)
+                out["boiler"]["tank_model"] = {k: prof[k] for k in ("rise", "hyst", "n")}
+            except Exception:
+                pass
 
         evcfg = ex.get("ev") or {}
         ev_ent = evcfg.get("plan") or evcfg.get("entity")
@@ -1589,7 +1610,8 @@ class ShadowEngine:
         gate = tr.get("master_gate") or {}
         tr.setdefault("learn_hist", []).append({
             "t": t0, "x50": gate.get("x50"), "x90": gate.get("x90"),
-            "th": [round(float(v), 2) if v is not None else None for v in (self._plant.get("th_offset") or [])]})
+            "th": [round(float(v), 2) if v is not None else None for v in (self._plant.get("th_offset") or [])],
+            "g": [round(float(v), 4) for v in (self._p.get("g") if self._p is not None else [])]})
         del tr["learn_hist"][:-60]
         r3 = lambda v: round(v, 3) if v is not None and np.isfinite(v) else None
         tr["fit_last"] = {"time": stamp, "epoch": t0, "reason": res.get("reason"), "accepted": res["accepted"],

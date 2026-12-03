@@ -105,3 +105,66 @@ def boiler_write(plan, cfg, *, now, last_write=0.0, comfort_until_ts=0.0, cur=No
     else:
         why = price_why
     return sp, why, True
+
+
+def tank_profile(week):
+    """Learned boiler behaviour from the 8-day dataset: per hour of the day the mean temperature drop
+    per 15 min while not loading (tap water + standing loss), the rise per 15 min while loading, and
+    the hysteresis (setpoint minus tank temperature at which the heat pump starts loading)."""
+    import time as _t
+    out = {"drop": [0.15] * 24, "rise": 2.5, "hyst": 5.0, "n": 0}
+    if not week or "tank" not in week:
+        return out
+    g = np.asarray(week["grid"], float)
+    T = np.asarray(week["tank"], float)
+    frac = np.asarray(week.get("dhw_frac", week.get("dhw", np.zeros(len(g)))), float)
+    frac = np.nan_to_num(frac)
+    d = np.diff(T)
+    ok = np.isfinite(d)
+    idle = ok & (frac[1:] < 0.1) & (frac[:-1] < 0.1)
+    load = ok & (frac[1:] > 0.5)
+    hrs = np.array([_t.localtime(float(t)).tm_hour for t in g[1:]])
+    drop = []
+    for h in range(24):
+        m = idle & (hrs == h)
+        drop.append(round(float(max(0.0, -np.mean(d[m]))), 3) if m.sum() >= 4 else None)
+    known = [v for v in drop if v is not None]
+    base = float(np.median(known)) if known else 0.15
+    out["drop"] = [v if v is not None else base for v in drop]
+    if load.sum() >= 3:
+        r = d[load]
+        r = r[r > 0]
+        if len(r):
+            out["rise"] = round(float(np.median(r)), 2)
+    sp = week.get("tank_sp")
+    if sp is not None:
+        starts = np.where((frac[1:] > 0.5) & (frac[:-1] < 0.1))[0]
+        gaps = [float(sp[i] - T[i]) for i in starts if np.isfinite(sp[i]) and np.isfinite(T[i])]
+        gaps = [v for v in gaps if 0.0 < v < 20.0]
+        if gaps:
+            out["hyst"] = round(float(np.median(gaps)), 1)
+    out["n"] = int(idle.sum())
+    return out
+
+
+def tank_forecast(grid, tank_now, sp_series, prof):
+    """Expected boiler temperature per step: it cools by the learned drop for that hour, and the heat
+    pump reloads it to the setpoint (at the learned rise) once it falls ``hyst`` below the setpoint."""
+    import time as _t
+    if tank_now is None or not np.isfinite(tank_now):
+        return None
+    T = float(tank_now)
+    loading = False
+    out = []
+    for k, t in enumerate(grid):
+        sp = float(sp_series[min(k, len(sp_series) - 1)])
+        if not loading and T < sp - prof["hyst"]:
+            loading = True
+        if loading:
+            T = min(sp, T + prof["rise"])
+            if T >= sp - 1e-6:
+                loading = False
+        else:
+            T -= prof["drop"][_t.localtime(float(t)).tm_hour]
+        out.append(round(T, 1))
+    return out

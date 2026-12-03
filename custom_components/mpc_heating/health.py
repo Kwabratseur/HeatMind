@@ -305,7 +305,7 @@ def report(cfg, zones, uncontrolled=(), get_state=None, week=None, track=None):
 
 
 def extra_checks(cfg, get_state, track=None, week=None, ring=None, summary=None, outlook=None,
-                 cycle_s=None, zones=(), uncontrolled=(), now=None):
+                 cycle_s=None, zones=(), uncontrolled=(), now=None, wrote=None, events=None, act=None):
     """Checks ported from AppDaemon mpc_health.checks() that the integration has the data for.
 
     Args:
@@ -475,6 +475,66 @@ def extra_checks(cfg, get_state, track=None, week=None, ring=None, summary=None,
         elif get_state(bl["entity"], attribute="current_position") is None:
             _chk(out, "blind", "info", "Zonwering meldt geen positie",
                  f"{bl['entity']} heeft geen current_position: MPC kan de stand niet volgen.")
+    # actuator writes of the last cycle: did every entity accept its value?
+    if wrote:
+        errs = wrote.get("errors") or {}
+        bad = list(errs)
+        if wrote.get("supply") is not None and wrote.get("supply_writable") is False:
+            bad.append("supply")
+        if bad:
+            _chk(out, "writes", "warn", "Niet alle stuurentiteiten namen de waarde aan",
+                 ", ".join(sorted(set(bad))) + (f": {next(iter(errs.values()))[:160]}" if errs else
+                                                ": aanvoer-setpoint is unavailable"),
+                 "Controleer of de entiteit beschikbaar is (Tuya/tado offline?) en schrijfbaar.")
+        elif wrote.get("wrote"):
+            _chk(out, "writes", "ok", "Alle stuurentiteiten namen de waarde aan", "")
+        elif wrote.get("reason"):
+            _chk(out, "writes", "info", "MPC schrijft nu niet", str(wrote.get("reason")))
+    # the 8-day history (week dataset) and recorder retention
+    if not week or "grid" not in week:
+        _chk(out, "week", "info", "Weekhistorie nog niet geladen",
+             "Wordt na de eerste cyclus op de achtergrond uit de recorder gehaald (vooruitblik, fit, backfill).")
+    else:
+        to = week.get("T_o")
+        if to is not None and _np.isfinite(to).any():
+            first = float(week["grid"][int(_np.argmax(_np.isfinite(to)))])
+            days = (float(week["grid"][-1]) - first) / 86400
+            if days < 6.5:
+                _chk(out, "recorder", "warn", f"Recorder bewaart maar {days:.1f} dagen historie",
+                     "De fit en de vooruitblik gebruiken 8 dagen.",
+                     "Zet recorder: purge_keep_days op 10 of meer.")
+    # learning (session / auto-learning)
+    L = track.get("learn")
+    la = track.get("learn_auto") or {}
+    if L:
+        _chk(out, "learning", "info", f"Leermodus actief tot {_time.strftime('%a %H:%M', _time.localtime(L.get('until', now)))}",
+             f"{L.get('steps', 0)} kwartieren gevarieerd, € {float(L.get('cost_eur') or 0):.2f}")
+    elif la.get("day") == int(now // 86400) and la.get("steps"):
+        _chk(out, "learning", "ok", "Autoleermodus leert mee",
+             f"vandaag {la.get('steps')} kwartieren, € {float(la.get('cost_eur') or 0):.2f}, "
+             f"{la.get('dropped', 0)} overgeslagen om comfort")
+    # manual changes / fallback in the last 24 h
+    ev24 = [e for e in (events or []) if now - float(e.get("t", 0)) < 86400]
+    manual = [e for e in ev24 if "handmatige wijziging" in str(e.get("text", "")).lower()]
+    fb = [e for e in ev24 if "terugval" in str(e.get("text", "")).lower()]
+    if len(manual) >= 6:
+        _chk(out, "overrides", "warn", f"{len(manual)} handmatige wijzigingen in 24 u",
+             "Vaak bijsturen betekent dat de voorkeur of het profiel niet past.",
+             "Stel de voorkeur per ruimte in (Doelen) in plaats van de thermostaat bij te draaien.")
+    elif manual:
+        _chk(out, "overrides", "info", f"{len(manual)} handmatige wijziging(en) in 24 u", "")
+    if fb or int(track.get("bad_cycles") or 0):
+        _chk(out, "fallback", "warn", "Terugval actief of geweest in 24 u",
+             f"{len(fb)} melding(en); slechte cycli nu: {int(track.get('bad_cycles') or 0)}",
+             "De voorspelling week te ver af; de thermostaten kregen hun gewone setpoint.")
+    # master thermostat write quota
+    mw = (act or {}).get("master_writes") or {}
+    if cfg.get("master") and mw.get("n") is not None:
+        quota = int(cfg.get("master_max_writes", 30))
+        n = int(mw.get("n") or 0)
+        _chk(out, "master_writes", "warn" if n >= quota else "ok",
+             f"Master thermostaat: {n} van {quota} schrijfacties vandaag",
+             "" if n < quota else "Quotum op: de master blijft staan tot morgen.")
     # 7-day outlook coverage
     if outlook and outlook.get("T_o"):
         nfc = (outlook.get("T_o") or {}).get("no_forecast_h") or 0

@@ -193,7 +193,13 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     if extras.get("blinds"):
         future["blind"] = _arr([extras["blinds"].get("position")], n_future)
     if extras.get("boiler"):
-        future["dhw_sp"] = _arr([extras["boiler"].get("sp")], n_future)
+        b = extras["boiler"]
+        if b.get("sp_series"):
+            future["dhw_sp"] = (list(b["sp_series"]) + [b["sp_series"][-1]] * n_future)[:n_future]
+        else:
+            future["dhw_sp"] = _arr([b.get("sp")], n_future)
+        if b.get("tank_pred"):
+            future["tank"] = (list(b["tank_pred"]) + [None] * n_future)[:n_future]
 
     overrides = [{"zone": k, "value": v.get("value"), "until": int(v.get("until") or 0)}
                  for k, v in (plan.get("overrides") or {}).items()]
