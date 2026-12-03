@@ -111,6 +111,24 @@ def plan_summary(out, zone_names, grid=None):
                "kwh": terms.get("kwh"), "cost": terms.get("energie"), "zones": zones,
                "sup_now": None if sup is None or len(sup) == 0 else round(float(sup[0]), 1),
                "need_w": need_w}
+    # KPI chips (AppDaemon mpc.json 'kpi'): plan vs the baseline simulation of the optimiser
+    bt = plan.get("base_terms") or {}
+    base_res = plan.get("base_res")
+    hours = out["n"] / STEPS_PER_H
+    kpi = {"cost_plan": terms.get("energie"), "cost_base": bt.get("energie"),
+           "kwh_plan": terms.get("kwh"), "kwh_base": bt.get("kwh"),
+           "starts_plan_day": None if terms.get("starts") is None else round(terms["starts"] * 24.0 / hours, 1),
+           "starts_base_day": None if bt.get("starts") is None else round(bt["starts"] * 24.0 / hours, 1),
+           "terminal": None if plan.get("terminal") is None else round(float(plan["terminal"]), 2)}
+    sp_ref = (out.get("ctx") or {}).get("pref")
+    if sp_ref is not None and res.get("T") is not None:
+        try:
+            kpi["under_kh_plan"] = round(mc.under_kh(res, np.asarray(sp_ref)), 1)
+            if base_res is not None:
+                kpi["under_kh_base"] = round(mc.under_kh(base_res, np.asarray(sp_ref)), 1)
+        except Exception:
+            pass
+    summary["kpi"] = {k: (round(float(v), 2) if isinstance(v, float) else v) for k, v in kpi.items()}
     if grid is not None:
         n = out["n"]
         series = {"t0": float(grid[0]), "step_s": float(mc.DT),
@@ -123,5 +141,26 @@ def plan_summary(out, zone_names, grid=None):
         P = res.get("P")
         if P is not None and len(P) >= n:
             series["P"] = [round(float(v), 0) for v in P[:n]]
+        Tw = res.get("Tw")
+        if Tw is not None and len(Tw) >= n:
+            series["Tw"] = [round(float(v), 1) for v in Tw[:n]]
+        Q = res.get("Q")
+        if Q is not None and len(Q) >= n:
+            series["heating"] = [bool(q > 1) for q in np.asarray(Q)[:n].sum(axis=1)]
+        if base_res is not None:
+            bT = base_res.get("T")
+            if bT is not None and len(bT) > n:
+                series["T_base"] = [[round(float(bT[k][i]), 2) for k in range(n)] for i in range(len(bT[0]))]
+            if base_res.get("P") is not None and len(base_res["P"]) >= n:
+                series["P_base"] = [round(float(v), 0) for v in base_res["P"][:n]]
+        ctx = out.get("ctx") or {}
+        for key in ("lower", "upper"):
+            a = ctx.get(key)
+            if a is not None and len(a) >= n:
+                series[key] = [[round(float(a[k][i]), 1) for k in range(n)] for i in range(np.asarray(a).shape[1])]
+        if ctx.get("price_eff") is not None and len(ctx["price_eff"]) >= n:
+            series["price_eff"] = [round(float(v), 3) for v in ctx["price_eff"][:n]]
+        if plan.get("base") is not None and isinstance(plan["base"], dict) and plan["base"].get("sup") is not None:
+            series["sup_base"] = [round(float(v), 1) for v in np.asarray(plan["base"]["sup"])[:n]]
         summary["series"] = series
     return summary

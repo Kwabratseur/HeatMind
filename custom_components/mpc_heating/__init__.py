@@ -63,7 +63,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     async def _fit_now(call: ServiceCall) -> None:
         for coordinator in hass.data.get(DOMAIN, {}).values():
-            result = await coordinator.engine.run_fit()
+            result = await coordinator.engine.run_fit(reason="handmatig")
             coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
 
     async def _outlook_now(call: ServiceCall) -> None:
@@ -255,7 +255,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 eng._dirty = True
                 await eng.async_save_if_dirty()
             else:
-                result = await eng.run_fit()
+                result = await eng.run_fit(reason="dashboard")
                 coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
             await coordinator.async_request_refresh()
 

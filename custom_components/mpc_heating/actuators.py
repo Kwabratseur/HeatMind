@@ -208,6 +208,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
         sp = control.master_setpoint(gate, master_temp, house_avg,
                                      offset=float(cfg.get("master_offset", 0.8)))
         if sp is not None:
+            out["master_sp"] = sp
             if act is not None:
                 allowed, why = control.master_write_decision(
                     time.time(), act.setdefault("master_writes", {}),

@@ -32,11 +32,14 @@ from . import price as price_mod
 from . import trust as trust_mod
 from .const import DOMAIN
 from .house import StatesView, build_house, effective_config
+from . import ring as ring_mod
+from . import week as week_mod
 
 _LOGGER = logging.getLogger(__name__)
 
 
 ACT_SCHEMA = 2
+WEEK_REFRESH_S = 6 * 3600
 
 
 def migrate_act(act):
@@ -94,6 +97,9 @@ class ShadowEngine:
         self._track = {"rmse_1h": [], "rmse_1h_n": 0, "holds": {}, "probes": {}, "fitted": False}
         self._weather_fc = {}          # weather.* entity -> (ts, hourly forecast list); HA 2026+ heeft geen 'forecast' attribuut meer
         self._states = None            # StatesView snapshot (event loop); executor-thread mag niet lezen op hass.states
+        self._cycle_ring = {}
+        self._week = None              # 8-day measured dataset (week.py), in memory, refreshed every WEEK_REFRESH_S
+        self._week_t = 0.0
         self._dirty = False  # set from the executor thread; saved on the event loop (see coordinator)
         # persisted actuator state for the extras (fan/blinds/cooling/DHW): overrides, hysteresis,
         # season bookkeeping, comfort floor, write throttles; plus zone/master overrides, the
@@ -185,8 +191,16 @@ class ShadowEngine:
         ent = cfg.get(CONF_PRICE) or cfg.get(CONF_PRICE_FALLBACK)
         if ent:
             src["price"] = (ent, None)
+        if cfg.get("supply_setpoint"):
+            src["sup"] = (cfg["supply_setpoint"], None)          # 'ingesteld' (readback)
         if cfg.get(CONF_HP_OUTLET):
-            src["sup"] = (cfg[CONF_HP_OUTLET], None)
+            src["outlet"] = (cfg[CONF_HP_OUTLET], None)          # gemeten aanvoer; vult 'sup' als het setpoint ontbreekt
+        if cfg.get("hp_capacity_kw"):
+            src["Qhp"] = (cfg["hp_capacity_kw"], None)
+        if cfg.get("dhw"):
+            src["dhw"] = (cfg["dhw"], None)
+        if cfg.get("ventilation"):
+            src["Qv"] = (cfg["ventilation"], None)
         if cfg.get(CONF_BATTERY_SOC):
             src["bat_soc"] = (cfg[CONF_BATTERY_SOC], None)
         ex = cfg.get("extras") or {}
@@ -196,9 +210,16 @@ class ShadowEngine:
         bl = (ex.get("blinds") or {}).get("entity")
         if bl:
             src["blind"] = (bl, "current_position")
-        tank = ((ex.get("boiler") or cfg.get("boiler") or {}).get("tank"))
-        if tank:
-            src["tank"] = (tank, None)
+        boiler = ex.get("boiler") or cfg.get("boiler") or {}
+        if boiler.get("tank"):
+            src["tank"] = (boiler["tank"], None)
+        if boiler.get("entity"):
+            src["tank_sp"] = (boiler["entity"], None)
+        ev = ex.get("ev") or {}
+        if ev.get("entity") or ev.get("plan"):
+            src["ev"] = (ev.get("entity") or ev.get("plan"), None)
+        if ev.get("soc"):
+            src["ev_soc"] = (ev["soc"], None)
         if cfg.get("master"):
             src["master"] = (cfg["master"], "temperature")
         co2 = ((ex.get("fan") or {}).get("co2")) or ((ex.get("fan") or {}).get("co2_guard") or [None])[0]
@@ -215,68 +236,69 @@ class ShadowEngine:
                 src[f"{nm}|T"] = (room["sensor"], None)
         return src
 
-    def append_ring(self, now=None):
-        """Huidige sample aan de 48 u 'past'-ring hangen (persisted; mpc.json 'past' + zone-historie)."""
+    def append_ring(self, now=None, extra=None):
+        """Huidige sample aan de 48 u 'past'-ring hangen (persisted; mpc.json 'past' + zone-historie).
+
+        ``extra`` adds derived values of this cycle (plan, base, applied, ...) at the same t.
+        """
         now = time.time() if now is None else float(now)
         t = int(now)
         ring = self._act.setdefault("past_ring", {})
+        vals = {}
         for key, (ent, attr) in self._ring_sources().items():
             st = self._st(ent)
             v = None
             if st is not None and st.state not in ("unknown", "unavailable"):
-                v = _numv(st.attributes.get(attr)) if attr else _num(st)
-            pts = ring.setdefault(key, [])
-            if pts and pts[-1][0] == t:
-                pts[-1][1] = v
-            else:
-                pts.append([t, v])
-            if len(pts) > 200:
-                del pts[:len(pts) - 200]
+                if key == "dhw":
+                    v = 1.0 if st.state == "on" else (0.0 if st.state == "off" else _num(st))
+                elif key == "fan" and st.state == "off":
+                    v = 0.0
+                else:
+                    v = _numv(st.attributes.get(attr)) if attr else _num(st)
+            vals[key] = v
+        if vals.get("sup") is None and vals.get("outlet") is not None:
+            vals["sup"] = vals["outlet"]
+        q, pw = vals.pop("Qhp", None), vals.get("P")
+        if q is not None and pw is not None and pw > 150:
+            c = q * 1000.0 / pw
+            vals["cop"] = round(c, 2) if 0.8 < c < 9 else None
+        for key, v in {**vals, **(extra or {})}.items():
+            ring_mod.append(ring, key, t, v, now=now)
         self._dirty = True
 
-    async def _rebuild_ring(self):
-        """Herbouw de 48 u 'past'-ring uit de recorder-geschiedenis (na een restart): per kwartier."""
+    async def async_refresh_week(self, force=False):
+        """(Re)build the 8-day measured dataset from the recorder, at most every WEEK_REFRESH_S.
+
+        Never raises: without a dataset the outlook falls back to constant profiles. After a
+        successful build the 48 h past ring is backfilled where it has gaps (restart, fresh install).
+        """
+        now = time.time()
+        if not force and self._week is not None and now - self._week_t < WEEK_REFRESH_S:
+            return False
+        cfg = effective_config(self.entry)
+        spec = week_mod.week_spec(cfg, self.house)
+        ents = sorted({e for _k, e, _m in spec})
+        if not ents:
+            return False
         try:
-            from datetime import datetime, timezone
-            from homeassistant.components.recorder.history import get_significant_states
-            src = self._ring_sources()
-            ents = sorted({e for e, _a in src.values()})
-            if not ents:
-                return
-            now = time.time()
-            t0 = now - 48 * 3600
-            start = datetime.fromtimestamp(t0, timezone.utc)
-            # entity_ids als keyword: in HA 2026+ keyword-only na end_time (positioneel landt
-            # de lijst in 'filters' en faalt de hele call in de except hieronder)
-            try:
-                res = await self.hass.async_add_executor_job(
-                    get_significant_states, self.hass, start, None, entity_ids=ents, no_attributes=False)
-            except TypeError:
-                res = await self.hass.async_add_executor_job(
-                    get_significant_states, self.hass, start, None, entity_ids=ents)
-            ring = {}
-            for key, (ent, attr) in src.items():
-                states = sorted(res.get(ent) or [], key=lambda s: s.last_updated)
-                pts, si, cur = [], 0, None
-                t = t0
-                while t <= now:
-                    t_dt = datetime.fromtimestamp(t, timezone.utc)
-                    while si < len(states) and states[si].last_updated <= t_dt:
-                        st = states[si]
-                        si += 1
-                        if st.state not in ("unknown", "unavailable"):
-                            cur = _numv(st.attributes.get(attr)) if attr else _num(st)
-                    pts.append([int(t), cur])
-                    t += 900
-                ring[key] = pts
-            if ring and any(any(v is not None for _t, v in pts) for pts in ring.values()):
-                self._act["past_ring"] = ring
-                self._dirty = True
-                _LOGGER.info("mpc_heating: past_ring gerebuild uit recorder (%d keys)", len(ring))
-            else:
-                _LOGGER.warning("mpc_heating: past_ring rebuild leeg (recorder nog niet ready?) — retry volgt per cyclus")
+            rows = await hist.async_fetch_rows(self.hass, ents, now - 8 * 86400, now)
+            self._week = await self.hass.async_add_executor_job(
+                week_mod.build_week, rows, cfg, self.house, now, 8)
+            self._week_t = now
         except Exception as err:
-            _LOGGER.warning("mpc_heating: past_ring rebuild gefaald (retry volgt per cyclus): %r", err)
+            _LOGGER.warning("mpc_heating: weekdataset ophalen mislukt (retry bij volgende cyclus): %r", err)
+            self._week_t = now - WEEK_REFRESH_S + 900       # retry in 15 min, not every cycle
+            return False
+        ring = self._act.setdefault("past_ring", {})
+        added = ring_mod.merge_backfill(ring, week_mod.backfill_series(self._week, now), now)
+        if added:
+            self._dirty = True
+            self.event(f"historie aangevuld uit de recorder ({added} punten)", now)
+        return True
+
+    async def _rebuild_ring(self):
+        """Na een restart / lege ring: historie uit het weekdataset (recorder) aanvullen."""
+        await self.async_refresh_week(force=True)
 
     async def _save(self, extra=None):
         from .core import mpc_core as mc
@@ -480,12 +502,100 @@ class ShadowEngine:
                                "ctx": out.get("ctx"), "terms": (out["plan"].get("terms") or {}),
                                "profile": self._state("select.mpc_heating_profiel") or cfg.get("profile", "Balans")}
             summary["extras"] = self._extras(cfg, inp, grid, temps, sps)
+            self._cycle_ring = self._cycle_ring_values(out, summary, names, sps, sup_base, inp)
+            self._future_series(summary, inp, grid, sup_base)
             summary["health"] = self._health(cfg)
+            summary["model"] = self._model_block()
             self._maybe_outlook(cfg, summary)
             self._dirty = True
             return summary
         except Exception as err:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
+
+    def _future_series(self, summary, inp, grid, sup_base):
+        """Extra per-step plan series for mpc.json 'future' (COP, ventilation, EV plan, supply base)."""
+        mc = plan_mod.mc
+        ser = summary.get("series")
+        if not ser or grid is None:
+            return
+        n = len(grid)
+        try:
+            if ser.get("Tw") and inp is not None and inp.get("T_o") is not None:
+                c = mc.cop(self._plant, np.asarray(ser["Tw"], float), np.asarray(inp["T_o"][:n], float))
+                ser["cop"] = [round(float(v), 2) for v in c]
+        except Exception:
+            pass
+        if inp is not None and inp.get("Qv") is not None:
+            ser["Qv"] = [round(float(v), 1) for v in np.asarray(inp["Qv"])[:n]]
+        if sup_base is not None:
+            ser["sup_base"] = [round(float(v), 1) for v in np.asarray(sup_base)[:n]]
+        ev = (summary.get("extras") or {}).get("ev") or {}
+        pts = [(float(p["t"]), float(p["w"])) for p in ev.get("plan") or [] if p.get("w") is not None]
+        if pts:
+            ts = np.array([t for t, _ in pts])
+            idx = np.clip(np.searchsorted(ts, grid, side="right") - 1, 0, len(pts) - 1)
+            ser["ev_plan"] = [round(pts[i][1] if grid[k] < ts[-1] + 3600 else 0.0, 0)
+                              for k, i in enumerate(idx)]
+
+    def _model_block(self):
+        """mpc.json 'model' block (AppDaemon write_json): fit time/reason/last attempt, validation
+        errors per zone, plant parameters and the model's heat-loss coefficient."""
+        mc = plan_mod.mc
+        fit = self.last_fit or {}
+        sc = fit.get("score") or (self._track.get("fit_val") or {})
+        info = {}
+        try:
+            if self._p is not None:
+                info["h_model"] = round(float(mc.model_h(self._p)), 1)
+                href = self.cfg.get("h_reference")
+                if href:
+                    info["h_target"] = float(href)
+        except Exception:
+            pass
+        plant = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in (self._plant or {}).items()
+                 if isinstance(v, (int, float, str, list, tuple))}
+        return {"fit_time": fit.get("time"), "reason": fit.get("reason") or "fit",
+                "last_attempt": {k: v for k, v in (self._track.get("fit_last") or {}).items()},
+                "val_rmse_6h": sc.get("rmse_6h"), "train_rmse_6h": None,
+                "mismatch": 0, "refits": (self._track.get("refits") or [])[-5:],
+                "plant_info": info or None, "plant": plant}
+
+    def _cycle_ring_values(self, out, summary, names, sps, sup_base, inp):
+        """Derived values of this cycle for the past ring (plan, base, model disturbance, COP)."""
+        mc = plan_mod.mc
+        vals = {}
+        zones = summary.get("zones") or {}
+        for i, z in enumerate(self.house.get("zones", [])):
+            nm = z["name"]
+            vals[f"{nm}|sp_plan"] = (zones.get(nm) or {}).get("sp_now")
+            vals[f"{nm}|sp_base"] = None if i >= len(sps) or sps[i] is None else round(float(sps[i]), 2)
+        try:
+            d = self._est.d if self._est is not None else None
+            for i, nm in enumerate(names):
+                if d is not None and i < len(d):
+                    vals[f"{nm}|d"] = round(float(d[i]), 0)
+        except Exception:
+            pass
+        vals["sup_plan"] = summary.get("sup_now")
+        if sup_base is not None and len(sup_base):
+            vals["sup_base"] = round(float(sup_base[0]), 1)
+        res = (out.get("plan") or {}).get("res") or {}
+        if res.get("P") is not None and len(res["P"]):
+            vals["P_plan"] = round(float(res["P"][0]), 0)
+        if res.get("Tw") is not None and len(res["Tw"]) and inp is not None and inp.get("T_o") is not None:
+            try:
+                vals["cop_pred"] = round(float(mc.cop(self._plant, np.asarray(res["Tw"][:1], float),
+                                                      np.asarray(inp["T_o"][:1], float))[0]), 2)
+            except Exception:
+                pass
+        if inp is not None and inp.get("Qv") is not None and len(inp["Qv"]) and not self.cfg.get("ventilation"):
+            vals["Qv"] = round(float(inp["Qv"][0]), 0)
+        ex = summary.get("extras") or {}
+        if (ex.get("fan") or {}).get("level") is not None:
+            vals["fan_plan"] = round(float(ex["fan"]["level"]), 0)
+        if (ex.get("blinds") or {}).get("position") is not None:
+            vals["blind_plan"] = round(float(ex["blinds"]["position"]), 0)
+        return {k: v for k, v in vals.items() if v is not None}
 
     def _state(self, entity_id):
         st = self._st(entity_id)
@@ -949,40 +1059,22 @@ class ShadowEngine:
         now = time.time()
         track = self._track
         zone_ids = [z["id"] for z in self.house["zones"]]
-        # 1 h prediction error: compare last cycle's +1 h prediction with the measurement now
-        lp = track.get("last_pred")
-        if lp and now - lp["t"] >= 3600:
-            err = [m - p for m, p in zip(temps[:len(lp["pred"])], lp["pred"])]
-            have = [e for e, r in zip(err, lp["rmse"]) if r is not None]
-            r1 = list(track.get("rmse_1h") or [None] * len(zone_ids))
-            for z, e in enumerate(err[:len(r1)]):
-                r1[z] = abs(e)
-            track["rmse_1h"] = r1
-            track["rmse_1h_n"] = track.get("rmse_1h_n", 0) + 1
-            vals = [v for v in r1 if v is not None]
-            track["rmse_1h_mean"] = float(np.mean(vals)) if vals else None
-            track["cold"] = [max(0.0, (sps[i] if i < len(sps) else 21.0) - temps[i]) for i in range(len(zone_ids))]
+        # prediction tracking over the 48 h ring (AppDaemon MPCEngine.tracking): every stored
+        # 1 h / 6 h prediction is compared with what was measured at the moment it predicted
+        ring = self._act.setdefault("past_ring", {})
+        n_ctl = len(zone_ids)
+        tr = ring_mod.tracking(ring, names, n_ctl, now)
+        track["rmse_1h"] = tr["rmse_1h"][:n_ctl]
+        track["rmse_6h"] = tr["rmse_6h"][:n_ctl]
+        track["rmse_1h_all"] = tr["rmse_1h"]
+        track["rmse_6h_all"] = tr["rmse_6h"]
+        for k in ("rmse_1h_mean", "rmse_6h_mean", "rmse_1h_n", "rmse_6h_n", "rmse_1h_unc", "rmse_6h_unc"):
+            track[k] = tr[k]
+        track["cold"] = [max(0.0, (sps[i] if i < len(sps) else 21.0) - temps[i]) for i in range(n_ctl)]
         res = out["plan"].get("res", {})
-        if res.get("T") is not None and len(res["T"]) > 4:
-            track["last_pred"] = {"t": now, "pred": [float(v) for v in res["T"][4][:len(zone_ids)]],
-                                  "rmse": track.get("rmse_1h")}
-            # voorspellingen (1 u / 6 u vooruit) in de past-ring, voor de 'voorspeld 6 u eerder'-lijnen
-            ring = self._act.setdefault("past_ring", {})
-            t = int(now)
-            T = res["T"]
-            for i, zid in enumerate(names):   # alle kamers incl. ongestuurd (kolommen NC..NZ-1)
-                if i >= len(T[4]):
-                    continue
-                if i < len(T[4]):
-                    p1 = ring.setdefault(f"{zid}|pred1", [])
-                    p1.append([t, round(float(T[4][i]), 2)])
-                    if len(p1) > 200:
-                        del p1[:len(p1) - 200]
-                if len(T) > 24 and i < len(T[24]):
-                    p6 = ring.setdefault(f"{zid}|pred6", [])
-                    p6.append([t, round(float(T[24][i]), 2)])
-                    if len(p6) > 200:
-                        del p6[:len(p6) - 200]
+        if res.get("T") is not None:
+            # stamped at the time they predict (t0 + 1 h / + 6 h), all rooms incl. uncontrolled
+            ring_mod.stamp_predictions(ring, names, res["T"], now, plan_mod.STEPS_PER_H, now=now)
             self._dirty = True
         auth = trust_mod.authority(track, zone_ids, now, cfg)
         track["alpha"] = [float(a) for a in auth["alpha"]]
@@ -1021,23 +1113,32 @@ class ShadowEngine:
             self._dirty = False
             await self._save()
 
-    async def run_fit(self, days=8) -> dict:
+    async def run_fit(self, days=8, reason="nacht") -> dict:
         """Fit the building model on recorder history (mc.fit_building) and persist it."""
         from .core import mpc_core as mc
         cfg = effective_config(self.entry)
+        stamp = time.strftime("%Y-%m-%dT%H:%M")
         data = await hist.async_fetch_fit_data(self.hass, cfg, self.house, days=days)
         if data is None:
             _LOGGER.warning("fit: onvoldoende buitendata (t_out/tz leeg uit recorder)")
+            self._track["fit_last"] = {"time": stamp, "reason": reason, "accepted": False,
+                                       "error": "onvoldoende buitendata"}
+            self.event(f"fit ({reason}) mislukt: onvoldoende buitendata")
             return {"ok": False, "reason": "onvoldoende buitendata"}
         _LOGGER.info("fit: %d dagen grid, T_o %d/%d samples, Tz kolommen %d",
                      days, int(np.isfinite(data["T_o"]).sum()), len(data["T_o"]), data["Tz"].shape[1])
         try:
             p_new, sc = mc.fit_building(data, p_init=self._p)
         except ValueError as err:
+            self._track["fit_last"] = {"time": stamp, "reason": reason, "accepted": False, "error": str(err)}
+            self.event(f"fit ({reason}) mislukt: {err}")
             return {"ok": False, "reason": str(err)}
         self._p = p_new
         self._est = None
-        self.last_fit = {"time": time.strftime("%Y-%m-%dT%H:%M"), "score": sc}
+        self.last_fit = {"time": stamp, "reason": reason, "score": sc}
+        self._track["fit_last"] = {"time": stamp, "reason": reason, "accepted": True,
+                                   "val_new": sc.get("rmse_all")}
+        self.event(f"model gefit ({reason}): 6 u-fout {np.nanmean([v for v in sc.get('rmse_6h') or [] if v is not None] or [np.nan]):.2f} K")
         self._track["fitted"] = True
         self._track["fit_val"] = sc
         price_model = await self._fit_price_model(cfg)

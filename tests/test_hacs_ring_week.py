@@ -1,0 +1,275 @@
+"""History parity (B1-B4, F1-F3): the 48 h ring, prediction stamps, tracking, the 8-day week
+dataset and backfill, and what mpc.json carries from them.
+
+Run:  python3 tests/test_hacs_ring_week.py   (needs numpy)
+"""
+import importlib
+import os
+import sys
+import tempfile
+import types
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PKG = os.path.join(ROOT, "custom_components", "mpc_heating")
+
+STUBS = {
+    "homeassistant/__init__.py": "",
+    "homeassistant/core.py": "class HomeAssistant: pass\nclass ServiceCall: pass\ndef callback(f): return f\n",
+    "homeassistant/config_entries.py": "class ConfigEntry: pass\n",
+    "homeassistant/helpers/__init__.py": "",
+    "homeassistant/helpers/storage.py": "class Store:\n    def __init__(self, *a): pass\n    async def async_load(self): return None\n    async def async_save(self, d): pass\n",
+}
+
+
+def _import(name):
+    tmp = tempfile.mkdtemp()
+    for rel, content in STUBS.items():
+        path = os.path.join(tmp, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(content)
+    for mod in [m for m in list(sys.modules) if m == "homeassistant" or m.startswith("homeassistant.")
+                or m == "custom_components" or m.startswith("custom_components.")]:
+        del sys.modules[mod]
+    sys.path.insert(0, tmp)
+    cc = types.ModuleType("custom_components")
+    cc.__path__ = [os.path.join(ROOT, "custom_components")]
+    pkg = types.ModuleType("custom_components.mpc_heating")
+    pkg.__path__ = [PKG]
+    sys.modules["custom_components"] = cc
+    sys.modules["custom_components.mpc_heating"] = pkg
+    try:
+        return importlib.import_module(f"custom_components.mpc_heating.{name}")
+    finally:
+        sys.path.remove(tmp)
+
+
+engine = _import("engine")
+ring = sys.modules["custom_components.mpc_heating.ring"]
+week = sys.modules["custom_components.mpc_heating.week"]
+publish = importlib.import_module("custom_components.mpc_heating.publish")
+
+NOW = 1_796_000_400          # a 15-min boundary
+
+
+# ------------------------------------------------------------------ ring
+def test_stamp_predictions_at_the_time_they_predict():
+    r = {}
+    T = np.array([[20.0 + 0.01 * k, 18.0] for k in range(30)])
+    ring.stamp_predictions(r, ["living", "bath"], T, NOW, 4)
+    assert r["living|pred1"] == [[NOW + 3600, 20.04]]
+    assert r["living|pred6"] == [[NOW + 6 * 3600, 20.24]]
+    assert r["bath|pred6"] == [[NOW + 6 * 3600, 18.0]]
+
+
+def test_tracking_compares_prediction_with_measurement_at_that_time():
+    r = {}
+    for k in range(40):                            # 10 h of 15-min samples
+        t = NOW + k * 900
+        ring.append(r, "living|T", t, 20.0, now=t)
+        ring.append(r, "bath|T", t, 18.0, now=t)
+    # predictions for k=8.. made 1 h / 6 h earlier: living off by +0.3 K, bath by -0.6 K
+    for k in range(8, 40):
+        t = NOW + k * 900
+        ring.append(r, "living|pred1", t, 20.3, now=NOW)
+        ring.append(r, "bath|pred1", t, 17.4, now=NOW)
+    for k in range(24, 40):
+        ring.append(r, "living|pred6", NOW + k * 900, 21.0, now=NOW)
+    tr = ring.tracking(r, ["living", "bath"], 1, NOW + 39 * 900)
+    assert abs(tr["rmse_1h"][0] - 0.3) < 1e-6 and abs(tr["rmse_1h"][1] - 0.6) < 1e-6
+    assert abs(tr["rmse_1h_mean"] - 0.3) < 1e-6           # controlled zones only
+    assert abs(tr["rmse_1h_unc"] - 0.6) < 1e-6
+    assert tr["rmse_1h_n"] == 32
+    assert abs(tr["rmse_6h"][0] - 1.0) < 1e-6 and tr["rmse_6h"][1] is None
+    # predictions in the future are not judged yet
+    ring.append(r, "living|pred1", NOW + 50 * 900, 30.0, now=NOW)
+    assert abs(ring.tracking(r, ["living", "bath"], 1, NOW + 39 * 900)["rmse_1h"][0] - 0.3) < 1e-6
+
+
+def test_append_prunes_old_and_keeps_order():
+    r = {}
+    ring.append(r, "x", NOW, 1.0)
+    ring.append(r, "x", NOW + 6 * 3600, 3.0, now=NOW)      # a +6 h prediction
+    ring.append(r, "x", NOW + 3600, 2.0, now=NOW)          # out of order -> inserted
+    assert [p[0] for p in r["x"]] == [NOW, NOW + 3600, NOW + 6 * 3600]
+    ring.append(r, "x", NOW + 60 * 3600, 4.0)              # 60 h later: the first ones drop out
+    assert r["x"][0][0] >= NOW + 10 * 3600
+
+
+def test_merge_backfill_keeps_own_values():
+    r = {"To": [[NOW - 900, 5.5]]}
+    added = ring.merge_backfill(r, {"To": [(NOW - 1800, 4.0), (NOW - 900, 9.9), (NOW - 60 * 3600, 1.0)]}, NOW)
+    assert added == 1
+    assert r["To"] == [[NOW - 1800, 4.0], [NOW - 900, 5.5]]
+
+
+# ------------------------------------------------------------------ week
+CFG = {"t_out": "sensor.out", "hp_power": "sensor.p", "price": "sensor.price",
+       "hp_outlet": "sensor.outlet", "dhw": "binary_sensor.dhw",
+       "internal_gains": ["sensor.i1", "sensor.i2"], "hp_capacity_kw": "sensor.q",
+       "extras": {"fan": {"entity": "fan.v"}}}
+HOUSE = {"zones": [{"id": "living", "name": "living", "climate": "climate.living"}],
+         "uncontrolled": [{"id": "bath", "name": "bath", "sensor": "sensor.bath"}], "rooms": []}
+
+
+def _rows():
+    rows = {}
+    t0 = NOW - 8 * 86400
+    ts = np.arange(t0, NOW, 900)
+    rows["sensor.out"] = [(t, str(5 + np.sin(t / 86400 * 2 * np.pi)), {}) for t in ts]
+    rows["sensor.p"] = [(t, "2000" if (t // 3600) % 6 == 0 else "500", {}) for t in ts]
+    rows["sensor.q"] = [(t, "6.0" if (t // 3600) % 6 == 0 else "1.5", {}) for t in ts]
+    rows["binary_sensor.dhw"] = [(t, "on" if (t // 3600) % 24 == 7 else "off", {}) for t in ts]
+    rows["sensor.i1"] = [(t, "300", {}) for t in ts]
+    rows["sensor.i2"] = [(t, "100", {}) for t in ts]
+    rows["climate.living"] = [(t, "heat", {"current_temperature": 20.5, "temperature": 21.0}) for t in ts]
+    rows["sensor.bath"] = [(t, "18.5", {}) for t in ts]
+    rows["fan.v"] = [(t, "on", {"percentage": 40}) for t in ts]
+    return rows
+
+
+def test_build_week_series():
+    w = week.build_week(_rows(), CFG, HOUSE, NOW)
+    assert len(w["grid"]) == 8 * 96
+    assert np.nanmax(w["I"]) == 400.0                     # both internal-gain sensors summed
+    assert "sup" not in w                                 # no supply setpoint and no outlet rows
+    assert np.nanmean(w["living|T"]) == 20.5 and np.nanmean(w["living|sp"]) == 21.0
+    assert np.nanmax(w["dhw_P"]) == 500.0                 # 07:00 tap-water hour: heat pump at 500 W
+    cop = w["cop"][np.isfinite(w["cop"])]
+    assert len(cop) and np.allclose(cop, 3.0)
+    assert np.nanmax(w["fan"]) == 40.0
+
+
+def test_week_profile_uses_last_week_same_time():
+    w = week.build_week(_rows(), CFG, HOUSE, NOW)
+    grid = np.arange(NOW, NOW + 7 * 86400, 900, dtype=float)
+    prof = week.week_profile(w, "dhw", grid, 0.0)
+    hours = ((grid // 3600) % 24).astype(int)
+    assert np.all(prof[hours == 7] == 1.0) and np.all(prof[hours == 12] == 0.0)
+    assert np.all(week.week_profile(w, "nope", grid, 60.0) == 60.0)
+
+
+def test_backfill_series_fills_ring_keys():
+    w = week.build_week(_rows(), CFG, HOUSE, NOW)
+    bf = week.backfill_series(w, NOW)
+    assert {"To", "P", "fan", "living|T", "living|sp", "bath|T"} <= set(bf)
+    assert len(bf["To"]) >= 190
+    r = {}
+    assert ring.merge_backfill(r, bf, NOW) > 0 and len(r["living|T"]) >= 190
+
+
+# ------------------------------------------------------------------ engine cycle + mpc.json
+class FakeState:
+    def __init__(self, state, **attrs):
+        self.state = state
+        self.attributes = attrs
+
+
+class FakeHass:
+    def __init__(self, table):
+        self.states = types.SimpleNamespace(get=table.get)
+
+    def async_create_task(self, coro):
+        coro.close()
+
+
+class FakeEntry:
+    entry_id = "TEST"
+
+    def __init__(self, data):
+        self.data = data
+        self.options = {}
+
+
+DATA = {
+    "rooms": [
+        {"name": "Living room", "floor": 0, "controlled": True, "climate": "climate.livingroom",
+         "envelope": 14.8, "solar": 0.30, "internal": 0.32, "emitter": 80},
+        {"name": "bathroom", "floor": 1, "controlled": False, "sensor": "sensor.bath_temp"},
+    ],
+    "house": {"floor_envelope": 2.9, "calibration": 1.47},
+    "t_out": "sensor.t_out", "price": "sensor.price", "hp_power": "sensor.p",
+    "hp_outlet": "sensor.outlet", "supply_setpoint": "number.sup",
+}
+TABLE = {
+    "climate.livingroom": FakeState("heat", current_temperature=21.3, temperature=21.5),
+    "sensor.bath_temp": FakeState("18.2"), "sensor.t_out": FakeState("5.4"),
+    "sensor.price": FakeState("0.34"), "sensor.p": FakeState("900"),
+    "sensor.outlet": FakeState("34.5"), "number.sup": FakeState("unavailable"),
+}
+
+
+def test_cycle_carries_kpi_model_and_base_series():
+    eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(DATA))
+    s = eng.run_cycle()
+    assert "error" not in s, s.get("error")
+    k = s["kpi"]
+    assert k["cost_plan"] is not None and k["kwh_base"] is not None and k["starts_base_day"] is not None
+    assert "under_kh_plan" in k
+    ser = s["series"]
+    assert ser.get("T_base") and len(ser["T_base"][0]) == s["steps"]
+    assert ser.get("P_base") and ser.get("Tw") and ser.get("cop") and ser.get("sup_base")
+    assert ser.get("lower") and ser.get("upper")
+    assert s["model"]["plant_info"]["h_model"] > 0
+    # predictions stamped 1 h / 6 h ahead, for both rooms
+    r = eng._act["past_ring"]
+    t1 = r["Living room|pred1"][-1][0]
+    assert r["bathroom|pred6"][-1][0] - t1 == 5 * 3600
+    # derived ring values for this cycle
+    cr = eng._cycle_ring
+    assert "Living room|sp_plan" in cr and "Living room|sp_base" in cr and "P_plan" in cr
+
+
+def test_append_ring_supply_falls_back_to_outlet_and_logs_extra():
+    eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(DATA))
+    eng.set_states({k: types.SimpleNamespace(entity_id=k, state=v.state, attributes=v.attributes)
+                    for k, v in TABLE.items()})
+    eng.append_ring(now=NOW, extra={"applied": 1, "P_plan": 800.0})
+    r = eng._act["past_ring"]
+    assert r["sup"][-1] == [NOW, 34.5]                  # setpoint unavailable -> measured outlet
+    assert r["applied"][-1] == [NOW, 1] and r["P_plan"][-1] == [NOW, 800.0]
+
+
+def test_mpc_json_past_from_ring_and_now_values_shape():
+    r = {}
+    for k in range(192):
+        t = NOW - (191 - k) * 900
+        ring.append(r, "Living room|T", t, 21.0, now=t)
+        ring.append(r, "Living room|sp_plan", t, 20.5, now=t)
+        ring.append(r, "sup_plan", t, 33.0, now=t)
+        ring.append(r, "applied", t, 1, now=t)
+    data = {"plan": {"steps": 4, "measured": {"Living room": 21.0}, "setpoints": {"Living room": 21.5},
+                     "kpi": {"cost_plan": 1.0, "cost_base": 2.0}, "model": {"fit_time": "x", "reason": "nacht"}},
+            "live": {"t_out": 5.0, "hp_power_w": 900.0, "outlet": 34.5, "tank_c": 51.0, "tank_sp": 48.0,
+                     "fan_pct": 20.0, "master_sp": 19.5,
+                     "zones": {"living": {"name": "Living room", "t": 21.0, "sp": 21.5}}},
+            "layout": [{"name": "Living room", "floor": 0, "controlled": True}]}
+    j = publish.mpc_json_payload(data, {}, True, now=NOW, ring=r, track={"rmse_1h_mean": 0.2},
+                                 events=[{"t": NOW, "text": "x"}])
+    assert j["n_past"] == 192
+    z = j["zones"][0]
+    assert z["sp_plan_past"][-1] == 20.5 and z["T"][0] == 21.0
+    assert j["past"]["sup_plan"][-1] == 33.0 and j["past"]["applied"][-1] is True
+    assert j["kpi"]["cost_base"] == 2.0 and j["kpi"]["rmse_1h"] == 0.2
+    assert j["model"]["reason"] == "nacht"
+    assert j["events"] == [{"t": NOW, "text": "x"}]
+    nv = j["now_values"]
+    assert nv["T"] == [21.0] and nv["sp"] == [21.5] and nv["sup"] == 34.5 and nv["P"] == 900.0
+    assert nv["tank"] == 51.0 and nv["tank_sp"] == 48.0 and nv["fan"] == 20.0 and nv["master"] == 19.5
+
+
+def test_ring_series_leaves_gaps():
+    r = {"To": [[NOW - 10 * 3600, 3.0], [NOW, 5.0]]}
+    j = publish.mpc_json_payload({"plan": {"steps": 4}, "live": {}, "layout": []}, {}, True, now=NOW, ring=r)
+    To = j["past"]["To"]
+    assert To[-1] == 5.0 and To[-2] is None                # 10 h gap is not drawn as a flat line
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)

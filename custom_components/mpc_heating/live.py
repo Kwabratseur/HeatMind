@@ -80,9 +80,35 @@ def build_live(cfg, zones, get_state, marker_on, next_cycle_in_s=None, track=Non
     tank = ((ex.get("boiler") or cfg.get("boiler") or {}).get("tank"))
     if tank:
         live["tank_c"] = _num(get_state(tank))
+    # extra present-moment values for the dashboard tiles (AppDaemon now_values shape, see publish)
+    if cfg.get("supply_setpoint"):
+        live["sup_sp"] = _num(get_state(cfg["supply_setpoint"]))
+    if cfg.get("hp_outlet"):
+        live["outlet"] = _num(get_state(cfg["hp_outlet"]))
+    if cfg.get("master"):
+        live["master_sp"] = _num(get_state(cfg["master"], attribute="temperature"))
+    if cfg.get("ventilation"):
+        live["Qv"] = _num(get_state(cfg["ventilation"]))
+    if fan and get_state(fan) == "off":
+        live["fan_pct"] = 0.0
+    boiler = ex.get("boiler") or cfg.get("boiler") or {}
+    if boiler.get("entity"):
+        live["tank_sp"] = _num(get_state(boiler["entity"]))
+    evc = ex.get("ev") or {}
+    if evc.get("entity") or evc.get("plan"):
+        live["ev_w"] = _num(get_state(evc.get("entity") or evc.get("plan")))
+    if evc.get("soc"):
+        live["ev_soc"] = _num(get_state(evc["soc"]))
+    if cfg.get("hp_capacity_kw") and live.get("hp_power_w"):
+        q = _num(get_state(cfg["hp_capacity_kw"]))
+        if q is not None and live["hp_power_w"] > 150:
+            c = q * 1000.0 / live["hp_power_w"]
+            live["cop"] = round(c, 2) if 0.8 < c < 9 else None
     bat = cfg.get("battery_soc")
-    if bat and cfg.get("battery_capacity_kwh"):
+    if bat:
         soc = _num(get_state(bat))
+        live["battery_soc"] = None if soc is None else round(soc, 1)
+    if bat and cfg.get("battery_capacity_kwh"):
         live["battery_soc"] = None if soc is None else round(soc, 1)
         live["battery_kwh"] = round(soc / 100.0 * float(cfg["battery_capacity_kwh"]), 2) if soc is not None else None
     return live

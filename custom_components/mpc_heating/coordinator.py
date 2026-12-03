@@ -66,6 +66,10 @@ class MPCCoordinator(DataUpdateCoordinator):
             await self.engine.async_refresh_weather()
         except Exception:
             pass
+        try:
+            await asyncio.wait_for(self.engine.async_refresh_week(), timeout=120)
+        except Exception as err:
+            _LOGGER.debug("weekdataset: %r", err)
         # states-snapshot op de event loop: de engine leest in een executor-thread en
         # hass.states is daar niet thread-safe (None na restart) — via StatesView wel
         snap = {s.entity_id: s for s in self.hass.states.async_all()}
@@ -87,10 +91,6 @@ class MPCCoordinator(DataUpdateCoordinator):
                 self.hass.async_add_executor_job(self.engine.run_cycle), timeout=180)
         except Exception as err:
             data["plan"] = {"error": f"run_cycle timeout/fout: {err!r}"}
-        try:
-            self.engine.append_ring()  # 48 u 'past'-ring voor mpc.json (historie in het dashboard)
-        except Exception:
-            pass
         # retry de recorder-rebuild als ring/presence leeg zijn (bv. recorder nog niet ready
         # direct na een HA-restart): maximaal 1x per 5 min, tot het lukt
         try:
@@ -110,6 +110,17 @@ class MPCCoordinator(DataUpdateCoordinator):
         data["wrote"] = await async_apply_plan(
             self.hass, self.entry, self.engine.house.get("zones", []), data["plan"],
             effective_config(self.entry), act=self.engine._act)
+        try:
+            # 48 u 'past'-ring: metingen + afgeleide waarden van deze cyclus (plan, normaal, toegepast)
+            wrote = data.get("wrote") or {}
+            extra = dict(getattr(self.engine, "_cycle_ring", None) or {})
+            extra["applied"] = 1 if wrote.get("wrote") else 0
+            extra["mode"] = "active" if wrote.get("wrote") else "shadow"
+            if wrote.get("master_sp") is not None:
+                extra["master_plan"] = wrote["master_sp"]
+            self.engine.append_ring(extra=extra)
+        except Exception as err:
+            _LOGGER.debug("append_ring mislukt: %r", err)
         try:
             from .actuators import wake_heat_pump
             marker_on = (self.hass.states.get("switch.mpc_heating_active") or None)
@@ -238,7 +249,8 @@ class MPCCoordinator(DataUpdateCoordinator):
                         _json.dump(_safe(pub.mpc_json_payload(data, cfg, marker_on,
                                                               params=self.engine._p,
                                                               track=self.engine._track,
-                                                              ring=self.engine._act.get("past_ring"))), fh)
+                                                              ring=self.engine._act.get("past_ring"),
+                                                              events=self.engine._act.get("events"))), fh)
                     try:
                         from .house_page import render_house_page
                         html = render_house_page(self.hass, self.entry, data,
