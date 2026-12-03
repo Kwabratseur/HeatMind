@@ -36,6 +36,28 @@ from .house import StatesView, build_house, effective_config
 _LOGGER = logging.getLogger(__name__)
 
 
+ACT_SCHEMA = 2
+
+
+def migrate_act(act):
+    """One-time upgrades of the persisted actuator state.
+
+    v2: overrides and master_override before v2 were mostly false positives (own writes recorded
+    after the set_temperature call) -> drop them; pred1/pred6 ring samples were stamped at the time
+    the prediction was made instead of the time predicted -> drop them so the 'predicted 1 h / 6 h
+    earlier' lines restart correct.
+    """
+    if int(act.get("schema") or 1) >= ACT_SCHEMA:
+        return False
+    act["overrides"] = {}
+    act["master_override"] = 0.0
+    ring = act.get("past_ring") or {}
+    for k in [k for k in ring if k.endswith("|pred1") or k.endswith("|pred6")]:
+        del ring[k]
+    act["schema"] = ACT_SCHEMA
+    return True
+
+
 def _numv(v):
     if v is None:
         return None
@@ -98,6 +120,7 @@ class ShadowEngine:
             self._track.update(d["track"])
         if d and d.get("act"):
             self._act.update(d["act"])
+        migrate_act(self._act)
         if not (self._act.get("presence_hist")):
             await self._rebuild_presence_hist()
         if not (self._act.get("past_ring")):
@@ -288,6 +311,18 @@ class ShadowEngine:
             v = _numv(sp)
             sps.append(v if v is not None else 21.0)
         return temps, sps, names
+
+    def event(self, text, now=None):
+        """Gebeurtenis voor het dashboard (mpc.json 'events', AppDaemon MPCEngine.event).
+        Dezelfde tekst direct na elkaar wordt niet herhaald."""
+        now = time.time() if now is None else float(now)
+        ev = self._act.setdefault("events", [])
+        if ev and ev[-1].get("text") == text:
+            ev[-1]["t"] = int(now)
+        else:
+            ev.append({"t": int(now), "text": str(text)})
+        del ev[:-50]
+        self._dirty = True
 
     def set_states(self, snap):
         """Snapshot van hass.states, gezet vanaf de event loop vóór run_cycle (executor-thread)."""
@@ -659,12 +694,15 @@ class ShadowEngine:
         if entity_id == cfg.get("master"):
             hours = float(cfg.get("master_override_hours", 3))
             self._act["master_override"] = now + hours * 3600
+            self.event(f"handmatige wijziging master thermostaat: {float(value):.1f} °C", now)
             self._dirty = True
             return "master"
         for z in self.house.get("zones", []):
             if z.get("climate") == entity_id:
                 until = control.override_until(now, float(cfg.get("override_hours", 1)))
                 self._act.setdefault("overrides", {})[z["id"]] = {"value": float(value), "until": until}
+                self.event(f"handmatige wijziging {z.get('name', z['id'])}: {float(value):.1f} °C "
+                           f"(MPC blijft eraf tot {time.strftime('%H:%M', time.localtime(until))})", now)
                 self._dirty = True
                 return z["id"]
         return None

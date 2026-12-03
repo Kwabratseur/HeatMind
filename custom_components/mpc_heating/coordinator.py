@@ -17,11 +17,15 @@ from . import publish as pub
 from .actuators import async_apply_plan
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
 from .engine import ShadowEngine
-from .house import build_house, effective_config
+from .house import build_house, effective_config, entities_ready
 
 _LOGGER = logging.getLogger(__name__)
 
 SENSOR_KEYS = (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)
+STARTUP_GRACE_S = 600    # zo lang na het laden wachten op ontbrekende entiteiten; daarna toch plannen
+RETRY_S = 60
+
+
 
 
 class MPCCoordinator(DataUpdateCoordinator):
@@ -38,6 +42,20 @@ class MPCCoordinator(DataUpdateCoordinator):
         self.engine = ShadowEngine(hass, entry)
         self._loaded = False
         self._last_cycle = None
+        self._started = time.time()
+        self._retry_cancel = None
+
+    def _schedule_retry(self):
+        """Eén extra cyclus over RETRY_S (niet stapelen)."""
+        if self._retry_cancel is not None:
+            return
+        from homeassistant.helpers.event import async_call_later
+
+        async def _retry(_now):
+            self._retry_cancel = None
+            await self.async_request_refresh()
+
+        self._retry_cancel = async_call_later(self.hass, RETRY_S, _retry)
 
     async def _async_update_data(self) -> dict:
         if not self._loaded:
@@ -50,7 +68,20 @@ class MPCCoordinator(DataUpdateCoordinator):
             pass
         # states-snapshot op de event loop: de engine leest in een executor-thread en
         # hass.states is daar niet thread-safe (None na restart) — via StatesView wel
-        self.engine.set_states({s.entity_id: s for s in self.hass.states.async_all()})
+        snap = {s.entity_id: s for s in self.hass.states.async_all()}
+        self.engine.set_states(snap)
+        ready, missing = entities_ready(effective_config(self.entry),
+                                        build_house(effective_config(self.entry)), snap)
+        if not ready and time.time() - self._started < STARTUP_GRACE_S:
+            # na een herstart publiceren tado/Tuya hun states pas later: niet plannen of schrijven
+            # op standaardwaarden (20 °C binnen, 10 °C buiten). Vorig plan blijft staan, retry over 60 s.
+            self.engine.event(f"wacht op entiteiten na herstart: {', '.join(missing[:4])}")
+            self._schedule_retry()
+            prev = dict(self.data or {})
+            prev["waiting_for_entities"] = missing
+            prev.setdefault("plan", None)
+            prev["wrote"] = {"wrote": False, "reason": "wacht op entiteiten na herstart"}
+            return prev
         try:
             data["plan"] = await asyncio.wait_for(
                 self.hass.async_add_executor_job(self.engine.run_cycle), timeout=180)
@@ -107,7 +138,7 @@ class MPCCoordinator(DataUpdateCoordinator):
                 data["zones"][entity_id] = {
                     "state": state.state,
                     "temperature": state.attributes.get("temperature"),
-                    "hvac_mode": state.attributes.get("hvac_mode"),
+                    "hvac_mode": state.state,
                 }
         cfg = effective_config(self.entry)
         for key in SENSOR_KEYS:
@@ -167,6 +198,8 @@ class MPCCoordinator(DataUpdateCoordinator):
         if not self._loaded:
             return
         data = dict(self.data or {})
+        # verse snapshot: de live-waarden lezen via de engine, anders tot 15 min oud
+        self.engine.set_states({s.entity_id: s for s in self.hass.states.async_all()})
         data["live"] = self._live_snapshot()
         data = self._with_hf(data)
         marker = self.hass.states.get("switch.mpc_heating_active")

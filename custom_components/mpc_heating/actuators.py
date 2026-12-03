@@ -132,12 +132,14 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                         v = max(lo, v)
                     if hi is not None:
                         v = min(hi, v)
+                # record BEFORE the call: the state_changed event fires while the call is still
+                # awaiting, and must recognise this as our own write (not a manual override)
+                if act is not None:
+                    act.setdefault("zone_last_written", {})[z["climate"]] = [v, time.time()]
                 try:
                     await _set_temperature(hass, z["climate"], v)
                 except Exception as err:
                     raise RuntimeError(f"set_temperature {z['climate']} = {v} (plan {sp}, min {lo}, max {hi}): {err}") from err
-                if act is not None:
-                    act.setdefault("zone_last_written", {})[z["climate"]] = [v, time.time()]
             await step(f"zone:{z.get('climate')}", _wz())
     # cooling: hvac mode on the heat pump + cooling supply setpoint
     if cooling.get("active"):
@@ -216,9 +218,11 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                     out["gate"] = gate
                     out["gate_skipped"] = why
                 else:
+                    # own write recorded before the call (see the zone writes above)
+                    act.setdefault("zone_last_written", {})[master] = [float(sp), time.time()]
+                    act["master_last_write"] = time.time()
                     await step("master", _set_temperature(hass, master, sp))
                     act["master_writes"]["n"] = int(act["master_writes"].get("n", 0)) + 1
-                    act["master_last_write"] = time.time()
                     out["gate"] = gate
             else:
                 await step("master", _set_temperature(hass, master, sp))

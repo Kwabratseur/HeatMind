@@ -61,6 +61,10 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
     _attr_has_entity_name = False          # keep the entity id predictable: sensor.mpc_heating_status
     _attr_name = "MPC heating status"
     _attr_icon = "mdi:brain"
+    # grote diagnostiek-attributen niet in de recorder (16 kB-limiet, waarschuwing elke minuut);
+    # de live state houdt ze wel, en mpc.json/live.json hebben de volledige data
+    _unrecorded_attributes = frozenset({"plan", "live", "layout", "outlook", "health", "presence",
+                                        "zones", "sensors", "wrote", "fit_result", "house_scan"})
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
@@ -241,6 +245,8 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
     _attr_has_entity_name = False
     _attr_name = "MPC heating plan"
     _attr_icon = "mdi:chart-timeline-variant"
+    _unrecorded_attributes = frozenset({"goals", "extras", "presence", "trust", "fit", "zones",
+                                        "measured", "setpoints", "overrides"})
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
@@ -249,7 +255,10 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def native_value(self) -> str:
-        plan = (self.coordinator.data or {}).get("plan") or {}
+        data = self.coordinator.data or {}
+        if data.get("waiting_for_entities"):
+            return "waiting"
+        plan = data.get("plan") or {}
         if plan.get("error"):
             return "error"
         if plan.get("fallback"):

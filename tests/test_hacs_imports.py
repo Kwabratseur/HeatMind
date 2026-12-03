@@ -5,6 +5,7 @@ AST-level, so no Home Assistant needed.
 
 Run:  python3 tests/test_hacs_imports.py
 """
+import builtins
 import ast
 import os
 
@@ -43,7 +44,7 @@ def test_decorators_are_imported():
         tree = ast.parse(open(path, encoding="utf-8").read())
         imported = _imported_names(tree)
         for dec in _decorator_names(tree):
-            if dec not in imported and dec not in dir(__builtins__):
+            if dec not in imported and not hasattr(builtins, dec):
                 problems.append(f"{fn}: @{dec} not imported")
     assert not problems, "missing decorator imports: " + "; ".join(problems)
 
