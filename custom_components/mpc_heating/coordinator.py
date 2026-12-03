@@ -17,11 +17,15 @@ from . import publish as pub
 from .actuators import async_apply_plan
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
 from .engine import ShadowEngine
-from .house import build_house, effective_config
+from .house import build_house, effective_config, entities_ready
 
 _LOGGER = logging.getLogger(__name__)
 
 SENSOR_KEYS = (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)
+STARTUP_GRACE_S = 600    # zo lang na het laden wachten op ontbrekende entiteiten; daarna toch plannen
+RETRY_S = 60
+
+
 
 
 class MPCCoordinator(DataUpdateCoordinator):
@@ -38,6 +42,27 @@ class MPCCoordinator(DataUpdateCoordinator):
         self.engine = ShadowEngine(hass, entry)
         self._loaded = False
         self._last_cycle = None
+        self._started = time.time()
+        self._retry_cancel = None
+
+    async def async_shutdown(self) -> None:
+        """Cancel the pending startup retry before the coordinator goes away."""
+        if self._retry_cancel is not None:
+            self._retry_cancel()
+            self._retry_cancel = None
+        await super().async_shutdown()
+
+    def _schedule_retry(self):
+        """Eén extra cyclus over RETRY_S (niet stapelen)."""
+        if self._retry_cancel is not None:
+            return
+        from homeassistant.helpers.event import async_call_later
+
+        async def _retry(_now):
+            self._retry_cancel = None
+            await self.async_request_refresh()
+
+        self._retry_cancel = async_call_later(self.hass, RETRY_S, _retry)
 
     async def _async_update_data(self) -> dict:
         if not self._loaded:
@@ -50,26 +75,33 @@ class MPCCoordinator(DataUpdateCoordinator):
             pass
         # states-snapshot op de event loop: de engine leest in een executor-thread en
         # hass.states is daar niet thread-safe (None na restart) — via StatesView wel
-        self.engine.set_states({s.entity_id: s for s in self.hass.states.async_all()})
+        snap = {s.entity_id: s for s in self.hass.states.async_all()}
+        self.engine.set_states(snap)
+        ready, missing = entities_ready(effective_config(self.entry),
+                                        build_house(effective_config(self.entry)), snap)
+        if not ready and time.time() - self._started < STARTUP_GRACE_S:
+            # na een herstart publiceren tado/Tuya hun states pas later: niet plannen of schrijven
+            # op standaardwaarden (20 °C binnen, 10 °C buiten). Vorig plan blijft staan, retry over 60 s.
+            self.engine.event(f"wacht op entiteiten na herstart: {', '.join(missing[:4])}")
+            self._schedule_retry()
+            prev = dict(self.data or {})
+            prev["waiting_for_entities"] = missing
+            prev.setdefault("plan", None)
+            prev["wrote"] = {"wrote": False, "reason": "wacht op entiteiten na herstart"}
+            return prev
         try:
             data["plan"] = await asyncio.wait_for(
                 self.hass.async_add_executor_job(self.engine.run_cycle), timeout=180)
         except Exception as err:
             data["plan"] = {"error": f"run_cycle timeout/fout: {err!r}"}
-        try:
-            self.engine.append_ring()  # 48 u 'past'-ring voor mpc.json (historie in het dashboard)
-        except Exception:
-            pass
         # retry de recorder-rebuild als ring/presence leeg zijn (bv. recorder nog niet ready
         # direct na een HA-restart): maximaal 1x per 5 min, tot het lukt
         try:
             eng = self.engine
             now = time.time()
             if now - float(eng._act.get("rebuild_t") or 0.0) > 300:
-                if not eng._act.get("past_ring") or not eng._act.get("presence_hist"):
+                if not eng._act.get("presence_hist"):
                     eng._act["rebuild_t"] = now
-                    if not eng._act.get("past_ring"):
-                        await eng._rebuild_ring()
                     if not eng._act.get("presence_hist"):
                         await eng._rebuild_presence_hist()
         except Exception:
@@ -79,6 +111,22 @@ class MPCCoordinator(DataUpdateCoordinator):
         data["wrote"] = await async_apply_plan(
             self.hass, self.entry, self.engine.house.get("zones", []), data["plan"],
             effective_config(self.entry), act=self.engine._act)
+        try:
+            # 48 u 'past'-ring: metingen + afgeleide waarden van deze cyclus (plan, normaal, toegepast)
+            wrote = data.get("wrote") or {}
+            extra = dict(getattr(self.engine, "_cycle_ring", None) or {})
+            extra["applied"] = 1 if wrote.get("wrote") else 0
+            extra["mode"] = "active" if wrote.get("wrote") else "shadow"
+            if wrote.get("master_sp") is not None:
+                extra["master_plan"] = wrote["master_sp"]
+            self.engine.append_ring(extra=extra)
+        except Exception as err:
+            _LOGGER.debug("append_ring mislukt: %r", err)
+        # 8-day dataset + ring backfill: background, after the plan was written (never delays control)
+        try:
+            self.hass.async_create_background_task(self.engine.async_refresh_week(), "mpc_heating week dataset")
+        except AttributeError:
+            self.hass.async_create_task(self.engine.async_refresh_week())
         try:
             from .actuators import wake_heat_pump
             marker_on = (self.hass.states.get("switch.mpc_heating_active") or None)
@@ -107,7 +155,7 @@ class MPCCoordinator(DataUpdateCoordinator):
                 data["zones"][entity_id] = {
                     "state": state.state,
                     "temperature": state.attributes.get("temperature"),
-                    "hvac_mode": state.attributes.get("hvac_mode"),
+                    "hvac_mode": state.state,
                 }
         cfg = effective_config(self.entry)
         for key in SENSOR_KEYS:
@@ -167,6 +215,8 @@ class MPCCoordinator(DataUpdateCoordinator):
         if not self._loaded:
             return
         data = dict(self.data or {})
+        # verse snapshot: de live-waarden lezen via de engine, anders tot 15 min oud
+        self.engine.set_states({s.entity_id: s for s in self.hass.states.async_all()})
         data["live"] = self._live_snapshot()
         data = self._with_hf(data)
         marker = self.hass.states.get("switch.mpc_heating_active")
@@ -205,7 +255,8 @@ class MPCCoordinator(DataUpdateCoordinator):
                         _json.dump(_safe(pub.mpc_json_payload(data, cfg, marker_on,
                                                               params=self.engine._p,
                                                               track=self.engine._track,
-                                                              ring=self.engine._act.get("past_ring"))), fh)
+                                                              ring=self.engine._act.get("past_ring"),
+                                                              events=self.engine._act.get("events"))), fh)
                     try:
                         from .house_page import render_house_page
                         html = render_house_page(self.hass, self.entry, data,

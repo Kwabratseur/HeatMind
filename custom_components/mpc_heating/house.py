@@ -101,3 +101,98 @@ class StatesView:
     def async_all(self, domain=None):
         return [s for s in self._snap.values()
                 if domain is None or s.entity_id.startswith(domain + ".")]
+
+
+def _available(st):
+    return st is not None and st.state not in ("unavailable", "unknown", "")
+
+
+def entities_ready(cfg, house, snap):
+    """(ready, missing): ready when an outdoor temperature (t_out or t_out_fallback, if configured)
+    and every zone thermostat have a real state with a current temperature. Used during the
+    startup grace period only; afterwards zones without a reading are planned around but not
+    written (engine 'no_reading'). Pure, so it is testable."""
+    missing = []
+    outs = [e for e in (cfg.get("t_out"), cfg.get("t_out_fallback")) if e]
+    if outs and not any(_available(snap.get(e)) for e in outs):
+        missing.append(outs[0])
+    zones = [z.get("climate") for z in house.get("zones", []) if z.get("climate")]
+    missing.extend(e for e in zones if not _available(snap.get(e))
+                   or snap[e].attributes.get("current_temperature") is None)
+    return not missing, missing
+
+
+def entity_list(value):
+    """Config value that may be one entity id or a list of them -> list of entity ids."""
+    if not value:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return [v for v in value if isinstance(v, str) and v]
+
+
+# AppDaemon apps.yaml (mpc_engine block) -> HACS config-entry keys (the roles of health.py)
+AD_MAP = {
+    "t_out": "t_out", "t_out_fallback": "t_out_fallback", "weather_forecast": "weather",
+    "hp_power": "hp_power", "hp_capacity_kw": "hp_capacity_kw", "hp_outlet": "hp_outlet",
+    "hp_compressor": "hp_compressor", "supply_setpoint": "supply_setpoint",
+    "supply_baseline": "supply_baseline", "dhw": "dhw", "master": "master",
+    "price": "price", "price_fallback": "price_fallback", "solcast_now": "solcast_now",
+    "battery_soc": "battery_soc", "battery_capacity_kwh": "battery_capacity_kwh",
+    "presence": "presence", "ventilation": "ventilation",
+    "wake_entity": "wake_entity", "wake_in_shadow": "wake_in_shadow",
+    "solar_gain": "solar_gain", "solcast_days": "solcast_days",
+    "h_reference": "h_reference", "supply_limits": "supply_limits",
+}
+# AppDaemon outlook / week-planning numbers -> options step "outlook" (same keys)
+AD_OUTLOOK = ("base_load_w", "dhw_shift", "dhw_max_w", "ev_max_w", "ev_daily_kwh", "ev_heat_penalty",
+              "battery_max_w", "battery_reserve", "essential_load_w", "survival_temp",
+              "comfort_alert_margin", "snap_delta_k", "snap_boost", "snap_horizon_h")
+
+
+def ad_to_options(engine_cfg, extras=None):
+    """Map an AppDaemon ``mpc_engine`` block onto config-entry options (service
+    mpc_heating.import_appdaemon_config). ``extras`` = the entry's current extras, kept and extended.
+    Pure, so it is testable against a real apps.yaml."""
+    engine_cfg = engine_cfg or {}
+    extras = {k: dict(v) if isinstance(v, dict) else v for k, v in (extras or {}).items()}
+    mapped = {}
+    for ad_key, cfg_key in AD_MAP.items():
+        v = engine_cfg.get(ad_key)
+        if v not in (None, "", []):
+            mapped[cfg_key] = v
+    # solar_gain (measured window gain) and the PV forecast are different inputs: solar_gain maps 1:1
+    # above; solcast_now only takes it as a fallback when no PV sensor is configured at all
+    if engine_cfg.get("solar_gain") and not engine_cfg.get("solcast_now"):
+        mapped["solcast_now"] = engine_cfg["solar_gain"]
+    ig = engine_cfg.get("internal_gains")
+    if ig:
+        mapped["internal_gains"] = [ig] if isinstance(ig, str) else [e for e in ig if e]
+    if isinstance(mapped.get("solcast_days"), str):
+        mapped["solcast_days"] = [mapped["solcast_days"]]
+    for key in AD_OUTLOOK:
+        if engine_cfg.get(key) is not None:
+            mapped[key] = engine_cfg[key]
+    fan_cfg = engine_cfg.get("fan") if isinstance(engine_cfg.get("fan"), dict) else {}
+    fan_ent = engine_cfg.get("ventilation_fan") or fan_cfg.get("entity")
+    if fan_ent:
+        extras.setdefault("fan", {})["entity"] = fan_ent
+    for k in ("co2", "co2_guard", "rh_guard", "demand", "volume"):
+        if fan_cfg.get(k) is not None:
+            extras.setdefault("fan", {}).setdefault(k, fan_cfg[k])
+    if engine_cfg.get("dhw_tank"):
+        extras.setdefault("boiler", {})["tank"] = engine_cfg["dhw_tank"]
+    if engine_cfg.get("dhw_setpoint"):
+        extras.setdefault("boiler", {}).setdefault("entity", engine_cfg["dhw_setpoint"])
+    if engine_cfg.get("ev_plan") or engine_cfg.get("ev_power") or engine_cfg.get("ev_soc"):
+        ev = dict(extras.get("ev") or {})
+        for ad_key, key in (("ev_plan", "plan"), ("ev_power", "entity"), ("ev_soc", "soc")):
+            if engine_cfg.get(ad_key):
+                ev[key] = engine_cfg[ad_key]
+        extras["ev"] = ev
+    bl = engine_cfg.get("blinds")
+    if isinstance(bl, dict) and bl.get("entity"):
+        extras.setdefault("blinds", {}).update({k: v for k, v in bl.items() if v is not None})
+    if extras:
+        mapped["extras"] = extras
+    return mapped

@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LIVE_INTERVAL
 from .coordinator import MPCCoordinator
-from .house import build_house, effective_config
+from .house import ad_to_options, build_house, effective_config
 
 try:  # removed from homeassistant.helpers.event in HA 2026.x
     from homeassistant.helpers.event import async_track_time as _track_time
@@ -63,7 +63,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     async def _fit_now(call: ServiceCall) -> None:
         for coordinator in hass.data.get(DOMAIN, {}).values():
-            result = await coordinator.engine.run_fit()
+            result = await coordinator.engine.run_fit(reason="handmatig")
             coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
 
     async def _outlook_now(call: ServiceCall) -> None:
@@ -142,18 +142,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             coordinator.engine._dirty = True
             await coordinator.engine.async_save_if_dirty()
 
-    # mapping AppDaemon apps.yaml (mpc_engine-blok) -> HACS config-entry keys (de rollen van health.py)
-    _AD_MAP = {
-        "t_out": "t_out", "t_out_fallback": "t_out_fallback", "weather_forecast": "weather",
-        "hp_power": "hp_power", "hp_capacity_kw": "hp_capacity_kw", "hp_outlet": "hp_outlet",
-        "hp_compressor": "hp_compressor", "supply_setpoint": "supply_setpoint",
-        "supply_baseline": "supply_baseline", "dhw": "dhw", "master": "master",
-        "price": "price", "price_fallback": "price_fallback", "solcast_now": "solcast_now",
-        "battery_soc": "battery_soc", "battery_capacity_kwh": "battery_capacity_kwh",
-        "presence": "presence", "ventilation": "ventilation",
-        "wake_entity": "wake_entity", "wake_in_shadow": "wake_in_shadow",
-    }
-
     async def _import_appdaemon_config(call: ServiceCall) -> dict:
         """Scan de AppDaemon apps.yaml (mpc_engine-blok) en vul de entry-options ermee in, zodat de
         config flow/opties automatisch gevuld zijn vanuit de bestaande AppDaemon-setup. Na het updaten
@@ -170,33 +158,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
         doc = await hass.async_add_executor_job(_read)
         engine_cfg = doc.get("mpc_engine") or {}
-        mapped = {}
-        for ad_key, cfg_key in _AD_MAP.items():
-            v = engine_cfg.get(ad_key)
-            if v not in (None, "", []):
-                mapped[cfg_key] = v
-        if engine_cfg.get("solar_gain"):
-            mapped["solcast_now"] = engine_cfg["solar_gain"]
-        if isinstance(engine_cfg.get("internal_gains"), list) and engine_cfg["internal_gains"]:
-            mapped["internal_gains"] = engine_cfg["internal_gains"][0]
         extras = {}
         for e in entries:
             extras.update(e.options.get("extras") or {})
-        fan_cfg = engine_cfg.get("fan")
-        fan_ent = engine_cfg.get("ventilation_fan") or (fan_cfg.get("entity") if isinstance(fan_cfg, dict) else None)
-        if fan_ent:
-            extras.setdefault("fan", {})["entity"] = fan_ent
-        if engine_cfg.get("dhw_tank"):
-            extras.setdefault("boiler", {})["tank"] = engine_cfg["dhw_tank"]
-        if engine_cfg.get("ev_plan") or engine_cfg.get("ev_power"):
-            ev = {}
-            if engine_cfg.get("ev_plan"):
-                ev["plan"] = engine_cfg["ev_plan"]
-            if engine_cfg.get("ev_power"):
-                ev["entity"] = engine_cfg["ev_power"]
-            extras["ev"] = ev
-        if extras:
-            mapped["extras"] = extras
+        mapped = ad_to_options(engine_cfg, extras)
         out = []
         for e in entries:
             hass.config_entries.async_update_entry(e, options={**e.options, **mapped})
@@ -255,7 +220,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 eng._dirty = True
                 await eng.async_save_if_dirty()
             else:
-                result = await eng.run_fit()
+                result = await eng.run_fit(reason="dashboard")
                 coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
             await coordinator.async_request_refresh()
 
@@ -327,12 +292,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # near-realtime live updates (live.json equivalent): every LIVE_INTERVAL refresh only the
     # measured fields on the coordinator, without running a full 15-min engine cycle.
     # Coroutine callback on purpose: it must run on the event loop (frame.py thread-safety check).
-    async def _live_tick(now):
-        await coordinator.async_update_live()
-        entry.async_on_unload(async_track_point_in_utc_time(
-            hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL))
+    # One cancel handle that is replaced every tick (registering a new unload callback per tick
+    # grew the unload list by ~1440 entries per day).
+    live_cancel = {"fn": None, "unloaded": False}
 
-    entry.async_on_unload(async_track_point_in_utc_time(hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL))
+    async def _live_tick(now):
+        try:
+            await coordinator.async_update_live()
+        finally:
+            # an unload during the await must not leave a stray 60-s loop on the old coordinator
+            if not live_cancel["unloaded"]:
+                live_cancel["fn"] = async_track_point_in_utc_time(
+                    hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL)
+
+    def _stop_live():
+        live_cancel["unloaded"] = True
+        if live_cancel["fn"]:
+            live_cancel["fn"]()
+
+    live_cancel["fn"] = async_track_point_in_utc_time(hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL)
+    entry.async_on_unload(_stop_live)
 
     # manual setpoint changes (a person in HA, not our own writes) -> zone/master override
     cfg = effective_config(entry)
@@ -352,7 +331,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         old_sp = old.attributes.get("temperature") if old else None
         if sp is None or (old_sp is not None and abs(float(sp) - float(old_sp)) < 0.05):
             return
-        coordinator.engine.note_external_change(ent, float(sp))
+        ctx = getattr(new, "context", None)
+        coordinator.engine.note_external_change(ent, float(sp), context_id=getattr(ctx, "id", None))
 
     if watched:
         entry.async_on_unload(async_track_state_change_event(hass, watched, _on_state_change))

@@ -37,12 +37,17 @@ CONF_PRESENCE_AWAY_HOURS = "presence_away_hours"  # default duration (h) of the 
 CONF_PRESENCE_PREDICT = "presence_predict"        # use learned presence prediction when live state is unknown
 CONF_WAKE_ENTITY = "wake_entity"                  # heat-pump setpoint entity to nudge when stale/unavailable
 CONF_WAKE_IN_SHADOW = "wake_in_shadow"            # also wake while in shadow mode
+CONF_VENTILATION = "ventilation"                  # ventilation airflow sensor (m³/h)
+CONF_SOLAR_GAIN = "solar_gain"                    # measured solar gain through the windows (W), optional
+CONF_SOLCAST_DAYS = "solcast_days"                # Solcast day sensors with detailedForecast p10/p50/p90 (7-day outlook)
 
 # entity keys of the "advanced" step, with the HA domains offered in the selector
 ADVANCED_ENTITIES = [CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_HP_CAPACITY_KW, CONF_HP_OUTLET,
                      CONF_HP_COMPRESSOR, CONF_SUPPLY_SETPOINT, CONF_SUPPLY_BASELINE, CONF_DHW,
-                     CONF_SOLCAST_NOW, CONF_INTERNAL_GAINS, CONF_MASTER, CONF_BATTERY_SOC,
+                     CONF_SOLCAST_NOW, CONF_SOLAR_GAIN, CONF_VENTILATION, CONF_MASTER, CONF_BATTERY_SOC,
                      CONF_PRICE_FALLBACK, CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, CONF_WAKE_ENTITY]
+# entity keys that take several entities (stored as a list; an old single string is still accepted)
+ADVANCED_MULTI = [CONF_INTERNAL_GAINS, CONF_SOLCAST_DAYS]
 ADVANCED_NUMBERS = [CONF_BATTERY_CAPACITY_KWH, CONF_PRESENCE_AWAY_K, CONF_PRESENCE_AWAY_HOURS]
 ADVANCED_BOOLS = [CONF_PRESENCE_PREDICT, CONF_WAKE_IN_SHADOW]
 ADVANCED_DOMAINS = {
@@ -56,6 +61,9 @@ ADVANCED_DOMAINS = {
     CONF_DHW: ("binary_sensor", "sensor"),
     CONF_SOLCAST_NOW: ("sensor",),
     CONF_INTERNAL_GAINS: ("sensor",),
+    CONF_SOLCAST_DAYS: ("sensor",),
+    CONF_SOLAR_GAIN: ("sensor",),
+    CONF_VENTILATION: ("sensor",),
     CONF_MASTER: ("climate", "switch"),
     CONF_BATTERY_SOC: ("sensor",),
     CONF_PRICE_FALLBACK: ("sensor",),
@@ -112,3 +120,23 @@ ENT_W_AIR = "number.mpc_heating_w_air"
 ENT_W_PRICE = "number.mpc_heating_w_price"
 ENT_W_CALM = "number.mpc_heating_w_calm"
 ENT_W_SUN = "number.mpc_heating_w_sun"
+
+# options step "outlook" (7-day outlook / week planning): plain numbers and switches with their
+# defaults (AppDaemon DEFAULTS); everything here is optional and falls back to the default
+OUTLOOK_NUMBERS = {
+    "outlook_members": 40,          # ensemble members of the 7-day RC outlook
+    "base_load_w": 400.0,           # household base load (W) in the load forecast
+    "dhw_max_w": 3000.0,            # max tap-water power per step when shifting tap water
+    "ev_max_w": 7400.0,             # EV charger max power (W) for the recommended windows
+    "ev_daily_kwh": 0.0,            # fallback daily EV energy without a HAEO plan (0 = none)
+    "ev_heat_penalty": 0.02,        # EUR per kW heat-pump p90 in the EV window score
+    "battery_max_w": 5000.0,        # inverter limit for the 7-day battery plan
+    "battery_reserve": 0.10,        # share of the battery that is never discharged
+    "essential_load_w": 300.0,      # load during a grid outage (island operation)
+    "survival_temp": 17.0,          # island: keep every zone at least this warm
+    "comfort_alert_margin": 1.0,    # K below setpoint in the zone p10 band = comfort alert
+    "snap_delta_k": 4.0,            # K colder than now (p10) within 24-120 h = cold snap
+    "snap_boost": 1.5,              # extra terminal-value weight at full snap strength
+    "snap_horizon_h": 72,           # plan horizon (h) during a cold snap
+}
+OUTLOOK_BOOLS = {"dhw_shift": True}   # shift tap water to the cheapest hours in the outlook

@@ -32,11 +32,25 @@ def _arr(v, n):
     return [v] * n
 
 
+def _at(lst, i):
+    return lst[i] if isinstance(lst, (list, tuple)) and 0 <= i < len(lst) else None
+
+
+def _last(lst):
+    for v in reversed(lst or []):
+        if v is not None:
+            return v
+    return None
+
+
 def _nulls(n):
     return [None] * n
 
 
-def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ring=None):
+RING_MAX_AGE_S = 1800
+
+
+def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ring=None, events=None):
     """Coordinator ``data`` -> mpc.json-shaped dict (the AppDaemon dashboard contract).
 
     Args:
@@ -71,18 +85,19 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     t_now = int(now)
     t_past0 = t_now - (n_past - 1) * STEP_S
 
-    def ring_series(key):
-        """Ring samples mapped onto the 15-min grid [t_past0 .. t_now] (last value <= t wins)."""
+    def ring_series(key, max_age=RING_MAX_AGE_S):
+        """Ring samples mapped onto the 15-min grid [t_past0 .. t_now] (last value <= t wins,
+        at most ``max_age`` old, so a gap in the log stays a gap instead of a flat line)."""
         pts = ring.get(key) or []
         if not pts:
             return None
-        out, j, v = [], 0, None
+        out, j, v, tv = [], 0, None, None
         for i in range(n_past):
             t = t_past0 + i * STEP_S
             while j < len(pts) and pts[j][0] <= t:
-                v = pts[j][1]
+                v, tv = pts[j][1], pts[j][0]
                 j += 1
-            out.append(v)
+            out.append(v if tv is not None and t - tv <= max_age else None)
         return out
 
     def past1(key, cur):
@@ -96,6 +111,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
 
     series = plan.get("series") or {}
     inp_series = plan.get("inp_series") or {}
+    track_all = track or {}
     zones = []
     for zi, r in enumerate([r for r in layout if r.get("controlled")]):
         nm = r["name"]
@@ -103,26 +119,37 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         sp_plan = series.get("sp")[zi] if series.get("sp") and zi < len(series["sp"]) else \
             _arr([zp.get("sp_now"), zp.get("sp_end")], n_future)
         t_plan = series.get("T")[zi] if series.get("T") and zi < len(series["T"]) else _nulls(n_future)
+        t_base = series.get("T_base")[zi] if series.get("T_base") and zi < len(series["T_base"]) else _nulls(n_future)
+        lower = series.get("lower")[zi] if series.get("lower") and zi < len(series["lower"]) else None
+        upper = series.get("upper")[zi] if series.get("upper") and zi < len(series["upper"]) else None
         zones.append({
             "id": nm, "name": nm,
             "T": past1(f"{nm}|T", measured.get(nm)),
             "pred6": past1(f"{nm}|pred6", None), "pred1": past1(f"{nm}|pred1", None),
-            "sp": past1(f"{nm}|sp", setpoints.get(nm)), "sp_plan_past": _nulls(n_past), "sp_base_past": _nulls(n_past),
-            "T_plan": t_plan, "T_base": _nulls(n_future),
+            "sp": past1(f"{nm}|sp", setpoints.get(nm)),
+            "sp_plan_past": ring_series(f"{nm}|sp_plan") or _nulls(n_past),
+            "sp_base_past": ring_series(f"{nm}|sp_base") or _nulls(n_past),
+            "T_plan": t_plan, "T_base": t_base,
             "sp_plan": sp_plan,
             "sp_base": _arr([setpoints.get(nm)], n_future),
-            "lower": _arr([None if setpoints.get(nm) is None else setpoints[nm] - 1.0], n_future),
-            "upper": _arr([None if setpoints.get(nm) is None else setpoints[nm] + 1.0], n_future),
-            "rmse_1h": None, "rmse_6h": None, "d": 0.0, "d_hist": _nulls(n_past),
+            "lower": lower or _arr([None if setpoints.get(nm) is None else setpoints[nm] - 1.0], n_future),
+            "upper": upper or _arr([None if setpoints.get(nm) is None else setpoints[nm] + 1.0], n_future),
+            "rmse_1h": _at(track_all.get("rmse_1h_all"), zi), "rmse_6h": _at(track_all.get("rmse_6h_all"), zi),
+            "d": _last(ring_series(f"{nm}|d")) or 0.0, "d_hist": ring_series(f"{nm}|d") or _nulls(n_past),
         })
     NC = len(zones)
     sT = series.get("T") or []
+    sTb = series.get("T_base") or []
     uncontrolled = [{"id": r["name"], "name": r["name"], "sensor": r.get("entity"), "level": r.get("floor"),
                      "T": past1(f"{r['name']}|T", r.get("temp")),
                      "pred6": past1(f"{r['name']}|pred6", None), "pred1": past1(f"{r['name']}|pred1", None),
-                     "T_plan": (sT[NC + j] if NC + j < len(sT) else _nulls(n_future)), "T_base": _nulls(n_future),
-                     "rmse_1h": _nulls(n_past), "rmse_6h": _nulls(n_past), "neighbours": [],
-                     "d": 0.0, "d_hist": _nulls(n_past)}
+                     "T_plan": (sT[NC + j] if NC + j < len(sT) else _nulls(n_future)),
+                     "T_base": (sTb[NC + j] if NC + j < len(sTb) else _nulls(n_future)),
+                     "rmse_1h": _at(track_all.get("rmse_1h_all"), NC + j),
+                     "rmse_6h": _at(track_all.get("rmse_6h_all"), NC + j),
+                     "neighbours": list(r.get("neighbours") or []),
+                     "d": _last(ring_series(f"{r['name']}|d")) or 0.0,
+                     "d_hist": ring_series(f"{r['name']}|d") or _nulls(n_past)}
                     for j, r in enumerate(rr for rr in layout if not rr.get("controlled"))]
 
     extras = plan.get("extras") or {}
@@ -130,7 +157,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
                  "master", "master_plan", "Qv", "cop", "cop_pred", "fan", "fan_plan", "blind", "tank",
                  "tank_sp", "dhw", "blind_plan", "co2", "co2_pred1", "fan_mpc", "blind_mpc", "ev",
                  "ev_soc", "bat_soc")
-    past = {k: _nulls(n_past) for k in past_keys}
+    past = {k: (ring_series(k) or _nulls(n_past)) for k in past_keys}
     past["price"] = past1("price", live.get("price"))
     past["To"] = past1("To", live.get("t_out"))
     past["P"] = past1("P", live.get("hp_power_w"))
@@ -139,8 +166,9 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     past["tank"] = past1("tank", (extras.get("boiler") or {}).get("tank"))
     past["bat_soc"] = past1("bat_soc", live.get("battery_soc"))
     past["master"] = past1("master", None)
-    past["master_plan"] = past1("master", None)
+    past["master_plan"] = ring_series("master_plan") or _nulls(n_past)
     past["co2"] = past1("co2", None)
+    past["applied"] = [bool(v) if v is not None else None for v in past["applied"]]
 
     future_keys = ("master_plan", "dhw_sp", "Qv", "ev_plan", "sup", "sup_base", "Tw", "P", "cop",
                    "heating", "P_base", "price", "To", "pv", "fan", "fan_base", "blind", "blind_base",
@@ -148,12 +176,15 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     future = {k: _nulls(n_future) for k in future_keys}
     future["sup"] = series.get("sup") or _arr([plan.get("sup_now")], n_future)
     future["P"] = series.get("P") or _nulls(n_future)
+    for key in ("P_base", "Tw", "cop", "heating", "price_eff", "sup_base", "Qv", "ev_plan", "night"):
+        if series.get(key) is not None:
+            future[key] = series[key]
     future["price"] = inp_series.get("price") or _arr([live.get("price")], n_future)
     future["To"] = inp_series.get("T_o") or _arr([live.get("t_out")], n_future)
     future["pv"] = inp_series.get("pv") or _nulls(n_future)   # W, uit het Solcast forecast-attribuut
     m = ring_series("master")
     future["master_plan"] = _arr([m[-1] if m else None], n_future)
-    if extras.get("ev"):
+    if extras.get("ev") and series.get("ev_plan") is None:
         future["ev_plan"] = _arr([extras["ev"].get("now_w")], n_future)
     if extras.get("fan"):
         future["fan"] = _arr([extras["fan"].get("level")], n_future)
@@ -186,10 +217,10 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "trust": {"alpha": trust.get("alpha"), "g": trust.get("g"), "rmse_1h_mean": trust.get("rmse_1h_mean"),
                   "quality": trust.get("quality"), "held": trust.get("held")},
         "cycles": None,
-        "kpi": _kpi_block(plan, outlook, trust),
-        "model": {"fit_time": fit.get("time"), "reason": fit.get("reason"),
+        "kpi": _kpi_block(plan, outlook, track_all),
+        "model": plan.get("model") or {"fit_time": fit.get("time"), "reason": fit.get("reason"),
                   "plant_info": None, "last_attempt": {},
-                  "val_rmse_6h": ((trust or {}).get("fit_val") or {}).get("rmse_6h_mean"),
+                  "val_rmse_6h": ((trust or {}).get("fit_val") or {}).get("rmse_6h"),
                   "train_rmse_6h": None, "mismatch": 0,
                   "refits": (trust or {}).get("refits") or [], "plant": (params or {}).get("plant") or {}},
         "network": network_payload(layout, measured, params, live=live, ring_series=ring_series),
@@ -203,7 +234,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "has_master": bool(cfg.get("master")),
         "now_values": live_now_values(live),
         "overrides": overrides,
-        "events": [],
+        "events": [{"t": e.get("t"), "text": e.get("text")} for e in (events or [])][-12:],
         "toggle": "switch.mpc_heating_active",
         "hacs_marker": {"entity": "switch.mpc_heating_active", "active": bool(marker_on)},
         "presence": plan.get("presence"),
@@ -211,28 +242,49 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     }
 
 
-def _kpi_block(plan, outlook, trust):
-    """KPI-chips bovenaan (kosten/kWh/comfort/starts/voorspelfout); 'normaal' uit de pareto-basisrij."""
-    goals = (plan or {}).get("goals") or {}
-    terms = goals.get("terms") or {}
-    prows = ((outlook or {}).get("pareto") or {}).get("rows") or []
-    brow = next((r for r in prows if r.get("profile") == "Balans"), None) or {}
-    fit_val = (trust or {}).get("fit_val") or {}
-    return {"cost_plan": plan.get("cost"), "cost_base": brow.get("energie"),
-            "starts_plan_day": terms.get("starts"), "starts_base_day": None,
-            "kwh_plan": plan.get("kwh"), "kwh_base": brow.get("kwh"),
-            "under_kh_plan": terms.get("kh_onder"), "under_kh_base": None,
-            "rmse_1h": (trust or {}).get("rmse_1h_mean"),
-            "rmse_6h": fit_val.get("rmse_6h_mean"), "terminal": None}
+def _kpi_block(plan, outlook, track):
+    """KPI-chips bovenaan: plan vs de basissimulatie van de optimiser (plan_summary 'kpi'),
+    voorspelfouten uit de tracking over de 48 u-ring."""
+    k = dict((plan or {}).get("kpi") or {})
+    if k.get("cost_base") is None:          # oude plannen: 'normaal' uit de pareto-basisrij
+        prows = ((outlook or {}).get("pareto") or {}).get("rows") or []
+        brow = next((r for r in prows if r.get("profile") == "Balans"), None) or {}
+        k.setdefault("cost_base", brow.get("energie"))
+        k.setdefault("kwh_base", brow.get("kwh"))
+    k.setdefault("cost_plan", (plan or {}).get("cost"))
+    k.setdefault("kwh_plan", (plan or {}).get("kwh"))
+    track = track or {}
+    k["rmse_1h"] = track.get("rmse_1h_mean")
+    k["rmse_6h"] = track.get("rmse_6h_mean")
+    for key in ("starts_plan_day", "starts_base_day", "under_kh_plan", "under_kh_base", "terminal"):
+        k.setdefault(key, None)
+    return k
 
 
 def live_now_values(live):
-    """mpc.json's now_values block from the live snapshot."""
+    """mpc.json's now_values block from the live snapshot.
+
+    Carries the AppDaemon now_values keys the dashboard tiles read (T/sp lists in zone order,
+    sup, P, Qv, master, ev, ev_soc, fan, tank, tank_sp, bat_soc, hp_outlet, hp_power, price_live)
+    next to the original HACS keys (t_out, hp_power_w, fan_pct, tank_c, ...).
+    """
+    zones = list((live.get("zones") or {}).values())
+    sup = live.get("sup_sp") if live.get("sup_sp") is not None else live.get("outlet")
     nv = {"t_out": live.get("t_out"), "price": live.get("price"), "hp_power_w": live.get("hp_power_w"),
           "fan_pct": live.get("fan_pct"), "blinds_pos": live.get("blinds_pos"), "tank_c": live.get("tank_c"),
-          "battery_soc": live.get("battery_soc")}
-    for zid, z in (live.get("zones") or {}).items():
-        nv[zid] = {"t": z.get("t"), "sp": z.get("sp")}
+          "battery_soc": live.get("battery_soc"),
+          # AppDaemon shape
+          "T": [z.get("t") for z in zones], "sp": [z.get("sp") for z in zones],
+          "sup": sup, "hp_outlet": live.get("outlet"), "P": live.get("hp_power_w"),
+          "hp_power": live.get("hp_power_w"), "price_live": live.get("price"), "Qv": live.get("Qv"),
+          "master": live.get("master_sp"), "ev": live.get("ev_w"), "ev_soc": live.get("ev_soc"),
+          "fan": live.get("fan_pct"), "tank": live.get("tank_c"), "tank_sp": live.get("tank_sp"),
+          "bat_soc": live.get("battery_soc"), "cop": live.get("cop")}
+    # per-zone entries (HACS shape) under their own key, plus flat only where no flat key exists
+    # (a room called "master" or "sup" must not replace nv.master / nv.sup)
+    nv["zones"] = {zid: {"t": z.get("t"), "sp": z.get("sp")} for zid, z in (live.get("zones") or {}).items()}
+    for zid, z in nv["zones"].items():
+        nv.setdefault(zid, z)
     return nv
 
 

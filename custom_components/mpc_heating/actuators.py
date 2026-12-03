@@ -16,6 +16,11 @@ import time
 
 from homeassistant.core import HomeAssistant
 
+try:
+    from homeassistant.core import Context
+except ImportError:      # offline test stubs without Context
+    Context = None
+
 from . import control
 from .const import DOMAIN
 
@@ -25,11 +30,18 @@ MARKER = "switch.mpc_heating_active"
 _gate_state = {}   # entry_id -> "on"/"off" (hysteresis of the master gate)
 
 
-async def _svc(hass, domain, service, data):
+async def _svc(hass, domain, service, data, context=None):
     """blocking service call met timeout: een hangende device (bv. tuya_heat_pump na een
     herstart) mag de coordinator-cyclus nooit blokkeren."""
-    await asyncio.wait_for(
-        hass.services.async_call(domain, service, data, blocking=True), timeout=10)
+    kw = {"blocking": True}
+    if context is not None:
+        kw["context"] = context
+    await asyncio.wait_for(hass.services.async_call(domain, service, data, **kw), timeout=10)
+
+
+def _own_context():
+    """HA Context for our own writes: the state listener recognises them by context id."""
+    return Context() if Context is not None else None
 
 
 def _num(state):
@@ -39,9 +51,9 @@ def _num(state):
         return None
 
 
-async def _set_temperature(hass, entity, value):
+async def _set_temperature(hass, entity, value, context=None):
     await _svc(hass, "climate", "set_temperature",
-                                    {"entity_id": entity, "temperature": value})
+               {"entity_id": entity, "temperature": value}, context=context)
 
 
 async def wake_heat_pump(hass: HomeAssistant, cfg: dict, act: dict, force: bool = False) -> bool:
@@ -97,11 +109,14 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     marker = hass.states.get(MARKER)
     if marker is None or marker.state != "on":
         return {"wrote": False, "reason": "marker off (shadow)"}
-    if plan_summary.get("fallback"):
-        return {"wrote": False, "reason": f"fallback: {plan_summary['fallback']}"}
     if plan_summary.get("error"):
         return {"wrote": False, "reason": f"plan error: {plan_summary['error']}"}
     out = {"wrote": True}
+    # fallback: only the zone setpoints are written, and the engine has set them to the preference
+    # (the normal setpoints) - nothing MPC-specific (supply, master gate, boiler, fan, blinds)
+    fallback = plan_summary.get("fallback")
+    if fallback:
+        out["reason"] = f"fallback: {fallback} (zones terug naar normaal)"
 
     async def step(name, coro):
         """Losse write: een falende entiteit (bv. Tuya offline) mag de andere actuatoren niet blokkeren."""
@@ -114,10 +129,14 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     extras = plan_summary.get("extras") or {}
     cooling = extras.get("cooling") or {}
     # in an active cooling branch the valve setpoints replace the heating plan setpoints
-    cool_sps = cooling.get("setpoints") or {} if cooling.get("active") else {}
+    cool_sps = (cooling.get("setpoints") or {}) if cooling.get("active") and not fallback else {}
     plan_zones = plan_summary.get("zones") or {}
+    no_reading = set(plan_summary.get("no_reading") or []) | set(plan_summary.get("no_pref") or [])
     for z, info in zip(zones, plan_zones.values()):
         sp = cool_sps.get(z.get("id"), (info or {}).get("sp_now"))
+        if z.get("name") in no_reading:
+            out.setdefault("skipped", []).append(z.get("name"))   # no temperature reading: leave it alone
+            continue
         if z.get("climate") and sp is not None:
             if act is not None and (info or {}).get("override"):
                 continue                      # manual override active: leave the zone alone
@@ -132,13 +151,18 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                         v = max(lo, v)
                     if hi is not None:
                         v = min(hi, v)
+                # record BEFORE the call: the state_changed event fires while the call is still
+                # awaiting, and must recognise this as our own write (not a manual override)
+                ctx = _own_context()
+                if act is not None:
+                    act.setdefault("zone_last_written", {})[z["climate"]] = [v, time.time(), getattr(ctx, "id", None)]
                 try:
-                    await _set_temperature(hass, z["climate"], v)
+                    await _set_temperature(hass, z["climate"], v, context=ctx)
                 except Exception as err:
                     raise RuntimeError(f"set_temperature {z['climate']} = {v} (plan {sp}, min {lo}, max {hi}): {err}") from err
-                if act is not None:
-                    act.setdefault("zone_last_written", {})[z["climate"]] = [v, time.time()]
             await step(f"zone:{z.get('climate')}", _wz())
+    if fallback:
+        return out
     # cooling: hvac mode on the heat pump + cooling supply setpoint
     if cooling.get("active"):
         ccfg = (cfg.get("extras") or {}).get("cooling") or {}
@@ -206,6 +230,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
         sp = control.master_setpoint(gate, master_temp, house_avg,
                                      offset=float(cfg.get("master_offset", 0.8)))
         if sp is not None:
+            out["master_sp"] = sp
             if act is not None:
                 allowed, why = control.master_write_decision(
                     time.time(), act.setdefault("master_writes", {}),
@@ -216,9 +241,13 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                     out["gate"] = gate
                     out["gate_skipped"] = why
                 else:
-                    await step("master", _set_temperature(hass, master, sp))
-                    act["master_writes"]["n"] = int(act["master_writes"].get("n", 0)) + 1
-                    act["master_last_write"] = time.time()
+                    # own write recorded before the call (see the zone writes above)
+                    mctx = _own_context()
+                    act.setdefault("zone_last_written", {})[master] = [float(sp), time.time(), getattr(mctx, "id", None)]
+                    await step("master", _set_temperature(hass, master, sp, context=mctx))
+                    if "master" not in (out.get("errors") or {}):   # a failed write must not block the retry
+                        act["master_last_write"] = time.time()
+                        act["master_writes"]["n"] = int(act["master_writes"].get("n", 0)) + 1
                     out["gate"] = gate
             else:
                 await step("master", _set_temperature(hass, master, sp))

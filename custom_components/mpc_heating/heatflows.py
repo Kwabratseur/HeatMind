@@ -50,8 +50,10 @@ def compute_hf(hass, cfg, data) -> dict:
     windows = 0.2 * walls
     walls_net = walls - windows
 
-    gain_solar = _num(hass, cfg.get("solcast_now")) or 0.0
-    gain_electric = _num(hass, cfg.get("internal_gains")) or 0.0
+    # measured window gain when configured, else the PV power as proxy (same basis as the model input)
+    gain_solar = _num(hass, cfg.get("solar_gain") or cfg.get("solcast_now")) or 0.0
+    ig = cfg.get("internal_gains")
+    gain_electric = sum((_num(hass, e) or 0.0) for e in ([ig] if isinstance(ig, str) else (ig or [])))
     persons = len([e for e in (hass.states.async_all("person") if hasattr(hass.states, "async_all")
                    else []) if e.state == "home"]) if hasattr(hass.states, "async_all") else 0
     visitors = _num(hass, "number.mpc_heating_bezoekers") or 0.0

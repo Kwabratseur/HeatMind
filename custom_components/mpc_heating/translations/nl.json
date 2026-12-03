@@ -63,14 +63,21 @@
           "supply_baseline": "Weersafhankelijke baseline-sensor",
           "dhw": "Tapwater-signaal",
           "solcast_now": "PV-voorspellingssensor (bijv. solcast)",
-          "internal_gains": "Interne-winstsensor (W)",
+          "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
           "master": "Masterthermostaat",
           "battery_soc": "Accu-SoC-sensor",
           "battery_capacity_kwh": "Accucapaciteit (kWh)",
           "price_fallback": "Prijssensor (reserve)",
           "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",
           "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
-          "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)"
+          "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
+          "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
+          "ventilation": "Ventilatiedebiet-sensor (m³/u)",
+          "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
+          "presence_away_hours": "Duur weg (uren)",
+          "presence_predict": "Presence-predictie volgen",
+          "wake_entity": "Wake-entity (warmtepomp)",
+          "wake_in_shadow": "Ook wakker in shadow-modus"
         }
       }
     },
@@ -209,7 +216,7 @@
           "supply_baseline": "Weersafhankelijke baseline-sensor",
           "dhw": "Tapwater-signaal",
           "solcast_now": "PV-voorspellingssensor (bijv. solcast)",
-          "internal_gains": "Interne-winstsensor (W)",
+          "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
           "master": "Masterthermostaat",
           "battery_soc": "Accu-SoC-sensor",
           "battery_capacity_kwh": "Accucapaciteit (kWh)",
@@ -220,7 +227,31 @@
           "presence_away_hours": "Duur weg (uren)",
           "presence_predict": "Presence-predictie volgen",
           "wake_entity": "Wake-entity (warmtepomp)",
-          "wake_in_shadow": "Ook wakker in shadow-modus"
+          "wake_in_shadow": "Ook wakker in shadow-modus",
+          "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
+          "ventilation": "Ventilatiedebiet-sensor (m³/u)",
+          "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)"
+        }
+      },
+      "outlook": {
+        "title": "Vooruitblik (7 dagen)",
+        "description": "Instellingen voor de 7-daagse vooruitblik (energieband, EV-laadvensters, accuplan, eilandbedrijf, comfortwaarschuwingen). De standaardwaarden staan ingevuld; pas alleen aan wat voor jouw huis anders is.",
+        "data": {
+          "outlook_members": "Ensemble-leden",
+          "base_load_w": "Basislast huishouden (W)",
+          "dhw_shift": "Tapwater naar de goedkoopste uren schuiven",
+          "dhw_max_w": "Max tapwatervermogen (W)",
+          "ev_max_w": "Max laadvermogen EV (W)",
+          "ev_daily_kwh": "EV-energie per dag zonder plan (kWh)",
+          "ev_heat_penalty": "EV-venster: boete per kW warmtepomplast (EUR)",
+          "battery_max_w": "Omvormerlimiet accu (W)",
+          "battery_reserve": "Accureserve (aandeel 0-1)",
+          "essential_load_w": "Noodzakelijke last bij stroomuitval (W)",
+          "survival_temp": "Eiland: minimale zonetemperatuur (°C)",
+          "comfort_alert_margin": "Comfortwaarschuwing onder setpoint (K)",
+          "snap_delta_k": "Koudegolf: K kouder dan nu",
+          "snap_boost": "Koudegolf: extra eindgewicht",
+          "snap_horizon_h": "Koudegolf: planhorizon (u)"
         }
       }
     }

@@ -63,14 +63,21 @@
           "supply_baseline": "Weather-dependent baseline sensor",
           "dhw": "Tap-water signal",
           "solcast_now": "PV forecast sensor (e.g. solcast)",
-          "internal_gains": "Internal gains sensor (W)",
+          "internal_gains": "Internal gain sensors (W, several are summed)",
           "master": "Master thermostat",
           "battery_soc": "Battery SoC sensor",
           "battery_capacity_kwh": "Battery capacity (kWh)",
           "price_fallback": "Price sensor (fallback)",
           "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
           "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
-          "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)"
+          "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)",
+          "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
+          "ventilation": "Ventilation airflow sensor (m³/h)",
+          "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
+          "presence_away_hours": "Away duration (h)",
+          "presence_predict": "Follow presence prediction",
+          "wake_entity": "Wake entity (heat pump)",
+          "wake_in_shadow": "Wake also in shadow"
         }
       }
     },
@@ -209,7 +216,7 @@
           "supply_baseline": "Weather-dependent baseline sensor",
           "dhw": "Tap-water signal",
           "solcast_now": "PV forecast sensor (e.g. solcast)",
-          "internal_gains": "Internal gains sensor (W)",
+          "internal_gains": "Internal gain sensors (W, several are summed)",
           "master": "Master thermostat",
           "battery_soc": "Battery SoC sensor",
           "battery_capacity_kwh": "Battery capacity (kWh)",
@@ -220,7 +227,31 @@
           "presence_away_hours": "Away duration (h)",
           "presence_predict": "Follow presence prediction",
           "wake_entity": "Wake entity (heat pump)",
-          "wake_in_shadow": "Wake also in shadow"
+          "wake_in_shadow": "Wake also in shadow",
+          "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
+          "ventilation": "Ventilation airflow sensor (m³/h)",
+          "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)"
+        }
+      },
+      "outlook": {
+        "title": "7-day outlook",
+        "description": "Settings for the 7-day outlook (energy band, EV windows, battery plan, island operation, comfort alerts). The defaults are filled in; change only what differs for your home.",
+        "data": {
+          "outlook_members": "Ensemble members",
+          "base_load_w": "Household base load (W)",
+          "dhw_shift": "Shift tap water to the cheapest hours",
+          "dhw_max_w": "Max tap-water power (W)",
+          "ev_max_w": "EV charger max power (W)",
+          "ev_daily_kwh": "EV energy per day without a plan (kWh)",
+          "ev_heat_penalty": "EV window: penalty per kW heat-pump load (EUR)",
+          "battery_max_w": "Battery inverter limit (W)",
+          "battery_reserve": "Battery reserve (share 0-1)",
+          "essential_load_w": "Essential load during a power cut (W)",
+          "survival_temp": "Island: minimum zone temperature (°C)",
+          "comfort_alert_margin": "Comfort alert below setpoint (K)",
+          "snap_delta_k": "Cold snap: K colder than now",
+          "snap_boost": "Cold snap: extra terminal weight",
+          "snap_horizon_h": "Cold snap: plan horizon (h)"
         }
       }
     }

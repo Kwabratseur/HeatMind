@@ -89,10 +89,12 @@ def detect(cfg, zones, uncontrolled=(), get_state=None):
         "supply_setpoint": cfg.get("supply_setpoint"), "supply_baseline": cfg.get("supply_baseline"),
         "dhw_tank": boiler.get("tank"), "dhw": cfg.get("dhw"),
         "t_attic": (cfg.get("house") or {}).get("attic"),
-        "ventilation": (ex.get("fan") or {}).get("entity"),
-        "solar_gain": cfg.get("solcast_now"), "internal_gains": cfg.get("internal_gains"),
+        "ventilation": cfg.get("ventilation") or (ex.get("fan") or {}).get("entity"),
+        "solar_gain": cfg.get("solar_gain") or cfg.get("solcast_now"),
+        "internal_gains": ([cfg["internal_gains"]] if isinstance(cfg.get("internal_gains"), str)
+                           else cfg.get("internal_gains")),
         "price": cfg.get("price"), "price_fallback": cfg.get("price_fallback"),
-        "solcast_days": cfg.get("solcast_now"),
+        "solcast_days": cfg.get("solcast_days") or cfg.get("solcast_now"),
         "master": cfg.get("master"), "battery_soc": cfg.get("battery_soc"),
         "ev_plan": ev.get("plan") or ev.get("entity"), "ev_soc": ev.get("soc"),
     }
