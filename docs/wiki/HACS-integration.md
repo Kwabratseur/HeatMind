@@ -58,8 +58,8 @@ Since the AppDaemon line is retired there is no second writer anymore; the switc
 
 ## Lovelace / dashboard
 
-Install the companion repo `Kwabratseur/heatmind-dashboard` via HACS (category Frontend) and add a
-`custom:heatmind-page` card (`page: mpc` or `page: house`). The pages are embedded in its single JS
+Install the companion repo `Kwabratseur/heatmind-dashboard` (current release **v1.6.10**) via HACS
+(category Frontend) and add a `custom:heatmind-page` card (`page: mpc` or `page: house`). The pages are embedded in its single JS
 bundle (`tools/embed_pages.py`), so no manual `www/` copy is needed; after an update a browser cache
 clear suffices. The version shown in the source badge is `window.__heatmindDashV` — bumped manually
 at each dashboard release. The historical conversion study is in

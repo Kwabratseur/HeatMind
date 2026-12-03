@@ -51,10 +51,13 @@ cycle runs at once.
 
 HACS → ⋮ → Custom repositories → `https://github.com/Kwabratseur/heatmind-dashboard`, category
 **Frontend** → Add → install → add a `custom:heatmind-page` card (`page: mpc` or `page: house`) to
-a dashboard. The full pages (`mpc.html`, `house_overview.html`) are embedded in the single JS bundle
-(since v1.4), so no `www/` copy or iframe `?v=` bump is needed anymore; after a dashboard update a
-browser cache clear / hard refresh is enough (check the source badge shows the new version —
-maintainers: bump `window.__heatmindDashV` in `heatmind-dashboard.js` at every release).
+a dashboard (current companion release: **v1.6.10**). The full pages (`mpc.html`,
+`house_overview.html`) are embedded in the single JS bundle (since v1.4), so no `www/` copy or
+iframe `?v=` bump is needed anymore; after a dashboard update a browser cache clear / hard refresh
+is enough (check the source badge shows the new version — maintainers: bump
+`window.__heatmindDashV` in `heatmind-dashboard.js` at every release). Since v1.6.10 the controls
+page fills the whole card (`data-fit="fill"` in `iframe_fit.js`): its height no longer varies with
+the content, long pages scroll inside the card.
 
 ## 4. First run: shadow mode
 
