@@ -426,9 +426,11 @@ class ShadowEngine:
             summary = plan_mod.plan_summary(out, names, grid=grid)
             inp_p = (inp or {}).get("price")
             inp_t = (inp or {}).get("T_o")
+            inp_s = (inp or {}).get("S")
             summary["inp_series"] = {
                 "price": [round(float(v), 3) for v in inp_p[:len(grid)]] if inp_p is not None else None,
-                "T_o": [round(float(v), 1) for v in inp_t[:len(grid)]] if inp_t is not None else None}
+                "T_o": [round(float(v), 1) for v in inp_t[:len(grid)]] if inp_t is not None else None,
+                "pv": [round(float(v), 0) for v in inp_s[:len(grid)]] if inp_s is not None else None}
             summary.update({"t_out": t_out, "price": price,
                             "measured": {nm: (round(t, 2) if t is not None else None) for nm, t in zip(names, temps)},
                             "setpoints": {z["name"]: (round(s, 2) if s is not None else None) for z, s in zip(self.house["zones"], sps)},
@@ -476,8 +478,8 @@ class ShadowEngine:
         from .const import (ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_BOILER,
                             ENT_COMFORTKLASSE, ENT_CV_MODUS, ENT_LUCHT, ENT_NACHT,
                             ENT_NACHT_END, ENT_NACHT_MIN, ENT_NACHT_START, ENT_OFFSET,
-                            ENT_PRESENCE_OVERRIDE, ENT_PROFIEL, ENT_W_AIR, ENT_W_COMFORT,
-                            ENT_W_PRICE, PROFILES, ZONE_PREF_PREFIX)
+                            ENT_PRESENCE_OVERRIDE, ENT_PROFIEL, ENT_W_AIR, ENT_W_CALM,
+                            ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN, PROFILES, ZONE_PREF_PREFIX)
         terms = dict((self._last_plan or {}).get("terms") or {})
         outlook = self._act.get("outlook") or {}
         pareto = outlook.get("pareto") or {}
@@ -503,7 +505,7 @@ class ShadowEngine:
                          "presence_override": ENT_PRESENCE_OVERRIDE, "boiler": ENT_BOILER,
                          "away_k": ENT_AWAY_K, "away_hours": ENT_AWAY_HOURS,
                          "band": ENT_BAND, "w_comfort": ENT_W_COMFORT, "w_air": ENT_W_AIR,
-                         "w_price": ENT_W_PRICE,
+                         "w_price": ENT_W_PRICE, "w_calm": ENT_W_CALM, "w_sun": ENT_W_SUN,
                          "zone_pref_prefix": ZONE_PREF_PREFIX},
             "profiles": list(PROFILES),
             "profile": self._state(ENT_PROFIEL) or cfg.get("profile", "Balans"),

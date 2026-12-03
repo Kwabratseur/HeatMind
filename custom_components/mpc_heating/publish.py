@@ -139,6 +139,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     past["tank"] = past1("tank", (extras.get("boiler") or {}).get("tank"))
     past["bat_soc"] = past1("bat_soc", live.get("battery_soc"))
     past["master"] = past1("master", None)
+    past["master_plan"] = past1("master", None)
     past["co2"] = past1("co2", None)
 
     future_keys = ("master_plan", "dhw_sp", "Qv", "ev_plan", "sup", "sup_base", "Tw", "P", "cop",
@@ -149,6 +150,9 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     future["P"] = series.get("P") or _nulls(n_future)
     future["price"] = inp_series.get("price") or _arr([live.get("price")], n_future)
     future["To"] = inp_series.get("T_o") or _arr([live.get("t_out")], n_future)
+    future["pv"] = inp_series.get("pv") or _nulls(n_future)   # W, uit het Solcast forecast-attribuut
+    m = ring_series("master")
+    future["master_plan"] = _arr([m[-1] if m else None], n_future)
     if extras.get("ev"):
         future["ev_plan"] = _arr([extras["ev"].get("now_w")], n_future)
     if extras.get("fan"):

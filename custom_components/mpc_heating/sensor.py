@@ -22,7 +22,11 @@ async def async_setup_entry(
     coordinator = hass.data[DOMAIN][entry.entry_id]
     ents = [MPCStatusSensor(coordinator, entry), MPCPlanSensor(coordinator, entry),
             MPCHfDataQuality(coordinator, entry), MPCApplianceLinks(coordinator, entry),
-            MPCApplianceCorrelations(coordinator, entry)]
+            MPCApplianceCorrelations(coordinator, entry),
+            MPCHfTotalSensor(coordinator, entry, "hf_total_losses", "losses"),
+            MPCHfTotalSensor(coordinator, entry, "hf_total_gains", "gains")]
+    for r in build_house(effective_config(entry)).get("rooms", []):
+        ents.append(MPCHfLossSensor(coordinator, entry, r["id"]))
     seen = set()
     for r in build_house(effective_config(entry)).get("rooms", []):
         for n in r.get("neighbours") or []:
@@ -163,6 +167,44 @@ class MPCApplianceCorrelations(CoordinatorEntity, SensorEntity):
     @property
     def native_value(self):
         return 0
+
+
+class MPCHfLossSensor(CoordinatorEntity, SensorEntity):
+    """Warmteverlies per zone (W) uit compute_hf — entity-id sensor.hf_loss_<zone> (huis-plaatje)."""
+
+    _attr_has_entity_name = False
+    _attr_icon = "mdi:heat-wave"
+    _attr_native_unit_of_measurement = "W"
+
+    def __init__(self, coordinator, entry: ConfigEntry, zone: str) -> None:
+        super().__init__(coordinator)
+        self._zone = zone
+        self._attr_name = f"hf_loss_{zone}"
+        self._attr_unique_id = f"{entry.entry_id}_hf_loss_{zone}"
+
+    @property
+    def native_value(self):
+        hf = ((self.coordinator.data or {}).get("live") or {}).get("hf") or {}
+        return (hf.get("per_zone") or {}).get(self._zone)
+
+
+class MPCHfTotalSensor(CoordinatorEntity, SensorEntity):
+    """Totaal warmteverlies/-winst (W) — sensor.hf_total_losses / sensor.hf_total_gains."""
+
+    _attr_has_entity_name = False
+    _attr_icon = "mdi:heat-wave"
+    _attr_native_unit_of_measurement = "W"
+
+    def __init__(self, coordinator, entry: ConfigEntry, name: str, key: str) -> None:
+        super().__init__(coordinator)
+        self._key = key
+        self._attr_name = name
+        self._attr_unique_id = f"{entry.entry_id}_{name}"
+
+    @property
+    def native_value(self):
+        hf = ((self.coordinator.data or {}).get("live") or {}).get("hf") or {}
+        return hf.get(self._key)
 
 
 class MPCHfFlowSensor(CoordinatorEntity, SensorEntity):

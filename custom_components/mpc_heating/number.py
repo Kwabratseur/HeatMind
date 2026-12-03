@@ -8,7 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_NACHT_MIN,
-                    ENT_OFFSET, ENT_W_AIR, ENT_W_COMFORT, ENT_W_PRICE, ZONE_PREF_PREFIX,
+                    ENT_OFFSET, ENT_W_AIR, ENT_W_CALM, ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN, ZONE_PREF_PREFIX,
                     CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K)
 from .house import build_house, effective_config
 
@@ -61,6 +61,8 @@ async def async_setup_entry(
         _MPCNumber(entry, ENT_W_COMFORT, "Gewicht comfort (Eigen)", 6.0, 0.0, 20.0, 0.5, None, "mdi:weight"),
         _MPCNumber(entry, ENT_W_AIR, "Gewicht luchtkwaliteit (Eigen)", 0.05, 0.0, 1.0, 0.05, None, "mdi:air-filter"),
         _MPCNumber(entry, ENT_W_PRICE, "Gewicht prijs (Eigen)", 0.7, 0.0, 1.0, 0.05, None, "mdi:currency-eur"),
+        _MPCNumber(entry, ENT_W_CALM, "Gewicht rust (Eigen)", 0.02, 0.0, 0.2, 0.01, None, "mdi:power-sleep"),
+        _MPCNumber(entry, ENT_W_SUN, "Eigen zon benutten (Eigen)", 0.0, 0.0, 1.0, 0.05, None, "mdi:white-balance-sunny"),
     ]
     for z in house.get("zones", []):
         ents.append(_MPCNumber(entry, f"{ZONE_PREF_PREFIX}{z['id']}", f"Voorkeur {z['name']}", 0.0,
