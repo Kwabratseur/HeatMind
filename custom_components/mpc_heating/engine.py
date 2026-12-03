@@ -138,9 +138,11 @@ class ShadowEngine:
         self._states = StatesView(snap)
 
     def _st(self, entity_id):
+        if not entity_id:
+            return None
         if self._states is not None:
             return self._states.get(entity_id)
-        return self._st(entity_id) if entity_id else None
+        return self.hass.states.get(entity_id)
 
     def _weather_ent(self, cfg):
         t_out_ent = cfg.get("t_out")
