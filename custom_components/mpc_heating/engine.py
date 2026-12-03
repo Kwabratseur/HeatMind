@@ -31,7 +31,7 @@ from . import plan as plan_mod
 from . import price as price_mod
 from . import trust as trust_mod
 from .const import DOMAIN
-from .house import build_house, effective_config
+from .house import StatesView, build_house, effective_config
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -71,6 +71,7 @@ class ShadowEngine:
         self.last_fit = None
         self._track = {"rmse_1h": [], "rmse_1h_n": 0, "holds": {}, "probes": {}, "fitted": False}
         self._weather_fc = {}          # weather.* entity -> (ts, hourly forecast list); HA 2026+ heeft geen 'forecast' attribuut meer
+        self._states = None            # StatesView snapshot (event loop); executor-thread mag niet lezen op hass.states
         self._dirty = False  # set from the executor thread; saved on the event loop (see coordinator)
         # persisted actuator state for the extras (fan/blinds/cooling/DHW): overrides, hysteresis,
         # season bookkeeping, comfort floor, write throttles; plus zone/master overrides, the
@@ -115,22 +116,31 @@ class ShadowEngine:
             names.append(room["name"])
             t = None
             ent = room.get("climate") if room.get("controlled") else None
-            st = self.hass.states.get(ent) if ent else None
+            st = self._st(ent) if ent else None
             if st is not None:
                 t = _numv(st.attributes.get("current_temperature"))
             if t is None:
                 sensor = room.get("sensor") or next(
                     (u["sensor"] for u in self.house["uncontrolled"] if u["id"] == room["id"]), None)
-                st = self.hass.states.get(sensor) if sensor else None
+                st = self._st(sensor) if sensor else None
                 t = _num(st) if st is not None else None
             temps.append(t if t is not None else 20.0)
         sps = []
         for z in self.house["zones"]:
-            st = self.hass.states.get(z.get("climate")) if z.get("climate") else None
+            st = self._st(z.get("climate")) if z.get("climate") else None
             sp = st.attributes.get("temperature") if st is not None else None
             v = _numv(sp)
             sps.append(v if v is not None else 21.0)
         return temps, sps, names
+
+    def set_states(self, snap):
+        """Snapshot van hass.states, gezet vanaf de event loop vóór run_cycle (executor-thread)."""
+        self._states = StatesView(snap)
+
+    def _st(self, entity_id):
+        if self._states is not None:
+            return self._states.get(entity_id)
+        return self._st(entity_id) if entity_id else None
 
     def _weather_ent(self, cfg):
         t_out_ent = cfg.get("t_out")
@@ -139,7 +149,7 @@ class ShadowEngine:
     def _weather_attrs(self, cfg):
         """Weather-entity attributen; 'forecast' valt terug op de cache uit weather.get_forecasts."""
         ent = self._weather_ent(cfg)
-        wst = self.hass.states.get(ent) if ent else None
+        wst = self._st(ent) if ent else None
         attrs = dict(wst.attributes) if wst is not None else {}
         if not attrs.get("forecast") and ent:
             cached = self._weather_fc.get(ent)
@@ -180,7 +190,7 @@ class ShadowEngine:
         grid = np.arange(now, now + n * plan_mod.mc.DT, plan_mod.mc.DT, dtype=float)
         wf_attrs = self._weather_attrs(cfg)
         t_out_series = fc.weather_to_t_out(wf_attrs, grid)
-        pst = self.hass.states.get(cfg.get("price")) if cfg.get("price") else None
+        pst = self._st(cfg.get("price")) if cfg.get("price") else None
         price_series = fc.price_to_series(pst.attributes if pst else {}, grid, default=0.30)
         model = (self._track.get("price_model") or {})
         if model.get("coef"):
@@ -205,11 +215,11 @@ class ShadowEngine:
                                  fc.solcast_to_solar(wf_attrs, np.arange(now, now + 8 * 86400, 3600.0), default=0.0) / 1000.0,
                                  left=0.0, right=0.0),
                 temp=t_out_series)
-        sst = self.hass.states.get(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
+        sst = self._st(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
         solar_series = fc.solcast_to_solar(sst.attributes if sst else {}, grid, default=0.0)
-        ig = self.hass.states.get(cfg.get("internal_gains")) if cfg.get("internal_gains") else None
+        ig = self._st(cfg.get("internal_gains")) if cfg.get("internal_gains") else None
         internal = (_numv(ig) if ig is not None else None) or 0.0
-        vent = self.hass.states.get(cfg.get("ventilation")) if cfg.get("ventilation") else None
+        vent = self._st(cfg.get("ventilation")) if cfg.get("ventilation") else None
         ventilation = (_numv(vent) if vent is not None else None) or 0.0
         return fc.make_forecast_inputs(grid, t_out_series, price_series, solar_series,
                                        internal=internal, ventilation=ventilation), grid
@@ -220,7 +230,7 @@ class ShadowEngine:
         MPCEngine.baseline)."""
         ent = self.cfg.get("supply_baseline")
         if ent:
-            st = self.hass.states.get(ent)
+            st = self._st(ent)
             v = _numv(st.state) if st is not None else None
             if v is not None:
                 fc_attr = st.attributes.get("forecast") if st else None
@@ -237,8 +247,8 @@ class ShadowEngine:
     def run_cycle(self) -> dict:
         """One shadow cycle. Never raises — a failed plan degrades to diagnostics only."""
         cfg = effective_config(self.entry)
-        t_out = _num(self.hass.states.get(cfg.get("t_out"))) or 10.0
-        price = _num(self.hass.states.get(cfg.get("price"))) or 0.30
+        t_out = _num(self._st(cfg.get("t_out"))) or 10.0
+        price = _num(self._st(cfg.get("price"))) or 0.30
         temps, sps, names = self._zone_readings()
         sps = self._presence_adjust(sps, cfg)
         sps = self._controls_adjust(sps, cfg)
@@ -279,21 +289,21 @@ class ShadowEngine:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
 
     def _state(self, entity_id):
-        st = self.hass.states.get(entity_id)
+        st = self._st(entity_id)
         return st.state if st is not None and st.state not in ("unavailable", "unknown", "") else None
 
     def _controls_adjust(self, sps, cfg):
         """Apply the integration's own control entities (number/select) on the zone setpoints:
         per-zone voorkeur (number > 0 wins over the climate setpoint) + house-wide offset."""
         from .const import ENT_OFFSET, ZONE_PREF_PREFIX
-        off = _num(self.hass.states.get(ENT_OFFSET)) or 0.0
+        off = _num(self._st(ENT_OFFSET)) or 0.0
         out = []
         for i, z in enumerate(self.house.get("zones", [])):
             v = sps[i] if i < len(sps) else None
             if v is None:
                 out.append(v)
                 continue
-            pref = _num(self.hass.states.get(f"{ZONE_PREF_PREFIX}{z['id']}"))
+            pref = _num(self._st(f"{ZONE_PREF_PREFIX}{z['id']}"))
             if pref is not None and pref > 0:
                 v = pref
             out.append(round(float(v) + off, 2))
@@ -322,6 +332,8 @@ class ShadowEngine:
         }
 
     def _person_entities(self):
+        if self._states is not None:
+            return sorted(s.entity_id for s in self._states.async_all("person"))
         states = self.hass.states
         if hasattr(states, "async_all"):
             return sorted(s.entity_id for s in states.async_all("person"))
@@ -376,15 +388,15 @@ class ShadowEngine:
         if away_until:   # "ik ben weg" timer actief
             present = False
         elif ov:   # handmatige override (input_boolean/switch) wint boven de person-entiteit
-            st = self.hass.states.get(ov)
+            st = self._st(ov)
             if st is not None:
                 present = st.state == "on"
         if present is None and ent:
-            st = self.hass.states.get(ent)
+            st = self._st(ent)
             if st is not None:
                 present = st.state not in ("not_home", "off", "unavailable", "unknown", "")
         if present is None and not ent and persons:
-            present = any((self.hass.states.get(p) or None) and self.hass.states.get(p).state == "home" for p in persons)
+            present = any((self._st(p) or None) and self._st(p).state == "home" for p in persons)
         predict_on = bool(cfg.get("presence_predict", True))
         predicted = self._predict_presence(now) if predict_on else None
         if present is None and predicted is not None:
@@ -400,9 +412,9 @@ class ShadowEngine:
         self._act["presence"] = {"entity": ent or (f"auto: {', '.join(persons)}" if persons else None),
                                  "auto": bool(not ent and persons),
                                  "persons": persons,
-                                 "state": (self.hass.states.get(ent).state if ent and self.hass.states.get(ent) else None),
+                                 "state": (self._st(ent).state if ent and self._st(ent) else None),
                                  "override_entity": ov,
-                                 "override_state": (self.hass.states.get(ov).state if ov and self.hass.states.get(ov) else None),
+                                 "override_state": (self._st(ov).state if ov and self._st(ov) else None),
                                  "away_until": away_until or None, "away_active": bool(away_until),
                                  "away_hours": away_hours,
                                  "predict": predict_on, "predicted": predicted,
@@ -460,7 +472,7 @@ class ShadowEngine:
         def get_state(e, attribute=None):
             if not e:
                 return None
-            st = self.hass.states.get(e)
+            st = self._st(e)
             if st is None:
                 return None
             if attribute == "forecast" and not st.attributes.get("forecast"):
@@ -499,13 +511,13 @@ class ShadowEngine:
         grid_h = np.arange(now, now + nh * 3600.0, 3600.0)
         attrs = self._weather_attrs(cfg)
         t_o = fc.weather_to_t_out(attrs, grid_h)
-        pst = self.hass.states.get(cfg.get("price")) if cfg.get("price") else None
+        pst = self._st(cfg.get("price")) if cfg.get("price") else None
         price_h = fc.price_to_series(pst.attributes if pst else {}, grid_h, default=0.30)
-        sst = self.hass.states.get(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
+        sst = self._st(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
         pv_h = fc.solcast_to_solar(sst.attributes if sst else {}, grid_h, default=0.0)
         evcfg = (cfg.get("extras") or {}).get("ev") or {}
         ev_ent = evcfg.get("plan") or evcfg.get("entity")
-        evst = self.hass.states.get(ev_ent) if ev_ent else None
+        evst = self._st(ev_ent) if ev_ent else None
         ev_h = ev_mod.ev_plan(evst.attributes.get("forecast") if evst else None, grid_h) if ev_ent else np.zeros(nh)
         # heat-pump p90 load proxy: hp_power now, spread by the price band as a cheap stand-in
         hp = _numv(self._snum(cfg.get("hp_power")))
@@ -543,7 +555,7 @@ class ShadowEngine:
     def _zone_setpoints(self):
         out = []
         for z in self.house.get("zones", []):
-            st = self.hass.states.get(z.get("climate")) if z.get("climate") else None
+            st = self._st(z.get("climate")) if z.get("climate") else None
             v = _numv(st.attributes.get("temperature")) if st is not None else None
             out.append(v if v is not None else 21.0)
         return out
@@ -554,7 +566,7 @@ class ShadowEngine:
         def get_state(e, attribute=None):
             if not e:
                 return None
-            st = self.hass.states.get(e)
+            st = self._st(e)
             if st is None:
                 return None
             return st.attributes.get(attribute) if attribute else st.state
@@ -562,13 +574,13 @@ class ShadowEngine:
                                    next_cycle_in_s=next_cycle_in_s, track=self._track)
 
     def _snum(self, entity, attr=None):
-        st = self.hass.states.get(entity) if entity else None
+        st = self._st(entity) if entity else None
         if st is None:
             return None
         return _numv(st.attributes.get(attr)) if attr else _num(st)
 
     def _sstate(self, entity):
-        st = self.hass.states.get(entity) if entity else None
+        st = self._st(entity) if entity else None
         return None if st is None else st.state
 
     def _extras(self, cfg, inp, grid, temps, sps):
@@ -684,7 +696,7 @@ class ShadowEngine:
         evcfg = ex.get("ev") or {}
         ev_ent = evcfg.get("plan") or evcfg.get("entity")
         if ev_ent:
-            st = self.hass.states.get(ev_ent)
+            st = self._st(ev_ent)
             arr = ev_mod.ev_plan(st.attributes.get("forecast") if st else None, grid)
             now_w = None if not len(arr) or not np.isfinite(arr[0]) else round(float(arr[0]), 0)
             out["ev"] = {"now_w": now_w,

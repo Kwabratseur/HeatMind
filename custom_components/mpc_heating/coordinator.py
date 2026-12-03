@@ -48,6 +48,9 @@ class MPCCoordinator(DataUpdateCoordinator):
             await self.engine.async_refresh_weather()
         except Exception:
             pass
+        # states-snapshot op de event loop: de engine leest in een executor-thread en
+        # hass.states is daar niet thread-safe (None na restart) — via StatesView wel
+        self.engine.set_states({s.entity_id: s for s in self.hass.states.async_all()})
         try:
             data["plan"] = await asyncio.wait_for(
                 self.hass.async_add_executor_job(self.engine.run_cycle), timeout=180)
@@ -153,7 +156,8 @@ class MPCCoordinator(DataUpdateCoordinator):
                                                        track=self.engine._track), fh)
                     try:
                         from .house_page import render_house_page
-                        html = render_house_page(self.hass, self.entry, data)
+                        html = render_house_page(self.hass, self.entry, data,
+                                                 states=self.engine._states)
                         with open(os.path.join(base, "house_gen.html"), "w") as fh:
                             fh.write(html)
                         with open(os.path.join(base, "house_gen.js"), "w") as fh:

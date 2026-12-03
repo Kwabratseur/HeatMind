@@ -85,3 +85,19 @@ def to_house_yaml(data):
     buiten = [{"area": "garden", "naam": "garden",
                "temperatuur": [data["t_out"]] if data.get("t_out") else []}]
     return {"versie": 1, "verdiepingen": verdiepingen, "kamers": kamers, "buiten": buiten}
+
+
+class StatesView:
+    """Read-only view over een states-snapshot (dict entity_id -> State), gemaakt op de event
+    loop. De engine draait in een executor-thread; hass.states is daar niet thread-safe
+    (HA 2026.x geeft dan None terug), dus leest de engine via deze view uit de snapshot."""
+
+    def __init__(self, snap):
+        self._snap = snap or {}
+
+    def get(self, entity_id):
+        return self._snap.get(entity_id)
+
+    def async_all(self, domain=None):
+        return [s for s in self._snap.values()
+                if domain is None or s.entity_id.startswith(domain + ".")]
