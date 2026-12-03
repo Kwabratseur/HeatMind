@@ -137,3 +137,34 @@ def test_profile_changes_the_plan_and_fan_blinds_are_planned():
         res[prof] = out["plan"]
         assert out["plan"]["optimised"] and out["plan"].get("fan") is not None and out["plan"].get("blind") is not None
     assert res["Comfort"]["terms"] != res["Zuinig"]["terms"]
+
+
+hf = __import__("importlib").import_module("custom_components.mpc_heating.heatflows")
+
+
+def test_zone_temp_fallback_chain_and_wall_fit():
+    room = {"id": "kitchen", "name": "kitchen", "controlled": True, "climate": "climate.k", "sensor": "sensor.k_ref"}
+    st = {("climate.k", "current_temperature"): 20.4}
+    get = lambda e, a=None: st.get((e, a))
+    assert hf.zone_temp(room, get, 5.0) == (20.4, "primary", 0.0)
+    st = {("sensor.k_ref", None): 20.1}
+    assert hf.zone_temp(room, get, 5.0)[1] == "fallback"
+    st = {("sensor.box", None): 26.0}
+    t, src, err = hf.zone_temp(room, get, 5.0, {"wall": ["sensor.box", 19.457, 0.0902, -0.0604]})
+    assert src == "wall model" and abs(t - (19.457 + 0.0902 * 26 - 0.0604 * 5)) < 1e-9
+    rng = np.random.default_rng(0)
+    box, to = rng.uniform(20, 30, 500), rng.uniform(-5, 15, 500)
+    fit = hf.fit_wall(10 + 0.4 * box - 0.05 * to + rng.normal(0, 0.1, 500), box, to)
+    assert abs(fit["b"] - 0.4) < 0.02 and fit["rmse"] < 0.15
+
+
+def test_heatflows_on_the_model_balance():
+    house = house_mod.build_house(CFG)
+    p, plant = plan.build_model(house)
+    out = hf.compute(mc, p, house["rooms"], {r["id"]: 20.0 for r in house["rooms"]}, 5.0, qv=100.0,
+                     gains={"heating": 2000.0, "electric": 300.0, "solar": 0.0, "people": 140.0},
+                     sources={"woonkamer": ("primary", 0.0)})
+    assert out["walls"] > 0 and out["vent"] > 0 and out["losses"] > out["walls"]
+    assert abs(out["storage"] - (2440.0 - out["losses"])) < 0.5
+    worst, attrs = hf.data_quality({"a": ("primary", 0.0), "b": ("wall model", 0.6)})
+    assert worst == "wall model" and attrs["degraded_zones"] == ["b"]

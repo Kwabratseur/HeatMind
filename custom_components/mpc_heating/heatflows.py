@@ -1,98 +1,166 @@
-"""Natively computed heat flows (W) for the generated house page (Sankey) — replaces the
-AppDaemon ``heat_flows`` app. Estimated from the configured envelope per zone, measured
-temperatures, and the live installation sensors; published in the live snapshot as ``hf``.
+"""Heat flows through the house for the Sankey / house page (port of the AppDaemon heat_flows app),
+computed on the FITTED RC model instead of hand-entered U-values and areas.
+
+Every flow is a conductance of the model times a live temperature difference, so the picture is
+exactly what the MPC plans with (and improves with every nightly fit):
+
+  facade (walls + windows)  zone -> outdoor            "gevel/ramen" edges
+  roof / ceiling            top zones -> attic/outdoor "dak" / "plafond" edges
+  floor / crawl space       ground mass -> outdoor     "kruipruimte" edge (mass temperature from the
+                                                       estimator, the zone mean without one)
+  ventilation               rho·c · Qv · (T_in − T_out)
+  between rooms             inner-wall and floor edges, positive = from the first to the second room
+  between floors            the slab between mass layers
+
+Gains: heat pump (measured thermal output, or electric × COP, while it is not loading the boiler),
+electricity indoors (the internal-gains sensors, capped), sun through the windows (the model's
+window gain), people. Storage = gains − losses (into the thermal mass, or model error).
+
+Room temperatures use a fallback chain per room (temp_sources), so one dead sensor does not stop
+the model: the primary (thermostat / room sensor), then extra sensors in tiers (mean within a tier),
+then a wall-box model T = a + b·T_box + c·T_out. The source in use is reported per room
+(sensor.hf_data_quality) with the extra error it brings.
 """
-from .house import build_house
+import numpy as np
 
-WH_PER_M3K = 0.336   # lucht: W per (m³/h · K)
-UA_PAIR = 30.0       # W/K prior per buurpaar (binnenmuur), voor de inter-kamer stromen
+RHO_C = 1204 / 3600            # W per (m³/h·K)
+PERSON_W = (60, 70)            # W per person at night / by day
+UNKNOWN_ERR_K = 1.5
 
 
-def _num(hass, ent):
-    if not ent:
-        return None
-    st = hass.states.get(ent)
-    if st is None or st.state in ("unavailable", "unknown", ""):
-        return None
+def _f(v):
     try:
-        return float(st.state)
+        x = float(v)
+        return x if np.isfinite(x) else None
     except (TypeError, ValueError):
         return None
 
 
-def compute_hf(hass, cfg, data) -> dict:
-    """Heat balance (W, positive = leaving the house). Keys match house_render's sankey/infoblok."""
-    plan = (data or {}).get("plan") or {}
-    house = build_house(cfg)
-    measured = plan.get("measured") or {}
-    id_of = {r["name"]: r["id"] for r in house.get("rooms", [])}
-    temps = {id_of[n]: float(t) for n, t in measured.items() if n in id_of and t is not None}
-    t_out = _num(hass, cfg.get("t_out"))
-    binnen = [t for t in temps.values()]
-    t_in = sum(binnen) / len(binnen) if binnen else None
-    dT = (t_in - t_out) if (t_in is not None and t_out is not None) else None
+def zone_temp(room, get, t_out, src_cfg=None, wall_fit=None):
+    """(temperature, source, extra error K) for a room along its fallback chain.
 
-    walls = 0.0
-    per_zone = {}
-    for z in house.get("rooms", []):   # alle kamers incl. ongestuurd (huis-plaatje leest hf_loss_<zone> per kamer)
-        t = temps.get(z["id"])
-        env = float(z.get("envelope") or 0.0)
-        if t is not None and dT is not None:
-            loss = env * (t - t_out)
-            walls += loss
-            per_zone[z["id"]] = round(loss, 1)
-    floor_env = float((cfg.get("house") or {}).get("floor_envelope") or 0.0)
-    floor = floor_env * (dT or 0.0) * 0.6
-    roof = floor_env * (dT or 0.0) * 0.8
-    vent_m3h = _num(hass, cfg.get("ventilation")) or 0.0
-    vent = vent_m3h * WH_PER_M3K * (dT or 0.0)
-    infil = 0.25 * vent
-    windows = 0.2 * walls
-    walls_net = walls - windows
+    get(entity, attribute=None) -> value. src_cfg: {"tiers": [[entity, ...], ...], "wall": [box, a, b, c]}.
+    wall_fit: fitted {"a", "b", "c", "rmse"} for the wall box (wins over configured coefficients).
+    """
+    src_cfg = src_cfg or {}
+    ent = room.get("climate") if room.get("controlled") else room.get("sensor")
+    if ent:
+        v = _f(get(ent, "current_temperature")) if ent.startswith("climate.") else _f(get(ent))
+        if v is not None and 5.0 <= v <= 40.0:
+            return v, "primary", 0.0
+    tiers = list(src_cfg.get("tiers") or [])
+    if room.get("controlled") and room.get("sensor"):
+        tiers.insert(0, [room["sensor"]])
+    for tier in tiers:
+        vals = [_f(get(e)) for e in tier]
+        vals = [v for v in vals if v is not None and 5.0 <= v <= 40.0]
+        if vals:
+            return float(np.mean(vals)), "fallback", 0.0
+    wall = src_cfg.get("wall")
+    if wall and t_out is not None:
+        box = _f(get(wall[0]))
+        if box is not None and 0.0 <= box <= 60.0:
+            a, b, c = (wall_fit["a"], wall_fit["b"], wall_fit["c"]) if wall_fit else (wall[1], wall[2], wall[3])
+            t = float(a) + float(b) * box + float(c) * float(t_out)
+            if 5.0 <= t <= 40.0:
+                return t, "wall model", float((wall_fit or {}).get("rmse") or UNKNOWN_ERR_K)
+    return None, "geen", UNKNOWN_ERR_K
 
-    # measured window gain when configured, else the PV power as proxy (same basis as the model input)
-    gain_solar = _num(hass, cfg.get("solar_gain") or cfg.get("solcast_now")) or 0.0
-    ig = cfg.get("internal_gains")
-    gain_electric = sum((_num(hass, e) or 0.0) for e in ([ig] if isinstance(ig, str) else (ig or [])))
-    persons = len([e for e in (hass.states.async_all("person") if hasattr(hass.states, "async_all")
-                   else []) if e.state == "home"]) if hasattr(hass.states, "async_all") else 0
-    visitors = _num(hass, "number.mpc_heating_bezoekers") or 0.0
-    gain_people = (persons + visitors) * 80.0
-    hp_w = _num(hass, cfg.get("hp_power")) or 0.0
-    dhw_on = (hass.states.get(cfg.get("dhw")) is not None
-              and hass.states.get(cfg.get("dhw")).state == "on")
-    cop = 3.0
-    plant = (plan.get("plant") or {})
-    if isinstance(plant, dict) and plant.get("cop_median"):
-        cop = float(plant["cop_median"])
-    gain_heating = 0.0
-    dhw = 0.0
-    if dhw_on and hp_w:
-        dhw = hp_w * cop
-    else:
-        gain_heating = hp_w * cop
 
-    losses = walls_net + windows + roof + floor + vent + infil
-    gains = gain_solar + gain_electric + gain_people
-    storage = gains + gain_heating - losses - dhw
-    flows = {}
-    seen = set()
-    for r in house.get("rooms", []):
-        for n in r.get("neighbours") or []:
-            pair = tuple(sorted((r["id"], n)))
-            if pair in seen or pair[0] == pair[1]:
-                continue
-            seen.add(pair)
-            ta, tb = temps.get(pair[0]), temps.get(pair[1])
-            if isinstance(ta, (int, float)) and isinstance(tb, (int, float)):
-                flows[f"{pair[0]}>{pair[1]}"] = round(UA_PAIR * (ta - tb), 1)
-    return {
-        "flows": flows,
-        "gains": round(gains, 1), "losses": round(losses, 1), "storage": round(storage, 1),
-        "gain_solar": round(gain_solar, 1), "gain_electric": round(gain_electric, 1),
-        "gain_people": round(gain_people, 1), "gain_heating": round(gain_heating, 1),
-        "walls": round(walls_net, 1), "windows": round(windows, 1), "roof": round(roof, 1),
-        "floor": round(floor, 1), "vent": round(vent, 1), "infil": round(infil, 1),
-        "roofwin": 0.0, "dhw": round(dhw, 1), "dT": round(dT, 2) if dT is not None else None,
-        "per_zone": per_zone,
-    }
+def fit_wall(T_room, T_box, T_out, min_n=200):
+    """Least-squares T_room = a + b·T_box + c·T_out on matching samples, or None."""
+    T_room, T_box, T_out = (np.asarray(x, float) for x in (T_room, T_box, T_out))
+    ok = np.isfinite(T_room) & np.isfinite(T_box) & np.isfinite(T_out)
+    if ok.sum() < min_n:
+        return None
+    X = np.column_stack([np.ones(ok.sum()), T_box[ok], T_out[ok]])
+    coef, *_ = np.linalg.lstsq(X, T_room[ok], rcond=None)
+    rmse = float(np.sqrt(np.mean((X @ coef - T_room[ok]) ** 2)))
+    return {"a": round(float(coef[0]), 4), "b": round(float(coef[1]), 4), "c": round(float(coef[2]), 4),
+            "rmse": round(rmse, 2), "n": int(ok.sum())}
+
+
+def compute(mc, p, rooms, temps, t_out, t_att=None, Tm=None, qv=0.0, gains=None, sources=None,
+            plant=None, hour=12):
+    """The heat balance (W) on the model's conductances. Keys match the house page contract.
+
+    rooms: model order (id, name); temps: {room id: °C}; Tm: mass-node temperatures (estimator) or None.
+    gains: {"heating", "dhw", "electric", "solar", "people"} in W.
+    """
+    gains = dict(gains or {})
+    ids = [r["id"] for r in rooms][:mc.NZ]
+    T = np.array([temps.get(i, np.nan) for i in ids], float)
+    if t_out is None or not np.isfinite(T).any():
+        return None
+    T = np.where(np.isfinite(T), T, np.nanmean(T))
+    t_att = t_out if t_att is None else t_att
+    Tm = np.asarray(Tm, float) if Tm is not None else np.array([np.nanmean(T)] * mc.NF)
+    node = lambda n: t_out if n == "out" else t_att if n == "attic" else (T[n] if n < mc.NZ else Tm[n - mc.NZ])
+    walls = roof = floor = 0.0
+    per_zone, flows, between = {}, {}, {}
+    for a, b, G, kind in mc.network_edges(p):
+        q = float(G) * (node(a) - node(b))
+        if kind == "gevel/ramen":
+            walls += q
+            per_zone[ids[a]] = round(q, 1)
+        elif kind in ("dak", "plafond"):
+            roof += q
+            per_zone[ids[a]] = round(per_zone.get(ids[a], 0.0) + q, 1)
+        elif kind == "kruipruimte":
+            floor += q
+        elif kind in ("binnen", "vloer/plafond") and isinstance(a, int) and isinstance(b, int):
+            flows[f"{ids[a]}>{ids[b]}"] = round(q, 1)
+        elif kind == "vloer tussen":
+            between[f"massa{a - mc.NZ}>massa{b - mc.NZ}"] = round(q, 1)
+    t_in = float(np.mean(T))
+    vent = RHO_C * float(qv or 0.0) * (t_in - t_out)
+    losses = walls + roof + floor + vent
+    g_heat = float(gains.get("heating") or 0.0)
+    g_el = float(gains.get("electric") or 0.0)
+    g_sun = float(gains.get("solar") or 0.0)
+    g_ppl = float(gains.get("people") or 0.0)
+    total = g_heat + g_el + g_sun + g_ppl
+    srcs = sources or {}
+    return {"flows": flows, "between_floors": between, "per_zone": per_zone,
+            "gains": round(g_el + g_sun + g_ppl, 1), "losses": round(losses, 1),
+            "storage": round(total - losses, 1),
+            "gain_solar": round(g_sun, 1), "gain_electric": round(g_el, 1), "gain_people": round(g_ppl, 1),
+            "gain_heating": round(g_heat, 1), "dhw": round(float(gains.get("dhw") or 0.0), 1),
+            "walls": round(walls, 1), "windows": 0.0, "roof": round(roof, 1), "floor": round(floor, 1),
+            "vent": round(vent, 1), "infil": 0.0, "roofwin": 0.0,
+            "dT": round(t_in - t_out, 2), "t_in": round(t_in, 2), "t_out": round(t_out, 2),
+            "model_h": round(float(mc.model_h(p)), 1), "basis": "gefit RC-model",
+            "t_sources": {k: v[0] for k, v in srcs.items()},
+            "sources": [{"name": n, "w": round(max(v, 0.0), 1)} for n, v in
+                        (("Warmtepomp", g_heat), ("Elektriciteit binnen", g_el), ("Zon door ramen", g_sun),
+                         ("Mensen", g_ppl))],
+            "sinks": [{"name": n, "w": round(max(v, 0.0), 1)} for n, v in
+                      (("Gevel en ramen", walls), ("Dak", roof), ("Vloer / kruipruimte", floor), ("Ventilatie", vent))]}
+
+
+def people_w(n_people, hour):
+    return float(n_people) * (PERSON_W[0] if hour >= 23 or hour < 7 else PERSON_W[1]) + (20.0 if n_people else 0.0)
+
+
+def data_quality(sources, p=None, mc=None, rooms=None):
+    """sensor.hf_data_quality: worst tier, sources per room and the extra error (W) it brings."""
+    worst = "ok"
+    tiers = {s for s, _e in (sources or {}).values()}
+    if "geen" in tiers:
+        worst = "geen"
+    elif "wall model" in tiers:
+        worst = "wall model"
+    elif "fallback" in tiers:
+        worst = "fallback"
+    hz = {}
+    if p is not None and mc is not None and rooms:
+        ids = [r["id"] for r in rooms]
+        for a, _b, G, kind in mc.network_edges(p):
+            if kind == "gevel/ramen" and a < len(ids):
+                hz[ids[a]] = float(G)
+    err_w = {z: round(e * hz.get(z, 0.0), 1) for z, (_s, e) in (sources or {}).items()}
+    return worst, {"zone_sources": {z: s for z, (s, _e) in (sources or {}).items()},
+                   "degraded_zones": [z for z, (s, _e) in (sources or {}).items() if s != "primary"],
+                   "estimated_error_k": {z: round(e, 2) for z, (_s, e) in (sources or {}).items()},
+                   "estimated_error_w_per_zone": err_w,
+                   "estimated_error_w": round(sum(err_w.values()), 1)}

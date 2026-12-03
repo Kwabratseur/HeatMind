@@ -132,17 +132,13 @@ class MPCHfDataQuality(CoordinatorEntity, SensorEntity):
 
     @property
     def native_value(self):
-        house = build_house(effective_config(self._entry))
-        src = {}
-        ok = True
-        for r in house.get("rooms", []):
-            ent = r.get("climate") if r.get("controlled") else r.get("sensor")
-            st = self.coordinator.hass.states.get(ent) if ent else None
-            src[r["id"]] = "primary" if (st is not None and st.state not in ("unavailable", "unknown")) else "fallback"
-            if src[r["id"]] != "primary":
-                ok = False
-        self._attr_extra_state_attributes = {"zone_sources": src, "estimated_error_w_per_zone": {}, "estimated_error_w": 0}
-        return "ok" if ok else "fallback"
+        from . import heatflows as hf_mod
+        eng = self.coordinator.engine
+        from .core import mpc_core as mc
+        worst, attrs = hf_mod.data_quality(getattr(eng, "_temp_sources", None) or {}, eng._p, mc,
+                                           eng.house.get("rooms", []))
+        self._attr_extra_state_attributes = attrs
+        return worst
 
 
 class _MPCApplianceBase(CoordinatorEntity, SensorEntity):

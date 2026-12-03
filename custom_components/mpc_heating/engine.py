@@ -95,6 +95,14 @@ def _numv(v):
         return None
 
 
+def _f_or_none(v):
+    try:
+        x = float(v)
+        return x if np.isfinite(x) else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _num(state):
     return None if state is None else _numv(state.state)
 
@@ -361,21 +369,117 @@ class ShadowEngine:
             d.update(extra)
         await self.store.async_save(d)
 
+    def _get(self, entity, attribute=None):
+        """State or attribute from the snapshot (None when missing/unavailable)."""
+        st = self._st(entity) if entity else None
+        if st is None:
+            return None
+        if attribute:
+            return st.attributes.get(attribute)
+        return None if st.state in ("unavailable", "unknown", "") else st.state
+
+    def _room_temps(self, get=None):
+        """{room id: (T, source, extra error K)} along each room's fallback chain (heatflows.zone_temp):
+        primary thermostat/sensor, extra sensors in tiers, then the wall-box model."""
+        from . import heatflows as hf_mod
+        get = get or self._get
+        cfg = self.cfg
+        srcs = cfg.get("temp_sources") or (cfg.get("extras") or {}).get("temp_sources") or {}
+        t_out = _num(self._st(cfg.get("t_out"))) if get is self._get else _f_or_none(get(cfg.get("t_out")))
+        unc = {u["id"]: u.get("sensor") for u in self.house.get("uncontrolled", [])}
+        fits = self._track.get("wall_fit") or {}
+        out = {}
+        for room in self.house["rooms"]:
+            r = dict(room)
+            if not r.get("controlled"):
+                r["sensor"] = r.get("sensor") or unc.get(r["id"])
+            out[r["id"]] = hf_mod.zone_temp(r, get, t_out, srcs.get(r["id"]) or srcs.get(r["name"]),
+                                            fits.get(r["id"]))
+        return out
+
+    def live_heatflows(self, hass):
+        """Heat balance now on the fitted model (heatflows.compute), from live HA states."""
+        from . import heatflows as hf_mod
+        mc = plan_mod.mc
+        if self._p is None:
+            return None
+
+        def get(e, attribute=None):
+            st = hass.states.get(e) if e else None
+            if st is None:
+                return None
+            if attribute:
+                return st.attributes.get(attribute)
+            return None if st.state in ("unavailable", "unknown", "") else st.state
+        cfg = self.cfg
+        f = lambda e: _f_or_none(get(e)) if e else None
+        chain = self._room_temps(get)
+        temps = {k: v[0] for k, v in chain.items() if v[0] is not None}
+        self._temp_sources = {k: (v[1], v[2]) for k, v in chain.items()}
+        t_out = f(cfg.get("t_out"))
+        if t_out is None and cfg.get("t_out_fallback"):
+            t_out = (f(cfg.get("t_out_fallback")) or 0.0) - 1.7 if f(cfg.get("t_out_fallback")) is not None else None
+        att = entity_list(cfg.get("t_attic") or (cfg.get("house") or {}).get("attic"))
+        t_att = f(att[0]) if att else None
+        # heat pump: thermal output while running and not loading the boiler
+        comp = f(cfg.get("hp_compressor"))
+        running = comp is None or comp > 5
+        out_t, sup = f(cfg.get("hp_outlet")), f(cfg.get("supply_setpoint"))
+        dhw = (get(cfg.get("dhw")) == "on") or (out_t is not None and sup is not None and running and out_t - sup > 8.0)
+        q = None
+        if cfg.get("hp_capacity_kw") and f(cfg.get("hp_capacity_kw")) is not None:
+            q = f(cfg.get("hp_capacity_kw")) * 1000.0 if running else 0.0
+        elif f(cfg.get("hp_power")) is not None and t_out is not None:
+            tw = out_t if out_t is not None else 35.0
+            q = max(f(cfg.get("hp_power")) - float(self._plant.get("standby", 50.0)), 0.0) * \
+                float(mc.cop(self._plant, np.array([tw]), np.array([t_out]))[0])
+        q = q or 0.0
+        el = sum((f(e) or 0.0) for e in entity_list(cfg.get("internal_gains")))
+        el = fitdata_mod.cap_internal(el, fitdata_mod.internal_max(cfg))
+        s_meas = f(cfg.get("solar_gain"))
+        if s_meas is None:
+            pv = getattr(self, "_pv_raw", None)
+            s_meas = float(pv[0]) * float(self._plant.get("sol_ratio", 1.0)) if pv is not None and len(pv) else 0.0
+        solar = float(np.sum(np.asarray(self._p["g"], float))) * s_meas
+        persons = sum(1 for st in hass.states.async_all("person") if st.state == "home")
+        from .const import ENT_BEZOEKERS
+        people = hf_mod.people_w(persons + (f(ENT_BEZOEKERS) or 0.0), time.localtime().tm_hour)
+        Tm = None
+        try:
+            if self._est is not None and getattr(self._est, "T", None) is not None:
+                Tm = np.asarray(self._est.T, float)[mc.NZ:]
+        except Exception:
+            Tm = None
+        res = hf_mod.compute(mc, self._p, self.house.get("rooms", []), temps, t_out, t_att, Tm,
+                             qv=f(cfg.get("ventilation")) or 0.0,
+                             gains={"heating": 0.0 if dhw else q, "dhw": q if dhw else 0.0, "electric": el,
+                                    "solar": solar, "people": people},
+                             sources=self._temp_sources)
+        return res
+
+    def fit_wall_models(self):
+        """Refit the wall-box models (T_room = a + b·T_box + c·T_out) on the week dataset."""
+        from . import heatflows as hf_mod
+        wk = self._week or {}
+        srcs = self.cfg.get("temp_sources") or (self.cfg.get("extras") or {}).get("temp_sources") or {}
+        fits = self._track.setdefault("wall_fit", {})
+        for room in self.house.get("rooms", []):
+            sc = srcs.get(room["id"]) or srcs.get(room["name"]) or {}
+            if not sc.get("wall") or wk.get(f"{room['name']}|box") is None or wk.get(f"{room['name']}|T") is None:
+                continue
+            fit = hf_mod.fit_wall(wk[f"{room['name']}|T"], wk[f"{room['name']}|box"], wk.get("T_o", []))
+            if fit:
+                fits[room["id"]] = fit
+        return fits
+
     def _zone_readings(self):
         temps, names = [], []
         self._no_reading = []          # controlled zones without a temperature: planned around, never written
+        chain = self._room_temps()
+        self._temp_sources = {k: (v[1], v[2]) for k, v in chain.items()}
         for room in self.house["rooms"]:
             names.append(room["name"])
-            t = None
-            ent = room.get("climate") if room.get("controlled") else None
-            st = self._st(ent) if ent else None
-            if st is not None:
-                t = _numv(st.attributes.get("current_temperature"))
-            if t is None:
-                sensor = room.get("sensor") or next(
-                    (u["sensor"] for u in self.house["uncontrolled"] if u["id"] == room["id"]), None)
-                st = self._st(sensor) if sensor else None
-                t = _num(st) if st is not None else None
+            t = chain[room["id"]][0]
             if t is None and room.get("controlled"):
                 self._no_reading.append(room["name"])
             temps.append(t if t is not None else 20.0)
@@ -1932,6 +2036,10 @@ class ShadowEngine:
             res = await self.hass.async_add_executor_job(
                 fitpipe_mod.run, mc, data, self._p, dict(self._plant), fitdata_mod.caps(cfg), cfg, state, reason)
             self._fit_apply(res, stamp)
+            try:
+                self.fit_wall_models()
+            except Exception as err:
+                _LOGGER.debug("wall-box fit: %r", err)
         finally:
             self._fit_busy = False
         if not res.get("ok"):
