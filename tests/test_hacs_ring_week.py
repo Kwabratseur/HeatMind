@@ -285,6 +285,42 @@ def test_health_has_the_ported_checks():
     assert "health_extra" not in ids
 
 
+def test_outdoor_long_fills_days_from_the_daily_forecast():
+    import datetime as dt
+    fcm = importlib.import_module("custom_components.mpc_heating.forecast")
+    t0 = float(dt.datetime(2026, 12, 3, 22, 0).timestamp())
+    grid = np.arange(t0, t0 + 7 * 86400, 900.0)
+    hourly = [{"datetime": dt.datetime.fromtimestamp(t0 + h * 3600).isoformat(), "temperature": 7.0} for h in range(48)]
+    daily = [{"datetime": dt.datetime(2026, 12, 3 + d, 12, 0).isoformat(), "temperature": 9.0, "templow": 3.0} for d in range(6)]
+    T, beyond = fcm.outdoor_long(hourly, daily, grid, t_now=7.0)
+    k48 = 48 * 4
+    assert np.allclose(T[:k48 - 4], 7.0, atol=0.05)            # hourly forecast first
+    day5 = [i for i, t in enumerate(grid) if dt.datetime.fromtimestamp(t).date() == dt.date(2026, 12, 6)]
+    hrs = np.array([dt.datetime.fromtimestamp(grid[i]).hour for i in day5])
+    v = T[day5]
+    assert abs(v[hrs == 15].max() - 9.0) < 0.05 and abs(v[hrs == 3].min() - 3.0) < 0.2   # cosine, max at 15 h
+    assert not beyond[: len(grid) - 2 * 96].any() and beyond[-1]   # daily covers until 8 Dec
+    T2, b2 = fcm.outdoor_long(hourly, [], grid, t_now=7.0)
+    assert b2[k48 + 8] and not b2[k48 - 8]                       # without daily: beyond the 48 h
+
+
+def test_health_goals_prefix_and_outlook_messages():
+    hm = importlib.import_module("custom_components.mpc_heating.health")
+    zones = [{"id": "bedroom", "name": "bedroom"}]
+    states = {"number.mpc_heating_voorkeur_bedroom": "20.5", "select.p": "Eigen"}
+    get = lambda e, attribute=None: states.get(e)
+    summary = {"goals": {"profile": "Eigen", "entities": {"profile": "select.p",
+                                                           "zone_pref_prefix": "number.mpc_heating_voorkeur_"}}}
+    outl = {"T_o": {"no_forecast_h": 120}, "pv": {"no_solcast_h": 0}, "members": 40}
+    chk = {c["id"]: c for c in hm.extra_checks({}, get, summary=summary, outlook=outl, zones=zones)}
+    assert chk["goals"]["status"] == "ok", chk["goals"]
+    assert "outlook_weather" in chk and "48 van de 168" in chk["outlook_weather"]["title"]
+    assert "outlook_sun" not in chk and "solcast" not in chk["outlook_weather"]["advice"].lower()
+    states.pop("number.mpc_heating_voorkeur_bedroom")
+    chk = {c["id"]: c for c in hm.extra_checks({}, get, summary=summary, outlook=outl, zones=zones)}
+    assert chk["goals"]["status"] == "info" and "voorkeur_bedroom" in chk["goals"]["detail"]
+
+
 def test_calibration_learns_the_band_factor():
     import datetime as dt
     st = {}

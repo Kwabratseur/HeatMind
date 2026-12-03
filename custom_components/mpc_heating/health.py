@@ -388,7 +388,13 @@ def extra_checks(cfg, get_state, track=None, week=None, ring=None, summary=None,
              "Vaak: zones liggen ver onder hun voorkeur (opwarmen), of het model onderschat de warmteafgifte.")
     # goals / helper entities
     goals = summary.get("goals") or {}
-    ents = goals.get("entities") or {}
+    ents = dict(goals.get("entities") or {})
+    # a prefix (e.g. zone_pref_prefix 'number.mpc_heating_voorkeur_') is not an entity: expand it per zone
+    for key, val in list(ents.items()):
+        if isinstance(val, str) and val.endswith("_"):
+            ents.pop(key)
+            for z in zones:
+                ents[f"{key}:{z.get('id')}"] = f"{val}{z.get('id')}"
     miss = [e for e in ents.values() if isinstance(e, str) and "." in e and get_state(e) is None]
     if goals:
         _chk(out, "goals", "info" if miss else "ok",
@@ -422,18 +428,22 @@ def extra_checks(cfg, get_state, track=None, week=None, ring=None, summary=None,
                  f"{bl['entity']} heeft geen current_position: MPC kan de stand niet volgen.")
     # 7-day outlook coverage
     if outlook and outlook.get("T_o"):
-        miss = []
         nfc = (outlook.get("T_o") or {}).get("no_forecast_h") or 0
         nsun = (outlook.get("pv") or {}).get("no_solcast_h") or 0
         if nfc > 24:
-            miss.append(f"weersverwachting dekt {max(0, 168 - nfc)} van 168 uur")
+            _chk(out, "outlook_weather", "info",
+                 f"Weersverwachting dekt {max(0, 168 - nfc)} van de 168 uur van de vooruitblik",
+                 "Daarna rekent de vooruitblik met de laatst bekende dag en een bredere band.",
+                 "Dit hangt af van de weer-integratie: een integratie met een dagverwachting van 7 dagen "
+                 "(type daily) vult de rest aan.")
         if nsun > 24:
-            miss.append("geen Solcast-dagsensoren (solcast_days)" if nsun >= 168
-                        else f"zon dekt {max(0, 168 - nsun)} van 168 uur")
-        if miss:
-            _chk(out, "outlook", "info", "7-daagse vooruitblik met bredere band", "; ".join(miss) + ".",
-                 "Voeg de Solcast-dagsensoren toe onder Opties -> Geavanceerd (solcast_days).")
-        else:
+            _chk(out, "outlook_sun", "info",
+                 "Geen Solcast-dagsensoren gevonden" if nsun >= 168
+                 else f"Zonverwachting dekt {max(0, 168 - nsun)} van de 168 uur",
+                 "Zonder dagsensoren rekent de vooruitblik zonder zon.",
+                 "Voeg de Solcast-dagsensoren toe onder Opties -> Geavanceerd (solcast_days)."
+                 if nsun >= 168 else "")
+        if nfc <= 24 and nsun <= 24:
             _chk(out, "outlook", "ok", "7-daagse vooruitblik: weer en zon voor alle dagen beschikbaar",
                  f"{outlook.get('members')} varianten, {outlook.get('seconds')} s")
     # price model

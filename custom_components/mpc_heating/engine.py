@@ -115,6 +115,7 @@ class ShadowEngine:
         self.store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
         self.last_fit = None
         self._track = {"rmse_1h": [], "rmse_1h_n": 0, "holds": {}, "probes": {}, "fitted": False}
+        self._weather_daily = {}       # weather.* entity -> (ts, daily forecast list), for the 7-day outlook
         self._weather_fc = {}          # weather.* entity -> (ts, hourly forecast list); HA 2026+ heeft geen 'forecast' attribuut meer
         self._states = None            # StatesView snapshot (event loop); executor-thread mag niet lezen op hass.states
         self._cycle_ring = {}
@@ -486,6 +487,16 @@ class ShadowEngine:
                 break
         if fc_list:
             self._weather_fc[ent] = (now, fc_list)
+        # the daily forecast as well: the 7-day outlook fills days beyond the hourly list with it
+        try:
+            resp = await asyncio.wait_for(self.hass.services.async_call(
+                "weather", "get_forecasts", {"entity_id": ent, "type": "daily"},
+                blocking=True, return_response=True), timeout=15)
+            daily = ((resp or {}).get(ent) or {}).get("forecast") or []
+            if daily:
+                self._weather_daily[ent] = (now, daily)
+        except Exception:
+            pass
 
     def _forecast_inputs(self, n):
         """Per-step inputs from weather/price/solcast entity attributes (constants on failure).
@@ -1119,10 +1130,12 @@ class ShadowEngine:
         N = ens_mod.DAYS * 96
         self._price_band = None
         inp7, grid = self._forecast_inputs(N)
-        # where the weather forecast ends (wider band beyond)
-        fc_ts = [price_mod._ts(f.get("datetime")) for f in (self._weather_attrs(cfg).get("forecast") or [])]
-        fc_ts = [t for t in fc_ts if t is not None]
-        no_fc = grid > (max(fc_ts) if fc_ts else grid[0])
+        # outdoor temperature: hourly forecast, then the daily max/min, then persistence (wider band there)
+        went = self._weather_ent(cfg)
+        hourly = self._weather_attrs(cfg).get("forecast") or []
+        daily = (self._weather_daily.get(went) or (0, []))[1] if went else []
+        T_long, no_fc = fc.outdoor_long(hourly, daily, grid, _numv(self._snum(cfg.get("t_out"))))
+        inp7 = dict(inp7, T_o=T_long, T_att=np.asarray(inp7["T_att"], float) - np.asarray(inp7["T_o"], float) + T_long)
         pv = self._pv_bands(cfg, grid)
         week = self._week
         I = week_mod.week_profile(week, "I", grid, float(np.asarray(inp7["I"])[0]))
