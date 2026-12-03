@@ -1,5 +1,9 @@
 # Roadmap — Home Heating MPC
 
+> **Status 2026-12-03 (v1.10.0):** de HACS-integratie is de **enige** lijn; de AppDaemon-apps
+> (repo-root `*.py`, `apps.yaml`, `update_mpc.sh`) zijn gestopt en worden niet meer onderhouden.
+> Wiki/docs beschrijven exclusief de integratie.
+
 ## Update 2026-12-03 — native HACS-integratie is de primaire lijn (v1.5.x op `release`)
 
 ✅ **Fase 0 (must-haves)** — gedaan (licentie, demo-huis, CI, versietags).

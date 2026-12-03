@@ -1,8 +1,8 @@
 # UI → Lovelace: conversiestudie (fase 2/3)
 
-> **Moved:** the HTML UI (`www/house/`) and Lovelace views (`view_*.yaml`) now live in
-> [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard).
-> This document remains as the conversion study / design notes.
+> **Moved & historical (2026-12-03):** the HTML UI and Lovelace views live in
+> [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard) as HACS
+> cards (`custom:heatmind-page`); this document remains as the conversion study / design notes.
 
 Doel: de bestaande UI-elementen converteren naar Lovelace-cards **zonder functionaliteitsverlies**,
 met de HTML-rendering (`www/house/*.html`) ernaast laten bestaan zolang Lovelace het nog niet
