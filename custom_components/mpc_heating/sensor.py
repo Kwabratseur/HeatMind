@@ -106,7 +106,7 @@ class MPCHfFlowSensor(CoordinatorEntity, SensorEntity):
 
     _attr_has_entity_name = False
     _attr_device_class = "power"
-    _attr_unit_of_measurement = "W"
+    _attr_native_unit_of_measurement = "W"
     _attr_state_class = "measurement"
     _attr_icon = "mdi:swap-horizontal"
 
