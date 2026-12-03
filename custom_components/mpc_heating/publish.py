@@ -213,7 +213,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "goals": (data.get("plan") or {}).get("goals") or {},
         "outlook": outlook,
         "pareto": outlook.get("pareto"),
-        "learning": learning_payload(track),
+        "learning": plan.get("learning") or learning_payload(track),
         "trust": {"alpha": trust.get("alpha"), "g": trust.get("g"), "rmse_1h_mean": trust.get("rmse_1h_mean"),
                   "quality": trust.get("quality"), "held": trust.get("held")},
         "cycles": None,

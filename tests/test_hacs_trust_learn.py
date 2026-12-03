@@ -1,5 +1,5 @@
 """Tests for the fase-3 safety/learning ports: trust.py (authority/safety/blend),
-learn.py (probe decisions), appliances.py (power-temp correlation). Pure modules.
+learn.py (block levels; the learning mode is in test_hacs_learning.py), appliances.py (power-temp correlation). Pure modules.
 
 Run:  python3 tests/test_hacs_trust_learn.py   (needs numpy)
 """
@@ -65,26 +65,10 @@ def test_blend_sp():
     assert np.allclose(out[:, 0], 23.0) and np.allclose(out[:, 1], 21.0)
 
 
-def test_decide_probe():
-    track = {"alpha_mean": 0.9, "alpha": [0.9, 0.95], "probes": {}}
-    p = learn.decide_probe(1000.0, track, ["living", "kitchen"], CFG)
-    assert p is not None and p[0] == 0 and abs(p[1]) > 0
-    learn.register_probe(track, 1000.0, CFG)
-    assert learn.decide_probe(1000.0 + 100, track, ["living", "kitchen"], CFG) is None, "min interval"
-    assert learn.decide_probe(1000.0 + 7 * 3600, track, ["living", "kitchen"], CFG) is not None, "na interval weer"
-    track2 = {"alpha_mean": 0.5, "probes": {}}
-    assert learn.decide_probe(2000.0, track2, ["a"], CFG) is None, "lage trust -> geen probe"
-    cfg_off = dict(CFG, learn_auto=False)
-    assert learn.decide_probe(2000.0, track, ["a"], cfg_off) is None
-    track3 = {"alpha_mean": 0.9, "alpha": [0.9], "probes": {"used_today": 0.2, "day": 2000.0 // 86400}}
-    assert learn.decide_probe(2000.0, track3, ["a"], CFG) is None, "budget op"
-
-
-def test_register_probe_budget():
-    track = {}
-    learn.register_probe(track, 1000.0, CFG)
-    learn.register_probe(track, 2000.0, CFG)
-    assert abs(track["probes"]["used_today"] - 0.02) < 1e-9
+def test_learn_level_is_deterministic_per_block():
+    a = [learn.level(7, 1, b, (-0.4, 0.0, 0.4)) for b in range(20)]
+    assert a == [learn.level(7, 1, b, (-0.4, 0.0, 0.4)) for b in range(20)]
+    assert len(set(a)) > 1
 
 
 def test_correlate_power_temp():

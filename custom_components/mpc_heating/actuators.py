@@ -227,8 +227,17 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                                      gate_on_w=float(cfg.get("gate_on_w", 400)),
                                      gate_off_w=float(cfg.get("gate_off_w", 100)))
         _gate_state[entry.entry_id] = gate
+        ml = plan_summary.get("master_learn") or {}
         sp = control.master_setpoint(gate, master_temp, house_avg,
-                                     offset=float(cfg.get("master_offset", 0.8)))
+                                     offset=float(ml.get("margin") or cfg.get("master_offset", 0.8)))
+        if ml.get("sweep") is not None:
+            # learning session: master offset sweep above the highest planned zone setpoint, until the
+            # release curve (x90) is known (AppDaemon learn_master_offset)
+            zsp = [float(v.get("sp_now")) for v in (plan_summary.get("zones") or {}).values()
+                   if v and v.get("sp_now") is not None]
+            if zsp:
+                sp = round(min(25.0, max(zsp) + float(ml["sweep"])), 1)
+                gate = "learn"
         if sp is not None:
             out["master_sp"] = sp
             if act is not None:

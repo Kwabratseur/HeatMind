@@ -72,6 +72,18 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             await coordinator.engine.restore_model()
             await coordinator.async_request_refresh()
 
+    async def _learn_on(call: ServiceCall) -> None:
+        """Start a learning session (persistent excitation) for N days."""
+        for coordinator in hass.data.get(DOMAIN, {}).values():
+            await coordinator.engine.learn_command("learn_on", call.data.get("days", 3))
+            await coordinator.async_request_refresh()
+
+    async def _learn_off(call: ServiceCall) -> None:
+        """Stop a running learning session (a refit follows)."""
+        for coordinator in hass.data.get(DOMAIN, {}).values():
+            await coordinator.engine.learn_command("learn_off")
+            await coordinator.async_request_refresh()
+
     async def _outlook_now(call: ServiceCall) -> None:
         """Force a 7-day outlook recompute (cold snap, EV windows, battery, island, comfort alerts)."""
         for coordinator in hass.data.get(DOMAIN, {}).values():
@@ -220,7 +232,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         """Dashboard-commando's (event mpc_command): clear_override (zone of alles), refit."""
         data = event.data or {}
         cmd = data.get("cmd")
-        if cmd not in ("clear_override", "refit", "restore"):
+        if cmd not in ("clear_override", "refit", "restore", "learn_on", "learn_off"):
             return
         for coordinator in hass.data.get(DOMAIN, {}).values():
             eng = coordinator.engine
@@ -234,6 +246,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 await eng.async_save_if_dirty()
             elif cmd == "restore":
                 await eng.restore_model()
+                eng._track["last_command"] = {"cmd": cmd, "t": int(time.time())}
+            elif cmd in ("learn_on", "learn_off"):
+                await eng.learn_command(cmd, data.get("days"))
             else:
                 result = await eng.run_fit(reason="dashboard")
                 coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
@@ -244,6 +259,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.services.async_register(DOMAIN, "refresh", _refresh)
     hass.services.async_register(DOMAIN, "fit_now", _fit_now)
     hass.services.async_register(DOMAIN, "restore_model", _restore_model)
+    hass.services.async_register(DOMAIN, "learn_on", _learn_on)
+    hass.services.async_register(DOMAIN, "learn_off", _learn_off)
     hass.services.async_register(DOMAIN, "outlook_now", _outlook_now)
     hass.services.async_register(DOMAIN, "discover_house", _discover_house)
     hass.services.async_register(DOMAIN, "import_state", _import_state)

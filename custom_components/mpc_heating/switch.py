@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
-from .const import DOMAIN, ENT_BOILER, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
+from .const import DOMAIN, ENT_BOILER, ENT_LEER_AUTO, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
 from .house import build_house, effective_config
 
 
@@ -21,7 +21,8 @@ async def async_setup_entry(
     """Add the marker switch + the control switches for this config entry."""
     async_add_entities([MPCActiveSwitch(entry), MPCControlSwitch(entry, ENT_NACHT, "Nachtverlaging", "mdi:weather-night"),
                         MPCControlSwitch(entry, ENT_PRESENCE_OVERRIDE, "Presence override (aanwezig)", "mdi:account-check"),
-                        MPCControlSwitch(entry, ENT_BOILER, "MPC stuurt boilertemperatuur", "mdi:water-boiler")])
+                        MPCControlSwitch(entry, ENT_BOILER, "MPC stuurt boilertemperatuur", "mdi:water-boiler"),
+                        MPCControlSwitch(entry, ENT_LEER_AUTO, "Autoleermodus", "mdi:school-outline", default=True)])
 
 
 class MPCControlSwitch(RestoreEntity, SwitchEntity):
@@ -29,20 +30,20 @@ class MPCControlSwitch(RestoreEntity, SwitchEntity):
 
     _attr_has_entity_name = False
 
-    def __init__(self, entry: ConfigEntry, entity_id: str, name: str, icon: str) -> None:
+    def __init__(self, entry: ConfigEntry, entity_id: str, name: str, icon: str, default: bool = False) -> None:
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
         self._attr_device_info = device_info(entry)
         self.entity_id = entity_id
         self._attr_name = name
         self._attr_icon = icon
-        self._attr_is_on = False
+        self._attr_is_on = default
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
-        if last is not None and last.state == "on":
-            self._attr_is_on = True
+        if last is not None and last.state in ("on", "off"):
+            self._attr_is_on = last.state == "on"
 
     async def async_turn_on(self, **kwargs) -> None:
         self._attr_is_on = True

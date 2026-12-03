@@ -100,6 +100,17 @@
       "name": "Vorig model herstellen",
       "description": "Zet het huismodel terug naar de versie van voor de laatste overgenomen fit (nog een keer aanroepen maakt het herstel ongedaan)."
     },
+    "learn_on": {
+      "name": "Leermodus starten",
+      "description": "Varieer een aantal dagen bewust de setpoints, de aanvoer en de master thermostaat (binnen de comfortband) zodat de fit het huis en de warmtepomp beter leert. Werkt alleen als MPC stuurt.",
+      "fields": {
+        "days": {"name": "Dagen", "description": "Duur van de leermodus (0,5 tot 14 dagen)."}
+      }
+    },
+    "learn_off": {
+      "name": "Leermodus stoppen",
+      "description": "Stop de lopende leermodus; daarna volgt een fit."
+    },
     "import_appdaemon_config": {
       "name": "Importeer AppDaemon-config",
       "description": "Scan de AppDaemon apps.yaml (mpc_engine-blok) en vul de integratie-opties hier automatisch mee in (t_out, prijs, warmtepomp-internals, master, accu, EV, fan/boiler-extras). Daarna automatisch reload + directe MPC-cyclus.",
