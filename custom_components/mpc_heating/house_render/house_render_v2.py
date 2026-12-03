@@ -423,8 +423,9 @@ def doorsnede(huis, inst, snap):
             z1 = {"office": "office", "bathroom": "bath"}.get(k["id"], k["id"])
             z2 = {"office": "office", "bathroom": "bath"}.get(b, b)
             t1, t2 = T.get(z1), T.get(z2)
-            if not (isinstance(t1, (int, float)) and isinstance(t2, (int, float))) or abs(t1 - t2) < 0.5:
+            if not (isinstance(t1, (int, float)) and isinstance(t2, (int, float))):
                 continue
+            dtk = abs(t1 - t2)
             x1a, y1a, x2a, y2a, _ = pos[k["id"]]
             x1b, y1b, x2b, y2b, _ = pos[b]
             if abs(y1a - y1b) < 5:

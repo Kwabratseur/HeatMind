@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DOMAIN, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
+from .const import DOMAIN, ENT_BOILER, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
 from .house import build_house, effective_config
 
 
@@ -19,7 +19,8 @@ async def async_setup_entry(
 ) -> None:
     """Add the marker switch + the control switches for this config entry."""
     async_add_entities([MPCActiveSwitch(entry), MPCControlSwitch(entry, ENT_NACHT, "Nachtverlaging", "mdi:weather-night"),
-                        MPCControlSwitch(entry, ENT_PRESENCE_OVERRIDE, "Presence override (aanwezig)", "mdi:account-check")])
+                        MPCControlSwitch(entry, ENT_PRESENCE_OVERRIDE, "Presence override (aanwezig)", "mdi:account-check"),
+                        MPCControlSwitch(entry, ENT_BOILER, "MPC stuurt boilertemperatuur", "mdi:water-boiler")])
 
 
 class MPCControlSwitch(RestoreEntity, SwitchEntity):

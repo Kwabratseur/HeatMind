@@ -7,8 +7,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BEZOEKERS, ENT_OFFSET,
-                    ZONE_PREF_PREFIX, CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K)
+from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_NACHT_MIN,
+                    ENT_OFFSET, ENT_W_AIR, ENT_W_COMFORT, ENT_W_PRICE, ZONE_PREF_PREFIX,
+                    CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K)
 from .house import build_house, effective_config
 
 
@@ -55,6 +56,11 @@ async def async_setup_entry(
         _MPCNumber(entry, ENT_BEZOEKERS, "Bezoekers", 0.0, 0.0, 20.0, 1.0, None, "mdi:account-multiple"),
         _MPCNumber(entry, ENT_AWAY_K, "Verlaging bij afwezigheid", float(cfg.get(CONF_PRESENCE_AWAY_K) or 2.0), 0.0, 10.0, 0.5, "K", "mdi:home-export-outline"),
         _MPCNumber(entry, ENT_AWAY_HOURS, "Duur 'ik ben weg'", float(cfg.get(CONF_PRESENCE_AWAY_HOURS) or 8.0), 0.5, 720.0, 0.5, "h", "mdi:clock-outline"),
+        _MPCNumber(entry, ENT_NACHT_MIN, "Nacht niet kouder dan", 18.0, 15.0, 22.0, 0.5, "°C", "mdi:thermometer-low"),
+        _MPCNumber(entry, ENT_BAND, "Comfortband (Eigen profiel)", 1.0, 0.0, 3.0, 0.25, "K", "mdi:arrow-expand-vertical"),
+        _MPCNumber(entry, ENT_W_COMFORT, "Gewicht comfort (Eigen)", 6.0, 0.0, 20.0, 0.5, None, "mdi:weight"),
+        _MPCNumber(entry, ENT_W_AIR, "Gewicht luchtkwaliteit (Eigen)", 0.05, 0.0, 1.0, 0.05, None, "mdi:air-filter"),
+        _MPCNumber(entry, ENT_W_PRICE, "Gewicht prijs (Eigen)", 0.7, 0.0, 1.0, 0.05, None, "mdi:currency-eur"),
     ]
     for z in house.get("zones", []):
         ents.append(_MPCNumber(entry, f"{ZONE_PREF_PREFIX}{z['id']}", f"Voorkeur {z['name']}", 0.0,
