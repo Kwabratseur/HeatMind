@@ -98,6 +98,47 @@ class ShadowEngine:
             self._track.update(d["track"])
         if d and d.get("act"):
             self._act.update(d["act"])
+        if not (self._act.get("presence_hist")):
+            await self._rebuild_presence_hist()
+
+    async def _rebuild_presence_hist(self):
+        """Herbouw presence_hist uit de recorder-geschiedenis van person.* (bv. na een restart
+        waarbij de historie nog niet persisted was): per kwartier van de afgelopen week."""
+        try:
+            from datetime import datetime, timedelta, timezone
+            from homeassistant.components.recorder.history import get_significant_states
+            persons = sorted(s.entity_id for s in self.hass.states.async_all("person"))
+            if not persons:
+                return
+            now = time.time()
+            start = datetime.fromtimestamp(now - 7 * 86400, timezone.utc)
+            res = await self.hass.async_add_executor_job(
+                get_significant_states, self.hass, start, None, None, persons)
+            now_dt = datetime.fromtimestamp(now, timezone.utc)
+            hist = []
+            t = now - 7 * 86400
+            while t <= now:
+                present = None
+                for p in persons:
+                    seg = None
+                    for st in (res.get(p) or []):
+                        if st.last_updated <= datetime.fromtimestamp(t, timezone.utc):
+                            seg = st
+                        else:
+                            break
+                    if seg is not None and seg.state == "home":
+                        present = True
+                        break
+                    if seg is not None:
+                        present = False
+                if present is not None:
+                    hist.append({"t": int(t), "present": present})
+                t += 900
+            if hist:
+                self._act["presence_hist"] = hist[-24 * 7 * 4:]
+                self._dirty = True
+        except Exception:
+            pass
 
     async def _save(self, extra=None):
         from .core import mpc_core as mc
