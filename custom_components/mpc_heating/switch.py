@@ -10,15 +10,44 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DOMAIN, MARKER_SWITCH_NAME
+from .const import DOMAIN, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
 from .house import build_house, effective_config
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    """Add the marker switch for this config entry."""
-    async_add_entities([MPCActiveSwitch(entry)])
+    """Add the marker switch + the control switches for this config entry."""
+    async_add_entities([MPCActiveSwitch(entry), MPCControlSwitch(entry, ENT_NACHT, "Nachtverlaging", "mdi:weather-night"),
+                        MPCControlSwitch(entry, ENT_PRESENCE_OVERRIDE, "Presence override (aanwezig)", "mdi:account-check")])
+
+
+class MPCControlSwitch(RestoreEntity, SwitchEntity):
+    """Generieke bedienings-switch van de integratie (nachtverlaging, presence override)."""
+
+    _attr_has_entity_name = False
+
+    def __init__(self, entry: ConfigEntry, entity_id: str, name: str, icon: str) -> None:
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
+        self.entity_id = entity_id
+        self._attr_name = name
+        self._attr_icon = icon
+        self._attr_is_on = False
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state == "on":
+            self._attr_is_on = True
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self._attr_is_on = True
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self._attr_is_on = False
+        self.async_write_ha_state()
 
 
 class MPCActiveSwitch(RestoreEntity, SwitchEntity):

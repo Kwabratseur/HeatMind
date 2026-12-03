@@ -1,0 +1,62 @@
+"""Number-entities voor de numerieke controls (huis-offset, bezoekers, per-zone voorkeur,
+away_k, away_hours). Onderdeel van het mpc_heating-device; de engine leest ze live.
+"""
+from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
+
+from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BEZOEKERS, ENT_OFFSET,
+                    ZONE_PREF_PREFIX, CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K)
+from .house import build_house, effective_config
+
+
+class _MPCNumber(RestoreEntity, NumberEntity):
+    _attr_has_entity_name = False
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, entry, entity_id, name, default, min_v, max_v, step, unit, icon):
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
+        self.entity_id = entity_id
+        self._attr_name = name
+        self._attr_native_value = default
+        self._attr_native_min_value = min_v
+        self._attr_native_max_value = max_v
+        self._attr_native_step = step
+        if unit:
+            self._attr_native_unit_of_measurement = unit
+        self._attr_icon = icon
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None:
+            try:
+                v = float(last.state)
+                if self._attr_native_min_value <= v <= self._attr_native_max_value:
+                    self._attr_native_value = v
+            except (TypeError, ValueError):
+                pass
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._attr_native_value = value
+        self.async_write_ha_state()
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    cfg = effective_config(entry)
+    house = build_house(cfg)
+    ents = [
+        _MPCNumber(entry, ENT_OFFSET, "Warmer/koeler (hele huis)", 0.0, -2.0, 2.0, 0.5, "K", "mdi:thermometer-chevron-up"),
+        _MPCNumber(entry, ENT_BEZOEKERS, "Bezoekers", 0.0, 0.0, 20.0, 1.0, None, "mdi:account-multiple"),
+        _MPCNumber(entry, ENT_AWAY_K, "Verlaging bij afwezigheid", float(cfg.get(CONF_PRESENCE_AWAY_K) or 2.0), 0.0, 10.0, 0.5, "K", "mdi:home-export-outline"),
+        _MPCNumber(entry, ENT_AWAY_HOURS, "Duur 'ik ben weg'", float(cfg.get(CONF_PRESENCE_AWAY_HOURS) or 8.0), 0.5, 720.0, 0.5, "h", "mdi:clock-outline"),
+    ]
+    for z in house.get("zones", []):
+        ents.append(_MPCNumber(entry, f"{ZONE_PREF_PREFIX}{z['id']}", f"Voorkeur {z['name']}", 0.0,
+                               10.0, 25.0, 0.5, "°C", "mdi:thermometer-lines"))
+    async_add_entities(ents)

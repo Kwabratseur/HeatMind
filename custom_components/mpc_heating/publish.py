@@ -143,7 +143,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
                   "controlled": len(zones), "attic": bool((cfg.get("house") or {}).get("attic")),
                   "notes": []},
         "past": past, "future": future,
-        "goals": {},
+        "goals": (data.get("plan") or {}).get("goals") or {},
         "outlook": outlook,
         "pareto": outlook.get("pareto"),
         "learning": learning_payload(track),
