@@ -47,7 +47,7 @@ def build_ctx(n, setpoints, band=1.0, price=0.30, warm_k=1.0):
 
 def run_shadow_plan(house, floor_envelope, calibration, zone_temps, zone_setpoints,
                     t_out, t_att, price=0.30, horizon_h=24, est=None, p=None, plant=None,
-                    inp=None, grid=None, sup_base=None):
+                    inp=None, grid=None, sup_base=None, d_slow=None, init=None, supply_control=True):
     """One shadow cycle: estimator step + MPC optimisation. Pure; keeps state via est/p/plant.
 
     ``inp`` (per-step forecast inputs, see forecast.make_forecast_inputs) and ``grid`` override
@@ -77,16 +77,25 @@ def run_shadow_plan(house, floor_envelope, calibration, zone_temps, zone_setpoin
         sup_base = sup_base[:n] if len(sup_base) >= n else np.pad(sup_base, (0, n - len(sup_base)), mode="edge")
     ctx = build_ctx(n, zone_setpoints, price=price_arr if price_arr is not None else price)
     sysd = (est.Ad, est.Bd)
+    # the lasting part of the Kalman disturbance (24 h mean, d_slow) stays in the prediction as a
+    # constant heat input; only the deviation from it fades out (tau 6 h). Without this the model
+    # forgets heat it structurally misses and plans too much (AppDaemon persistent_disturbance).
+    p_pred, d0 = p, est.d
+    if d_slow is not None:
+        d_slow = np.asarray(d_slow, float)[:mc.NZ]
+        p_pred = dict(p, b=np.asarray(p["b"], float) + d_slow)
+        d0 = np.asarray(est.d, float) - d_slow
     try:
-        opt = mc.optimise(sysd, p, plant, est.T, est.d, inp, sp_base, sup_base, ctx,
-                          sup_limits=SUPPLY_LIMITS)
+        opt = mc.optimise(sysd, p_pred, plant, est.T, d0, inp, sp_base, sup_base, ctx,
+                          sup_limits=SUPPLY_LIMITS, init=init,
+                          **({} if supply_control else {"sup_delta": (0,)}))
         opt = dict(opt)
         opt["optimised"] = True
     except Exception:
-        res = mc.simulate(sysd, p, plant, est.T, est.d, inp, sp_base, sup_base)
+        res = mc.simulate(sysd, p_pred, plant, est.T, d0, inp, sp_base, sup_base)
         opt = {"res": res, "terms": mc.plan_terms(res, ctx, dict(mc.DEFAULT_WEIGHTS)),
                "sp": sp_base, "sup": sup_base, "optimised": False}
-    return {"est": est, "p": p, "plant": plant, "n": n, "plan": opt, "ctx": ctx}
+    return {"est": est, "p": p, "plant": plant, "n": n, "plan": opt, "ctx": ctx, "p_pred": p_pred, "d0": d0}
 
 
 def plan_summary(out, zone_names, grid=None):

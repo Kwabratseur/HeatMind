@@ -223,7 +223,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "sources": plan.get("sources"),
         "trust": {"alpha": trust.get("alpha"), "g": trust.get("g"), "rmse_1h_mean": trust.get("rmse_1h_mean"),
                   "quality": trust.get("quality"), "held": trust.get("held")},
-        "cycles": None,
+        "cycles": data.get("cycles"),
         "kpi": _kpi_block(plan, outlook, track_all),
         "model": plan.get("model") or {"fit_time": fit.get("time"), "reason": fit.get("reason"),
                   "plant_info": None, "last_attempt": {},

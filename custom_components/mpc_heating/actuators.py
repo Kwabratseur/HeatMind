@@ -83,14 +83,38 @@ async def wake_heat_pump(hass: HomeAssistant, cfg: dict, act: dict, force: bool 
     _LOGGER.info("mpc_heating: warmtepomp wakker gemaakt (%s %s -> %s °C), setpoint %s °C wordt over 90 s hersteld",
                  wake, cur, nudge, good)
 
+    def _event(text):
+        act.setdefault("events", []).append({"t": int(time.time()), "text": text})
+        del act["events"][:-50]
+
+    _event(f"Warmtepomp-integratie wakker gemaakt ({wake} {cur:g} -> {nudge:g} °C), "
+           f"setpoint {good:g} °C wordt over 90 s teruggezet")
+
     async def _restore(_now):
-        target = sp_ent if (hass.states.get(sp_ent) is not None
-                             and hass.states.get(sp_ent).state != "unavailable") else wake
-        await _svc(hass, "number", "set_value", {"entity_id": target, "value": good})
-        if target == sp_ent:
-            act["last_supply_ok"] = good
-        if hass.states.get(wake) is not None and hass.states.get(wake).state in ("unavailable", "unknown"):
-            act["wake_failures"] = int(act.get("wake_failures") or 0) + 1
+        v = float(act.pop("pending_supply", None) or good)
+        ok = hass.states.get(sp_ent) is not None and hass.states.get(sp_ent).state != "unavailable"
+        target = sp_ent if ok else wake
+        try:
+            await _svc(hass, "number", "set_value", {"entity_id": target, "value": v})
+        except Exception as err:
+            _LOGGER.warning("mpc_heating: wake restore %s mislukt: %r", target, err)
+        if ok:
+            act["last_supply_ok"] = v
+            act["wake_failures"] = 0
+            _event(f"Aanvoer-setpoint weer beschikbaar, teruggezet op {v:g} °C")
+        else:
+            n = int(act.get("wake_failures") or 0) + 1
+            act["wake_failures"] = n
+            _event(f"Aanvoer-setpoint nog niet beschikbaar; {wake} teruggezet op {v:g} °C (poging {n}/3)")
+            if n >= 3:
+                _event("Wakker maken gestopt na 3 pogingen; verander de warmtepomp-temperatuur één keer met de hand")
+                try:
+                    await _svc(hass, "persistent_notification", "create", {
+                        "notification_id": "mpc_wake", "title": "HeatMind: warmtepomp-integratie",
+                        "message": f"{sp_ent} blijft unavailable. Verander de temperatuur van de warmtepomp "
+                                   f"({wake}) één keer met de hand; daarna probeert HeatMind het weer."})
+                except Exception:
+                    pass
         act["_wake_dirty"] = True
 
     async_call_later(hass, 90, _restore)
@@ -213,6 +237,12 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
         await step("supply", _svc(hass, "number", "set_value", {"entity_id": sup_ent, "value": sup}))
         out["supply"] = sup
         out["supply_writable"] = sst is not None and sst.state not in ("unavailable", "unknown")
+        if act is not None:
+            if out["supply_writable"] and "supply" not in (out.get("errors") or {}):
+                act["last_supply_ok"] = sup
+                act["wake_failures"] = 0
+            else:
+                act["pending_supply"] = sup        # restored by the wake procedure once it is back
 
     # master thermostat gate
     master = cfg.get("master")
@@ -226,6 +256,15 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                                      prev=_gate_state.get(entry.entry_id),
                                      gate_on_w=float(cfg.get("gate_on_w", 400)),
                                      gate_off_w=float(cfg.get("gate_off_w", 100)))
+        veto = plan_summary.get("gate_veto")
+        if gate == "on" and veto:
+            gate = "off"                     # residents first: no heat into a house that is already warm
+            out["gate_veto"] = veto
+        if veto and act is not None and act.get("gate_veto") != veto:
+            act.setdefault("events", []).append({"t": int(time.time()),
+                                                 "text": f"Warmtepomp niet vrijgegeven: {veto}"})
+        if act is not None:
+            act["gate_veto"] = veto
         _gate_state[entry.entry_id] = gate
         ml = plan_summary.get("master_learn") or {}
         sp = control.master_setpoint(gate, master_temp, house_avg,
