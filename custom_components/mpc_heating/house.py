@@ -25,7 +25,17 @@ def effective_config(entry):
     only re-ask when the entry version changes (async_migrate_entry), never on a plain
     HACS update of the code.
     """
-    return {**(entry.data or {}), **(entry.options or {})}
+    cfg = {**(entry.data or {}), **(entry.options or {})}
+    # settings without their own form yet can live in the options' extras JSON (price_model,
+    # temp_sources, weights, gate thresholds, ...): an extras key fills a missing top-level key
+    ex = cfg.get("extras") if isinstance(cfg.get("extras"), dict) else {}
+    for k in ("price_model", "temp_sources", "weights", "appliances", "appliance_exclude", "supply_limits",
+              "h_reference", "master_offset", "master_max_writes", "gate_on_w", "gate_off_w", "gate_warm_k",
+              "gate_hot_k", "gate_cold_k", "gate_sun_w", "base_load_w", "export_price", "heat_nominal_w",
+              "dhw_threshold", "dhw_outlet_k", "fit_time"):
+        if k in ex and cfg.get(k) in (None, "", [], {}):
+            cfg[k] = ex[k]
+    return cfg
 
 
 def build_house(data):
