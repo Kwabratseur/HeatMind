@@ -218,7 +218,9 @@
           "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
           "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)",
           "presence_away_hours": "Away duration (h)",
-          "presence_predict": "Follow presence prediction"
+          "presence_predict": "Follow presence prediction",
+          "wake_entity": "Wake entity (heat pump)",
+          "wake_in_shadow": "Wake also in shadow"
         }
       }
     }

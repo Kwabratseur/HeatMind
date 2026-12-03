@@ -49,6 +49,13 @@ class MPCCoordinator(DataUpdateCoordinator):
         data["wrote"] = await async_apply_plan(
             self.hass, self.entry, self.engine.house.get("zones", []), data["plan"],
             effective_config(self.entry), act=self.engine._act)
+        try:
+            from .actuators import wake_heat_pump
+            marker_on = (self.hass.states.get("switch.mpc_heating_active") or None)
+            await wake_heat_pump(self.hass, effective_config(self.entry), self.engine._act,
+                                 force=bool(marker_on and marker_on.state == "on"))
+        except Exception:
+            pass
         self._last_cycle = time.time()
         data["live"] = self._live_snapshot()
         data = self._with_hf(data)

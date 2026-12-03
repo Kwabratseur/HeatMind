@@ -35,14 +35,16 @@ CONF_PRESENCE_OVERRIDE = "presence_override"      # manual override (input_boole
 CONF_PRESENCE_AWAY_K = "presence_away_k"          # setpoint drop (K) when nobody is home (plain number)
 CONF_PRESENCE_AWAY_HOURS = "presence_away_hours"  # default duration (h) of the "I'm away" button
 CONF_PRESENCE_PREDICT = "presence_predict"        # use learned presence prediction when live state is unknown
+CONF_WAKE_ENTITY = "wake_entity"                  # heat-pump setpoint entity to nudge when stale/unavailable
+CONF_WAKE_IN_SHADOW = "wake_in_shadow"            # also wake while in shadow mode
 
 # entity keys of the "advanced" step, with the HA domains offered in the selector
 ADVANCED_ENTITIES = [CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_HP_CAPACITY_KW, CONF_HP_OUTLET,
                      CONF_HP_COMPRESSOR, CONF_SUPPLY_SETPOINT, CONF_SUPPLY_BASELINE, CONF_DHW,
                      CONF_SOLCAST_NOW, CONF_INTERNAL_GAINS, CONF_MASTER, CONF_BATTERY_SOC,
-                     CONF_PRICE_FALLBACK, CONF_PRESENCE, CONF_PRESENCE_OVERRIDE]
+                     CONF_PRICE_FALLBACK, CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, CONF_WAKE_ENTITY]
 ADVANCED_NUMBERS = [CONF_BATTERY_CAPACITY_KWH, CONF_PRESENCE_AWAY_K, CONF_PRESENCE_AWAY_HOURS]
-ADVANCED_BOOLS = [CONF_PRESENCE_PREDICT]
+ADVANCED_BOOLS = [CONF_PRESENCE_PREDICT, CONF_WAKE_IN_SHADOW]
 ADVANCED_DOMAINS = {
     CONF_T_OUT_FALLBACK: ("sensor",),
     CONF_WEATHER: ("weather",),
@@ -59,6 +61,7 @@ ADVANCED_DOMAINS = {
     CONF_PRICE_FALLBACK: ("sensor",),
     CONF_PRESENCE: ("binary_sensor", "person", "input_boolean", "device_tracker"),
     CONF_PRESENCE_OVERRIDE: ("input_boolean", "switch"),
+    CONF_WAKE_ENTITY: ("number",),
 }
 
 # per-room keys (wizard step "room")
