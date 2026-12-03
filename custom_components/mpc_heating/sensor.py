@@ -20,7 +20,16 @@ async def async_setup_entry(
 ) -> None:
     """Add the status sensor for this config entry."""
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([MPCStatusSensor(coordinator, entry), MPCPlanSensor(coordinator, entry)])
+    ents = [MPCStatusSensor(coordinator, entry), MPCPlanSensor(coordinator, entry)]
+    seen = set()
+    for r in build_house(effective_config(entry)).get("rooms", []):
+        for n in r.get("neighbours") or []:
+            pair = tuple(sorted((r["id"], n)))
+            if pair in seen or pair[0] == pair[1]:
+                continue
+            seen.add(pair)
+            ents.append(MPCHfFlowSensor(coordinator, entry, pair[0], pair[1]))
+    async_add_entities(ents)
 
 
 def _slim_plan(plan):
@@ -35,6 +44,8 @@ def _slim_plan(plan):
         plan["presence"] = pr
     plan.pop("series", None)
     plan.pop("inp_series", None)
+    plan.pop("health", None)     # staat al los als 'health'-attribuut
+    plan.pop("outlook", None)    # idem
     return plan
 
 
@@ -68,6 +79,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
                    "temp": measured.get(r["name"]),
                    "entity": r.get("climate") or sensor_of.get(r["id"])}
                   for r in house.get("rooms", [])]
+        plan = _slim_plan(plan)
         return {
             "source": SOURCE_LABEL,
             "presence": plan.get("presence") if isinstance(plan, dict) else None,
@@ -79,7 +91,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "zones": data.get("zones", {}),
             "sensors": data.get("sensors", {}),
             "shadow": self.native_value == "shadow",
-            "plan": _slim_plan(plan),
+            "plan": plan,
             "fit_result": data.get("fit_result"),
             "wrote": data.get("wrote"),
             "live": data.get("live"),
@@ -87,6 +99,34 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "outlook": (plan.get("outlook") if isinstance(plan, dict) else None) or data.get("outlook"),
             "house_scan": data.get("house_scan"),
         }
+
+
+class MPCHfFlowSensor(CoordinatorEntity, SensorEntity):
+    """Inter-room heat flow (W, prior UA x dT) for one neighbour pair; feeds the house-page pills."""
+
+    _attr_has_entity_name = False
+    _attr_device_class = "power"
+    _attr_unit_of_measurement = "W"
+    _attr_state_class = "measurement"
+    _attr_icon = "mdi:swap-horizontal"
+
+    def __init__(self, coordinator, entry: ConfigEntry, a: str, b: str) -> None:
+        super().__init__(coordinator)
+        self._entry = entry
+        self._a, self._b = a, b
+        self._attr_unique_id = f"{entry.entry_id}_hf_flow_{a}_{b}"
+        self.entity_id = f"sensor.mpc_heating_hf_flow_{a}_{b}"
+        self._attr_name = f"MPC heating hf flow {a} {b}"
+
+    @property
+    def native_value(self):
+        hf = ((self.coordinator.data or {}).get("live") or {}).get("hf") or {}
+        v = (hf.get("flows") or {}).get(f"{self._a}>{self._b}")
+        return round(float(v), 1) if v is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"source": SOURCE_LABEL, "pair": f"{self._a}>{self._b}"}
 
 
 class MPCPlanSensor(CoordinatorEntity, SensorEntity):

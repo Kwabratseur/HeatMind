@@ -150,8 +150,17 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
         sup_ent = cfg.get("supply_setpoint")
         sup = plan_summary.get("sup_now")
         if sup_ent and sup is not None:
+            sst = hass.states.get(sup_ent)
+            lo = _num(sst.attributes.get("min")) if sst is not None else None
+            hi = _num(sst.attributes.get("max")) if sst is not None else None
+            sup = float(sup)
+            if lo is not None:
+                sup = max(lo, sup)
+            if hi is not None:
+                sup = min(hi, sup)
             await hass.services.async_call("number", "set_value",
                                            {"entity_id": sup_ent, "value": sup}, blocking=True)
+            out["supply"] = sup
 
         # master thermostat gate
         master = cfg.get("master")

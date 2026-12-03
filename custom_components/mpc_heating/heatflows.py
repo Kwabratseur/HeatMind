@@ -5,6 +5,7 @@ temperatures, and the live installation sensors; published in the live snapshot 
 from .house import build_house
 
 WH_PER_M3K = 0.336   # lucht: W per (m³/h · K)
+UA_PAIR = 30.0       # W/K prior per buurpaar (binnenmuur), voor de inter-kamer stromen
 
 
 def _num(hass, ent):
@@ -72,7 +73,19 @@ def compute_hf(hass, cfg, data) -> dict:
     losses = walls_net + windows + roof + floor + vent + infil
     gains = gain_solar + gain_electric + gain_people
     storage = gains + gain_heating - losses - dhw
+    flows = {}
+    seen = set()
+    for r in house.get("rooms", []):
+        for n in r.get("neighbours") or []:
+            pair = tuple(sorted((r["id"], n)))
+            if pair in seen or pair[0] == pair[1]:
+                continue
+            seen.add(pair)
+            ta, tb = temps.get(pair[0]), temps.get(pair[1])
+            if isinstance(ta, (int, float)) and isinstance(tb, (int, float)):
+                flows[f"{pair[0]}>{pair[1]}"] = round(UA_PAIR * (ta - tb), 1)
     return {
+        "flows": flows,
         "gains": round(gains, 1), "losses": round(losses, 1), "storage": round(storage, 1),
         "gain_solar": round(gain_solar, 1), "gain_electric": round(gain_electric, 1),
         "gain_people": round(gain_people, 1), "gain_heating": round(gain_heating, 1),
