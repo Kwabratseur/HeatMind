@@ -124,6 +124,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
             async def _wz(z=z, sp=sp):
                 st = hass.states.get(z["climate"])
                 v = float(sp)
+                lo = hi = None
                 if st is not None:   # clamp aan min/max van de thermostaat (anders temp_out_of_range)
                     lo = _num(st.attributes.get("min_temp"))
                     hi = _num(st.attributes.get("max_temp"))
@@ -131,7 +132,10 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                         v = max(lo, v)
                     if hi is not None:
                         v = min(hi, v)
-                await _set_temperature(hass, z["climate"], v)
+                try:
+                    await _set_temperature(hass, z["climate"], v)
+                except Exception as err:
+                    raise RuntimeError(f"set_temperature {z['climate']} = {v} (plan {sp}, min {lo}, max {hi}): {err}") from err
                 if act is not None:
                     act.setdefault("zone_last_written", {})[z["climate"]] = [v, time.time()]
             await step(f"zone:{z.get('climate')}", _wz())
