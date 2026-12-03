@@ -127,6 +127,14 @@ class MPCCoordinator(DataUpdateCoordinator):
             self.hass.async_create_background_task(self.engine.async_refresh_week(), "mpc_heating week dataset")
         except AttributeError:
             self.hass.async_create_task(self.engine.async_refresh_week())
+        # a learning session ended (time up / stopped): the refit that follows it, in the background
+        reason = getattr(self.engine, "_refit_pending", None)
+        if reason:
+            self.engine._refit_pending = None
+            try:
+                self.hass.async_create_background_task(self.engine.run_fit(reason=reason), "mpc_heating refit")
+            except AttributeError:
+                self.hass.async_create_task(self.engine.run_fit(reason=reason))
         try:
             from .actuators import wake_heat_pump
             marker_on = (self.hass.states.get("switch.mpc_heating_active") or None)

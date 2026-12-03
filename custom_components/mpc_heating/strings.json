@@ -100,6 +100,17 @@
       "name": "Restore previous model",
       "description": "Go back to the house model from before the last accepted fit (calling it again undoes the restore)."
     },
+    "learn_on": {
+      "name": "Start learning mode",
+      "description": "Vary setpoints, supply and master thermostat deliberately for some days (inside the comfort band) so the fit learns the house and heat pump better. Only works while MPC controls.",
+      "fields": {
+        "days": {"name": "Days", "description": "Duration of the learning mode (0.5 to 14 days)."}
+      }
+    },
+    "learn_off": {
+      "name": "Stop learning mode",
+      "description": "Stop the running learning mode; a fit follows."
+    },
     "import_appdaemon_config": {
       "name": "Import AppDaemon config",
       "description": "Scan the AppDaemon apps.yaml (mpc_engine block) and fill the integration options from it automatically (t_out, price, heat-pump internals, master, battery, EV, fan/boiler extras). A reload + immediate MPC cycle follows.",

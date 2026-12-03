@@ -16,6 +16,26 @@ restore_model:
     Zet het huismodel terug naar de versie van voor de laatste overgenomen fit (nog een keer
     aanroepen maakt het herstel ongedaan).
 
+learn_on:
+  name: Leermodus starten
+  description: >-
+    Varieer een aantal dagen bewust de setpoints, de aanvoer en de master thermostaat (binnen de
+    comfortband) zodat de fit het huis en de warmtepomp beter leert. Werkt alleen als MPC stuurt.
+  fields:
+    days:
+      name: Dagen
+      description: Duur van de leermodus (0,5 tot 14 dagen).
+      default: 3
+      selector:
+        number:
+          min: 0.5
+          max: 14
+          step: 0.5
+
+learn_off:
+  name: Leermodus stoppen
+  description: Stop de lopende leermodus; daarna volgt een fit.
+
 outlook_now:
   name: Vooruitblik nu
   description: >-

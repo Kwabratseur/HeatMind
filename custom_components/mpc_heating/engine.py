@@ -128,6 +128,9 @@ class ShadowEngine:
         self._week_busy = False
         self._fit_busy = False
         self._prev_model = None        # model before the last accepted fit (restore)
+        self._refit_pending = None     # reason of a refit the cycle asked for (end of a learning session)
+        self._learn_info = None
+        self._learn_master = None
         self._dirty = False  # set from the executor thread; saved on the event loop (see coordinator)
         # persisted actuator state for the extras (fan/blinds/cooling/DHW): overrides, hysteresis,
         # season bookkeeping, comfort floor, write throttles; plus zone/master overrides, the
@@ -614,6 +617,7 @@ class ShadowEngine:
                                            horizon_h=PLAN_H, est=self._est, p=self._p,
                                            plant=self._plant, inp=inp, grid=grid, sup_base=sup_base)
             self._est, self._p, self._plant = out["est"], out["p"], out["plant"]
+            self._apply_learning(out, inp, grid, price, cfg)
             summary = plan_mod.plan_summary(out, names, grid=grid)
             inp_p = (inp or {}).get("price")
             inp_t = (inp or {}).get("T_o")
@@ -630,6 +634,13 @@ class ShadowEngine:
                             "fit": self.last_fit,
                             "presence": self._act.get("presence"),
                             "goals": self._goals_block(cfg)})
+            summary["learning"] = learn_mod.payload(
+                self._track, getattr(self, "_learn_info", None), self._learn_auto_cfg(),
+                self._mpc_active(), self._plant,
+                ((getattr(self, "_prev_model", None) or {}).get("fit") or {}).get("time"))
+            summary["master_learn"] = {
+                "margin": learn_mod.master_margin(self._track.get("master_gate"), float(cfg.get("master_offset", 0.8))),
+                "sweep": getattr(self, "_learn_master", None)}
             self._update_trust(out, temps, sps, names, cfg, summary)
             self._apply_overrides(summary, cfg, sps)
             # keep the last plan's pieces in memory for the hourly pareto (profile trade-off)
@@ -657,6 +668,71 @@ class ShadowEngine:
             return summary
         except Exception as err:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
+
+    def _mpc_active(self):
+        """True while the integration writes to the heating (marker switch on, no fallback)."""
+        return self._state("switch.mpc_heating_active") == "on" and int(self._track.get("bad_cycles") or 0) == 0
+
+    def _learn_auto_cfg(self):
+        """Auto-learning settings from the integration's own entities (live)."""
+        from .const import ENT_LEER_AUTO, ENT_LEER_BUDGET, ENT_LEER_SCHAAL
+        on = self._state(ENT_LEER_AUTO)
+        scale = _num(self._st(ENT_LEER_SCHAAL))
+        budget = _num(self._st(ENT_LEER_BUDGET))
+        return {"on": on == "on" if on is not None else bool(self.cfg.get("learn_auto", True)),
+                "scale": learn_mod.AUTO_SCALE if scale is None else scale,
+                "budget": learn_mod.AUTO_BUDGET if budget is None else budget}
+
+    def _apply_learning(self, out, inp, grid, price, cfg):
+        """Learning session / auto-learning on the optimised plan (learn.apply); ends an expired session
+        and asks for the refit that follows it (run on the loop by the coordinator)."""
+        mc = plan_mod.mc
+        self._learn_info, self._learn_master = None, None
+        if learn_mod.session_expired(self._track):
+            rec = learn_mod.finish_session(self._track, "periode voorbij")
+            self.event(f"Leermodus klaar (periode voorbij): {rec.get('steps') or 0} kwartieren gevarieerd, "
+                       f"leerkosten € {rec.get('cost_eur') or 0:.2f}. Er volgt een fit.")
+            self._refit_pending = "na leermodus"
+        opt = out.get("plan") or {}
+        if not opt.get("optimised") or opt.get("res") is None or grid is None or self._est is None:
+            return
+        try:
+            fixed = np.zeros(mc.NC, bool)
+            skip = set(getattr(self, "_no_reading", []) or []) | set(getattr(self, "_no_pref", []) or [])
+            ovr = self._act.get("overrides") or {}
+            for i, z in enumerate(self.house.get("zones", [])[:mc.NC]):
+                fixed[i] = z["name"] in skip or z.get("id") in ovr
+            price_s = (inp or {}).get("price")
+            price_s = np.asarray(price_s, float) if price_s is not None else np.full(len(grid), float(price))
+            new, info, moff = learn_mod.apply(
+                mc, opt, out["ctx"], grid, inp, fixed, price_s, sysd=(self._est.Ad, self._est.Bd), p=self._p,
+                plant=self._plant, x0=self._est.T, d0=self._est.d, track=self._track,
+                auto_cfg=self._learn_auto_cfg(), active=self._mpc_active(),
+                master_gate=self._track.get("master_gate"), has_master=bool(cfg.get("master")),
+                supply_control=bool(cfg.get("supply_setpoint")), sup_limits=plan_mod.SUPPLY_LIMITS)
+            out["plan"] = new
+            self._learn_info, self._learn_master = info, moff
+        except Exception as err:            # learning must never break the cycle
+            self._learn_info = {"state": "fout", "text": f"Leermodus overgeslagen: {err!r}"}
+
+    async def learn_command(self, cmd, days=None):
+        """mpc_command learn_on / learn_off (AppDaemon on_command)."""
+        now = time.time()
+        if cmd == "learn_on":
+            self._track["learn"] = learn_mod.start_session(days, now)
+            d = self._track["learn"]["days"]
+            self.event(f"Leermodus gestart voor {d:g} dagen" + ("" if self._mpc_active() else
+                       " (werkt pas als MPC stuurt; in schaduwmodus wordt niets gevarieerd)"))
+        elif cmd == "learn_off":
+            rec = learn_mod.finish_session(self._track, "handmatig gestopt", now)
+            if rec is None:
+                return False
+            self.event(f"Leermodus klaar (handmatig gestopt): {rec.get('steps') or 0} kwartieren gevarieerd, "
+                       f"leerkosten € {rec.get('cost_eur') or 0:.2f}. Er volgt een fit.")
+            self._refit_pending = "na leermodus"
+        self._track["last_command"] = {"cmd": cmd, "t": int(now)}
+        await self._save()
+        return True
 
     def _future_series(self, summary, inp, grid, sup_base):
         """Extra per-step plan series for mpc.json 'future' (COP, ventilation, EV plan, supply base)."""
@@ -1411,16 +1487,6 @@ class ShadowEngine:
                 if i < len(sps) and info.get("sp_now") is not None:
                     a = auth["g"] * float(auth["alpha"][i])
                     info["sp_now"] = round(sps[i] + (info["sp_now"] - sps[i]) * a, 2)
-        # learn_auto probe: excite one zone slightly when trust is high
-        probe = learn_mod.decide_probe(now, track, zone_ids, cfg)
-        if probe and not reason:
-            z, delta = probe
-            learn_mod.register_probe(track, now, cfg)
-            if z < len(zones):
-                nm = list(zones)[z]
-                if zones[nm].get("sp_now") is not None:
-                    zones[nm]["sp_now"] = round(zones[nm]["sp_now"] + delta, 2)
-            summary["probe"] = {"zone": zone_ids[z], "delta_k": delta}
         # never call hass.async_create_task from here: run_cycle runs in an executor thread
         self._dirty = True
 
