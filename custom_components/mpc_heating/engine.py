@@ -415,6 +415,7 @@ class ShadowEngine:
         hist = self._act.setdefault("presence_hist", [])
         hist.append({"t": int(now), "present": present})
         del hist[:-24 * 7 * 4]   # keep a week of quarter-hour samples
+        self._dirty = True       # presence_hist moet de store in, anders leeg na een restart
         self._act["presence"] = {"entity": ent or (f"auto: {', '.join(persons)}" if persons else None),
                                  "auto": bool(not ent and persons),
                                  "persons": persons,
