@@ -34,12 +34,14 @@ def weather_to_t_out(attrs, grid):
     fc = (attrs or {}).get("forecast") or []
     pts = []
     for f in fc:
-        ts = f.get("datetime")
+        ts = f.get("datetime", f.get("start", f.get("time")))   # HA weather=datetime, EnergyZero=start, meter/shadow-price=time
         t = f.get("temperature")
         if ts is None or t is None:
             continue
         import datetime as _dt
-        if isinstance(ts, str):
+        if isinstance(ts, _dt.datetime):
+            ts = ts.timestamp()          # HA state-attributen leveren datetime-objecten
+        elif isinstance(ts, str):
             ts = _dt.datetime.fromisoformat(ts).timestamp()
         pts.append((float(ts), float(t)))
     base = (attrs or {}).get("temperature")
@@ -59,12 +61,14 @@ def price_to_series(attrs, grid, default=0.30):
         for f in fc:
             if not isinstance(f, dict):
                 continue
-            ts = f.get("start", f.get("datetime"))
+            ts = f.get("start", f.get("datetime", f.get("time")))   # o.a. meter_switchboard_power_balance_shadow_price gebruikt 'time'
             v = f.get("value", f.get("price", f.get("total")))
             if ts is None or v is None:
                 continue
             import datetime as _dt
-            if isinstance(ts, str):
+            if isinstance(ts, _dt.datetime):
+                ts = ts.timestamp()          # HA state-attributen leveren datetime-objecten
+            elif isinstance(ts, str):
                 ts = _dt.datetime.fromisoformat(ts).timestamp()
             pts.append((float(ts), float(v)))
     if not pts and isinstance(attrs.get("prices"), list):
@@ -82,12 +86,14 @@ def solcast_to_solar(attrs, grid, default=0.0):
         for f in fc:
             if not isinstance(f, dict):
                 continue
-            ts = f.get("period_start", f.get("start", f.get("datetime")))
+            ts = f.get("period_start", f.get("start", f.get("datetime", f.get("time"))))
             v = f.get("pv_estimate", f.get("watts"))
             if ts is None or v is None:
                 continue
             import datetime as _dt
-            if isinstance(ts, str):
+            if isinstance(ts, _dt.datetime):
+                ts = ts.timestamp()          # HA state-attributen leveren datetime-objecten
+            elif isinstance(ts, str):
                 ts = _dt.datetime.fromisoformat(ts).timestamp()
             pts.append((float(ts), float(v)))
     return _series_from_points(pts, grid, default)
