@@ -351,46 +351,51 @@ class ShadowEngine:
         return temps, sps, names
 
     def _is_own_write(self, entity_id, value):
-        """True when ``value`` is what MPC itself last wrote to this entity (tado rounds to 0.5 K)."""
+        """True when the thermostat's current setpoint is what MPC itself last wrote (tado rounds to
+        0.5 K). Used for the baseline: a setpoint that has not been changed since our write."""
         last = (self._act.get("zone_last_written") or {}).get(entity_id)
         return last is not None and value is not None and abs(float(last[0]) - float(value)) < 0.55
 
     def _preference_setpoints(self, raw_sps):
         """The wanted (comfort) setpoint per zone — never MPC's own last write.
 
-        The thermostat's setpoint is the preference only when MPC did not write it (shadow mode, a
-        person, the tado schedule); that value is remembered in act['zone_pref']. When the
-        thermostat shows MPC's own write, the remembered preference is used instead, so the plan,
-        presence drop, house offset and trust blending never stack on MPC's previous output (that
-        drifted/ratcheted the setpoints every cycle). Without a remembered preference yet: the
-        8-day median setpoint of the zone, else 20 °C (logged as an event).
+        Order: the zone's preference number (number.mpc_heating_voorkeur_<zone> > 0); the
+        thermostat's setpoint when MPC did not write it (shadow mode, a person, the schedule),
+        remembered in act['zone_pref']; the remembered preference when the thermostat shows MPC's
+        own write. Without any of these (an existing install right after the upgrade: every
+        thermostat shows MPC's output) the preference is unknown: the zone is planned around with
+        its current setpoint but NOT written (self._no_pref), and an event asks for the number.
+        Stacking the plan, presence drop and offset on MPC's previous output drifted/ratcheted
+        the setpoints every cycle; seeding from MPC's own history would lock that output in.
         """
+        from .const import ZONE_PREF_PREFIX
         prefs = self._act.setdefault("zone_pref", {})
+        self._no_pref = []
         out = []
         for i, z in enumerate(self.house.get("zones", [])):
             cur = raw_sps[i] if i < len(raw_sps) else None
             zid, ent = z["id"], z.get("climate")
+            num = _num(self._st(f"{ZONE_PREF_PREFIX}{zid}"))
+            if num is not None and num > 0:
+                if prefs.get(zid) != num:
+                    prefs[zid] = float(num)
+                    self._dirty = True
+                out.append(float(num))
+                continue
             if cur is not None and not (ent and self._is_own_write(ent, cur)):
                 if prefs.get(zid) != cur:
                     prefs[zid] = float(cur)
                     self._dirty = True
                 out.append(float(cur))
                 continue
-            if prefs.get(zid) is None:
-                med = None
-                if self._week is not None and f"{z['name']}|sp" in self._week:
-                    v = self._week[f"{z['name']}|sp"]
-                    if np.isfinite(v).any():
-                        med = float(np.clip(np.nanmedian(v), 16.0, 23.0))
-                if med is None:
-                    out.append(20.0)          # week dataset not loaded yet: temporary, not remembered
-                    continue
-                prefs[zid] = round(med, 1)
-                self._dirty = True
-                self.event(
-                    f"voorkeur {z['name']} onbekend (thermostaat toont MPC-waarde): {prefs[zid]:.1f} °C aangenomen "
-                    f"(mediaan 8 dagen) — stel number.mpc_heating_voorkeur_{zid} in om dit vast te zetten")
-            out.append(float(prefs[zid]))
+            if prefs.get(zid) is not None:
+                out.append(float(prefs[zid]))
+                continue
+            self._no_pref.append(z["name"])
+            self.event(f"voorkeur {z['name']} onbekend (thermostaat toont de laatste MPC-waarde): "
+                       f"zone wordt niet gestuurd tot number.mpc_heating_voorkeur_{zid} is ingesteld "
+                       f"of de thermostaat met de hand/het schema wordt gezet")
+            out.append(float(cur) if cur is not None else 20.0)
         return out
 
     def event(self, text, now=None):
@@ -558,6 +563,7 @@ class ShadowEngine:
                 "T_o": [round(float(v), 1) for v in inp_t[:len(grid)]] if inp_t is not None else None,
                 "pv": [round(float(v), 0) for v in inp_s[:len(grid)]] if inp_s is not None else None}
             summary["no_reading"] = list(getattr(self, "_no_reading", []) or [])
+            summary["no_pref"] = list(getattr(self, "_no_pref", []) or [])
             summary.update({"t_out": t_out, "price": price,
                             "measured": {nm: (round(t, 2) if t is not None else None) for nm, t in zip(names, temps)},
                             "setpoints": {z["name"]: (round(s, 2) if s is not None else None) for z, s in zip(self.house["zones"], sps)},
@@ -858,7 +864,7 @@ class ShadowEngine:
         if ov:
             summary["overrides"] = {k: {"value": v.get("value"), "until": v.get("until")} for k, v in ov.items()}
 
-    def note_external_change(self, entity_id, value, now=None):
+    def note_external_change(self, entity_id, value, now=None, context_id=None):
         """Record a manual setpoint change (called from the state listener in __init__).
 
         A climate entity whose setpoint changed to a value MPC did not write gets a zone override
@@ -868,9 +874,15 @@ class ShadowEngine:
         now = time.time() if now is None else float(now)
         cfg = effective_config(self.entry)
         last = (self._act.get("zone_last_written") or {}).get(entity_id)
-        if last is not None and (abs(float(last[0]) - float(value)) < 0.05
-                                 or (now - float(last[1]) < 300 and abs(float(last[0]) - float(value)) < 0.5)):
-            return None                      # onze eigen write (tado rondt af op 0,5 K -> tolerantie 0,5 K kort na de write)
+        if last is not None:
+            own_ctx = last[2] if len(last) > 2 else None
+            if context_id is not None and own_ctx is not None and context_id == own_ctx:
+                return None                  # our own service call (HA context of the write)
+            age = now - float(last[1])
+            # value match only shortly after our write (cloud thermostats report late; tado rounds
+            # to 0.5 K) - a person/schedule setting the same value later is a real change
+            if age < 900 and abs(float(last[0]) - float(value)) < 0.55:
+                return None
         if entity_id == cfg.get("master"):
             hours = float(cfg.get("master_override_hours", 3))
             self._act["master_override"] = now + hours * 3600

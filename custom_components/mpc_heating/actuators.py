@@ -16,6 +16,11 @@ import time
 
 from homeassistant.core import HomeAssistant
 
+try:
+    from homeassistant.core import Context
+except ImportError:      # offline test stubs without Context
+    Context = None
+
 from . import control
 from .const import DOMAIN
 
@@ -25,11 +30,18 @@ MARKER = "switch.mpc_heating_active"
 _gate_state = {}   # entry_id -> "on"/"off" (hysteresis of the master gate)
 
 
-async def _svc(hass, domain, service, data):
+async def _svc(hass, domain, service, data, context=None):
     """blocking service call met timeout: een hangende device (bv. tuya_heat_pump na een
     herstart) mag de coordinator-cyclus nooit blokkeren."""
-    await asyncio.wait_for(
-        hass.services.async_call(domain, service, data, blocking=True), timeout=10)
+    kw = {"blocking": True}
+    if context is not None:
+        kw["context"] = context
+    await asyncio.wait_for(hass.services.async_call(domain, service, data, **kw), timeout=10)
+
+
+def _own_context():
+    """HA Context for our own writes: the state listener recognises them by context id."""
+    return Context() if Context is not None else None
 
 
 def _num(state):
@@ -39,9 +51,9 @@ def _num(state):
         return None
 
 
-async def _set_temperature(hass, entity, value):
+async def _set_temperature(hass, entity, value, context=None):
     await _svc(hass, "climate", "set_temperature",
-                                    {"entity_id": entity, "temperature": value})
+               {"entity_id": entity, "temperature": value}, context=context)
 
 
 async def wake_heat_pump(hass: HomeAssistant, cfg: dict, act: dict, force: bool = False) -> bool:
@@ -119,7 +131,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     # in an active cooling branch the valve setpoints replace the heating plan setpoints
     cool_sps = (cooling.get("setpoints") or {}) if cooling.get("active") and not fallback else {}
     plan_zones = plan_summary.get("zones") or {}
-    no_reading = set(plan_summary.get("no_reading") or [])
+    no_reading = set(plan_summary.get("no_reading") or []) | set(plan_summary.get("no_pref") or [])
     for z, info in zip(zones, plan_zones.values()):
         sp = cool_sps.get(z.get("id"), (info or {}).get("sp_now"))
         if z.get("name") in no_reading:
@@ -141,10 +153,11 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                         v = min(hi, v)
                 # record BEFORE the call: the state_changed event fires while the call is still
                 # awaiting, and must recognise this as our own write (not a manual override)
+                ctx = _own_context()
                 if act is not None:
-                    act.setdefault("zone_last_written", {})[z["climate"]] = [v, time.time()]
+                    act.setdefault("zone_last_written", {})[z["climate"]] = [v, time.time(), getattr(ctx, "id", None)]
                 try:
-                    await _set_temperature(hass, z["climate"], v)
+                    await _set_temperature(hass, z["climate"], v, context=ctx)
                 except Exception as err:
                     raise RuntimeError(f"set_temperature {z['climate']} = {v} (plan {sp}, min {lo}, max {hi}): {err}") from err
             await step(f"zone:{z.get('climate')}", _wz())
@@ -229,8 +242,9 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                     out["gate_skipped"] = why
                 else:
                     # own write recorded before the call (see the zone writes above)
-                    act.setdefault("zone_last_written", {})[master] = [float(sp), time.time()]
-                    await step("master", _set_temperature(hass, master, sp))
+                    mctx = _own_context()
+                    act.setdefault("zone_last_written", {})[master] = [float(sp), time.time(), getattr(mctx, "id", None)]
+                    await step("master", _set_temperature(hass, master, sp, context=mctx))
                     if "master" not in (out.get("errors") or {}):   # a failed write must not block the retry
                         act["master_last_write"] = time.time()
                         act["master_writes"]["n"] = int(act["master_writes"].get("n", 0)) + 1

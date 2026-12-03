@@ -23,7 +23,8 @@ PKG = os.path.join(ROOT, "custom_components", "mpc_heating")
 
 STUBS = {
     "homeassistant/__init__.py": "",
-    "homeassistant/core.py": "class HomeAssistant: pass\nclass ServiceCall: pass\ndef callback(f): return f\n",
+    "homeassistant/core.py": ("class HomeAssistant: pass\nclass ServiceCall: pass\ndef callback(f): return f\n"
+                              "import uuid\nclass Context:\n    def __init__(self):\n        self.id = uuid.uuid4().hex\n"),
     "homeassistant/config_entries.py": "class ConfigEntry: pass\n",
     "homeassistant/helpers/__init__.py": "",
     "homeassistant/helpers/storage.py": "class Store:\n    def __init__(self, *a): pass\n    async def async_load(self): return None\n    async def async_save(self, d): pass\n",
@@ -117,11 +118,13 @@ class FakeServices:
     def __init__(self, hass, listener):
         self.hass, self.listener = hass, listener
         self.calls = []
+        self.contexts = []
 
-    async def async_call(self, domain, service, data, blocking=False):
+    async def async_call(self, domain, service, data, blocking=False, context=None):
         self.calls.append((domain, service, dict(data)))
+        self.contexts.append(context)
         if service == "set_temperature":
-            self.listener(data["entity_id"], float(data["temperature"]))
+            self.listener(data["entity_id"], float(data["temperature"]), getattr(context, "id", None))
         await asyncio.sleep(0)
 
 
@@ -137,6 +140,7 @@ def _engine_with(table):
     eng._dirty = False
     eng.entry = FakeEntry()
     eng.house = {"zones": [{"id": "bedroom", "name": "bedroom", "climate": "climate.bedroom"}]}
+    eng._states = house.StatesView(dict(table))
     return eng
 
 
@@ -149,7 +153,7 @@ def test_own_zone_and_master_writes_are_not_overrides(monkeypatch=None):
     engine.effective_config = lambda entry: cfg       # note_external_change reads the config
 
     hass = types.SimpleNamespace(states=FakeStates(table))
-    hass.services = FakeServices(hass, lambda e, v: eng.note_external_change(e, v))
+    hass.services = FakeServices(hass, lambda e, v, c: eng.note_external_change(e, v, context_id=c))
     plan = {"zones": {"bedroom": {"sp_now": 20.5}}, "need_w": 2000.0,
             "measured": {"bedroom": 19.4}, "price": 0.3}
     out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
@@ -157,6 +161,8 @@ def test_own_zone_and_master_writes_are_not_overrides(monkeypatch=None):
     assert ("climate", "set_temperature", {"entity_id": "climate.bedroom", "temperature": 20.5}) in hass.services.calls
     assert any(c[2]["entity_id"] == "climate.master" for c in hass.services.calls)
     assert eng._act["overrides"] == {}, eng._act["overrides"]
+    assert all(c is not None for c in hass.services.contexts[:2])       # writes carry our own context
+    assert eng._act["zone_last_written"]["climate.bedroom"][2] == hass.services.contexts[0].id
     assert not eng._act.get("master_override")
     # a real manual change afterwards is still an override
     eng.note_external_change("climate.bedroom", 17.0)
@@ -191,18 +197,36 @@ def test_preference_never_stacks_on_own_writes():
     assert eng._act["zone_pref"]["bedroom"] == 18.0
 
 
-def test_preference_unknown_uses_week_median_once_available():
-    import numpy as np
+def test_unknown_preference_is_not_written_and_the_number_seeds_it():
     eng = _engine_with({})
     eng.house = {"zones": [{"id": "moira", "name": "moira", "climate": "climate.moira"}]}
     eng._act["zone_last_written"]["climate.moira"] = [16.4, 1.0]
     eng._week = None
-    assert eng._preference_setpoints([16.4]) == [20.0]            # temporary, not remembered
+    # upgrade case: the thermostat shows MPC's own value and nothing else is known
+    assert eng._preference_setpoints([16.4]) == [16.4]            # planned around its current value...
+    assert eng._no_pref == ["moira"]                               # ...but marked: not written
     assert "moira" not in eng._act.get("zone_pref", {})
-    eng._week = {"grid": np.arange(4.0), "moira|sp": np.array([18.0, 18.5, 18.5, 30.0])}
-    assert eng._preference_setpoints([16.4]) == [18.5]
-    assert eng._act["zone_pref"]["moira"] == 18.5
-    assert any("voorkeur moira" in e["text"] for e in eng._act["events"])
+    assert any("voorkeur moira onbekend" in e["text"] for e in eng._act["events"])
+    # the zone's preference number seeds it
+    eng._states = house.StatesView({"number.mpc_heating_voorkeur_moira": S("19.5")})
+    assert eng._preference_setpoints([16.4]) == [19.5] and eng._no_pref == []
+    assert eng._act["zone_pref"]["moira"] == 19.5
+    # number back to 0 (unset): the remembered preference stays
+    eng._states = house.StatesView({"number.mpc_heating_voorkeur_moira": S("0.0")})
+    assert eng._preference_setpoints([16.4]) == [19.5]
+
+
+def test_own_write_by_context_and_late_same_value_is_a_real_change():
+    eng = _engine_with({})
+    engine.effective_config = lambda entry: {"override_hours": 1}
+    eng._act["zone_last_written"]["climate.bedroom"] = [21.0, 1000.0, "ctx-1"]
+    # our own write reported late (cloud polling): recognised by its context
+    assert eng.note_external_change("climate.bedroom", 21.0, now=1000.0 + 3600, context_id="ctx-1") is None
+    # without context, a value match shortly after the write is still ours (tado rounding)
+    assert eng.note_external_change("climate.bedroom", 20.5, now=1000.0 + 120) is None
+    # hours later the schedule sets the same value MPC once wrote: a real change
+    assert eng.note_external_change("climate.bedroom", 21.0, now=1000.0 + 3 * 3600, context_id="ctx-sched") == "bedroom"
+    assert eng._act["zone_pref"]["bedroom"] == 21.0
 
 
 def test_cold_check_only_counts_when_mpc_held_heat_back():
@@ -229,8 +253,11 @@ def test_zone_without_reading_is_not_written():
              "climate.bedroom": S("heat", current_temperature=None, temperature=19.0)}
     eng = _engine_with(table)
     hass = types.SimpleNamespace(states=FakeStates(table))
-    hass.services = FakeServices(hass, lambda e, v: None)
+    hass.services = FakeServices(hass, lambda e, v, c: None)
     plan = {"zones": {"bedroom": {"sp_now": 22.0}}, "no_reading": ["bedroom"], "need_w": 0.0}
+    out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, {}, act=eng._act))
+    assert out["skipped"] == ["bedroom"] and not hass.services.calls
+    plan = {"zones": {"bedroom": {"sp_now": 22.0}}, "no_pref": ["bedroom"], "need_w": 0.0}
     out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, {}, act=eng._act))
     assert out["skipped"] == ["bedroom"] and not hass.services.calls
 
@@ -241,7 +268,7 @@ def test_fallback_writes_only_the_normal_zone_setpoints():
              "climate.master": S("heat", current_temperature=19.0, temperature=19.0)}
     eng = _engine_with(table)
     hass = types.SimpleNamespace(states=FakeStates(table))
-    hass.services = FakeServices(hass, lambda e, v: None)
+    hass.services = FakeServices(hass, lambda e, v, c: None)
     plan = {"fallback": "Model niet goed genoeg", "zones": {"bedroom": {"sp_now": 19.5}},
             "sup_now": 35.0, "need_w": 3000.0, "measured": {"bedroom": 19.0}}
     cfg = {"master": "climate.master", "supply_setpoint": "number.sup"}
