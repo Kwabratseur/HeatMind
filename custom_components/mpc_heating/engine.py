@@ -672,11 +672,33 @@ class ShadowEngine:
                 summary["network_error"] = repr(err)
             summary["health"] = self._health(cfg, summary)
             summary["model"] = self._model_block()
+            summary["sources"] = self._sources_block(cfg)
             self._maybe_outlook(cfg, summary)
             self._dirty = True
             return summary
         except Exception as err:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
+
+    def _sources_block(self, cfg):
+        """Data sources for the health page: per series of the 8-day history the entity and its
+        coverage, plus the heat source the fit uses (replaces AppDaemon's heat_flows data quality)."""
+        wk = self._week
+        if not wk or "grid" not in wk:
+            return {"loaded": False}
+        spec = {k: e for k, e, _m in week_mod.week_spec(cfg, self.house)}
+        rows = []
+        for k, e in spec.items():
+            if k.endswith("|sp") or k.endswith("|valve") or k.startswith("I#"):
+                continue
+            a = wk.get(k)
+            cov = 0.0 if a is None else float(np.isfinite(a).mean())
+            rows.append({"key": k, "entity": e, "coverage": round(cov, 3)})
+        if wk.get("I") is not None:
+            rows.append({"key": "I", "entity": ", ".join(entity_list(cfg.get("internal_gains"))),
+                         "coverage": round(float(np.isfinite(wk["I"]).mean()), 3)})
+        return {"loaded": True, "days": round((wk["grid"][-1] - wk["grid"][0]) / 86400, 1),
+                "age_min": round((time.time() - self._week_t) / 60), "rows": rows,
+                "heat_source": fitdata_mod.heat_source(cfg, wk)}
 
     def _mpc_active(self):
         """True while the integration writes to the heating (marker switch on, no fallback)."""
