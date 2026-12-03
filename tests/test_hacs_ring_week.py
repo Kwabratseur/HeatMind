@@ -50,6 +50,7 @@ def _import(name):
 engine = _import("engine")
 ring = sys.modules["custom_components.mpc_heating.ring"]
 week = sys.modules["custom_components.mpc_heating.week"]
+ens = sys.modules["custom_components.mpc_heating.ensemble"]
 publish = importlib.import_module("custom_components.mpc_heating.publish")
 
 NOW = 1_796_000_400          # a 15-min boundary
@@ -221,6 +222,80 @@ def test_cycle_carries_kpi_model_and_base_series():
     # derived ring values for this cycle
     cr = eng._cycle_ring
     assert "Living room|sp_plan" in cr and "Living room|sp_base" in cr and "P_plan" in cr
+
+
+def test_cycle_carries_the_rc_network():
+    import json
+    eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(DATA))
+    s = eng.run_cycle()
+    assert "error" not in s and "network_error" not in s, (s.get("error"), s.get("network_error"))
+    N = s["network"]
+    rooms = [n for n in N["nodes"] if not str(n["zid"]).startswith("mass")]
+    masses = [n for n in N["nodes"] if str(n["zid"]).startswith("mass")]
+    assert [n["name"] for n in rooms] == ["Living room", "bathroom"] and masses
+    liv = rooms[0]
+    assert liv["C"] > 0 and liv["tau_h"] > 0 and liv["controlled"]
+    assert set(liv["inputs"]) >= {"radiator", "zon", "intern", "ventilatie", "constant (b)", "storing (Kalman)"}
+    assert "radiator" not in rooms[1]["inputs"] and rooms[1]["measured"] == 18.2
+    assert all(isinstance(e["flow"], int) for e in N["edges"]) and N["H_tr"] > 0
+    assert len(N["flow_hist"]) == len(N["edges"]) and all(len(h) == 96 for h in N["flow_hist"])
+    assert N["flow_hist"][0][-1] == N["edges"][0]["flow"]          # this cycle's flow is in the history
+    assert N["history"] and N["perf"]["tau_h"] > 0
+    json.dumps(N)                                                  # mpc.json-serialisable
+
+
+def test_seven_day_ensemble_outlook():
+    import json
+    import time as _t
+    data = {**DATA, "outlook_members": 8}
+    eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(data))
+    s = eng.run_cycle()
+    assert "error" not in s, s.get("error")
+    t0 = _t.time()
+    O = eng.run_outlook(engine.effective_config(eng.entry))
+    took = _t.time() - t0
+    assert "error" not in O, O
+    assert O["n"] == 168 and len(O["P"]["p50"]) == 168 and O["members"] == 8
+    assert all(a <= b <= c for a, b, c in zip(O["P"]["p10"], O["P"]["p50"], O["P"]["p90"]))
+    assert 7 <= len(O["daily"]) <= 8 and {"p10", "p50", "p90", "cost", "heat_p50", "lead"} <= set(O["daily"][0])
+    assert O["zones"][0]["name"] == "Living room" and len(O["zones"][0]["p10"]) == 168
+    assert O["plan_h"] == 36
+    assert isinstance(O["autonomy"], dict) and "coast_curve" in O["autonomy"]
+    assert len(O["island"]) == 7 and "coast_h_p50" in O["island"][0]
+    assert set(O["sources"]["week_kwh_sd"]) == {"T_o", "zon", "internal", "model"}
+    assert O["cold_snap"] is not None and O["pareto"] is not None
+    # calibration state: today's forecasts are logged once per day
+    st = eng._track["outlook_state"]
+    assert st["outlook_made"]["date"] and st["outlook_log"]
+    json.dumps(O)
+    print(f"outlook with 8 members took {took:.1f} s")
+
+
+def test_health_has_the_ported_checks():
+    eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(DATA))
+    g = np.arange(NOW - 8 * 86400, NOW, 900.0)
+    eng._week = {"grid": g, "Living room|T": np.where(np.arange(len(g)) % 3 == 0, np.nan, 20.0),
+                 "T_o": np.full(len(g), 5.0)}
+    eng._track["fit_val"] = {"rmse_6h": [0.4, 0.9]}
+    s = eng.run_cycle()
+    ids = {c["id"]: c for c in s["health"]["checks"]}
+    assert {"availability", "fit_quality", "fit_uncontrolled", "plant", "tracking", "price_model"} <= set(ids), sorted(ids)
+    assert ids["availability"]["status"] == "warn" and "Living room 67 %" in ids["availability"]["detail"]
+    assert ids["fit_uncontrolled"]["status"] == "warn" and "prediction" not in ids
+    assert "health_extra" not in ids
+
+
+def test_calibration_learns_the_band_factor():
+    import datetime as dt
+    st = {}
+    today = dt.date(2026, 12, 10)
+    g = np.arange(dt.datetime(2026, 12, 2).timestamp(), dt.datetime(2026, 12, 10).timestamp(), 900.0)
+    wk = {"grid": g, "P": np.full(len(g), 500.0), "dhw": np.zeros(len(g))}      # 12 kWh per day measured
+    for k in range(2, 9):
+        st.setdefault("outlook_log", {})[f"2026-12-0{k}"] = {"1": [9.0, 10.0, 11.0]}   # forecast 10 +- 0.78 sd
+    cal = ens.update_cal(st, wk, today)
+    assert cal["n"]["1"] == 7 and cal["factor"]["1"] == 2.56      # errors of 2 kWh = 2.56 sd -> band x2.56
+    assert cal["bias"]["1"] == 2.0
 
 
 def test_append_ring_supply_falls_back_to_outlet_and_logs_extra():

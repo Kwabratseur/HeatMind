@@ -302,3 +302,152 @@ def report(cfg, zones, uncontrolled=(), get_state=None, week=None, track=None):
     return {"level": lv["level"], "caps": lv["caps"], "next": lv["next"],
             "level_text": lv["level_text"], "level_gains": lv["level_gains"],   # dicts: het dashboard rendert de hele ladder
             "entities": lv["entities"], "checks": checks(cfg, lv, week, track)}
+
+
+def extra_checks(cfg, get_state, track=None, week=None, ring=None, summary=None, outlook=None,
+                 cycle_s=None, zones=(), uncontrolled=(), now=None):
+    """Checks ported from AppDaemon mpc_health.checks() that the integration has the data for.
+
+    Args:
+        week: the 8-day dataset (week.py): history coverage per series.
+        ring: the 48 h past ring: Kalman disturbance per room ('<room>|d').
+        summary: this cycle's plan summary (kpi, goals).
+        outlook: the last 7-day outlook (weather/solar coverage).
+        cycle_s: duration of the last cycle (s).
+    """
+    import time as _time
+    import numpy as _np
+    now = _time.time() if now is None else float(now)
+    out = []
+    track = track or {}
+    summary = summary or {}
+    names = [z.get("name") for z in zones] + [u.get("name") for u in uncontrolled]
+    # history coverage of the last week (AppDaemon 'availability')
+    if week and "grid" in week:
+        cov = {}
+        for nm in names:
+            a = week.get(f"{nm}|T")
+            if a is not None:
+                cov[nm] = float(_np.isfinite(a).mean())
+        for key, label in (("T_o", "buitentemperatuur"), ("P", "elektrisch vermogen")):
+            if week.get(key) is not None:
+                cov[label] = float(_np.isfinite(week[key]).mean())
+        poor = {k: v for k, v in cov.items() if v < 0.8}
+        if poor:
+            _chk(out, "availability", "warn", "Gaten in de historie van de afgelopen week",
+                 ", ".join(f"{k} {round(v * 100)} %" for k, v in sorted(poor.items(), key=lambda kv: kv[1])),
+                 "Minder historie betekent een minder goede fit; controleer de recorder (purge_keep_days >= 10).")
+        elif cov:
+            _chk(out, "availability", "ok", "Historie van de afgelopen week is compleet genoeg",
+                 f"{len(cov)} reeksen, minimaal {round(min(cov.values()) * 100)} %")
+    # validation per zone (fit_quality / fit_uncontrolled)
+    val = (track.get("fit_val") or {}).get("rmse_6h") or []
+    nc = len(zones)
+    ctl = [v for v in val[:nc] if v is not None]
+    unc = [v for v in val[nc:] if v is not None]
+    if ctl:
+        m6 = float(_np.mean(ctl))
+        worst = max(range(len(ctl)), key=lambda i: ctl[i])
+        _chk(out, "fit_quality", "ok" if m6 < 0.6 else ("warn" if m6 < 1.0 else "fail"),
+             f"Validatiefout 6 uur vooruit: {m6:.2f} K",
+             f"slechtste zone {names[worst]} {ctl[worst]:.2f} K",
+             "" if m6 < 0.6 else "Meer historie (of een refit na een wijziging aan huis/zones) verbetert dit.")
+    if unc:
+        mu = float(_np.mean(unc))
+        _chk(out, "fit_uncontrolled", "ok" if mu < 0.8 else "warn",
+             f"Ongestuurde kamers: validatiefout 6 u {mu:.2f} K", "", "")
+    _chk(out, "plant", "info", "Warmtepompfit niet van toepassing in de HACS-integratie",
+         "Warmte wordt geschat uit elektrisch vermogen x COP (eta x Carnot); de stooklijn is de standaard.")
+    # tracking over the ring (1 h and 6 h)
+    r1, r6 = track.get("rmse_1h_mean"), track.get("rmse_6h_mean")
+    if r1 is not None:
+        stt = "ok" if r1 <= 0.5 and (r6 is None or r6 <= 0.8) else "warn"
+        _chk(out, "tracking", stt, f"Voorspelfout afgelopen 48 u: {r1:.2f} K (1 u)" +
+             (f", {r6:.2f} K (6 u)" if r6 is not None else ""),
+             f"{track.get('rmse_1h_n', 0)} kwartieren vergeleken")
+    else:
+        _chk(out, "tracking", "info", "Voorspelfout wordt nog opgebouwd",
+             "Na 1 u (1 u vooruit) en 6 u (6 u vooruit) verschijnen de eerste vergelijkingen.")
+    # structural disturbance per zone (AppDaemon 'disturbance')
+    if ring:
+        big = []
+        for nm in names:
+            pts = [v for t, v in (ring.get(f"{nm}|d") or []) if v is not None and now - 24 * 3600 <= t <= now]
+            if len(pts) >= 24 and abs(float(_np.mean(pts))) > 300:
+                big.append(f"{nm} {float(_np.mean(pts)):+.0f} W")
+        if big:
+            _chk(out, "disturbance", "warn", "Structurele warmtestoring in een zone", ", ".join(big),
+                 "Een zone die al een dag meer dan 300 W afwijkt: een open raam, kachel, of een buurkamer die "
+                 "niet in het model zit. Een refit neemt dit mee.")
+    # plan uses more than normal to reach comfort (AppDaemon 'underestimate')
+    k = summary.get("kpi") or {}
+    if k.get("kwh_plan") and k.get("kwh_base") and k["kwh_plan"] > 1.15 * k["kwh_base"] \
+            and (k.get("under_kh_plan") or 0) >= (k.get("under_kh_base") or 0) - 0.5:
+        _chk(out, "underestimate", "warn", "Plan verbruikt meer dan normaal om comfort te halen",
+             f"{k['kwh_plan']:.1f} kWh met MPC tegen {k['kwh_base']:.1f} kWh normaal",
+             "Vaak: zones liggen ver onder hun voorkeur (opwarmen), of het model onderschat de warmteafgifte.")
+    # goals / helper entities
+    goals = summary.get("goals") or {}
+    ents = goals.get("entities") or {}
+    miss = [e for e in ents.values() if isinstance(e, str) and "." in e and get_state(e) is None]
+    if goals:
+        _chk(out, "goals", "info" if miss else "ok",
+             f"Doelen: profiel {goals.get('profile')}, lucht {goals.get('air')}, comfortklasse {goals.get('cls')}",
+             (f"{len(miss)} bedieningsentiteiten ontbreken: " + ", ".join(miss[:4])) if miss else "")
+    # fan / CO2 / blinds
+    ex = cfg.get("extras") or {}
+    fan = ex.get("fan") or {}
+    if fan.get("entity"):
+        st = get_state(fan["entity"])
+        if st is None or st in ("unavailable", "unknown"):
+            _chk(out, "fan", "fail", "Ventilator niet beschikbaar", fan["entity"], "Controleer extras.fan.entity.")
+        else:
+            _chk(out, "fan", "ok", "Ventilator beschikbaar",
+                 f"{fan['entity']}: {get_state(fan['entity'], attribute='percentage')} %")
+        co2 = fan.get("co2")
+        if co2:
+            v = _num(get_state(co2))
+            if v is None or not (300 <= v <= 5000):
+                _chk(out, "co2", "warn", "CO2-sensor voor het planmodel geeft geen bruikbare waarde", co2,
+                     "Zonder bruikbare CO2 rekent de ventilatie met de vaste stand.")
+            elif v >= 4900:
+                _chk(out, "co2_sat", "warn", "CO2-sensor zit tegen zijn meetbereik", co2)
+    bl = ex.get("blinds") or {}
+    if bl.get("entity"):
+        st = get_state(bl["entity"])
+        if st is None or st in ("unavailable", "unknown"):
+            _chk(out, "blind", "fail", "Zonwering niet gevonden", bl["entity"], "Controleer extras.blinds.entity.")
+        elif get_state(bl["entity"], attribute="current_position") is None:
+            _chk(out, "blind", "info", "Zonwering meldt geen positie",
+                 f"{bl['entity']} heeft geen current_position: MPC kan de stand niet volgen.")
+    # 7-day outlook coverage
+    if outlook and outlook.get("T_o"):
+        miss = []
+        nfc = (outlook.get("T_o") or {}).get("no_forecast_h") or 0
+        nsun = (outlook.get("pv") or {}).get("no_solcast_h") or 0
+        if nfc > 24:
+            miss.append(f"weersverwachting dekt {max(0, 168 - nfc)} van 168 uur")
+        if nsun > 24:
+            miss.append("geen Solcast-dagsensoren (solcast_days)" if nsun >= 168
+                        else f"zon dekt {max(0, 168 - nsun)} van 168 uur")
+        if miss:
+            _chk(out, "outlook", "info", "7-daagse vooruitblik met bredere band", "; ".join(miss) + ".",
+                 "Voeg de Solcast-dagsensoren toe onder Opties -> Geavanceerd (solcast_days).")
+        else:
+            _chk(out, "outlook", "ok", "7-daagse vooruitblik: weer en zon voor alle dagen beschikbaar",
+                 f"{outlook.get('members')} varianten, {outlook.get('seconds')} s")
+    # price model
+    pm = track.get("price_model") or {}
+    if not pm.get("coef"):
+        _chk(out, "price_model", "info", "Prijsvoorspeller nog niet gefit",
+             pm.get("error") or "Wordt elke nacht gefit zodra er genoeg prijshistorie is.")
+    else:
+        r2, r2h = pm.get("r2"), pm.get("r2_hour_only")
+        _chk(out, "price_model", "ok" if (r2 is not None and r2h is not None and r2 > r2h) else "info",
+             f"Prijsvoorspeller gefit (R² {r2:.2f})" if isinstance(r2, (int, float)) else "Prijsvoorspeller gefit",
+             "" if r2h is None else f"alleen uur-van-de-dag: R² {r2h:.2f}")
+    # cycle duration
+    if cycle_s is not None and cycle_s > 60:
+        _chk(out, "cycle", "warn", f"Kwartiercyclus duurt {cycle_s:.0f} s",
+             "Langer dan een minuut: de HA-host is druk of de vooruitblik is zwaar (minder outlook_members).")
+    return out

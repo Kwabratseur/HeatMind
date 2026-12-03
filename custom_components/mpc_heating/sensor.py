@@ -53,6 +53,7 @@ def _slim_plan(plan):
     plan.pop("inp_series", None)
     plan.pop("health", None)     # staat al los als 'health'-attribuut
     plan.pop("outlook", None)    # idem
+    plan.pop("network", None)    # mpc.json has it; too large for an attribute
     return plan
 
 
@@ -258,7 +259,7 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
     _attr_icon = "mdi:chart-timeline-variant"
     _unrecorded_attributes = frozenset({"goals", "extras", "presence", "trust", "fit", "zones",
                                         "measured", "setpoints", "overrides", "model", "kpi",
-                                        "no_reading"})
+                                        "no_reading", "no_pref", "network"})
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
