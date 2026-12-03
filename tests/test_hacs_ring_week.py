@@ -268,6 +268,14 @@ def test_ring_series_leaves_gaps():
     assert To[-1] == 5.0 and To[-2] is None                # 10 h gap is not drawn as a flat line
 
 
+def test_statistics_rows_conversion():
+    import datetime as dt
+    hist = importlib.import_module("custom_components.mpc_heating.history")
+    rows = hist._stat_rows([{"start": 1000.0, "mean": 7.5}, {"start": dt.datetime.fromtimestamp(1300, dt.timezone.utc), "mean": 8.0},
+                            {"start": 1600.0, "mean": None}])
+    assert rows == [(1000.0, 7.5, {}), (1300.0, 8.0, {})]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
