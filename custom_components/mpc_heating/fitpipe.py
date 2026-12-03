@@ -84,6 +84,11 @@ def run(mc, data, p_old, plant_old, caps, cfg, state, reason="nacht", now=None):
                 out["gate"] = gate
         except Exception:
             pass
+    # without any heat input the building fit would explain the house without heating: refuse
+    if float(np.nansum(np.nan_to_num(data["Qhp"]))) < 1000.0 * 4:      # < 1 kWh in the whole window
+        out["error"] = "geen warmte-invoer in de historie (warmtepompvermogen / ventielstanden leeg)"
+        return out
+    caps = dict(caps, **(data.get("caps") or {}))
     train, val = _split(data)
     try:
         if caps.get("hp_thermal") and caps.get("hp_internal"):

@@ -38,10 +38,43 @@ def caps(cfg):
             "supply_control": bool(cfg.get("supply_setpoint"))}
 
 
-def heat_source(cfg):
-    """Best source for the delivered heat: thermal (measured), electric (power x COP) or nominal."""
+MIN_COVERAGE = 0.5              # a heat measurement must cover at least half of the week to be used
+
+
+def _covered(week, key):
+    """True when the week has the series for at least MIN_COVERAGE of the steps and it is not all zero."""
+    a = (week or {}).get(key)
+    if a is None:
+        return False
+    a = np.asarray(a, float)
+    ok = np.isfinite(a)
+    return bool(ok.mean() >= MIN_COVERAGE and np.nanmax(np.abs(np.where(ok, a, 0.0))) > 0)
+
+
+def heat_source(cfg, week=None):
+    """Best source for the delivered heat: thermal (measured), electric (power x COP) or nominal.
+
+    With ``week`` the choice follows the data that is really there: a configured sensor that does
+    not exist (renamed entity) or never reported must not count as a measurement, otherwise the
+    fit sees zero heat delivered all week.
+    """
     c = caps(cfg)
-    return "thermal" if c["hp_thermal"] else "electric" if c["hp_electric"] else "nominal"
+    if week is None:
+        return "thermal" if c["hp_thermal"] else "electric" if c["hp_electric"] else "nominal"
+    if c["hp_thermal"] and _covered(week, "Qhp"):
+        return "thermal"
+    if c["hp_electric"] and _covered(week, "P"):
+        return "electric"
+    return "nominal"
+
+
+def data_caps(cfg, week):
+    """caps() narrowed to what the week dataset really measured."""
+    c = caps(cfg)
+    c["hp_thermal"] = c["hp_thermal"] and _covered(week, "Qhp")
+    c["hp_electric"] = c["hp_electric"] and _covered(week, "P")
+    c["hp_internal"] = c["hp_internal"] and _covered(week, "outlet") and (week or {}).get("comp") is not None
+    return c
 
 
 def internal_max(cfg):
@@ -221,7 +254,7 @@ def build(week, cfg, house, mc, plant):
         d["T_att"] = interp(d["T_att"], 16)
         with np.errstate(all="ignore"):
             d["T_att"] = np.where(np.isnan(d["T_att"]), np.nanmean(d["Tz"], axis=1) - 2, d["T_att"])
-    src = heat_source(cfg)
+    src = heat_source(cfg, week)
     if src != "thermal":
         d["Qhp"] = heat_estimate(src, plant, d["Qhp"], d["Pel"], d["valve"], d["sup_sp"], d["T_o"], mc,
                                  float(cfg.get("heat_nominal_w") or HEAT_NOMINAL_W))
@@ -235,4 +268,5 @@ def build(week, cfg, house, mc, plant):
     d["avail"] = av
     d["internal"] = internal_check(I_raw, cap)
     d["heat_source"] = src
+    d["caps"] = data_caps(cfg, week)
     return d

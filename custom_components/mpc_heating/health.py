@@ -389,8 +389,24 @@ def extra_checks(cfg, get_state, track=None, week=None, ring=None, summary=None,
         mu = float(_np.mean(unc))
         _chk(out, "fit_uncontrolled", "ok" if mu < 0.8 else "warn",
              f"Ongestuurde kamers: validatiefout 6 u {mu:.2f} K", "", "")
-    _chk(out, "plant", "info", "Warmtepompfit niet van toepassing in de HACS-integratie",
-         "Warmte wordt geschat uit elektrisch vermogen x COP (eta x Carnot); de stooklijn is de standaard.")
+    # heat-pump fit (AppDaemon 'plant'): which heat source the last fit used and what it learned
+    pinfo = (track.get("fit_last") or {}).get("plant_info") or {}
+    src = pinfo.get("heat_source")
+    src_txt = {"thermal": "gemeten warmtepompvermogen", "electric": "elektrisch vermogen x COP",
+               "nominal": "ventielstanden x nominaal vermogen (geen vermogensmeting)"}.get(src)
+    if not pinfo:
+        _chk(out, "plant", "info", "Warmtepompfit: nog geen fit gedraaid", "", "")
+    elif "skipped" in pinfo:
+        _chk(out, "plant", "warn" if src == "nominal" else "info", "Warmtepompfit overgeslagen",
+             f"{pinfo['skipped']}; warmtebron: {src_txt or src}",
+             "Een thermische vermogenssensor plus aanvoertemperatuur en compressor maken stooklijn, "
+             "COP en radiatorvermogen leerbaar." if src != "thermal" else "")
+    else:
+        st = pinfo.get("stooklijn_n")
+        _chk(out, "plant", "ok" if (pinfo.get("usable") or 0) > 30 else "warn",
+             f"Warmtepompfit: {pinfo.get('usable', 0)} bruikbare kwartieren",
+             f"warmtebron: {src_txt or src}" + (f", stooklijn uit {st} kwartieren" if st else "")
+             + (f", COP mediaan {pinfo['cop_median']:.1f}" if pinfo.get("cop_median") else ""), "")
     # tracking over the ring (1 h and 6 h)
     r1, r6 = track.get("rmse_1h_mean"), track.get("rmse_6h_mean")
     if r1 is not None:
