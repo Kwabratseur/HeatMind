@@ -277,6 +277,23 @@ def test_fallback_writes_only_the_normal_zone_setpoints():
     assert out["reason"].startswith("fallback")
 
 
+def test_restart_and_reconnect_are_not_setpoint_changes():
+    ok = S("heat", temperature=20.5)
+    assert not house.is_setpoint_change(None, ok)                          # entity appears (restart)
+    assert not house.is_setpoint_change(S("unavailable"), ok)              # reconnect
+    assert not house.is_setpoint_change(S("unknown"), ok)
+    assert not house.is_setpoint_change(ok, S("unavailable"))
+    assert not house.is_setpoint_change(S("heat", temperature=20.5), ok)   # same setpoint
+    assert not house.is_setpoint_change(S("heat"), ok)                     # no setpoint before
+    assert house.is_setpoint_change(S("heat", temperature=19.0), ok)       # a real change
+
+
+def test_migrate_v2_to_v3_drops_restart_overrides():
+    act = {"schema": 2, "overrides": {"bedroom": {"value": 15.4, "until": 9e9}}, "master_override": 9e9}
+    assert engine.migrate_act(act, {"zones": []}) is True
+    assert act["overrides"] == {} and act["master_override"] == 0.0 and act["schema"] == 3
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
