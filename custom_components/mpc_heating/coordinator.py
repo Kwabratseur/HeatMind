@@ -147,13 +147,26 @@ class MPCCoordinator(DataUpdateCoordinator):
 
             def _write():
                 import json as _json
+                import math as _math
                 import os
+
+                def _safe(o):
+                    """NaN/Inf -> None: json.dump schrijft anders het ongeldige literal NaN en
+                    breekt daarmee JSON.parse in het dashboard."""
+                    if isinstance(o, float) and (o != o or o in (float("inf"), float("-inf"))):
+                        return None
+                    if isinstance(o, dict):
+                        return {k: _safe(v) for k, v in o.items()}
+                    if isinstance(o, (list, tuple)):
+                        return [_safe(v) for v in o]
+                    return o
+
                 os.makedirs(base, exist_ok=True)
                 if full:
                     with open(os.path.join(base, "mpc.json"), "w") as fh:
-                        _json.dump(pub.mpc_json_payload(data, cfg, marker_on,
-                                                       params=self.engine._p,
-                                                       track=self.engine._track), fh)
+                        _json.dump(_safe(pub.mpc_json_payload(data, cfg, marker_on,
+                                                              params=self.engine._p,
+                                                              track=self.engine._track)), fh)
                     try:
                         from .house_page import render_house_page
                         html = render_house_page(self.hass, self.entry, data,
@@ -167,7 +180,7 @@ class MPCCoordinator(DataUpdateCoordinator):
                     else:
                         _LOGGER.info("house_gen.html/.js geschreven (%d bytes)", len(html))
                 with open(os.path.join(base, "live.json"), "w") as fh:
-                    _json.dump(pub.live_json_payload(data, marker_on), fh)
+                    _json.dump(_safe(pub.live_json_payload(data, marker_on)), fh)
 
             await self.hass.async_add_executor_job(_write)
         except Exception as err:
