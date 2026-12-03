@@ -194,7 +194,7 @@ function liveUpdate() {
   });
   document.querySelectorAll('[data-rad]').forEach(c => {
     const s = st(c.dataset.rad);
-    c.style.display = (s && s.state === 'on') ? '' : 'none';
+    c.style.display = (s && (s.state === 'on' || s.state === 'heat')) ? '' : 'none';
   });
   coolStrip();
   sankeyLive();

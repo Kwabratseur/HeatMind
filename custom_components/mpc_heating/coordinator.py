@@ -51,6 +51,7 @@ class MPCCoordinator(DataUpdateCoordinator):
             effective_config(self.entry), act=self.engine._act)
         self._last_cycle = time.time()
         data["live"] = self._live_snapshot()
+        data = self._with_hf(data)
         house = build_house(effective_config(self.entry))
         measured = (data["plan"] or {}).get("measured") or {}
         sensor_of = {u["id"]: u.get("sensor") for u in house.get("uncontrolled", [])}
@@ -80,6 +81,18 @@ class MPCCoordinator(DataUpdateCoordinator):
             data["sensors"][entity_id] = None if state is None else state.state
         return data
 
+
+    def _with_hf(self, data):
+        """Voeg natief berekende warmtestromen (hf) toe aan de live snapshot (voor house_gen/Sankey)."""
+        try:
+            from .heatflows import compute_hf
+            live = dict(data.get("live") or {})
+            live["hf"] = compute_hf(self.hass, effective_config(self.entry), data)
+            data["live"] = live
+        except Exception:
+            pass
+        return data
+
     def _live_snapshot(self):
         """Near-realtime snapshot (live.json equivalent) on the status sensor's live attribute."""
         marker = self.hass.states.get("switch.mpc_heating_active")
@@ -98,6 +111,7 @@ class MPCCoordinator(DataUpdateCoordinator):
             return
         data = dict(self.data or {})
         data["live"] = self._live_snapshot()
+        data = self._with_hf(data)
         marker = self.hass.states.get("switch.mpc_heating_active")
         data["shadow"] = not (marker is not None and marker.state == "on")
         self.async_set_updated_data(data)
