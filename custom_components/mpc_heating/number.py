@@ -69,6 +69,7 @@ async def async_setup_entry(
         _MPCNumber(entry, ENT_LEER_BUDGET, "Autoleermodus dagbudget", 0.15, 0.0, 2.0, 0.05, "€", "mdi:cash"),
     ]
     for z in house.get("zones", []):
+        # 0 = no fixed preference: the zone follows its week pattern ("Volg weekpatroon" sets 0)
         ents.append(_MPCNumber(entry, f"{ZONE_PREF_PREFIX}{z['id']}", f"Voorkeur {z['name']}", 0.0,
-                               10.0, 25.0, 0.5, "°C", "mdi:thermometer-lines"))
+                               0.0, 25.0, 0.5, "°C", "mdi:thermometer-lines"))
     async_add_entities(ents)

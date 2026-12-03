@@ -424,9 +424,19 @@ class ShadowEngine:
                     prefs[zid] = float(cur)
                     self._dirty = True
                 out.append(float(cur))
+                self._record_pattern(zid, float(cur))
+                continue
+            pat = self._week_pattern(zid)
+            if pat is not None:            # week pattern: the preference at this time last week
+                if prefs.get(zid) != pat:
+                    prefs[zid] = pat
+                    self._dirty = True
+                out.append(pat)
+                self._record_pattern(zid, pat)
                 continue
             if prefs.get(zid) is not None:
                 out.append(float(prefs[zid]))
+                self._record_pattern(zid, float(prefs[zid]))
                 continue
             self._no_pref.append(z["name"])
             logged = self._act.setdefault("no_pref_logged", [])
@@ -439,6 +449,35 @@ class ShadowEngine:
                        f"of de thermostaat met de hand/het schema wordt gezet")
             out.append(float(cur) if cur is not None else 20.0)
         return out
+
+    PATTERN_KEEP_S = 8 * 86400
+
+    def _record_pattern(self, zid, value, now=None):
+        """Remember the preference that was in force (not a fixed number, not a manual override) per
+        15 min for 8 days: next week this time it is the zone's preference (AppDaemon sp_pattern)."""
+        if zid in (self._act.get("overrides") or {}):
+            return                         # a manual change counts until the next pattern step, not for next week
+        now = time.time() if now is None else float(now)
+        h = self._act.setdefault("pref_hist", {}).setdefault(zid, [])
+        t = int(now // DT_S * DT_S)
+        if h and h[-1][0] == t:
+            h[-1][1] = round(float(value), 2)
+        else:
+            h.append([t, round(float(value), 2)])
+        cut = now - self.PATTERN_KEEP_S
+        while h and h[0][0] < cut:
+            h.pop(0)
+
+    def _week_pattern(self, zid, now=None):
+        """The preference at this time last week (within 30 min), or None."""
+        now = time.time() if now is None else float(now)
+        h = (self._act.get("pref_hist") or {}).get(zid) or []
+        target = now - 7 * 86400
+        best = None
+        for t, v in h:
+            if abs(t - target) <= 1800 and (best is None or abs(t - target) < abs(best[0] - target)):
+                best = (t, v)
+        return None if best is None else float(best[1])
 
     def event(self, text, now=None):
         """Gebeurtenis voor het dashboard (mpc.json 'events', AppDaemon MPCEngine.event).
