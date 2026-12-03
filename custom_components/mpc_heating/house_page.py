@@ -53,7 +53,12 @@ def build_snapshot(hass, cfg, data):
     if t_out is not None:
         T["buiten"] = round(t_out, 1)
     live = (data or {}).get("live") or {}
+    hf = live.get("hf") or {}
+    rad = {id_of[n]: bool(z.get("sp_now") is not None and measured.get(n) is not None
+                          and float(z["sp_now"]) > float(measured[n]))
+           for n, z in zones.items() if n in id_of}
     return {
+        "rad": rad, "hf_loss": hf.get("per_zone") or {},
         "tijd": time.strftime("%Y-%m-%d %H:%M"),
         "T": T, "sp": sp, "rh": {}, "co2": {}, "rad": {},
         "buiten": T.get("buiten"),
@@ -74,6 +79,9 @@ def render_house_page(hass, entry, data):
     cfg = dict(entry.data)
     cfg.update(entry.options or {})
     huis = to_house_yaml(cfg)
+    for k in huis.get("kamers", []):
+        if k.get("rol") == "controlled" and not k.get("klep") and k.get("climate"):
+            k["klep"] = k["climate"]   # radiator-glow volgt de climate (state 'heat' = aan)
     inst = dict(DEFAULT_INSTALLATIE)
     for ent_key, cfg_key in _ENT_MAP.items():
         if cfg.get(cfg_key):
