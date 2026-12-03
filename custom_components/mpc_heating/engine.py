@@ -596,6 +596,7 @@ class ShadowEngine:
             self._last_plan = {"inp": inp, "sp_base": np.tile(np.asarray(sps, float)[:plan_mod.mc.NC], (n, 1)),
                                "sup_base": sup_base if sup_base is not None else np.full(n, plan_mod.DEFAULT_SUPPLY),
                                "ctx": out.get("ctx"), "terms": (out["plan"].get("terms") or {}),
+                               "base_terms": (out["plan"].get("base_terms") or {}),
                                "profile": self._state("select.mpc_heating_profiel") or cfg.get("profile", "Balans")}
             summary["extras"] = self._extras(cfg, inp, grid, temps, sps)
             self._cycle_ring = self._cycle_ring_values(out, summary, names, sps, sup_base, inp)
@@ -639,7 +640,10 @@ class ShadowEngine:
         mc = plan_mod.mc
         fit = self.last_fit or {}
         sc = fit.get("score") or (self._track.get("fit_val") or {})
-        info = {}
+        # the HACS integration has no separate heat-pump (plant) fit: say so instead of leaving the
+        # dashboard's counters undefined
+        info = {"skipped": "geen aparte warmtepompfit in de HACS-integratie",
+                "heat_source": "electric" if self.cfg.get("hp_power") else "nominal"}
         try:
             if self._p is not None:
                 info["h_model"] = round(float(mc.model_h(self._p)), 1)
@@ -724,9 +728,18 @@ class ShadowEngine:
         terms = dict((self._last_plan or {}).get("terms") or {})
         outlook = self._act.get("outlook") or {}
         pareto = outlook.get("pareto") or {}
-        base_row = next((r for r in pareto.get("rows") or [] if r.get("profile") in ("Balans", "Zuinig")), None)
-        terms_base = {"energie": (base_row or {}).get("energie") or 0.0, "comfort": 0.0, "lucht": 0.0, "rust": 0.0}
-        terms_base["totaal"] = terms_base["energie"]
+        # 'normaal' = the optimiser's own baseline simulation of this cycle (AppDaemon opt['base_terms']);
+        # the pareto row is only a fallback for plans without base terms
+        bt = dict((self._last_plan or {}).get("base_terms") or {})
+        if bt:
+            terms_base = bt
+        else:
+            base_row = next((r for r in pareto.get("rows") or [] if r.get("profile") in ("Balans", "Zuinig")), None)
+            terms_base = {"energie": (base_row or {}).get("energie") or 0.0, "comfort": 0.0, "lucht": 0.0, "rust": 0.0}
+            terms_base["totaal"] = terms_base["energie"]
+        TERM_KEYS = ("energie", "comfort", "lucht", "rust", "totaal", "kwh", "starts",
+                     "kh_onder", "kh_boven", "kh_voorkeur", "kh_warm", "ppmh", "co2_max")
+        terms_base = {k: terms_base.get(k) for k in TERM_KEYS}
         cls = self._state(ENT_COMFORTKLASSE) or "II"
         atg = {"I": [20.0, 24.0], "II": [19.0, 25.0], "III": [18.0, 26.0]}.get(cls, [19.0, 25.0])
         air = self._state(ENT_LUCHT) or "Normaal"
@@ -755,7 +768,7 @@ class ShadowEngine:
             "night_start": str(self._state(ENT_NACHT_START) or "")[:5],
             "night_end": str(self._state(ENT_NACHT_END) or "")[:5],
             "night_min": _numv(self._state(ENT_NACHT_MIN)),
-            "terms": {k: terms.get(k, 0.0) for k in ("energie", "comfort", "lucht", "rust", "totaal", "kwh", "starts")},
+            "terms": {k: terms.get(k, 0.0 if k not in ("co2_max",) else None) for k in TERM_KEYS},
             "terms_base": terms_base,
             "pareto": pareto,
             "weights": {"band": _numv(self._state(ENT_BAND)) or 1.0,
