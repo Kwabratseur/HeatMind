@@ -121,6 +121,13 @@ class MPCCoordinator(DataUpdateCoordinator):
                         _json.dump(pub.mpc_json_payload(data, cfg, marker_on,
                                                        params=self.engine._p,
                                                        track=self.engine._track), fh)
+                    try:
+                        from .house_page import render_house_page
+                        html = render_house_page(self.hass, self.entry, data)
+                        with open(os.path.join(base, "house_gen.html"), "w") as fh:
+                            fh.write(html)
+                    except Exception as err:
+                        _LOGGER.debug("house_gen.html renderen mislukt: %r", err)
                 with open(os.path.join(base, "live.json"), "w") as fh:
                     _json.dump(pub.live_json_payload(data, marker_on), fh)
 

@@ -1,0 +1,86 @@
+"""Render de gegenereerde huis-pagina (doorsnede + Sankey) vanuit de config entry.
+
+Gebruikt de gevendorede house_render-generator (stdlib-only) met to_house_yaml() als input,
+plus een snapshot uit de live coordinator-data. Resultaat wordt weggeschreven als
+www/house/house_gen.html; de heatmind-dashboard page-kaart laadt die dynamisch.
+"""
+import time
+
+from .house import build_house, to_house_yaml
+from .house_render import house_render_v2 as hrv2
+from .house_render.build_overview import build_html
+
+DEFAULT_INSTALLATIE = {
+    "dak": "punt", "warmtebron": "warmtepomp", "warmtepomp": "tuin",
+    "boilervat": True, "buffer": True, "ventilatie": "mechanisch",
+    "pv": "bijgebouw", "batterij": "geen", "ev": False, "keukenafzuig": "centraal",
+}
+
+_ENT_MAP = {
+    "ent_buiten": "t_out", "ent_prijs": "price", "ent_wp": "hp_power",
+    "ent_hz": "hp_compressor", "ent_aanvoer": "hp_outlet", "ent_vent": "ventilation",
+    "ent_zon": "solcast_now", "ent_ev": "ev_plan", "ent_pv": "pv",
+    "ent_tank": "dhw_tank",
+}
+
+
+def _num(hass, ent):
+    if not ent:
+        return None
+    st = hass.states.get(ent)
+    if st is None or st.state in ("unavailable", "unknown", ""):
+        return None
+    try:
+        return float(st.state)
+    except (TypeError, ValueError):
+        return None
+
+
+def build_snapshot(hass, cfg, data):
+    plan = (data or {}).get("plan") or {}
+    house = build_house(cfg)
+    id_of = {r["name"]: r["id"] for r in house.get("rooms", [])}
+    measured = plan.get("measured") or {}
+    zones = plan.get("zones") or {}
+    T, sp = {}, {}
+    for name, t in measured.items():
+        if t is not None and name in id_of:
+            T[id_of[name]] = round(float(t), 2)
+    for name, z in zones.items():
+        if name in id_of and z.get("sp_now") is not None:
+            sp[id_of[name]] = round(float(z["sp_now"]), 2)
+    t_out = _num(hass, cfg.get("t_out"))
+    if t_out is not None:
+        T["buiten"] = round(t_out, 1)
+    live = (data or {}).get("live") or {}
+    return {
+        "tijd": time.strftime("%Y-%m-%d %H:%M"),
+        "T": T, "sp": sp, "rh": {}, "co2": {}, "rad": {},
+        "buiten": T.get("buiten"),
+        "prijs": _num(hass, cfg.get("price")) or 0,
+        "wp": {"W": _num(hass, cfg.get("hp_power")), "hz": _num(hass, cfg.get("hp_compressor"))},
+        "pv": _num(hass, cfg.get("pv")) or 0,
+        "ev": _num(hass, cfg.get("ev_plan")) or 0,
+        "vent": _num(hass, cfg.get("ventilation")) or 0,
+        "zon": {"W": _num(hass, cfg.get("solcast_now")) or 0},
+        "hf": live.get("hf") or {},
+        "delta_t": None,
+        "model_x": None,
+    }
+
+
+def render_house_page(hass, entry, data):
+    """Volledige gegenereerde huis-pagina (HTML) vanuit de config entry + live data."""
+    cfg = dict(entry.data)
+    cfg.update(entry.options or {})
+    huis = to_house_yaml(cfg)
+    inst = dict(DEFAULT_INSTALLATIE)
+    for ent_key, cfg_key in _ENT_MAP.items():
+        if cfg.get(cfg_key):
+            inst[ent_key] = cfg[cfg_key]
+    snap = build_snapshot(hass, cfg, data)
+    hrv2.SLOTS.clear()
+    hrv2.ZONES.clear()
+    svg = hrv2.doorsnede(huis, inst, snap)
+    sankey = hrv2.sankey_data(snap)
+    return build_html(svg, snap, sankey, "", list(hrv2.SLOTS), dict(hrv2.ZONES))
