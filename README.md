@@ -13,21 +13,26 @@ model from recorder history, tracks its own prediction error, plans setpoints pe
 quarter-hour price/weather horizon, and only acts when it trusts itself. Everything it does is
 inspectable in dashboards served straight from `/local/house/`.
 
-> **Status:** public repo with a generic **demo house** — zones, entity ids and dashboards are
-> placeholders; fill in your own in `apps.yaml` (start from `apps_mpc_template.yaml`).
-> Licensed under **MIT** (see `LICENSE`). AI assistance in development is disclosed in
-> [AI_USAGE.md](AI_USAGE.md) (EU AI Act Art. 50 style). `PUBLIC_FLIP.md` documents what was neutralized
-> before publishing.
+> **Status (2026-12-03, v1.5.x):** the native HACS integration on branch `release` is now the
+> **primary line**: full config-flow setup (rooms → house → sensors → advanced → extras),
+> active control with health level 0–4, presence-aware comfort (auto `person.*`, "I'm away"
+> timer, adjustable away drop, learned presence prediction), services incl.
+> `mpc_heating.import_appdaemon_config` (one-click migration from an existing `apps.yaml`).
+> The AppDaemon apps in the repo root are the **legacy line**, kept for reference; with the
+> marker `switch.mpc_heating_active` on, they stop writing `mpc.json`/`live.json` and go to
+> shadow mode automatically.
 >
-> **Stable line:** the AppDaemon apps (branch `release`, default) are classified
-> **stable v1.x** (CI green, full offline test suite, running in production since PR #1–#6).
-> The HACS integration (`custom_components/mpc_heating/`) is the new development line —
-> see [Roadmap](docs/ROADMAP.md) and [HACS transition plan](docs/HACS.md).
-
-> ⚠️ **Work in progress — expect bugs!** The HACS integration is an early skeleton
-> (shadow mode only; it never writes to your heating yet, and the AppDaemon app stays in
-> control unless you flip `switch.mpc_heating_active`). The AppDaemon line is the stable
-> one. Please report issues: <https://github.com/Kwabratseur/HeatMind/issues>
+> **Companion repository:** the UI lives in
+> [**Kwabratseur/heatmind-dashboard**](https://github.com/Kwabratseur/heatmind-dashboard) —
+> install it too via HACS (category Frontend). Its cards (`custom:heatmind-*`) and the
+> `custom:heatmind-page` full-page card (MPC page + generated house picture) read everything
+> from this integration's sensors; since v1.4 the pages are embedded in the single
+> `heatmind-dashboard.js` (srcdoc), so no separate `www/` copy is needed.
+>
+> Licensed under **MIT** (see `LICENSE`). AI assistance in development is disclosed in
+> [AI_USAGE.md](AI_USAGE.md) (EU AI Act Art. 50 style). `PUBLIC_FLIP.md` documents what was
+> neutralized before publishing. Please report issues:
+> <https://github.com/Kwabratseur/HeatMind/issues>
 
 ## Install via HACS (custom integration)
 
@@ -40,10 +45,17 @@ instance and pre-fills this repository. Or add it manually:
    (Public repo: no GitHub token needed.)
 2. **HeatMind — MoPreCont (Home Heating MPC)** → **Install** → restart Home Assistant.
 3. Settings → Devices & services → **Add integration** → **HeatMind (MoPreCont)** → run the wizard
-   (name → rooms → house level → sensors). The house picture is generated from the rooms.
-4. The marker `switch.mpc_heating_active` starts **off**: the AppDaemon MPC (if installed)
-   stays in control. Turn it on only to hand control over — the AppDaemon app then goes to
-   shadow mode automatically (`hacs_marker` in `apps.yaml`).
+   (name → rooms → house level → sensors → advanced → extras). The house picture and all
+   entities follow from this config flow.
+4. Migrating from AppDaemon? Put your live `apps.yaml` at `/config/apps_mpc.yaml` and call the
+   service **`mpc_heating.import_appdaemon_config`** (path `apps_mpc.yaml`) — the options are
+   filled in automatically and a cycle runs immediately. Health level 4 is reachable this way.
+5. The marker `switch.mpc_heating_active` starts **off**: the AppDaemon MPC (if installed)
+   stays in control. Turn it **on** to hand control to the integration — the AppDaemon app then
+   goes to shadow mode automatically (`hacs_marker` in `apps.yaml`).
+6. Install the companion UI: HACS → **heatmind-dashboard** (Frontend) → Install. Add
+   `custom:heatmind-page` (`page: mpc` / `page: house`) to a dashboard; the pages are embedded
+   in the JS bundle, so no `www/` copy is needed.
 
 Manual install (same thing the button does): copy `custom_components/mpc_heating/` to
 `/config/custom_components/mpc_heating/` and restart Home Assistant.

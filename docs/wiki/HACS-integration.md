@@ -1,9 +1,10 @@
 # HACS integration (custom_components/mpc_heating)
 
-Besides the AppDaemon apps, the repo ships a native Home Assistant integration that HACS can
-install. It reuses the same MPC core (vendored in `custom_components/mpc_heating/core/`) and
-currently runs in **shadow mode by default** — it computes plans and diagnostics but only
-writes when you explicitly hand over control. The full transition design (Dutch) is in
+The repo's primary line (branch `release`, v1.5.x) is this native Home Assistant integration,
+installable via HACS. It reuses the same MPC core (vendored in `custom_components/mpc_heating/core/`)
+and is fully config-flow driven. It writes to your heating when the marker
+`switch.mpc_heating_active` is **on** (default off = shadow); the legacy AppDaemon apps then
+stop writing automatically. Companion UI: [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard). The full transition design (Dutch) is in
 [docs/HACS.md](https://github.com/Kwabratseur/HeatMind/blob/release/docs/HACS.md).
 
 ## Install

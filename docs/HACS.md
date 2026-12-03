@@ -6,8 +6,16 @@ onderuit te halen. Dit document is het ontwerp; de open keuzes staan onderaan
 ("Beslissingen nog te nemen" — met de proposed defaults die op deze branch al zijn
 geïmplementeerd).
 
-Status van deze branch (v0.2, wordt naar `main` gemerged — additief: de AppDaemon-pull
-(`update_mpc.sh` kopieert alleen root-`*.py` + `www/house/`) wordt daardoor niet geraakt):
+**Status 2026-12-03 (v1.5.3 op branch `release` — de integratie is nu de primaire lijn, niet
+meer alleen shadow):** volledige config flow (rooms → house → sensors → advanced → extras),
+actieve sturing met marker `switch.mpc_heating_active`, health level 0–4, services
+(`refresh`, `fit_now`, `outlook_now`, `discover_house`, `import_state`,
+`import_appdaemon_config`, `presence_control`), presence (auto `person.*`, weg-timer,
+away_k, predictie), alle input-entities gekoppeld aan het device. De UI zit in het
+companion-repo [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)
+(sinds v1.4 als single-JS bundle; huisplaatje gegenereerd in JS uit de config flow).
+
+Oorspronkelijk branch-plan (v0.2, additief naar `main`):
 
 - `hacs.json` in de repo-root (HACS herkent de repo als integratie via `custom_components/`).
 - `custom_components/mpc_heating/` — skeleton: config-flow wizard (naam → zones → sensoren),
