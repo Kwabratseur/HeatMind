@@ -114,8 +114,10 @@ class ShadowEngine:
                 return
             now = time.time()
             start = datetime.fromtimestamp(now - 7 * 86400, timezone.utc)
+            # entity_ids als keyword: in HA 2026+ zijn de params na end_time keyword-only,
+            # een positionele aanroep zet de lijst in 'filters' en faalt stil
             res = await self.hass.async_add_executor_job(
-                get_significant_states, self.hass, start, None, None, persons)
+                get_significant_states, self.hass, start, None, entity_ids=persons)
             now_dt = datetime.fromtimestamp(now, timezone.utc)
             hist = []
             t = now - 7 * 86400
@@ -139,8 +141,8 @@ class ShadowEngine:
             if hist:
                 self._act["presence_hist"] = hist[-24 * 7 * 4:]
                 self._dirty = True
-        except Exception:
-            pass
+        except Exception as err:
+            _LOGGER.warning("mpc_heating: presence_hist rebuild gefaald (retry volgt): %r", err)
 
     def _ring_sources(self):
         """ring key -> (entity_id, attribute) voor de 48 u 'past'-ring die mpc.json voedt."""
@@ -170,6 +172,11 @@ class ShadowEngine:
         tank = ((ex.get("boiler") or cfg.get("boiler") or {}).get("tank"))
         if tank:
             src["tank"] = (tank, None)
+        if cfg.get("master"):
+            src["master"] = (cfg["master"], "temperature")
+        co2 = ((ex.get("fan") or {}).get("co2")) or ((ex.get("fan") or {}).get("co2_guard") or [None])[0]
+        if co2:
+            src["co2"] = (co2, None)
         for room in self.house.get("rooms", []):
             nm = room.get("name")
             if not nm:
@@ -212,8 +219,10 @@ class ShadowEngine:
             now = time.time()
             t0 = now - 48 * 3600
             start = datetime.fromtimestamp(t0, timezone.utc)
+            # entity_ids als keyword: in HA 2026+ keyword-only na end_time (positioneel landt
+            # de lijst in 'filters' en faalt de hele call in de except hieronder)
             res = await self.hass.async_add_executor_job(
-                get_significant_states, self.hass, start, None, None, ents)
+                get_significant_states, self.hass, start, None, entity_ids=ents)
             ring = {}
             for key, (ent, attr) in src.items():
                 states = sorted(res.get(ent) or [], key=lambda s: s.last_updated)
@@ -229,11 +238,14 @@ class ShadowEngine:
                     pts.append([int(t), cur])
                     t += 900
                 ring[key] = pts
-            if ring:
+            if ring and any(any(v is not None for _t, v in pts) for pts in ring.values()):
                 self._act["past_ring"] = ring
                 self._dirty = True
-        except Exception:
-            pass
+                _LOGGER.info("mpc_heating: past_ring gerebuild uit recorder (%d keys)", len(ring))
+            else:
+                _LOGGER.warning("mpc_heating: past_ring rebuild leeg (recorder nog niet ready?) — retry volgt per cyclus")
+        except Exception as err:
+            _LOGGER.warning("mpc_heating: past_ring rebuild gefaald (retry volgt per cyclus): %r", err)
 
     async def _save(self, extra=None):
         from .core import mpc_core as mc
@@ -595,8 +607,9 @@ class ShadowEngine:
         now = time.time() if now is None else float(now)
         cfg = effective_config(self.entry)
         last = (self._act.get("zone_last_written") or {}).get(entity_id)
-        if last is not None and abs(float(last[0]) - float(value)) < 0.05:
-            return None                      # this was our own write
+        if last is not None and (abs(float(last[0]) - float(value)) < 0.05
+                                 or (now - float(last[1]) < 300 and abs(float(last[0]) - float(value)) < 0.5)):
+            return None                      # onze eigen write (tado rondt af op 0,5 K -> tolerantie 0,5 K kort na de write)
         if entity_id == cfg.get("master"):
             hours = float(cfg.get("master_override_hours", 3))
             self._act["master_override"] = now + hours * 3600
@@ -869,6 +882,22 @@ class ShadowEngine:
         if res.get("T") is not None and len(res["T"]) > 4:
             track["last_pred"] = {"t": now, "pred": [float(v) for v in res["T"][4][:len(zone_ids)]],
                                   "rmse": track.get("rmse_1h")}
+            # voorspellingen (1 u / 6 u vooruit) in de past-ring, voor de 'voorspeld 6 u eerder'-lijnen
+            ring = self._act.setdefault("past_ring", {})
+            t = int(now)
+            T = res["T"]
+            for i, zid in enumerate(zone_ids):
+                if i < len(T[4]):
+                    p1 = ring.setdefault(f"{zid}|pred1", [])
+                    p1.append([t, round(float(T[4][i]), 2)])
+                    if len(p1) > 200:
+                        del p1[:len(p1) - 200]
+                if len(T) > 24 and i < len(T[24]):
+                    p6 = ring.setdefault(f"{zid}|pred6", [])
+                    p6.append([t, round(float(T[24][i]), 2)])
+                    if len(p6) > 200:
+                        del p6[:len(p6) - 200]
+            self._dirty = True
         auth = trust_mod.authority(track, zone_ids, now, cfg)
         track["alpha"] = [float(a) for a in auth["alpha"]]
         track["alpha_mean"] = float(np.mean(auth["alpha"]))

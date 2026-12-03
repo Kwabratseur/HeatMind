@@ -102,136 +102,140 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     if plan_summary.get("error"):
         return {"wrote": False, "reason": f"plan error: {plan_summary['error']}"}
     out = {"wrote": True}
-    try:
-        extras = plan_summary.get("extras") or {}
-        cooling = extras.get("cooling") or {}
-        # in an active cooling branch the valve setpoints replace the heating plan setpoints
-        cool_sps = cooling.get("setpoints") or {} if cooling.get("active") else {}
-        plan_zones = plan_summary.get("zones") or {}
-        for z, info in zip(zones, plan_zones.values()):
-            sp = cool_sps.get(z.get("id"), (info or {}).get("sp_now"))
-            if z.get("climate") and sp is not None:
-                if act is not None and (info or {}).get("override"):
-                    continue                      # manual override active: leave the zone alone
+
+    async def step(name, coro):
+        """Losse write: een falende entiteit (bv. Tuya offline) mag de andere actuatoren niet blokkeren."""
+        try:
+            await coro
+        except Exception as err:
+            _LOGGER.warning("mpc_heating: write %s gefaald: %r", name, err)
+            out.setdefault("errors", {})[name] = repr(err)
+
+    extras = plan_summary.get("extras") or {}
+    cooling = extras.get("cooling") or {}
+    # in an active cooling branch the valve setpoints replace the heating plan setpoints
+    cool_sps = cooling.get("setpoints") or {} if cooling.get("active") else {}
+    plan_zones = plan_summary.get("zones") or {}
+    for z, info in zip(zones, plan_zones.values()):
+        sp = cool_sps.get(z.get("id"), (info or {}).get("sp_now"))
+        if z.get("climate") and sp is not None:
+            if act is not None and (info or {}).get("override"):
+                continue                      # manual override active: leave the zone alone
+            async def _wz(z=z, sp=sp):
                 await _set_temperature(hass, z["climate"], sp)
                 if act is not None:
                     act.setdefault("zone_last_written", {})[z["climate"]] = [float(sp), time.time()]
-        # cooling: hvac mode on the heat pump + cooling supply setpoint
-        if cooling.get("active"):
-            ccfg = (cfg.get("extras") or {}).get("cooling") or {}
-            clim = ccfg.get("climate")
-            if clim and cooling.get("hvac") in ("cool", "off", "heat"):
-                await _svc(hass, "climate", "set_hvac_mode",
-                                               {"entity_id": clim, "hvac_mode": cooling["hvac"]},
-                                               )
-            wm = ccfg.get("work_mode")
-            target = {"heat": ccfg.get("work_heat"), "cool": ccfg.get("work_cool"),
-                      "off": ccfg.get("work_off")}.get(cooling.get("hvac"))
-            if wm and target:
-                await _svc(hass, "select", "select_option",
-                                               {"entity_id": wm, "option": target})
-            if cooling.get("running") and ccfg.get("setpoint") and cooling.get("supply") is not None:
-                await _svc(hass, "number", "set_value",
-                                               {"entity_id": ccfg["setpoint"], "value": cooling["supply"]},
-                                               )
-            out["cooling"] = {k: cooling.get(k) for k in ("hvac", "running", "supply", "blocked")}
-        # fan (write only on a real change >= 3 %)
-        fex = extras.get("fan") or {}
-        fcfg = (cfg.get("extras") or {}).get("fan") or {}
-        if fex.get("level") is not None and fex.get("toggle_on", True) and fcfg.get("entity"):
-            cur = fex.get("current")
-            if cur is None or abs(float(cur) - float(fex["level"])) >= 3:
-                await _svc(hass, "fan", "set_percentage",
-                                               {"entity_id": fcfg["entity"], "percentage": int(round(float(fex["level"])))},
-                                               )
-                out["fan"] = fex["level"]
-        # blinds (fixed night/day transitions at once, free moves throttled in the decision)
-        bex = extras.get("blinds") or {}
-        bcfg = (cfg.get("extras") or {}).get("blinds") or {}
-        if bex.get("position") is not None and bex.get("reason") != "handmatig bediend" and bcfg.get("entity"):
-            cur = bex.get("current")
-            if cur is None or abs(float(cur) - float(bex["position"])) >= 5:
-                await _svc(hass, "cover", "set_cover_position",
-                                               {"entity_id": bcfg["entity"], "position": int(round(float(bex["position"])))},
-                                               )
-                out["blinds"] = bex["position"]
-        sup_ent = cfg.get("supply_setpoint")
-        sup = plan_summary.get("sup_now")
-        if sup_ent and sup is not None:
-            sst = hass.states.get(sup_ent)
-            lo = _num(sst.attributes.get("min")) if sst is not None else None
-            hi = _num(sst.attributes.get("max")) if sst is not None else None
-            sup = float(sup)
-            if lo is not None:
-                sup = max(lo, sup)
-            if hi is not None:
-                sup = min(hi, sup)
-            await _svc(hass, "number", "set_value",
-                                           {"entity_id": sup_ent, "value": sup})
-            out["supply"] = sup
+            await step(f"zone:{z.get('climate')}", _wz())
+    # cooling: hvac mode on the heat pump + cooling supply setpoint
+    if cooling.get("active"):
+        ccfg = (cfg.get("extras") or {}).get("cooling") or {}
+        clim = ccfg.get("climate")
+        if clim and cooling.get("hvac") in ("cool", "off", "heat"):
+            await step("cooling:hvac", _svc(hass, "climate", "set_hvac_mode",
+                                           {"entity_id": clim, "hvac_mode": cooling["hvac"]}))
+        wm = ccfg.get("work_mode")
+        target = {"heat": ccfg.get("work_heat"), "cool": ccfg.get("work_cool"),
+                  "off": ccfg.get("work_off")}.get(cooling.get("hvac"))
+        if wm and target:
+            await step("cooling:workmode", _svc(hass, "select", "select_option",
+                                               {"entity_id": wm, "option": target}))
+        if cooling.get("running") and ccfg.get("setpoint") and cooling.get("supply") is not None:
+            await step("cooling:supply", _svc(hass, "number", "set_value",
+                                             {"entity_id": ccfg["setpoint"], "value": cooling["supply"]}))
+        out["cooling"] = {k: cooling.get(k) for k in ("hvac", "running", "supply", "blocked")}
+    # fan (write only on a real change >= 3 %)
+    fex = extras.get("fan") or {}
+    fcfg = (cfg.get("extras") or {}).get("fan") or {}
+    if fex.get("level") is not None and fex.get("toggle_on", True) and fcfg.get("entity"):
+        cur = fex.get("current")
+        if cur is None or abs(float(cur) - float(fex["level"])) >= 3:
+            await step("fan", _svc(hass, "fan", "set_percentage",
+                                   {"entity_id": fcfg["entity"], "percentage": int(round(float(fex["level"])))}))
+            out["fan"] = fex["level"]
+    # blinds (fixed night/day transitions at once, free moves throttled in the decision)
+    bex = extras.get("blinds") or {}
+    bcfg = (cfg.get("extras") or {}).get("blinds") or {}
+    if bex.get("position") is not None and bex.get("reason") != "handmatig bediend" and bcfg.get("entity"):
+        cur = bex.get("current")
+        if cur is None or abs(float(cur) - float(bex["position"])) >= 5:
+            await step("blinds", _svc(hass, "cover", "set_cover_position",
+                                      {"entity_id": bcfg["entity"], "position": int(round(float(bex["position"])))}) )
+            out["blinds"] = bex["position"]
+    # supply setpoint (aanvoer) — bij een unavailable Tuya-number faalt dit los, de rest gaat door
+    sup_ent = cfg.get("supply_setpoint")
+    sup = plan_summary.get("sup_now")
+    if sup_ent and sup is not None:
+        sst = hass.states.get(sup_ent)
+        lo = _num(sst.attributes.get("min")) if sst is not None else None
+        hi = _num(sst.attributes.get("max")) if sst is not None else None
+        sup = float(sup)
+        if lo is not None:
+            sup = max(lo, sup)
+        if hi is not None:
+            sup = min(hi, sup)
+        await step("supply", _svc(hass, "number", "set_value", {"entity_id": sup_ent, "value": sup}))
+        out["supply"] = sup
+        out["supply_writable"] = sst is not None and sst.state not in ("unavailable", "unknown")
 
-        # master thermostat gate
-        master = cfg.get("master")
-        if master:
-            mst = hass.states.get(master)
-            master_temp = _num(mst) or (mst.attributes.get("current_temperature") if mst else 20.0)
-            meas = (plan_summary.get("measured") or {})
-            ctrl_names = [z["name"] for z in zones]
-            house_avg = sum(meas.get(n, 20.0) for n in ctrl_names) / max(len(ctrl_names), 1)
-            gate = control.gate_decision(plan_summary.get("need_w") or 0.0,
-                                         prev=_gate_state.get(entry.entry_id),
-                                         gate_on_w=float(cfg.get("gate_on_w", 400)),
-                                         gate_off_w=float(cfg.get("gate_off_w", 100)))
-            _gate_state[entry.entry_id] = gate
-            sp = control.master_setpoint(gate, master_temp, house_avg,
-                                         offset=float(cfg.get("master_offset", 0.8)))
-            if sp is not None:
-                if act is not None:
-                    allowed, why = control.master_write_decision(
-                        time.time(), act.setdefault("master_writes", {}),
-                        quota=int(cfg.get("master_max_writes", 30)),
-                        override_until_ts=float(act.get("master_override") or 0.0),
-                        last_write_ts=float(act.get("master_last_write") or 0.0))
-                    if not allowed:
-                        out["gate"] = gate
-                        out["gate_skipped"] = why
-                    else:
-                        await _set_temperature(hass, master, sp)
-                        act["master_writes"]["n"] = int(act["master_writes"].get("n", 0)) + 1
-                        act["master_last_write"] = time.time()
-                        out["gate"] = gate
-                else:
-                    await _set_temperature(hass, master, sp)
-                    out["gate"] = gate
-
-        # DHW boiler: full price-rank plan + comfort floor + min_move throttle when configured
-        # via extras.boiler, else the simple band fallback (control.boiler_target)
-        bex2 = extras.get("boiler") or {}
-        bcfg2 = (cfg.get("extras") or {}).get("boiler") or {}
-        bent = bcfg2.get("entity") or (cfg.get("boiler") or {}).get("entity")
-        if bent:
-            if bex2 and bex2.get("allowed") and bex2.get("sp") is not None:
-                target, why = bex2["sp"], bex2.get("reason")
-            else:
-                boiler = cfg.get("boiler") or {}
-                tank = _num(hass.states.get(boiler.get("tank"))) if boiler.get("tank") else None
-                target = control.boiler_target(boiler.get("bands") or [[1.01, boiler.get("min", 45.0)]],
-                                               plan_summary.get("price") or 0.30, tank_temp=tank,
-                                               comfort_floor_c=float(boiler.get("comfort_floor_c", 50.0)),
-                                               very_cheap=float(boiler.get("very_cheap", 0.05)),
-                                               min_c=float(boiler.get("min", 45.0)),
-                                               max_c=float(boiler.get("max", 60.0)))
-                why = "band fallback"
-            await _svc(hass, "number", "set_value",
-                                           {"entity_id": bent, "value": target})
-            out["boiler"] = target
-            out["boiler_reason"] = why
-    except Exception as err:
-        _LOGGER.warning("mpc_heating: actuator write failed: %r", err)
-        out["error"] = repr(err)
-        try:
+    # master thermostat gate
+    master = cfg.get("master")
+    if master:
+        mst = hass.states.get(master)
+        master_temp = _num(mst) or (mst.attributes.get("current_temperature") if mst else 20.0)
+        meas = (plan_summary.get("measured") or {})
+        ctrl_names = [z["name"] for z in zones]
+        house_avg = sum(meas.get(n, 20.0) for n in ctrl_names) / max(len(ctrl_names), 1)
+        gate = control.gate_decision(plan_summary.get("need_w") or 0.0,
+                                     prev=_gate_state.get(entry.entry_id),
+                                     gate_on_w=float(cfg.get("gate_on_w", 400)),
+                                     gate_off_w=float(cfg.get("gate_off_w", 100)))
+        _gate_state[entry.entry_id] = gate
+        sp = control.master_setpoint(gate, master_temp, house_avg,
+                                     offset=float(cfg.get("master_offset", 0.8)))
+        if sp is not None:
             if act is not None:
-                await wake_heat_pump(hass, cfg, act, force=True)
+                allowed, why = control.master_write_decision(
+                    time.time(), act.setdefault("master_writes", {}),
+                    quota=int(cfg.get("master_max_writes", 30)),
+                    override_until_ts=float(act.get("master_override") or 0.0),
+                    last_write_ts=float(act.get("master_last_write") or 0.0))
+                if not allowed:
+                    out["gate"] = gate
+                    out["gate_skipped"] = why
+                else:
+                    await step("master", _set_temperature(hass, master, sp))
+                    act["master_writes"]["n"] = int(act["master_writes"].get("n", 0)) + 1
+                    act["master_last_write"] = time.time()
+                    out["gate"] = gate
+            else:
+                await step("master", _set_temperature(hass, master, sp))
+                out["gate"] = gate
+
+    # DHW boiler: full price-rank plan + comfort floor + min_move throttle when configured
+    # via extras.boiler, else the simple band fallback (control.boiler_target)
+    bex2 = extras.get("boiler") or {}
+    bcfg2 = (cfg.get("extras") or {}).get("boiler") or {}
+    bent = bcfg2.get("entity") or (cfg.get("boiler") or {}).get("entity")
+    if bent:
+        if bex2 and bex2.get("allowed") and bex2.get("sp") is not None:
+            target, why = bex2["sp"], bex2.get("reason")
+        else:
+            boiler = cfg.get("boiler") or {}
+            tank = _num(hass.states.get(boiler.get("tank"))) if boiler.get("tank") else None
+            target = control.boiler_target(boiler.get("bands") or [[1.01, boiler.get("min", 45.0)]],
+                                           plan_summary.get("price") or 0.30, tank_temp=tank,
+                                           comfort_floor_c=float(boiler.get("comfort_floor_c", 50.0)),
+                                           very_cheap=float(boiler.get("very_cheap", 0.05)),
+                                           min_c=float(boiler.get("min", 45.0)),
+                                           max_c=float(boiler.get("max", 60.0)))
+            why = "band fallback"
+        await step("boiler", _svc(hass, "number", "set_value", {"entity_id": bent, "value": target}))
+        out["boiler"] = target
+        out["boiler_reason"] = why
+    # als er iets misging bij het schrijven: probeer de warmtepomp wakker te maken (los van de andere writes)
+    if out.get("errors") and act is not None:
+        try:
+            await wake_heat_pump(hass, cfg, act, force=True)
         except Exception:
             pass
     return out

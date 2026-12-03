@@ -60,6 +60,20 @@ class MPCCoordinator(DataUpdateCoordinator):
             self.engine.append_ring()  # 48 u 'past'-ring voor mpc.json (historie in het dashboard)
         except Exception:
             pass
+        # retry de recorder-rebuild als ring/presence leeg zijn (bv. recorder nog niet ready
+        # direct na een HA-restart): maximaal 1x per 5 min, tot het lukt
+        try:
+            eng = self.engine
+            now = time.time()
+            if now - float(eng._act.get("rebuild_t") or 0.0) > 300:
+                if not eng._act.get("past_ring") or not eng._act.get("presence_hist"):
+                    eng._act["rebuild_t"] = now
+                    if not eng._act.get("past_ring"):
+                        await eng._rebuild_ring()
+                    if not eng._act.get("presence_hist"):
+                        await eng._rebuild_presence_hist()
+        except Exception:
+            pass
         await self.engine.async_save_if_dirty()  # engine ran in a worker thread; save on the loop
         # actuator writes ONLY when the marker switch is on (AppDaemon then sits in shadow)
         data["wrote"] = await async_apply_plan(

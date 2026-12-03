@@ -242,6 +242,55 @@ def checks(cfg, lv, week=None, track=None):
              f"Voorspelfout 1 u: {r1:.2f} K ({track.get('rmse_1h_n', 0)} kwartieren)",
              "Boven de fallback_rmse stopt MPC met sturen (vangnet).",
              "" if r1 <= 1.5 else "Vergelijk de planning met de meting; controleer zonwering/ventilatie en handmatige overrides.")
+    # --- extra checks overgenomen uit de AppDaemon-versie (mpc_health.py) ---
+    caps = lv.get("caps") or {}
+    ents = {e.get("role"): e for e in lv.get("entities") or []}
+    # aanvoer-setpoint schrijfbaar? (direct relevant als de warmtepomp niet start)
+    if caps.get("supply_control"):
+        e = ents.get("Aanvoer-setpoint (schrijven)") or {}
+        if e.get("status") == "unavailable":
+            _chk(out, "supply", "fail", "Aanvoer-setpoint is unavailable (leverende integratie offline)",
+                 f"{e.get('entity')}; schrijfpogingen van de MPC falen tot die integratie terug is.",
+                 "Herstart de leverende integratie, of wijzig de heating temperature \u00e9\u00e9n keer handmatig (wake).")
+        elif e.get("status") == "ok":
+            _chk(out, "supply", "ok", "Aanvoer-setpoint is beschikbaar en kan geschreven worden")
+    if caps.get("supply_control"):
+        e = ents.get("Aanvoertemperatuur") or {}
+        if e.get("status") in ("ontbreekt", "unavailable"):
+            _chk(out, "supply_read", "warn", "Aanvoertemperatuur (meting) unavailable",
+                 f"{e.get('entity')} ({e.get('status')}); het model rekent zonder aanvoertemperatuur.",
+                 "Controleer de entiteit in de integratie-opties.")
+    # forecasts
+    if not caps.get("weather_forecast"):
+        _chk(out, "weather", "warn", "Geen uurlijkse weersverwachting",
+             "De buitentemperatuur wordt voorspeld met het patroon van gisteren.",
+             "Koppel een weather-entiteit met uurlijkse forecast aan 'weather'.")
+    if not caps.get("price_forecast"):
+        _chk(out, "price", "info", "Geen prijsverwachting", "Het plan rekent met de huidige prijs.",
+             "Koppel een sensor met een forecast-attribuut (bijv. HAEO) aan 'price'.")
+    # trust: vangnet / beperkte invloed
+    held = track.get("holds") or {}
+    if held:
+        _chk(out, "trust", "warn", "Zone(s) tijdelijk op normaal (vangnet): " + ", ".join(str(k) for k in held),
+             "; ".join(f"{k}: {v}" for k, v in list(held.items())[:4]),
+             "De andere zones blijven onder MPC. Gebeurt het vaak in dezelfde zone: kijk naar sensorplek of radiatorvermogen.")
+    else:
+        g = track.get("g")
+        if g is not None and g < 0.95:
+            _chk(out, "trust_part", "info", f"MPC stuurt met beperkte invloed (model {round(float(g) * 100)} %)",
+                 f"voorspelfout (kwaliteit) {track.get('rmse_1h_mean')}",
+                 "Hoe kleiner de voorspelfout, hoe verder MPC van je normale setpoints mag afwijken.")
+        elif g is not None:
+            _chk(out, "trust", "ok", "MPC heeft volledige invloed in alle zones")
+    # ventilatie en tapwater
+    e = ents.get("Ventilatiedebiet") or {}
+    if caps.get("ventilation") and e.get("status") in ("ontbreekt", "unavailable"):
+        _chk(out, "fan", "fail", "Ventilator niet beschikbaar", f"{e.get('entity')} ({e.get('status')})",
+             "Controleer de fan-entiteit in de integratie-opties.")
+    e = ents.get("Tapwater-signaal") or {}
+    if caps.get("dhw") and e.get("status") in ("ontbreekt", "unavailable"):
+        _chk(out, "dhw", "warn", "Tapwater-signaal unavailable; de engine gebruikt de boilertemperatuur",
+             f"{e.get('entity')} ({e.get('status')})", "Controleer de binary_sensor in de integratie-opties.")
     return out
 
 

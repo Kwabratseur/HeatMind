@@ -238,6 +238,29 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                         "away_until": eng._act.get("presence_away_until")})
         return {"entries": out}
 
+    async def _on_mpc_command(event) -> None:
+        """Dashboard-commando's (event mpc_command): clear_override (zone of alles), refit."""
+        data = event.data or {}
+        cmd = data.get("cmd")
+        if cmd not in ("clear_override", "refit"):
+            return
+        for coordinator in hass.data.get(DOMAIN, {}).values():
+            eng = coordinator.engine
+            if cmd == "clear_override":
+                zone = data.get("zone")
+                if zone:
+                    eng._act.setdefault("overrides", {}).pop(zone, None)
+                else:
+                    eng._act["overrides"] = {}
+                eng._dirty = True
+                await eng.async_save_if_dirty()
+            else:
+                result = await eng.run_fit()
+                coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
+            await coordinator.async_request_refresh()
+
+    hass.bus.async_listen("mpc_command", _on_mpc_command)
+
     hass.services.async_register(DOMAIN, "refresh", _refresh)
     hass.services.async_register(DOMAIN, "fit_now", _fit_now)
     hass.services.async_register(DOMAIN, "outlook_now", _outlook_now)

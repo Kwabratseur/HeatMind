@@ -105,7 +105,8 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         t_plan = series.get("T")[zi] if series.get("T") and zi < len(series["T"]) else _nulls(n_future)
         zones.append({
             "id": nm, "name": nm,
-            "T": past1(f"{nm}|T", measured.get(nm)), "pred6": _nulls(n_past), "pred1": _nulls(n_past),
+            "T": past1(f"{nm}|T", measured.get(nm)),
+            "pred6": past1(f"{nm}|pred6", None), "pred1": past1(f"{nm}|pred1", None),
             "sp": past1(f"{nm}|sp", setpoints.get(nm)), "sp_plan_past": _nulls(n_past), "sp_base_past": _nulls(n_past),
             "T_plan": t_plan, "T_base": _nulls(n_future),
             "sp_plan": sp_plan,
@@ -134,6 +135,8 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     past["blind"] = past1("blind", (extras.get("blinds") or {}).get("position"))
     past["tank"] = past1("tank", (extras.get("boiler") or {}).get("tank"))
     past["bat_soc"] = past1("bat_soc", live.get("battery_soc"))
+    past["master"] = past1("master", None)
+    past["co2"] = past1("co2", None)
 
     future_keys = ("master_plan", "dhw_sp", "Qv", "ev_plan", "sup", "sup_base", "Tw", "P", "cop",
                    "heating", "P_base", "price", "To", "pv", "fan", "fan_base", "blind", "blind_base",
@@ -147,6 +150,8 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         future["ev_plan"] = _arr([extras["ev"].get("now_w")], n_future)
     if extras.get("fan"):
         future["fan"] = _arr([extras["fan"].get("level")], n_future)
+        future["fan_plan"] = _arr([extras["fan"].get("level")], n_future)   # geen aparte fan-planreeks; huidig niveau als plan
+        future["co2"] = _arr([ring.get("co2", [[None, None]])[-1][1]], n_future) if ring.get("co2") else _nulls(n_future)
     if extras.get("blinds"):
         future["blind"] = _arr([extras["blinds"].get("position")], n_future)
     if extras.get("boiler"):
