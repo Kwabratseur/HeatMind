@@ -115,12 +115,15 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
             "upper": _arr([None if setpoints.get(nm) is None else setpoints[nm] + 1.0], n_future),
             "rmse_1h": None, "rmse_6h": None, "d": 0.0, "d_hist": _nulls(n_past),
         })
+    NC = len(zones)
+    sT = series.get("T") or []
     uncontrolled = [{"id": r["name"], "name": r["name"], "sensor": r.get("entity"), "level": r.get("floor"),
-                     "T": past1(f"{r['name']}|T", r.get("temp")), "pred6": _nulls(n_past), "pred1": _nulls(n_past),
-                     "T_plan": _nulls(n_future), "T_base": _nulls(n_future),
+                     "T": past1(f"{r['name']}|T", r.get("temp")),
+                     "pred6": past1(f"{r['name']}|pred6", None), "pred1": past1(f"{r['name']}|pred1", None),
+                     "T_plan": (sT[NC + j] if NC + j < len(sT) else _nulls(n_future)), "T_base": _nulls(n_future),
                      "rmse_1h": _nulls(n_past), "rmse_6h": _nulls(n_past), "neighbours": [],
                      "d": 0.0, "d_hist": _nulls(n_past)}
-                    for r in layout if not r.get("controlled")]
+                    for j, r in enumerate(rr for rr in layout if not rr.get("controlled"))]
 
     extras = plan.get("extras") or {}
     past_keys = ("sup", "sup_plan", "sup_base", "P", "P_plan", "price", "To", "applied", "mode",
@@ -185,11 +188,15 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
                 "under_kh_plan": None, "under_kh_base": None,
                 "rmse_1h": trust.get("rmse_1h_mean"), "rmse_6h": None,
                 "terminal": None},
-        "model": {"fit_time": fit.get("time"), "reason": None, "plant_info": None,
-                  "last_attempt": {}, "val_rmse_6h": None, "train_rmse_6h": None,
-                  "mismatch": 0, "refits": [], "plant": {}},
-        "network": network_payload(layout, measured, params),
-        "level": {"level": health.get("level"), "caps": health.get("caps")},
+        "model": {"fit_time": fit.get("time"), "reason": fit.get("reason"),
+                  "plant_info": None, "last_attempt": {},
+                  "val_rmse_6h": ((trust or {}).get("fit_val") or {}).get("rmse_6h_mean"),
+                  "train_rmse_6h": None, "mismatch": 0,
+                  "refits": (trust or {}).get("refits") or [], "plant": (params or {}).get("plant") or {}},
+        "network": network_payload(layout, measured, params, live=live, ring_series=ring_series),
+        "level": {"level": health.get("level"), "caps": health.get("caps"),
+                  "next": health.get("next") or [],
+                  "level_text": health.get("level_text") or {}, "level_gains": health.get("level_gains") or {}},
         "health": health.get("checks") or [],
         "report": health,
         "autonomy": outlook.get("island"),
@@ -225,15 +232,16 @@ def live_json_payload(data, marker_on, now=None):
             "now_values": live_now_values(live)}
 
 
-def network_payload(layout, measured, params=None):
+def network_payload(layout, measured, params=None, live=None, ring_series=None):
     """Network-tab payload: nodes = rooms with measured temperature; edges = neighbour pairs.
 
-    With fitted ``params`` the conductances and heat flows come from the model
-    (mc.network_edges); without them the edges are listed with G/flow null.
+    With fitted ``params`` the conductances come from the model (mc.network_edges); live heat
+    flows (W) come from live.hf.flows (compute_hf), history per edge from the past-ring.
     """
     nodes = [{"id": r["name"], "name": r["name"], "T": measured.get(r["name"]) if r.get("controlled")
               else r.get("temp"), "controlled": bool(r.get("controlled")), "floor": r.get("floor")}
              for r in layout]
+    flows = ((live or {}).get("hf") or {}).get("flows") or {}
     if params is not None and isinstance(params.get("g"), (list, tuple)):
         # learned per-room solar gains: g[i] = share of the global solar input (basis = solcast PV,
         # global factor = plant sol_ratio); config-flow "solar" share is only the prior.
@@ -262,7 +270,21 @@ def network_payload(layout, measured, params=None):
                 edges.append({"a": na, "b": nb, "G": round(float(G), 1), "kind": kind, "flow": None})
         except Exception:
             pass
-    return {"nodes": nodes, "edges": edges}
+    # live warmtestroom per edge (uit compute_hf; sleutels zijn gesorteerde naam-paren)
+    def ekey(a, b):
+        na = nodes[a]["id"] if isinstance(a, int) and a < len(nodes) else a
+        nb = nodes[b]["id"] if isinstance(b, int) and b < len(nodes) else b
+        pair = sorted([str(na), str(nb)])
+        return f"{pair[0]}>{pair[1]}"
+    for e in edges:
+        k = ekey(e["a"], e["b"])
+        e["flow"] = flows.get(k)
+    out = {"nodes": nodes, "edges": edges,
+           "T_out": (live or {}).get("t_out"), "T_attic": None, "attic": False,
+           "H_tr": None, "h_ref": None}
+    if ring_series is not None:
+        out["flow_hist"] = [ring_series(f"hf|{ekey(e['a'], e['b'])}") or [] for e in edges]
+    return out
 
 
 def learning_payload(track):

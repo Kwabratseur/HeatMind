@@ -116,8 +116,12 @@ class ShadowEngine:
             start = datetime.fromtimestamp(now - 7 * 86400, timezone.utc)
             # entity_ids als keyword: in HA 2026+ zijn de params na end_time keyword-only,
             # een positionele aanroep zet de lijst in 'filters' en faalt stil
-            res = await self.hass.async_add_executor_job(
-                get_significant_states, self.hass, start, None, entity_ids=persons)
+            try:
+                res = await self.hass.async_add_executor_job(
+                    get_significant_states, self.hass, start, None, entity_ids=persons, no_attributes=False)
+            except TypeError:
+                res = await self.hass.async_add_executor_job(
+                    get_significant_states, self.hass, start, None, entity_ids=persons)
             now_dt = datetime.fromtimestamp(now, timezone.utc)
             hist = []
             t = now - 7 * 86400
@@ -221,8 +225,12 @@ class ShadowEngine:
             start = datetime.fromtimestamp(t0, timezone.utc)
             # entity_ids als keyword: in HA 2026+ keyword-only na end_time (positioneel landt
             # de lijst in 'filters' en faalt de hele call in de except hieronder)
-            res = await self.hass.async_add_executor_job(
-                get_significant_states, self.hass, start, None, entity_ids=ents)
+            try:
+                res = await self.hass.async_add_executor_job(
+                    get_significant_states, self.hass, start, None, entity_ids=ents, no_attributes=False)
+            except TypeError:
+                res = await self.hass.async_add_executor_job(
+                    get_significant_states, self.hass, start, None, entity_ids=ents)
             ring = {}
             for key, (ent, attr) in src.items():
                 states = sorted(res.get(ent) or [], key=lambda s: s.last_updated)
@@ -464,12 +472,29 @@ class ShadowEngine:
         return out
 
     def _goals_block(self, cfg):
-        """Doelen-controls als entity-ids + live waarden, voor de mpc.html Doelen-pagina."""
+        """Doelen-pagina blok (mpc.html contract): entities + live waarden + terms/pareto/weights."""
         from .const import (ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_BOILER,
                             ENT_COMFORTKLASSE, ENT_CV_MODUS, ENT_LUCHT, ENT_NACHT,
                             ENT_NACHT_END, ENT_NACHT_MIN, ENT_NACHT_START, ENT_OFFSET,
                             ENT_PRESENCE_OVERRIDE, ENT_PROFIEL, ENT_W_AIR, ENT_W_COMFORT,
-                            ENT_W_PRICE, ZONE_PREF_PREFIX)
+                            ENT_W_PRICE, PROFILES, ZONE_PREF_PREFIX)
+        terms = dict((self._last_plan or {}).get("terms") or {})
+        outlook = self._act.get("outlook") or {}
+        pareto = outlook.get("pareto") or {}
+        base_row = next((r for r in pareto.get("rows") or [] if r.get("profile") in ("Balans", "Zuinig")), None)
+        terms_base = {"energie": (base_row or {}).get("energie") or 0.0, "comfort": 0.0, "lucht": 0.0, "rust": 0.0}
+        terms_base["totaal"] = terms_base["energie"]
+        cls = self._state(ENT_COMFORTKLASSE) or "II"
+        atg = {"I": [20.0, 24.0], "II": [19.0, 25.0], "III": [18.0, 26.0]}.get(cls, [19.0, 25.0])
+        air = self._state(ENT_LUCHT) or "Normaal"
+        co2_target = {"Ruim": 800, "Normaal": 1000, "Zuinig": 1200}.get(air, 1000)
+        ring = self._act.get("past_ring") or {}
+        to = [v for _t, v in (ring.get("To") or []) if v is not None]
+        trm = round(sum(to[-96:]) / len(to[-96:]), 1) if to else None
+        ex = cfg.get("extras") or {}
+        fcfg = ex.get("fan") or {}
+        bcfg = ex.get("blinds") or {}
+        bcfg2 = ex.get("boiler") or cfg.get("boiler") or {}
         return {
             "entities": {"profile": ENT_PROFIEL, "cv": ENT_CV_MODUS, "air": ENT_LUCHT,
                          "comfort_class": ENT_COMFORTKLASSE, "night": ENT_NACHT,
@@ -480,9 +505,28 @@ class ShadowEngine:
                          "band": ENT_BAND, "w_comfort": ENT_W_COMFORT, "w_air": ENT_W_AIR,
                          "w_price": ENT_W_PRICE,
                          "zone_pref_prefix": ZONE_PREF_PREFIX},
+            "profiles": list(PROFILES),
             "profile": self._state(ENT_PROFIEL) or cfg.get("profile", "Balans"),
-            "air": self._state(ENT_LUCHT), "cls": self._state(ENT_COMFORTKLASSE),
-            "cv": self._state(ENT_CV_MODUS), "night": self._state(ENT_NACHT) == "on",
+            "air": air, "cls": cls, "cv": self._state(ENT_CV_MODUS),
+            "night": self._state(ENT_NACHT) == "on",
+            "night_start": str(self._state(ENT_NACHT_START) or "")[:5],
+            "night_end": str(self._state(ENT_NACHT_END) or "")[:5],
+            "night_min": _numv(self._state(ENT_NACHT_MIN)),
+            "terms": {k: terms.get(k, 0.0) for k in ("energie", "comfort", "lucht", "rust", "totaal", "kwh", "starts")},
+            "terms_base": terms_base,
+            "pareto": pareto,
+            "weights": {"band": _numv(self._state(ENT_BAND)) or 1.0,
+                        "w_under": _numv(self._state(ENT_W_COMFORT)),
+                        "w_track": _numv(self._state(ENT_W_COMFORT)),
+                        "alpha": _numv(self._state(ENT_W_PRICE)),
+                        "w_iaq": _numv(self._state(ENT_W_AIR))},
+            "trm": trm, "atg": atg, "co2_target": co2_target, "co2_max": 1400,
+            "fan": {"toggle": fcfg.get("toggle"), "active": bool(fcfg.get("entity")),
+                    "guard": fcfg.get("co2_guard_ppm"), "curve": None},
+            "blind": {"zone": (ex.get("blinds") or {}).get("zone") or "huis", "guard": None,
+                      "toggle": bcfg.get("toggle"), "active": bool(bcfg.get("entity"))},
+            "boiler": {"toggle": ENT_BOILER, "active": bool(bcfg2.get("entity")), "info": None},
+            "terminal": terms.get("terminal"),
         }
 
     def _person_entities(self):
@@ -886,7 +930,9 @@ class ShadowEngine:
             ring = self._act.setdefault("past_ring", {})
             t = int(now)
             T = res["T"]
-            for i, zid in enumerate(zone_ids):
+            for i, zid in enumerate(names):   # alle kamers incl. ongestuurd (kolommen NC..NZ-1)
+                if i >= len(T[4]):
+                    continue
                 if i < len(T[4]):
                     p1 = ring.setdefault(f"{zid}|pred1", [])
                     p1.append([t, round(float(T[4][i]), 2)])

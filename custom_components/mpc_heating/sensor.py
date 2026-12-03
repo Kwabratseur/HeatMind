@@ -20,7 +20,9 @@ async def async_setup_entry(
 ) -> None:
     """Add the status sensor for this config entry."""
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    ents = [MPCStatusSensor(coordinator, entry), MPCPlanSensor(coordinator, entry)]
+    ents = [MPCStatusSensor(coordinator, entry), MPCPlanSensor(coordinator, entry),
+            MPCHfDataQuality(coordinator, entry), MPCApplianceLinks(coordinator, entry),
+            MPCApplianceCorrelations(coordinator, entry)]
     seen = set()
     for r in build_house(effective_config(entry)).get("rooms", []):
         for n in r.get("neighbours") or []:
@@ -101,6 +103,66 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "outlook": outlook,
             "house_scan": data.get("house_scan"),
         }
+
+
+class MPCHfDataQuality(CoordinatorEntity, SensorEntity):
+    """Datakwaliteit van de warmtestromen: heeft elke zone een temperatuurbron? (vervangt AppDaemon heat_flows)."""
+
+    _attr_has_entity_name = False
+    _attr_name = "hf_data_quality"          # -> sensor.hf_data_quality (zelfde id als de dashboard-leest)
+    _attr_icon = "mdi:thermometer-check"
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._entry = entry
+
+    @property
+    def native_value(self):
+        house = build_house(effective_config(self._entry))
+        src = {}
+        ok = True
+        for r in house.get("rooms", []):
+            ent = r.get("climate") if r.get("controlled") else r.get("sensor")
+            st = self.coordinator.hass.states.get(ent) if ent else None
+            src[r["id"]] = "primary" if (st is not None and st.state not in ("unavailable", "unknown")) else "fallback"
+            if src[r["id"]] != "primary":
+                ok = False
+        self._attr_extra_state_attributes = {"zone_sources": src, "estimated_error_w_per_zone": {}, "estimated_error_w": 0}
+        return "ok" if ok else "fallback"
+
+
+class MPCApplianceLinks(CoordinatorEntity, SensorEntity):
+    """Apparaat-zone koppelingen (schema-stub; de leermodus zelf zat in AppDaemon mpc_appliances)."""
+
+    _attr_has_entity_name = False
+    _attr_name = "mpc_appliance_links"      # -> sensor.mpc_appliance_links
+    _attr_icon = "mdi:link-variant"
+    _attr_extra_state_attributes = {"links": [], "fan_bands": {},
+                                    "note": "Apparaat-koppelingen worden in de HACS-integratie nog niet geleerd."}
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+
+    @property
+    def native_value(self):
+        return 0
+
+
+class MPCApplianceCorrelations(CoordinatorEntity, SensorEntity):
+    """Apparaat-thermostaat correlaties (schema-stub, idem)."""
+
+    _attr_has_entity_name = False
+    _attr_name = "mpc_appliance_correlations"   # -> sensor.mpc_appliance_correlations
+    _attr_icon = "mdi:chart-scatter-plot"
+    _attr_extra_state_attributes = {"correlations": [], "history": [],
+                                    "note": "Leermodus voor apparaten is nog niet geport naar de HACS-integratie."}
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+
+    @property
+    def native_value(self):
+        return 0
 
 
 class MPCHfFlowSensor(CoordinatorEntity, SensorEntity):

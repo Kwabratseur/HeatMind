@@ -126,6 +126,18 @@ class MPCCoordinator(DataUpdateCoordinator):
             live = dict(data.get("live") or {})
             live["hf"] = compute_hf(self.hass, effective_config(self.entry), data)
             data["live"] = live
+            # warmtestromen per edge in de past-ring (voor flow_hist op het RC-netwerk tabblad)
+            ring = self.engine._act.setdefault("past_ring", {})
+            t = int(time.time())
+            for k, v in (live["hf"].get("flows") or {}).items():
+                pts = ring.setdefault(f"hf|{k}", [])
+                if pts and pts[-1][0] == t:
+                    pts[-1][1] = v
+                else:
+                    pts.append([t, v])
+                if len(pts) > 200:
+                    del pts[:len(pts) - 200]
+            self.engine._dirty = True
         except Exception:
             pass
         return data

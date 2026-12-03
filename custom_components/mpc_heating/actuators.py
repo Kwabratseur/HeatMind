@@ -122,9 +122,18 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
             if act is not None and (info or {}).get("override"):
                 continue                      # manual override active: leave the zone alone
             async def _wz(z=z, sp=sp):
-                await _set_temperature(hass, z["climate"], sp)
+                st = hass.states.get(z["climate"])
+                v = float(sp)
+                if st is not None:   # clamp aan min/max van de thermostaat (anders temp_out_of_range)
+                    lo = _num(st.attributes.get("min_temp"))
+                    hi = _num(st.attributes.get("max_temp"))
+                    if lo is not None:
+                        v = max(lo, v)
+                    if hi is not None:
+                        v = min(hi, v)
+                await _set_temperature(hass, z["climate"], v)
                 if act is not None:
-                    act.setdefault("zone_last_written", {})[z["climate"]] = [float(sp), time.time()]
+                    act.setdefault("zone_last_written", {})[z["climate"]] = [v, time.time()]
             await step(f"zone:{z.get('climate')}", _wz())
     # cooling: hvac mode on the heat pump + cooling supply setpoint
     if cooling.get("active"):

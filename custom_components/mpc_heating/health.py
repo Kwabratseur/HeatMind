@@ -298,5 +298,5 @@ def report(cfg, zones, uncontrolled=(), get_state=None, week=None, track=None):
     """Full health report: detect() + checks(), ready for the status sensor's ``health`` attribute."""
     lv = detect(cfg, zones, uncontrolled, get_state)
     return {"level": lv["level"], "caps": lv["caps"], "next": lv["next"],
-            "level_text": lv["level_text"].get(lv["level"]) if lv["level"] >= 0 else None,
+            "level_text": lv["level_text"], "level_gains": lv["level_gains"],   # dicts: het dashboard rendert de hele ladder
             "entities": lv["entities"], "checks": checks(cfg, lv, week, track)}

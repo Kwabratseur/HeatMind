@@ -119,7 +119,7 @@ def plan_summary(out, zone_names, grid=None):
                   "sup": [round(float(v), 1) for v in sup[:n]] if sup is not None and len(sup) >= n else None}
         T = res.get("T")
         if T is not None and len(T) > n:
-            series["T"] = [[round(float(T[k][i]), 2) for k in range(n)] for i in range(mc.NC)]
+            series["T"] = [[round(float(T[k][i]), 2) for k in range(n)] for i in range(len(T[0]))]   # alle NZ kolommen (incl. ongestuurde kamers)
         P = res.get("P")
         if P is not None and len(P) >= n:
             series["P"] = [round(float(v), 0) for v in P[:n]]
