@@ -33,6 +33,8 @@ from . import trust as trust_mod
 from .const import DOMAIN
 from .house import StatesView, build_house, effective_config, entity_list
 from . import ensemble as ens_mod
+from . import fitdata as fitdata_mod
+from . import fitpipe as fitpipe_mod
 from . import network as net_mod
 from . import ring as ring_mod
 from . import week as week_mod
@@ -124,6 +126,8 @@ class ShadowEngine:
         self._week = None              # 8-day measured dataset (week.py), in memory, refreshed every WEEK_REFRESH_S
         self._week_t = 0.0
         self._week_busy = False
+        self._fit_busy = False
+        self._prev_model = None        # model before the last accepted fit (restore)
         self._dirty = False  # set from the executor thread; saved on the event loop (see coordinator)
         # persisted actuator state for the extras (fan/blinds/cooling/DHW): overrides, hysteresis,
         # season bookkeeping, comfort floor, write throttles; plus zone/master overrides, the
@@ -146,6 +150,12 @@ class ShadowEngine:
             self._p = mc.params_from_json(d["params"])
             self._est = None          # rebuild the estimator on the fitted params
             self.last_fit = d.get("fit")
+        if d and d.get("plant"):
+            from .core import mpc_core as mc
+            plant = fitpipe_mod.plant_from_json(d["plant"], mc.DEFAULT_PLANT, mc.NC)
+            if plant is not None:
+                self._plant = plant
+        self._prev_model = (d or {}).get("prev_model")
         if d and d.get("track"):
             self._track.update(d["track"])
         if d and d.get("act"):
@@ -335,9 +345,11 @@ class ShadowEngine:
 
     async def _save(self, extra=None):
         from .core import mpc_core as mc
-        d = {"track": self._track, "act": self._act}
+        d = {"track": self._track, "act": self._act, "plant": fitpipe_mod.plant_to_json(self._plant)}
         if self._p is not None:
             d["params"] = mc.params_to_json(self._p)
+        if getattr(self, "_prev_model", None):
+            d["prev_model"] = self._prev_model
         if self.last_fit:
             d["fit"] = self.last_fit
         if extra:
@@ -537,8 +549,12 @@ class ShadowEngine:
                 temp=t_out_series)
         sst = self._st(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
         solar_series = fc.solcast_to_solar(sst.attributes if sst else {}, grid, default=0.0)
+        # PV watts -> window gains with the fitted sun-per-PV ratio (per hour of the day), the basis
+        # the building model was fitted on (solar_gain); 1.0 until the first fit measured it
+        solar_series = plan_mod.mc.solar_gain_forecast(self._plant, grid, solar_series)
         # internal gains: the sum of the configured sensors (one entity or a list)
         internal = sum((_num(self._st(e)) or 0.0) for e in entity_list(cfg.get("internal_gains")))
+        internal = fitdata_mod.cap_internal(internal, fitdata_mod.internal_max(cfg))
         vent = self._st(cfg.get("ventilation")) if cfg.get("ventilation") else None
         ventilation = (_numv(vent) if vent is not None else None) or 0.0
         return fc.make_forecast_inputs(grid, t_out_series, price_series, solar_series,
@@ -696,24 +712,23 @@ class ShadowEngine:
         mc = plan_mod.mc
         fit = self.last_fit or {}
         sc = fit.get("score") or (self._track.get("fit_val") or {})
-        # the HACS integration has no separate heat-pump (plant) fit: say so instead of leaving the
-        # dashboard's counters undefined
-        info = {"skipped": "geen aparte warmtepompfit in de HACS-integratie",
-                "heat_source": "electric" if self.cfg.get("hp_power") else "nominal"}
+        info = dict(fit.get("plant_info") or (self._track.get("fit_last") or {}).get("plant_info")
+                    or {"skipped": "nog geen fit met warmtepompdata",
+                        "heat_source": fitdata_mod.heat_source(self.cfg)})
         try:
             if self._p is not None:
                 info["h_model"] = round(float(mc.model_h(self._p)), 1)
-                href = self.cfg.get("h_reference")
-                if href:
-                    info["h_target"] = float(href)
         except Exception:
             pass
         plant = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in (self._plant or {}).items()
                  if isinstance(v, (int, float, str, list, tuple))}
         return {"fit_time": fit.get("time"), "reason": fit.get("reason") or "fit",
                 "last_attempt": {k: v for k, v in (self._track.get("fit_last") or {}).items()},
-                "val_rmse_6h": sc.get("rmse_6h"), "train_rmse_6h": None,
-                "mismatch": 0, "refits": (self._track.get("refits") or [])[-5:],
+                "val_rmse_6h": sc.get("rmse_6h"), "train_rmse_6h": (fit.get("train") or {}).get("rmse_6h"),
+                "val_closed_loop": sc.get("rmse_closed_loop"),
+                "mismatch": int(self._track.get("mismatch") or 0),
+                "refits": (self._track.get("refits") or [])[-5:],
+                "restorable": bool(getattr(self, "_prev_model", None)),
                 "plant_info": info or None, "plant": plant}
 
     def _cycle_ring_values(self, out, summary, names, sps, sup_base, inp):
@@ -1139,6 +1154,7 @@ class ShadowEngine:
         pv = self._pv_bands(cfg, grid)
         week = self._week
         I = week_mod.week_profile(week, "I", grid, float(np.asarray(inp7["I"])[0]))
+        I = fitdata_mod.cap_internal(I, fitdata_mod.internal_max(cfg))
         Qv = week_mod.week_profile(week, "Qv", grid, float(np.asarray(inp7["Qv"])[0]))
         dhw_P = week_mod.week_profile(week, "dhw_P", grid, 0.0) if week and "dhw_P" in week else np.zeros(N)
         evx = (self._extras_cache or {}).get("ev") or {}
@@ -1414,45 +1430,129 @@ class ShadowEngine:
             self._dirty = False
             await self._save()
 
+    async def _fit_dataset(self, cfg):
+        """The AppDaemon fit dataset from a fresh 8-day week dataset (fitdata.build), or None."""
+        import asyncio
+        for _ in range(60):                  # a background week refresh is running: wait for it
+            if not self._week_busy:
+                break
+            await asyncio.sleep(5)
+        if time.time() - self._week_t > 900:
+            await self.async_refresh_week(force=True)
+        if self._week is None or time.time() - self._week_t > 2 * 3600:
+            return None
+        return await self.hass.async_add_executor_job(
+            fitdata_mod.build, self._week, cfg, self.house, plan_mod.mc, dict(self._plant))
+
     async def run_fit(self, days=8, reason="nacht") -> dict:
-        """Fit the building model on recorder history (mc.fit_building) and persist it."""
-        from .core import mpc_core as mc
+        """Nightly fit (AppDaemon fit_model): heat pump, thermostat offsets, sun, building and
+        emitters on the 8-day history; the new model replaces the current one only when it
+        validates clearly better on the last 2 days. Persisted with the previous model (restore)."""
+        mc = plan_mod.mc
         cfg = effective_config(self.entry)
         stamp = time.strftime("%Y-%m-%dT%H:%M")
-        data = await hist.async_fetch_fit_data(self.hass, cfg, self.house, days=days)
-        if data is None:
-            _LOGGER.warning("fit: onvoldoende buitendata (t_out/tz leeg uit recorder)")
-            self._track["fit_last"] = {"time": stamp, "reason": reason, "accepted": False,
-                                       "error": "onvoldoende buitendata"}
-            self.event(f"fit ({reason}) mislukt: onvoldoende buitendata")
-            return {"ok": False, "reason": "onvoldoende buitendata"}
-        _LOGGER.info("fit: %d dagen grid, T_o %d/%d samples, Tz kolommen %d",
-                     days, int(np.isfinite(data["T_o"]).sum()), len(data["T_o"]), data["Tz"].shape[1])
+        if getattr(self, "_fit_busy", False):
+            return {"ok": False, "reason": "fit loopt al"}
+        self._fit_busy = True
         try:
-            p_new, sc = mc.fit_building(data, p_init=self._p)
-        except ValueError as err:
-            self._track["fit_last"] = {"time": stamp, "reason": reason, "accepted": False, "error": str(err)}
-            self.event(f"fit ({reason}) mislukt: {err}")
-            return {"ok": False, "reason": str(err)}
-        self._p = p_new
-        self._est = None
-        self.last_fit = {"time": stamp, "reason": reason, "score": sc}
-        try:   # parameter history for the network view (AppDaemon st['param_history'])
-            ph = self._track.setdefault("param_history", [])
-            ph.append(net_mod.param_summary(mc, p_new, self._plant, sc, time.time()))
-            del ph[:-60]
-        except Exception:
-            pass
-        self._track["fit_last"] = {"time": stamp, "reason": reason, "accepted": True,
-                                   "val_new": sc.get("rmse_all")}
-        self.event(f"model gefit ({reason}): 6 u-fout {np.nanmean([v for v in sc.get('rmse_6h') or [] if v is not None] or [np.nan]):.2f} K")
-        self._track["fitted"] = True
-        self._track["fit_val"] = sc
+            data = await self._fit_dataset(cfg)
+            if data is None:
+                _LOGGER.warning("fit: geen bruikbaar weekdataset (recorder / buitentemperatuur)")
+                self._track["fit_last"] = {"time": stamp, "reason": reason, "accepted": False,
+                                           "error": "onvoldoende historie"}
+                self.event(f"Refit ({reason}) mislukt: onvoldoende historie")
+                await self._save()
+                return {"ok": False, "reason": "onvoldoende historie"}
+            _LOGGER.info("fit: %d kwartieren, beschikbaarheid %s, warmtebron %s", len(data["T_o"]),
+                         {k: round(v, 2) for k, v in data["avail"].items()}, data.get("heat_source"))
+            state = {"fitted": bool(self._track.get("fitted")), "mismatch": self._track.get("mismatch", 0)}
+            res = await self.hass.async_add_executor_job(
+                fitpipe_mod.run, mc, data, self._p, dict(self._plant), fitdata_mod.caps(cfg), cfg, state, reason)
+            self._fit_apply(res, stamp)
+        finally:
+            self._fit_busy = False
+        if not res.get("ok"):
+            await self._save()
+            return {"ok": False, "reason": res.get("error")}
         price_model = await self._fit_price_model(cfg)
         if price_model:
             self._track["price_model"] = price_model
         await self._save({"fit": self.last_fit})
-        return {"ok": True, "score": sc, "price_model": bool(price_model)}
+        return {"ok": True, "accepted": res["accepted"], "score": res["sc_new"], "price_model": bool(price_model)}
+
+    def _fit_apply(self, res, stamp):
+        """Second half of the fit, on the event loop: keep or reject the new model, record the attempt."""
+        mc = plan_mod.mc
+        tr = self._track
+        msg = fitpipe_mod.message(res)
+        self.event(msg)
+        _LOGGER.info("fit: %s", msg)
+        if not res.get("ok"):
+            tr["fit_last"] = {"time": stamp, "reason": res.get("reason"), "accepted": False, "error": res.get("error")}
+            return
+        rec = res["rec"]
+        tr.setdefault("refits", []).append(rec)
+        del tr["refits"][:-30]
+        if res.get("gate"):
+            tr["master_gate"] = res["gate"]
+        ff = res.get("fan_fit")
+        if ff and "a" in ff:
+            tr["fan_fit"] = ff
+        pinfo, sc_new, t0 = res["pinfo"], res["sc_new"], res["t"]
+        if res["accepted"]:
+            if tr.get("fitted") and self._p is not None:
+                self._prev_model = {"params": mc.params_to_json(self._p),
+                                    "plant": fitpipe_mod.plant_to_json(self._plant), "fit": self.last_fit}
+            self._p, self._plant = res["p_new"], res["plant"]
+            self._est = None                      # rebuilt on the new model in the next cycle
+            self.last_fit = {"time": stamp, "epoch": t0, "reason": res.get("reason"), "score": sc_new,
+                             "train": res["sc_train"], "plant_info": pinfo}
+            tr["mismatch"] = 0
+            tr["fitted"] = True
+            tr["fit_val"] = sc_new
+            try:
+                ph = tr.setdefault("param_history", [])
+                ph.append(net_mod.param_summary(mc, self._p, self._plant, sc_new, t0))
+                del ph[:-60]
+            except Exception:
+                pass
+        else:
+            tr["mismatch"] = int(tr.get("mismatch") or 0) + 1
+            self._plant = fitpipe_mod.kept_on_reject(self._plant, res["plant"], res["th"], mc.NC,
+                                                     mc.THERMOSTAT_OFFSET)
+        gate = tr.get("master_gate") or {}
+        tr.setdefault("learn_hist", []).append({
+            "t": t0, "x50": gate.get("x50"), "x90": gate.get("x90"),
+            "th": [round(float(v), 2) if v is not None else None for v in (self._plant.get("th_offset") or [])]})
+        del tr["learn_hist"][:-60]
+        r3 = lambda v: round(v, 3) if v is not None and np.isfinite(v) else None
+        tr["fit_last"] = {"time": stamp, "epoch": t0, "reason": res.get("reason"), "accepted": res["accepted"],
+                          "val_new": r3(res["new"]), "val_old": r3(res["old"]),
+                          "cl_new": r3(res["cl_new"]), "cl_old": r3(res["cl_old"]), "plant_info": pinfo}
+        if pinfo.get("usable", 31) <= 30 and "skipped" not in pinfo:
+            self.event("Warmtepompfit overgeslagen, te weinig bruikbare kwartieren: " +
+                       ", ".join(f"{k} {v}" for k, v in pinfo.items()
+                                 if k in ("steps", "heat_on", "no_tapwater", "outlet_known", "supply_sp_known", "usable")))
+
+    async def restore_model(self) -> dict:
+        """Go back to the model before the last accepted fit (AppDaemon command 'restore')."""
+        mc = plan_mod.mc
+        prev = getattr(self, "_prev_model", None)
+        if not prev or not prev.get("params"):
+            self.event("Herstel: geen vorig model bewaard")
+            return {"ok": False, "reason": "geen vorig model"}
+        cur = {"params": mc.params_to_json(self._p), "plant": fitpipe_mod.plant_to_json(self._plant),
+               "fit": self.last_fit}
+        self._p = mc.params_from_json(prev["params"])
+        plant = fitpipe_mod.plant_from_json(prev.get("plant"), mc.DEFAULT_PLANT, mc.NC)
+        if plant is not None:
+            self._plant = plant
+        self.last_fit = prev.get("fit")
+        self._prev_model = cur                   # a second restore undoes the first
+        self._est = None
+        self.event("Vorig model hersteld")
+        await self._save({"fit": self.last_fit} if self.last_fit else None)
+        return {"ok": True}
 
     async def _fit_price_model(self, cfg, days=None):
         """Fit the ridge price model on hourly recorder history (price, wind, solcast, t_out).

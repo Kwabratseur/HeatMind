@@ -340,6 +340,39 @@ def extra_checks(cfg, get_state, track=None, week=None, ring=None, summary=None,
         elif cov:
             _chk(out, "availability", "ok", "Historie van de afgelopen week is compleet genoeg",
                  f"{len(cov)} reeksen, minimaal {round(min(cov.values()) * 100)} %")
+    # plausibility of the internal-gains sensor: kilowatts of "internal gains" are usually the whole
+    # household consumption including the heat pump or an EV charger; the model would then think the
+    # house heats itself
+    if week and week.get("I") is not None:
+        try:
+            from . import fitdata as _fd
+        except ImportError:  # offline tests
+            import fitdata as _fd  # type: ignore
+        cap = _fd.internal_max(cfg)
+        st = _fd.internal_check(week["I"], cap)
+        if st and (st["over"] > 0.05 or st["median"] > 0.75 * cap):
+            _chk(out, "internal_gains", "warn", "Interne warmte onaannemelijk hoog",
+                 f"mediaan {st['median']} W, 95 % {st['p95']} W, max {st['max']} W; "
+                 f"{round(st['over'] * 100)} % van de tijd boven de grens van {st['cap']} W (afgekapt)",
+                 "Interne warmte is wat mensen en apparaten in huis afgeven. Laat het warmtepomp- en "
+                 "laadpaalverbruik weg uit de sensor, of verhoog de grens (internal_gains_max) als de "
+                 "waarden echt kloppen.")
+        elif st:
+            _chk(out, "internal_gains", "ok", "Interne warmte binnen aannemelijke grenzen",
+                 f"mediaan {st['median']} W, 95 % {st['p95']} W")
+    # the last fit attempt (AppDaemon 'refit')
+    fl = track.get("fit_last") or {}
+    if fl.get("error"):
+        _chk(out, "refit", "warn", "Laatste modelfit mislukt", f"{fl.get('time')}: {fl.get('error')}",
+             "De fit draait elke nacht opnieuw; blijft dit terugkomen, controleer de recorder-historie.")
+    elif int(track.get("mismatch") or 0) >= 3:
+        _chk(out, "refit", "warn", f"{track.get('mismatch')} fits op rij niet overgenomen",
+             f"laatste: validatie {fl.get('val_new')} K tegen huidig {fl.get('val_old')} K",
+             "De lat voor een nieuw model is nu lager (2 %); helpt dat niet, kijk naar sensoren die "
+             "veranderd zijn (thermostaten, warmtepomp).")
+    elif fl:
+        _chk(out, "refit", "ok", "Laatste modelfit " + ("overgenomen" if fl.get("accepted") else "beoordeeld"),
+             f"{fl.get('time')}: validatie {fl.get('val_new')} K")
     # validation per zone (fit_quality / fit_uncontrolled)
     val = (track.get("fit_val") or {}).get("rmse_6h") or []
     nc = len(zones)

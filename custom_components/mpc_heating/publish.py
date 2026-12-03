@@ -360,6 +360,7 @@ def learning_payload(track):
     return {"active": False, "until": None, "days": None, "cost_eur": None, "kwh": None,
             "steps": None, "scaled": None, "dropped": None, "info": {}, "history": [],
             "auto": {"active": False, "today_kwh": None, "today_eur": None, "steps": None},
-            "last_command": None, "learn_hist": [],
+            "last_command": None, "learn_hist": list(track.get("learn_hist") or [])[-60:],
+            "master_gate": track.get("master_gate"), "fan_fit": track.get("fan_fit"),
             "probes": [{"zone": k, "delta_k": v.get("delta_k")} for k, v in probes.items()],
             "rmse_1h_mean": track.get("rmse_1h_mean"), "rmse_1h_n": track.get("rmse_1h_n")}

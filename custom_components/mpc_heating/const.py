@@ -39,6 +39,7 @@ CONF_WAKE_ENTITY = "wake_entity"                  # heat-pump setpoint entity to
 CONF_WAKE_IN_SHADOW = "wake_in_shadow"            # also wake while in shadow mode
 CONF_VENTILATION = "ventilation"                  # ventilation airflow sensor (m³/h)
 CONF_SOLAR_GAIN = "solar_gain"                    # measured solar gain through the windows (W), optional
+CONF_INTERNAL_GAINS_MAX = "internal_gains_max"    # cap (W) for the internal-gains input (plausibility guard)
 CONF_SOLCAST_DAYS = "solcast_days"                # Solcast day sensors with detailedForecast p10/p50/p90 (7-day outlook)
 
 # entity keys of the "advanced" step, with the HA domains offered in the selector
@@ -48,7 +49,7 @@ ADVANCED_ENTITIES = [CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_HP_CAPACITY_KW, CON
                      CONF_PRICE_FALLBACK, CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, CONF_WAKE_ENTITY]
 # entity keys that take several entities (stored as a list; an old single string is still accepted)
 ADVANCED_MULTI = [CONF_INTERNAL_GAINS, CONF_SOLCAST_DAYS]
-ADVANCED_NUMBERS = [CONF_BATTERY_CAPACITY_KWH, CONF_PRESENCE_AWAY_K, CONF_PRESENCE_AWAY_HOURS]
+ADVANCED_NUMBERS = [CONF_INTERNAL_GAINS_MAX, CONF_BATTERY_CAPACITY_KWH, CONF_PRESENCE_AWAY_K, CONF_PRESENCE_AWAY_HOURS]
 ADVANCED_BOOLS = [CONF_PRESENCE_PREDICT, CONF_WAKE_IN_SHADOW]
 ADVANCED_DOMAINS = {
     CONF_T_OUT_FALLBACK: ("sensor",),
