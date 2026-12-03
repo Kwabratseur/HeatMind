@@ -68,7 +68,13 @@ def test_mpc_json_zones_and_future():
     assert d["overrides"] == [{"zone": "living", "value": 22.0, "until": 1767300000}]
     assert d["kpi"]["kwh_plan"] == 12.3 and d["kpi"]["cost_plan"] == 4.56
     assert d["level"]["level"] == 2 and d["health"][0]["id"] == "level"
-    assert d["autonomy"][0]["hours_p50"] == 30
+    # 'autonomy' is the mc.autonomy dict (island card: coast_h, coast_curve, ...); the 7-day island
+    # matrix (a list) stays in outlook.island and must not end up there
+    assert d["autonomy"] is None and d["outlook"]["island"][0]["hours_p50"] == 30
+    d2 = pub.mpc_json_payload({**DATA, "plan": {**DATA["plan"], "outlook": {
+        **DATA["plan"]["outlook"], "autonomy": {"coast_h": 40.0, "coast_curve": [20.0, 19.5]}}}},
+        CFG, marker_on=False, now=1767200000.0)
+    assert d2["autonomy"]["coast_h"] == 40.0
     assert d["model"]["fit_time"] == "2026-12-02T03:20"
     assert d["battery_kwh"] == 10 and d["has_master"] is True
 

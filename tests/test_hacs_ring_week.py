@@ -50,6 +50,7 @@ def _import(name):
 engine = _import("engine")
 ring = sys.modules["custom_components.mpc_heating.ring"]
 week = sys.modules["custom_components.mpc_heating.week"]
+ens = sys.modules["custom_components.mpc_heating.ensemble"]
 publish = importlib.import_module("custom_components.mpc_heating.publish")
 
 NOW = 1_796_000_400          # a 15-min boundary
@@ -241,6 +242,46 @@ def test_cycle_carries_the_rc_network():
     assert N["flow_hist"][0][-1] == N["edges"][0]["flow"]          # this cycle's flow is in the history
     assert N["history"] and N["perf"]["tau_h"] > 0
     json.dumps(N)                                                  # mpc.json-serialisable
+
+
+def test_seven_day_ensemble_outlook():
+    import json
+    import time as _t
+    data = {**DATA, "outlook_members": 8}
+    eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(data))
+    s = eng.run_cycle()
+    assert "error" not in s, s.get("error")
+    t0 = _t.time()
+    O = eng.run_outlook(engine.effective_config(eng.entry))
+    took = _t.time() - t0
+    assert "error" not in O, O
+    assert O["n"] == 168 and len(O["P"]["p50"]) == 168 and O["members"] == 8
+    assert all(a <= b <= c for a, b, c in zip(O["P"]["p10"], O["P"]["p50"], O["P"]["p90"]))
+    assert 7 <= len(O["daily"]) <= 8 and {"p10", "p50", "p90", "cost", "heat_p50", "lead"} <= set(O["daily"][0])
+    assert O["zones"][0]["name"] == "Living room" and len(O["zones"][0]["p10"]) == 168
+    assert O["plan_h"] == 36
+    assert isinstance(O["autonomy"], dict) and "coast_curve" in O["autonomy"]
+    assert len(O["island"]) == 7 and "coast_h_p50" in O["island"][0]
+    assert set(O["sources"]["week_kwh_sd"]) == {"T_o", "zon", "internal", "model"}
+    assert O["cold_snap"] is not None and O["pareto"] is not None
+    # calibration state: today's forecasts are logged once per day
+    st = eng._track["outlook_state"]
+    assert st["outlook_made"]["date"] and st["outlook_log"]
+    json.dumps(O)
+    print(f"outlook with 8 members took {took:.1f} s")
+
+
+def test_calibration_learns_the_band_factor():
+    import datetime as dt
+    st = {}
+    today = dt.date(2026, 12, 10)
+    g = np.arange(dt.datetime(2026, 12, 2).timestamp(), dt.datetime(2026, 12, 10).timestamp(), 900.0)
+    wk = {"grid": g, "P": np.full(len(g), 500.0), "dhw": np.zeros(len(g))}      # 12 kWh per day measured
+    for k in range(2, 9):
+        st.setdefault("outlook_log", {})[f"2026-12-0{k}"] = {"1": [9.0, 10.0, 11.0]}   # forecast 10 +- 0.78 sd
+    cal = ens.update_cal(st, wk, today)
+    assert cal["n"]["1"] == 7 and cal["factor"]["1"] == 2.56      # errors of 2 kWh = 2.56 sd -> band x2.56
+    assert cal["bias"]["1"] == 2.0
 
 
 def test_append_ring_supply_falls_back_to_outlet_and_logs_extra():

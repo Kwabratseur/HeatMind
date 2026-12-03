@@ -229,7 +229,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
                   "level_text": health.get("level_text") or {}, "level_gains": health.get("level_gains") or {}},
         "health": health.get("checks") or [],
         "report": health,
-        "autonomy": outlook.get("island"),
+        "autonomy": outlook.get("autonomy") if isinstance(outlook.get("autonomy"), dict) else None,
         "battery_kwh": cfg.get("battery_capacity_kwh") or 0,
         "has_master": bool(cfg.get("master")),
         "now_values": live_now_values(live),

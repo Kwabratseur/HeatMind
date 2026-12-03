@@ -32,6 +32,7 @@ from . import price as price_mod
 from . import trust as trust_mod
 from .const import DOMAIN
 from .house import StatesView, build_house, effective_config, entity_list
+from . import ensemble as ens_mod
 from . import network as net_mod
 from . import ring as ring_mod
 from . import week as week_mod
@@ -42,6 +43,7 @@ _LOGGER = logging.getLogger(__name__)
 ACT_SCHEMA = 3
 WEEK_REFRESH_S = 6 * 3600
 DT_S = 900
+PLAN_H = 36                    # plan horizon (AppDaemon: 36 h)
 
 
 def migrate_act(act, house=None):
@@ -116,6 +118,8 @@ class ShadowEngine:
         self._weather_fc = {}          # weather.* entity -> (ts, hourly forecast list); HA 2026+ heeft geen 'forecast' attribuut meer
         self._states = None            # StatesView snapshot (event loop); executor-thread mag niet lezen op hass.states
         self._cycle_ring = {}
+        self._extras_cache = {}
+        self._price_band = None
         self._week = None              # 8-day measured dataset (week.py), in memory, refreshed every WEEK_REFRESH_S
         self._week_t = 0.0
         self._week_busy = False
@@ -511,7 +515,7 @@ class ShadowEngine:
                 np.arange(now, now + len(price_series) * plan_mod.mc.DT, plan_mod.mc.DT), price_series)]
             market = price_mod.market_points((pst.attributes.get("prices") if pst else None) or [])
             market_until = (max(t for t, _ in market) + 3600.0) if market else None
-            price_series, _p10, _p90, _known, _ku = price_mod.price_fill(
+            price_series, _p10, _p90, _known, _ku = self._price_band = price_mod.price_fill(
                 grid, price_series, model, base_pts, market_until,
                 flat_tail_h=price_mod.PRICE_DEFAULTS["flat_tail_h"],
                 wind=np.interp(grid, hourly, wind_h, left=wind_h[0] if len(wind_h) else np.nan,
@@ -568,12 +572,12 @@ class ShadowEngine:
         sps = self._presence_adjust(sps, cfg)
         sps = self._controls_adjust(sps, cfg)
         try:
-            n = int(24 * plan_mod.STEPS_PER_H)
+            n = int(PLAN_H * plan_mod.STEPS_PER_H)
             inp, grid = self._forecast_inputs(n)
             sup_base = self._supply_baseline(n, grid)
             out = plan_mod.run_shadow_plan(self.house, self.floor_envelope, self.calibration,
                                            temps, sps, t_out, t_out + 5.0, price=price,
-                                           horizon_h=24, est=self._est, p=self._p,
+                                           horizon_h=PLAN_H, est=self._est, p=self._p,
                                            plant=self._plant, inp=inp, grid=grid, sup_base=sup_base)
             self._est, self._p, self._plant = out["est"], out["p"], out["plant"]
             summary = plan_mod.plan_summary(out, names, grid=grid)
@@ -599,8 +603,13 @@ class ShadowEngine:
                                "sup_base": sup_base if sup_base is not None else np.full(n, plan_mod.DEFAULT_SUPPLY),
                                "ctx": out.get("ctx"), "terms": (out["plan"].get("terms") or {}),
                                "base_terms": (out["plan"].get("base_terms") or {}),
+                               "sp_plan": np.asarray(out["plan"].get("sp") if out["plan"].get("sp") is not None
+                                                     else np.tile(np.asarray(sps, float)[:plan_mod.mc.NC], (n, 1)), float),
+                               "sup_plan": np.asarray(out["plan"].get("sup") if out["plan"].get("sup") is not None
+                                                      else np.full(n, plan_mod.DEFAULT_SUPPLY), float),
                                "profile": self._state("select.mpc_heating_profiel") or cfg.get("profile", "Balans")}
             summary["extras"] = self._extras(cfg, inp, grid, temps, sps)
+            self._extras_cache = summary["extras"]
             self._cycle_ring = self._cycle_ring_values(out, summary, names, sps, sup_base, inp)
             self._future_series(summary, inp, grid, sup_base)
             try:
@@ -995,35 +1004,64 @@ class ShadowEngine:
         except Exception as err:
             summary["outlook"] = {"error": repr(err)}
 
-    def run_outlook(self, cfg):
-        """7-day outlook: cold-snap lookahead, EV windows, battery plan, island matrix, comfort alerts.
+    def _solcast_day_entities(self, cfg):
+        """Solcast day sensors (detailedForecast p10/p50/p90): the configured solcast_days, else the
+        BJReplay Solcast naming derived from solcast_now (forecast_today, _tomorrow, _day_3.._day_7)."""
+        days = entity_list(cfg.get("solcast_days"))
+        if days:
+            return days
+        now_ent = str(cfg.get("solcast_now") or "")
+        if now_ent.startswith("sensor.") and now_ent.endswith("_power_now"):
+            base = now_ent[:-len("power_now")]
+            cands = [f"{base}forecast_today", f"{base}forecast_tomorrow"] + [f"{base}forecast_day_{i}" for i in range(3, 8)]
+            return [e for e in cands if self._st(e) is not None]
+        return []
 
-        Pure computations live in outlook.py; this method only feeds hourly series built from the
-        weather/price/solcast/EV attributes. Island runs only with a configured battery and a fitted model.
-        """
-        nh = 7 * 24
+    def _pv_bands(self, cfg, grid):
+        """PV p50/p10/p90 (W) per step from the Solcast day sensors; the mean daily profile of the known
+        days beyond them (AppDaemon OutlookMixin.solar_long). None without day sensors."""
+        rows = []
+        for e in self._solcast_day_entities(cfg):
+            st = self._st(e)
+            for f in ((st.attributes.get("detailedForecast") if st is not None else None) or []):
+                t = price_mod._ts(f.get("period_start"))
+                v = _numv(f.get("pv_estimate"))
+                if t is None or v is None:
+                    continue
+                v10, v90 = _numv(f.get("pv_estimate10")), _numv(f.get("pv_estimate90"))
+                rows.append((t, v * 1000.0, (v10 if v10 is not None else 0.5 * v) * 1000.0,
+                             (v90 if v90 is not None else 1.4 * v) * 1000.0))
+        if not rows:
+            return None
+        rows.sort()
+        grid = np.asarray(grid, float)
+        ts = np.array([r[0] for r in rows])
+        idx = np.searchsorted(ts, grid, side="right") - 1
+        ok = (idx >= 0) & (grid - ts[np.clip(idx, 0, None)] <= 3600)
+        out = []
+        for k in (1, 2, 3):
+            v = np.array([r[k] for r in rows])
+            a = np.full(len(grid), np.nan)
+            a[ok] = v[idx[ok]]
+            out.append(a)
+        p50, p10, p90 = out
+        missing = np.isnan(p50)
+        if missing.any() and (~missing).sum() >= 96:
+            tod = ((grid - grid[0]) // DT_S).astype(int) % 96
+            prof = np.array([np.nanmean(p50[(tod == k) & ~missing]) if ((tod == k) & ~missing).any() else 0.0
+                             for k in range(96)])
+            p50 = np.where(missing, prof[tod], p50)
+            p10 = np.where(missing, 0.4 * prof[tod], p10)
+            p90 = np.where(missing, 1.5 * prof[tod], p90)
+        return np.nan_to_num(p50), np.nan_to_num(p10), np.nan_to_num(p90)
+
+    def run_outlook(self, cfg):
+        """7-day outlook: the RC-model ensemble with a calibrated band (ensemble.py, AppDaemon
+        OutlookMixin) plus the cold-snap lookahead and the hourly profile comparison (pareto)."""
+        from datetime import date as _date
+        mc = plan_mod.mc
         now = time.time()
-        grid_h = np.arange(now, now + nh * 3600.0, 3600.0)
-        attrs = self._weather_attrs(cfg)
-        t_o = fc.weather_to_t_out(attrs, grid_h)
-        pst = self._st(cfg.get("price")) if cfg.get("price") else None
-        price_h = fc.price_to_series(pst.attributes if pst else {}, grid_h, default=0.30)
-        sst = self._st(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
-        pv_h = fc.solcast_to_solar(sst.attributes if sst else {}, grid_h, default=0.0)
-        evcfg = (cfg.get("extras") or {}).get("ev") or {}
-        ev_ent = evcfg.get("plan") or evcfg.get("entity")
-        evst = self._st(ev_ent) if ev_ent else None
-        ev_h = ev_mod.ev_plan(evst.attributes.get("forecast") if evst else None, grid_h) if ev_ent else np.zeros(nh)
-        # heat-pump p90 load proxy: hp_power now, spread by the price band as a cheap stand-in
-        hp = _numv(self._snum(cfg.get("hp_power")))
-        p90_h = np.full(nh, hp if hp is not None else 0.0)
-        out = {"t": int(now),
-               "cold_snap": outlook_mod.cold_snap(_numv(self._snum(cfg.get("t_out"))), list(t_o), cfg),
-               "ev_windows": outlook_mod.ev_windows(price_h, p90_h, ev_h, float(grid_h[0]), cfg),
-               "battery": outlook_mod.battery_plan(
-                   price_h, p90_h + 300.0, pv_h, float(cfg.get("battery_capacity_kwh") or 0), cfg,
-                   soc_pct=_numv(self._snum(cfg.get("battery_soc")))),
-               "island": None, "comfort_alerts": [], "pareto": None}
+        out = {"t": int(now), "cold_snap": None, "pareto": None}
         lp = getattr(self, "_last_plan", None)
         if lp and self._est is not None:
             try:
@@ -1036,15 +1074,73 @@ class ShadowEngine:
                     supply_control=bool(cfg.get("supply_setpoint")))
             except Exception as err:
                 out["pareto"] = {"error": repr(err)}
-        if float(cfg.get("battery_capacity_kwh") or 0) > 0 and self._track.get("fitted") and self._est is not None:
-            try:
-                inp = plan_mod.make_inputs(24 * plan_mod.STEPS_PER_H, float(t_o[0]), float(t_o[0]) + 5.0)
-                out["island"] = outlook_mod.island_matrix(
-                    (self._est.Ad, self._est.Bd), self._p, self._plant, self._est.T, self._est.d,
-                    inp, t_o, t_o - 2.0, np.maximum(pv_h * 0.1, 0.0), cfg,
-                    soc_pct=_numv(self._snum(cfg.get("battery_soc"))))
-            except Exception as err:
-                out["island"] = {"error": repr(err)}
+        if not lp or self._est is None or self._p is None or getattr(self._est, "x", None) is None:
+            out["error"] = "nog geen plan/model"
+            return out
+        N = ens_mod.DAYS * 96
+        self._price_band = None
+        inp7, grid = self._forecast_inputs(N)
+        # where the weather forecast ends (wider band beyond)
+        fc_ts = [price_mod._ts(f.get("datetime")) for f in (self._weather_attrs(cfg).get("forecast") or [])]
+        fc_ts = [t for t in fc_ts if t is not None]
+        no_fc = grid > (max(fc_ts) if fc_ts else grid[0])
+        pv = self._pv_bands(cfg, grid)
+        week = self._week
+        I = week_mod.week_profile(week, "I", grid, float(np.asarray(inp7["I"])[0]))
+        Qv = week_mod.week_profile(week, "Qv", grid, float(np.asarray(inp7["Qv"])[0]))
+        dhw_P = week_mod.week_profile(week, "dhw_P", grid, 0.0) if week and "dhw_P" in week else np.zeros(N)
+        evx = (self._extras_cache or {}).get("ev") or {}
+        pts = [(float(q["t"]), float(q["w"])) for q in evx.get("plan") or [] if q.get("w") is not None]
+        ev = np.zeros(N)
+        if pts:
+            ts = np.array([t for t, _ in pts])
+            k = np.clip(np.searchsorted(ts, grid, side="right") - 1, 0, len(pts) - 1)
+            ev = np.where(grid < ts[-1] + 3600, np.array([pts[i][1] for i in k]), 0.0)
+        band = getattr(self, "_price_band", None)
+        Pd = np.diag(self._est.P)[mc.NX:] if getattr(self._est, "P", None) is not None else np.full(mc.NZ, 100.0 ** 2)
+        ring = self._act.get("past_ring") or {}
+        names = [r["name"] for r in self.house.get("rooms", [])]
+        sd_b = ens_mod.disturbance_spread([ring.get(f"{nm}|d") for nm in names], mc.NZ, now)
+        ocfg = {**outlook_mod.OUTLOOK_DEFAULTS, **{k: v for k, v in cfg.items() if v is not None}}
+        st = self._track.setdefault("outlook_state", {})
+        ctx = {"grid": grid, "n_plan": len(lp["sp_plan"]), "sp_plan": lp["sp_plan"], "sup_plan": lp["sup_plan"],
+               "sp_base": np.asarray(lp["sp_base"], float)[0], "sup_base": float(np.asarray(lp["sup_base"])[-1]),
+               "T_o": np.asarray(inp7["T_o"], float), "no_fc": no_fc,
+               "att_off": np.asarray(inp7["T_att"], float) - np.asarray(inp7["T_o"], float),
+               "I": I, "Qv": Qv, "price": np.asarray(inp7["price"], float),
+               "price_lo": None if band is None else band[1], "price_hi": None if band is None else band[2],
+               "price_known": None if band is None else band[3],
+               "pv50": None if pv is None else pv[0], "pv10": None if pv is None else pv[1],
+               "pv90": None if pv is None else pv[2],
+               "dhw_P": dhw_P, "ev": ev, "sysd": (self._est.Ad, self._est.Bd), "p": self._p, "plant": self._plant,
+               "x0": np.asarray(self._est.T, float), "d0": np.asarray(self._est.d, float), "Pdd": Pd, "sd_b": sd_b,
+               "zones": [{"id": z["id"], "name": z["name"]} for z in self.house.get("zones", [])],
+               "cfg": ocfg, "cal": (st.get("outlook_cal") or {}).get("factor") or {},
+               "battery_soc": _numv(self._snum(cfg.get("battery_soc")))}
+        t_start = time.time()
+        ens = ens_mod.run(mc, ctx, members=int(float(cfg.get("outlook_members") or 40)))
+        ens["seconds"] = round(time.time() - t_start, 1)
+        # calibration: store today's forecasts per lead, compare finished days with what was measured
+        today = _date.today()
+        if ens_mod.log_outlook(st, ens["daily"], today.isoformat()):
+            ens_mod.update_cal(st, week, today)
+        ens["cal"] = st.get("outlook_cal")
+        prev = set(st.get("alerts") or [])
+        for a in ens["alerts"]:
+            key = f'{a["zone"]}|{a["date"]}'
+            if key not in prev:
+                self.event(f"Vooruitblik 7 dagen: {a['name']} kan op {a['date']} zakken tot {a['min_p10']} °C "
+                           f"(setpoint {a['sp']} °C, p10 van de band)")
+        st["alerts"] = [f'{a["zone"]}|{a["date"]}' for a in ens["alerts"]]
+        out.update(ens)
+        out["price"]["model"] = {k: v for k, v in (self._track.get("price_model") or {}).items() if k != "coef"}
+        # profile comparison (hourly pareto, over the plan horizon) in the AppDaemon 'profiles' shape
+        prow = (out.get("pareto") or {}).get("rows") if isinstance(out.get("pareto"), dict) else None
+        out["profiles"] = [{"profile": r.get("profile"), "active": bool(r.get("active")),
+                            "week_kwh": r.get("kwh"), "week_cost": r.get("energie"), "daily": [],
+                            "horizon_h": PLAN_H} for r in prow or []] or None
+        out["cold_snap"] = outlook_mod.cold_snap(_numv(self._snum(cfg.get("t_out"))), list(ens["T_o"]["p10"]), cfg)
+        self._dirty = True
         return out
 
     def _zone_setpoints(self):
