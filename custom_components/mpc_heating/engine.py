@@ -555,6 +555,13 @@ class ShadowEngine:
 
     def run_cycle(self) -> dict:
         """One shadow cycle. Never raises — a failed plan degrades to diagnostics only."""
+        t_cycle = time.time()
+        try:
+            return self._run_cycle()
+        finally:
+            self._act["cycle_s"] = round(time.time() - t_cycle, 1)
+
+    def _run_cycle(self) -> dict:
         cfg = effective_config(self.entry)
         # explicit None checks: 0.0 °C outside or a price of exactly 0 are real values
         t_out = _num(self._st(cfg.get("t_out")))
@@ -616,7 +623,7 @@ class ShadowEngine:
                 summary["network"] = self._network_block(out, inp, summary, cfg)
             except Exception as err:          # the network view is diagnostics; never break the cycle
                 summary["network_error"] = repr(err)
-            summary["health"] = self._health(cfg)
+            summary["health"] = self._health(cfg, summary)
             summary["model"] = self._model_block()
             self._maybe_outlook(cfg, summary)
             self._dirty = True
@@ -971,7 +978,7 @@ class ShadowEngine:
                 return z["id"]
         return None
 
-    def _health(self, cfg):
+    def _health(self, cfg, summary=None):
         """Health/capability report (level detection + checks) for the status sensor attribute."""
         def get_state(e, attribute=None):
             if not e:
@@ -985,11 +992,25 @@ class ShadowEngine:
                     return cached[1]
             return st.attributes.get(attribute) if attribute else st.state
         try:
-            return health_mod.report(cfg, self.house.get("zones", []),
-                                     self.house.get("uncontrolled", []),
-                                     get_state=get_state, track=self._track)
+            rep = health_mod.report(cfg, self.house.get("zones", []),
+                                    self.house.get("uncontrolled", []),
+                                    get_state=get_state, track=self._track)
         except Exception as err:
             return {"error": repr(err)}
+        try:
+            ids = {c.get("id") for c in rep.get("checks") or []}
+            extra = health_mod.extra_checks(
+                cfg, get_state, track=self._track, week=self._week, ring=self._act.get("past_ring"),
+                summary=summary, outlook=self._act.get("outlook"), cycle_s=self._act.get("cycle_s"),
+                zones=self.house.get("zones", []), uncontrolled=self.house.get("uncontrolled", []))
+            # AppDaemon names: the extra checks replace a same-id basic check ('prediction' -> 'tracking')
+            rep["checks"] = [c for c in rep.get("checks") or []
+                             if c.get("id") not in {e["id"] for e in extra} and c.get("id") != "prediction"] + extra
+            del ids
+        except Exception as err:
+            rep.setdefault("checks", []).append({"id": "health_extra", "status": "warn",
+                                                 "title": "Uitgebreide controles mislukt", "detail": repr(err)})
+        return rep
 
     def _maybe_outlook(self, cfg, summary):
         """Run the 7-day outlook at most once an hour (AppDaemon OutlookMixin, hourly job)."""

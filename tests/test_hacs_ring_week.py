@@ -271,6 +271,20 @@ def test_seven_day_ensemble_outlook():
     print(f"outlook with 8 members took {took:.1f} s")
 
 
+def test_health_has_the_ported_checks():
+    eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(DATA))
+    g = np.arange(NOW - 8 * 86400, NOW, 900.0)
+    eng._week = {"grid": g, "Living room|T": np.where(np.arange(len(g)) % 3 == 0, np.nan, 20.0),
+                 "T_o": np.full(len(g), 5.0)}
+    eng._track["fit_val"] = {"rmse_6h": [0.4, 0.9]}
+    s = eng.run_cycle()
+    ids = {c["id"]: c for c in s["health"]["checks"]}
+    assert {"availability", "fit_quality", "fit_uncontrolled", "plant", "tracking", "price_model"} <= set(ids), sorted(ids)
+    assert ids["availability"]["status"] == "warn" and "Living room 67 %" in ids["availability"]["detail"]
+    assert ids["fit_uncontrolled"]["status"] == "warn" and "prediction" not in ids
+    assert "health_extra" not in ids
+
+
 def test_calibration_learns_the_band_factor():
     import datetime as dt
     st = {}

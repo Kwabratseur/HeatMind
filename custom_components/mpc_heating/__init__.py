@@ -138,6 +138,13 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             for key in ("rmse_1h", "rmse_1h_n", "rmse_1h_mean", "holds", "probes"):
                 if st.get(key) is not None:
                     coordinator.engine._track[key] = st[key]
+            # 7-day outlook calibration (band factor per lead day + the forecast log it learns from)
+            ost = coordinator.engine._track.setdefault("outlook_state", {})
+            for key in ("outlook_cal", "outlook_log", "outlook_made"):
+                if st.get(key) is not None:
+                    ost[key] = st[key]
+            if st.get("param_history"):
+                coordinator.engine._track["param_history"] = list(st["param_history"])[-60:]
             await coordinator.engine.async_save_if_dirty()
             coordinator.engine._dirty = True
             await coordinator.engine.async_save_if_dirty()
