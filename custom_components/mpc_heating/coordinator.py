@@ -126,8 +126,10 @@ class MPCCoordinator(DataUpdateCoordinator):
                         html = render_house_page(self.hass, self.entry, data)
                         with open(os.path.join(base, "house_gen.html"), "w") as fh:
                             fh.write(html)
+                        with open(os.path.join(base, "house_gen.js"), "w") as fh:
+                            fh.write("window.__HEATMIND_HOUSE_GEN = " + _json.dumps(html) + ";\n")
                     except Exception as err:
-                        _LOGGER.debug("house_gen.html renderen mislukt: %r", err)
+                        _LOGGER.debug("house_gen renderen mislukt: %r", err)
                 with open(os.path.join(base, "live.json"), "w") as fh:
                     _json.dump(pub.live_json_payload(data, marker_on), fh)
 
