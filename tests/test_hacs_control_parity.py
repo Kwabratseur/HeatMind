@@ -91,3 +91,49 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+crit = __import__("importlib").import_module("custom_components.mpc_heating.criteria")
+fan_mod = __import__("importlib").import_module("custom_components.mpc_heating.fan")
+bl_mod = __import__("importlib").import_module("custom_components.mpc_heating.blinds")
+
+
+def test_criteria_profiles_eigen_and_night():
+    house_mod.build_house(CFG)
+    st = {"select.p": "Comfort", "select.a": "Ruim", "select.c": "I", "switch.n": "on",
+          "time.s": "23:00:00", "time.e": "07:00:00"}
+    nums = {"number.nm": 17.5, "number.wc": 9.0, "number.b": 0.4}
+    ents = {"profile": "select.p", "air": "select.a", "comfort_class": "select.c", "night": "switch.n",
+            "night_start": "time.s", "night_end": "time.e", "night_min": "number.nm", "w_comfort": "number.wc", "band": "number.b"}
+    cr = crit.criteria(mc, st.get, nums.get, ents)
+    assert cr["profile"] == "Comfort" and cr["w"]["band"] == mc.PROFILES["Comfort"]["band"]
+    assert cr["co2_target"] == 800 and cr["cls"] == "I" and cr["night_min"] == 17.5
+    st["select.p"] = "Eigen"
+    cr = crit.criteria(mc, st.get, nums.get, ents)
+    assert cr["w"]["w_under"] == 9.0 and cr["w"]["band"] == 0.4
+    grid = np.arange(NOW, NOW + 96 * 900, 900.0)
+    m = crit.night_mask(grid, cr)
+    assert m is not None and 0 < m.sum() < 96
+
+
+def test_profile_changes_the_plan_and_fan_blinds_are_planned():
+    house = house_mod.build_house(CFG)
+    plan.build_model(house)
+    n = 48
+    grid = np.arange(NOW, NOW + n * 900, 900.0)
+    inp = {"T_o": np.full(n, 22.0), "T_att": np.full(n, 22.0), "S": np.full(n, 600.0), "I": np.full(n, 300.0),
+           "Qv": np.full(n, 60.0), "Iz": np.zeros((n, mc.NZ)), "price": np.full(n, 0.25)}
+    sp = [20.0, 19.0]
+    res = {}
+    for prof in ("Comfort", "Zuinig"):
+        cr = crit.criteria(mc, {"p": prof}.get, lambda e: None, {"profile": "p"})
+        trm = np.full(n, 10.0)
+        ctx = crit.build_ctx(mc, grid, np.tile(sp, (n, 1)), inp, inp["price"], cr, trm)
+        ctx["co2"] = fan_mod.co2_model({}, 900.0, np.full(n, 30000.0))
+        ctx["fan"] = fan_mod.fan_model({"levels": [20, 50, 100]}, grid, ctx["co2"], cr["co2_target"])
+        ctx["blind"] = bl_mod.blind_model({"levels": [0, 50, 100]}, grid, inp["T_o"], 0)
+        out = plan.run_shadow_plan(house, 3.0, 1.0, [20.0, 19.0], sp, 22.0, 22.0, horizon_h=12, inp=inp,
+                                   grid=grid, ctx=ctx, weights=cr["w"])
+        res[prof] = out["plan"]
+        assert out["plan"]["optimised"] and out["plan"].get("fan") is not None and out["plan"].get("blind") is not None
+    assert res["Comfort"]["terms"] != res["Zuinig"]["terms"]

@@ -18,6 +18,7 @@ from . import appliances as appl_mod
 from . import blinds as blinds_mod
 from . import control
 from . import cooling as cool_mod
+from . import criteria as crit_mod
 from . import dhw as dhw_mod
 from . import ev as ev_mod
 from . import fan as fan_mod
@@ -804,17 +805,21 @@ class ShadowEngine:
             n = int(PLAN_H * plan_mod.STEPS_PER_H)
             inp, grid = self._forecast_inputs(n)
             sup_base = self._supply_baseline(n, grid)
+            ctx, cr = self._plan_ctx(cfg, grid, sps, inp, price)
             out = plan_mod.run_shadow_plan(self.house, self.floor_envelope, self.calibration,
                                            temps, sps, t_out, t_out + 5.0, price=price,
                                            horizon_h=PLAN_H, est=self._est, p=self._p,
                                            plant=self._plant, inp=inp, grid=grid, sup_base=sup_base,
                                            d_slow=self._persistent_disturbance(names),
                                            init=self._shift_decisions(),
-                                           supply_control=bool(cfg.get("supply_setpoint")))
+                                           supply_control=bool(cfg.get("supply_setpoint")),
+                                           ctx=ctx, weights=(cr or {}).get("w"))
+            self._criteria = cr
             self._est, self._p, self._plant = out["est"], out["p"], out["plant"]
             dec = (out.get("plan") or {}).get("decisions")
             self._prev_dec = (dec, time.time()) if dec else None
             self._apply_learning(out, inp, grid, price, cfg)
+            self._opt_now = out.get("plan") or {}
             summary = plan_mod.plan_summary(out, names, grid=grid)
             summary["gate_veto"] = self._gate_veto(out, temps, cfg, inp)
             inp_p = (inp or {}).get("price")
@@ -901,6 +906,80 @@ class ShadowEngine:
         return {"loaded": True, "days": round((wk["grid"][-1] - wk["grid"][0]) / 86400, 1),
                 "age_min": round((time.time() - self._week_t) / 60), "rows": rows,
                 "heat_source": fitdata_mod.heat_source(cfg, wk)}
+
+    def _plan_ctx(self, cfg, grid, sps, inp, price):
+        """The optimiser context from the Doelen entities (profile weights, comfort band with ATG limits,
+        night setback, effective price) plus the fan/CO2 and blinds models (criteria.py, fan.py,
+        blinds.py). (None, None) on any problem: the plan then falls back to the plain band."""
+        from .const import (ENT_BAND, ENT_COMFORTKLASSE, ENT_LUCHT, ENT_NACHT, ENT_NACHT_END, ENT_NACHT_MIN,
+                            ENT_NACHT_START, ENT_PROFIEL, ENT_W_AIR, ENT_W_CALM, ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN)
+        mc = plan_mod.mc
+        try:
+            n = len(grid)
+            ents = {"profile": ENT_PROFIEL, "air": ENT_LUCHT, "comfort_class": ENT_COMFORTKLASSE, "night": ENT_NACHT,
+                    "night_start": ENT_NACHT_START, "night_end": ENT_NACHT_END, "night_min": ENT_NACHT_MIN,
+                    "band": ENT_BAND, "w_comfort": ENT_W_COMFORT, "w_air": ENT_W_AIR, "w_price": ENT_W_PRICE,
+                    "w_calm": ENT_W_CALM, "w_sun": ENT_W_SUN}
+            cr = crit_mod.criteria(mc, self._state, lambda e: _num(self._st(e)) if e else None, ents, cfg.get("weights"))
+            trm = crit_mod.running_mean(mc, grid, self._week, np.asarray(inp["T_o"], float)[:n])
+            sp_base = np.tile(np.asarray(sps, float)[:mc.NC], (n, 1))
+            nmin = [float(z.get("night_min", cr["night_min"])) for z in self.house.get("zones", [])][:mc.NC]
+            price_s = np.asarray(inp.get("price") if inp.get("price") is not None else np.full(n, price), float)
+            pv = getattr(self, "_pv_raw", None)
+            ctx = crit_mod.build_ctx(mc, grid, sp_base, inp, price_s, cr, trm, nmin,
+                                     pv=None if pv is None else np.asarray(pv, float)[:n],
+                                     base_load=float(cfg.get("base_load_w", 400.0)),
+                                     export=float(cfg.get("export_price", 0.05)))
+            self._actuator_models(cfg, ctx, grid, inp, cr)
+            return ctx, cr
+        except Exception as err:
+            self._ctx_error = repr(err)
+            return None, None
+
+    def _actuator_models(self, cfg, ctx, grid, inp, cr):
+        """Fan/CO2 and blinds models into the optimiser context (AppDaemon build_ctx)."""
+        mc = plan_mod.mc
+        ex = cfg.get("extras") or {}
+        now = time.time()
+        act = self._act
+        active = self._mpc_active()
+        fcfg = fan_mod.merge_fan(ex.get("fan"))
+        if fcfg:
+            E_week = None
+            wk = self._week or {}
+            if wk.get("co2") is not None and wk.get("Qv") is not None:
+                with np.errstate(all="ignore"):
+                    E_week = mc.co2_emission(np.asarray(wk["co2"], float), np.asarray(wk["Qv"], float),
+                                             float(fcfg.get("infiltration", 45.0)), float(fcfg.get("volume", 268.0)),
+                                             float(fcfg.get("co2_out", 420.0)))
+            E = fan_mod.emission_profile(grid, wk.get("grid"), E_week)
+            ctx["co2"] = fan_mod.co2_model(fcfg, self._snum(fcfg.get("co2")), E)
+            cur = self._snum(fcfg["entity"], "percentage")
+            if self._sstate(fcfg["entity"]) == "off":
+                cur = 0.0
+            toggle_on = not fcfg.get("toggle") or self._sstate(fcfg["toggle"]) == "on"
+            fixed_val, until = None, 0.0
+            if now < float(act.get("fan_override") or 0) and cur is not None:
+                fixed_val, until = cur, float(act["fan_override"])
+            else:
+                val, _why = fan_mod.fan_floor(fcfg, self._snum(fcfg.get("demand")), self._snum(fcfg.get("rh_guard")),
+                                              [self._snum(e) for e in fcfg.get("co2_guard") or []])
+                if val is not None:
+                    fixed_val, until = val, max(float(act.get("fan_guard_until") or 0), now + 1800)
+            ctx["fan"] = fan_mod.fan_model(fcfg, grid, ctx["co2"], cr["co2_target"], cur=cur, fixed_val=fixed_val,
+                                           fixed_until=until, writes=active and toggle_on,
+                                           fan_fit=self._track.get("fan_fit"))
+        bcfg = blinds_mod.merge_blinds(ex.get("blinds"))
+        if bcfg:
+            ids = [r["id"] for r in self.house.get("rooms", [])]
+            zi = ids.index(bcfg["zone"]) if bcfg.get("zone") in ids else 0
+            cur = self._snum(bcfg["entity"], "current_position")
+            toggle_on = not bcfg.get("toggle") or self._sstate(bcfg["toggle"]) == "on"
+            ctx["blind"] = blinds_mod.blind_model(
+                bcfg, grid, np.asarray(inp["T_o"], float)[:len(grid)], zi, cur=cur,
+                override_until=float(act.get("blind_override") or 0), writes=active and toggle_on,
+                lat=float(ex.get("latitude") or getattr(self.hass.config, "latitude", 52.2) or 52.2),
+                lon=float(ex.get("longitude") or getattr(self.hass.config, "longitude", 6.9) or 6.9))
 
     def _persistent_disturbance(self, names, now=None):
         """80 % of the mean Kalman disturbance per room over the last 24 h (W), limited to +-400 W
@@ -1639,7 +1718,11 @@ class ShadowEngine:
                 active=toggle_on)
             if lvl == 100.0 and why and why != "handmatig gewijzigd":
                 act["fan_guard_until"] = now + 1800
-            out["fan"] = {"level": lvl, "reason": why, "current": cur, "toggle_on": toggle_on}
+            opt = getattr(self, "_opt_now", None) or {}
+            if opt.get("fan") is not None and toggle_on and why not in ("handmatig gewijzigd",) and not (lvl == 100.0 and why):
+                lvl, why = float(np.asarray(opt["fan"], float)[0]), "MPC-plan (CO2-behoefte)"
+            out["fan"] = {"level": lvl, "reason": why, "current": cur, "toggle_on": toggle_on,
+                          "plan": None if opt.get("fan") is None else [round(float(v), 0) for v in np.asarray(opt["fan"])]}
 
         bcfg = blinds_mod.merge_blinds(ex.get("blinds"))
         if bcfg:
@@ -1656,10 +1739,20 @@ class ShadowEngine:
                 bcfg, now=now, day=day, tmax_today=tmax, cur=cur,
                 override_until=act.get("blind_override", 0.0),
                 last_move=act.get("blind_last_move", 0.0), active=toggle_on)
+            opt = getattr(self, "_opt_now", None) or {}
+            if opt.get("blind") is not None and toggle_on and why != "handmatig bediend":
+                plan_pos = float(np.asarray(opt["blind"], float)[0])
+                fixed = bool((not day) or not (tmax is not None and tmax > float(bcfg.get("shade_tout", 15.0))))
+                calm = fixed or now - float(act.get("blind_last_move") or 0) >= float(bcfg.get("min_move_minutes", 60)) * 60
+                if cur is None or abs(cur - plan_pos) >= 5:
+                    pos, why = (plan_pos, "MPC-plan") if calm else (None, "beweegt niet (min_move_minutes)")
+                else:
+                    pos, why = None, "staat al goed"
             if pos is not None and not fixed:
                 act["blind_last_move"] = now
             out["blinds"] = {"position": pos, "fixed": fixed, "reason": why, "current": cur,
-                             "day": day, "tmax_today": tmax}
+                             "day": day, "tmax_today": tmax,
+                             "plan": None if opt.get("blind") is None else [round(float(v), 0) for v in np.asarray(opt["blind"])]}
 
         ccfg = cool_mod.merge_cooling(ex.get("cooling"))
         if ccfg:

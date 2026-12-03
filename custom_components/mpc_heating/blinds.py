@@ -69,3 +69,36 @@ def blind_decision(cfg, *, now, day, tmax_today=None, cur=None, override_until=0
     if calm and (cur is None or abs(float(cur) - 0.0) >= 5):
         return 0.0, False, "zonwering (warme dag)"
     return None, False, "beweegt niet (min_move_minutes)"
+
+
+def blind_model(cfg, grid, T_o, zone_index, *, cur=None, override_until=0.0, writes=True,
+                lat=52.2, lon=6.9):
+    """Blinds model for the optimiser (AppDaemon blind_model).
+
+    Night: closed (privacy, night_closed). A cold day: open all daylight (sun on the windows is a gain).
+    Only on a warm day (forecast maximum above shade_tout) may the optimiser choose a daylight position
+    from ``levels``; moves cost w_move_blind in the plan. A manual move fixes the current position until
+    the override ends; without MPC writing the first half hour stays as it is.
+    """
+    import datetime as _dt
+    grid = np.asarray(grid, float)
+    day = daylight(grid, lat, lon)
+    night_pos = 0.0 if cfg.get("night_closed", True) else 100.0
+    base = np.where(day, 100.0, night_pos)
+    dates = [_dt.date.fromtimestamp(float(t)) for t in grid]
+    tmax = {}
+    for d, v in zip(dates, T_o):
+        tmax[d] = max(tmax.get(d, -99.0), float(v))
+    close_ok = np.array([tmax[d] > float(cfg.get("shade_tout", 15.0)) for d in dates])
+    fixed = np.where(day & close_ok, np.nan, base)
+    reason = None
+    now = float(grid[0])
+    if now < float(override_until) and cur is not None:
+        fixed[grid < float(override_until)] = float(cur)
+        reason = "handmatig bediend"
+    elif not writes and cur is not None:
+        fixed[:2] = float(cur)
+    return {"zone": int(zone_index), "levels": [float(x) for x in cfg.get("levels") or [0, 25, 50, 75, 100]],
+            "base": base, "fixed": fixed, "fc": float(cfg.get("fc_closed", 0.65)),
+            "dH": float(cfg.get("dH_closed", 0.0)), "day": day, "close_ok": close_ok,
+            "min_day": float(cfg.get("min_day", 100)), "current": cur, "reason": reason}
