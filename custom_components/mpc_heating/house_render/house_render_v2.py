@@ -448,6 +448,22 @@ def doorsnede(huis, inst, snap):
                 el.append(pijl_vert(xm, ym + 28 if q > 0 else ym - 28, ym - 28 if q > 0 else ym + 28, kleur))
                 el.append(pill(xm + 42, ym + 2, f"{q:+.0f} W", kleur))
 
+    # per-kamer warmteverlies naar buiten (ambient): pijl omhoog uit de kamer
+    t_buiten = T.get("buiten")
+    for kid, (x1a, y1a, x2a, y2a, _k) in pos.items():
+        z = zonevan(kid)
+        fl = HFL.get(kid) or HFL.get(z)
+        if fl is None:
+            t = T.get(z)
+            env = next((float(k.get("envelope") or 0.0) for k in kamers if k["id"] == kid), 0.0)
+            if isinstance(t, (int, float)) and isinstance(t_buiten, (int, float)):
+                fl = env * (t - t_buiten)
+        if not isinstance(fl, (int, float)) or abs(fl) < 1:
+            continue
+        xm = (x1a + x2a) / 2
+        el.append(pijl_vert(xm, y1a - 6, y1a - 48, LOSS, lw=max(1.5, min(5.0, 1.5 + abs(fl) / 150))))
+        el.append(pill(xm + 30, y1a - 34, f"{fl:+.0f} W", LOSS))
+
     # ventilatie volgens installatie.yaml: rechte kanalen in de stijl van de
     # leidingen maar met eigen kleur en ritme; afzuig in keuken + badkamer,
     # en bij balansventilatie ook een aanvoerkanaal naar de droge kamers.
