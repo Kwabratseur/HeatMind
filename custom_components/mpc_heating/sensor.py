@@ -79,6 +79,8 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
                    "temp": measured.get(r["name"]),
                    "entity": r.get("climate") or sensor_of.get(r["id"])}
                   for r in house.get("rooms", [])]
+        health = (plan.get("health") if isinstance(plan, dict) else None) or data.get("health")
+        outlook = (plan.get("outlook") if isinstance(plan, dict) else None) or data.get("outlook")
         plan = _slim_plan(plan)
         return {
             "source": SOURCE_LABEL,
@@ -95,8 +97,8 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "fit_result": data.get("fit_result"),
             "wrote": data.get("wrote"),
             "live": data.get("live"),
-            "health": (plan.get("health") if isinstance(plan, dict) else None) or data.get("health"),
-            "outlook": (plan.get("outlook") if isinstance(plan, dict) else None) or data.get("outlook"),
+            "health": health,
+            "outlook": outlook,
             "house_scan": data.get("house_scan"),
         }
 
