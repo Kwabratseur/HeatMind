@@ -30,8 +30,8 @@ Logs filtered on `mpc_heating` (errors/warnings; empty = healthy) and the HA **R
 - Health shows which zones drive the 1 h / 6 h error (`tracking`, `fit_quality`; worst zone is
   named). A structural disturbance (> 300 W mean over 24 h) shows as `disturbance: warn` — an open
   window, a stove, an unmodelled neighbour room.
-- Enable `learn_auto` (auto-learn probes, trust ≥ 0.8) or run `mpc_heating.fit_now` after a big
-  change (new room, new radiator).
+- Keep auto-learning on (`switch.mpc_heating_leermodus_auto`) or start a session with
+  `mpc_heating.learn_on`; run `mpc_heating.fit_now` after a big change (new room, new radiator).
 - A fit is accepted only if it validates clearly better; use *Previous model* to compare directly.
 
 ## Comfort problems

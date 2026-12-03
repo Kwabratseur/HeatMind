@@ -1,7 +1,7 @@
 # HACS-transitie — plan (branch `vibe/hacs-transition-b12d9f`)
 
 > **Historical (2026-12-03):** the transition is complete — the HACS integration on `release`
-> (v1.10.0) is the only supported line and the AppDaemon apps are retired. This document remains
+> (v1.16.2) is the only supported line and the AppDaemon apps are retired. This document remains
 > as the original design record.
 
 Doel: dit project stapsgewijs overzetten naar een HACS-integratie, zodát de HACS-versie
