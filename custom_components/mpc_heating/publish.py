@@ -123,7 +123,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         lower = series.get("lower")[zi] if series.get("lower") and zi < len(series["lower"]) else None
         upper = series.get("upper")[zi] if series.get("upper") and zi < len(series["upper"]) else None
         zones.append({
-            "id": nm, "name": nm,
+            "id": r.get("id") or nm, "name": nm,
             "T": past1(f"{nm}|T", measured.get(nm)),
             "pred6": past1(f"{nm}|pred6", None), "pred1": past1(f"{nm}|pred1", None),
             "sp": past1(f"{nm}|sp", setpoints.get(nm)),
@@ -140,7 +140,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     NC = len(zones)
     sT = series.get("T") or []
     sTb = series.get("T_base") or []
-    uncontrolled = [{"id": r["name"], "name": r["name"], "sensor": r.get("entity"), "level": r.get("floor"),
+    uncontrolled = [{"id": r.get("id") or r["name"], "name": r["name"], "sensor": r.get("entity"), "level": r.get("floor"),
                      "T": past1(f"{r['name']}|T", r.get("temp")),
                      "pred6": past1(f"{r['name']}|pred6", None), "pred1": past1(f"{r['name']}|pred1", None),
                      "T_plan": (sT[NC + j] if NC + j < len(sT) else _nulls(n_future)),

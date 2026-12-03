@@ -146,3 +146,20 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_week_pattern_follows_last_week():
+    eng = engine.ShadowEngine.__new__(engine.ShadowEngine)
+    eng._act = {}
+    t0 = 1_796_000_400.0
+    for k in range(4 * 24 * 8):                       # 8 days: 21 °C 07-22 h, 18 °C otherwise
+        t = t0 + k * 900
+        h = (k // 4) % 24
+        eng._record_pattern("kitchen", 21.0 if 7 <= h < 22 else 18.0, now=t)
+    now = t0 + 8 * 86400 + 8 * 3600                    # 08:00 + 8 days -> last week 08:00
+    assert eng._week_pattern("kitchen", now=now) == 21.0
+    assert eng._week_pattern("kitchen", now=now + 15 * 3600) == 18.0
+    eng._act["overrides"] = {"kitchen": {"value": 25}}
+    n = len(eng._act["pref_hist"]["kitchen"])
+    eng._record_pattern("kitchen", 25.0, now=now + 86400)
+    assert len(eng._act["pref_hist"]["kitchen"]) == n  # a manual change does not count for next week
