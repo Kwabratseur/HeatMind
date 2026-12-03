@@ -46,6 +46,16 @@ def series_from_rows(rows, grid, mapper=None, max_age=MAX_AGE_S):
     return arr
 
 
+def _sum_series(parts, n):
+    """Sum of several sensor series (NaN where all are NaN)."""
+    if not parts:
+        return np.full(n, np.nan)
+    A = np.vstack(parts)
+    out = np.nansum(A, axis=0)
+    out[np.all(np.isnan(A), axis=0)] = np.nan
+    return out
+
+
 def build_fit_data(rows_by_entity, grid, zones, uncontrolled, t_att_default=None):
     """Recorder rows -> fit dataset for mc.fit_building / segment_sim.
 
@@ -89,7 +99,9 @@ def build_fit_data(rows_by_entity, grid, zones, uncontrolled, t_att_default=None
     qrad[:, :n_c] = np.nan_to_num(valve) * 1500.0      # nominal emitter W while heating
     data = {"grid": grid, "Tz": tz, "T_o": t_out, "T_att": t_att,
             "S": series_from_rows(rows_by_entity.get("solar"), grid),
-            "I": series_from_rows(rows_by_entity.get("internal"), grid),
+            "I": _sum_series([series_from_rows(rows_by_entity.get(k), grid)
+                              for k in sorted(rows_by_entity) if k == "internal" or str(k).startswith("internal#")],
+                             len(grid)),
             "Qv": series_from_rows(rows_by_entity.get("ventilation"), grid),
             "Qrad": qrad}
     for k in ("S", "I", "Qv"):
@@ -161,15 +173,22 @@ async def async_fetch_fit_data(hass, cfg, house, days=8):
     """Convenience: fetch all configured entities and build the fit dataset (or None)."""
     zones = house.get("zones", [])
     unc = house.get("uncontrolled", [])
-    ids = {"t_out": cfg.get("t_out"), "solar": cfg.get("solar_gain"),
-           "internal": next(iter(cfg.get("internal_gains") or []), None),
+    # solar on the same basis as the optimiser's forecast input S (the PV power, solcast_now);
+    # internal gains: all configured sensors, summed in build_fit_data
+    ig = cfg.get("internal_gains")
+    internal = [ig] if isinstance(ig, str) else [e for e in (ig or []) if e]
+    ids = {"t_out": cfg.get("t_out"), "solar": cfg.get("solcast_now") or cfg.get("solar_gain"),
            "ventilation": cfg.get("ventilation")}
+    for i, e in enumerate(internal):
+        ids[f"internal#{i}"] = e
     for z in zones:
         ids[z["climate"]] = z["climate"]
     for u in unc:
         if u.get("sensor"):
             ids[u["sensor"]] = u["sensor"]
-    t_att_ids = cfg.get("t_attic") or []
+    t_att_ids = cfg.get("t_attic") or (cfg.get("house") or {}).get("attic") or []
+    if isinstance(t_att_ids, str):
+        t_att_ids = [t_att_ids]
     attic = t_att_ids[0] if t_att_ids else None
     if attic:
         ids["t_att"] = attic

@@ -12,7 +12,8 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import (ADVANCED_BOOLS, ADVANCED_DOMAINS, ADVANCED_ENTITIES, ADVANCED_NUMBERS, CONF_ATTIC,
+from .const import (ADVANCED_BOOLS, ADVANCED_DOMAINS, ADVANCED_ENTITIES, ADVANCED_MULTI, ADVANCED_NUMBERS,
+                    CONF_ATTIC, OUTLOOK_BOOLS, OUTLOOK_NUMBERS,
                     CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
                     CONF_PRICE, CONF_ROOMS, CONF_T_OUT, ROOM_CLIMATE, ROOM_CONTROLLED, ROOM_EMITTER,
                     ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL, ROOM_NAME, ROOM_NEIGHBOURS, ROOM_SENSOR,
@@ -33,12 +34,12 @@ def _single_selector(hass, domain: str) -> selector.SelectSelector:
     )
 
 
-def _domain_selector(hass, domains) -> selector.SelectSelector:
+def _domain_selector(hass, domains, multiple=False) -> selector.SelectSelector:
     options = sorted({e for d in domains for e in _entities(hass, d)})
     return selector.SelectSelector(
         selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=e, label=e) for e in options],
-            multiple=False, custom_value=True)
+            multiple=multiple, custom_value=True)
     )
 
 
@@ -48,6 +49,11 @@ def _advanced_schema(hass, current: dict) -> vol.Schema:
     for key in ADVANCED_ENTITIES:
         schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
             _domain_selector(hass, ADVANCED_DOMAINS[key])
+    for key in ADVANCED_MULTI:
+        cur = current.get(key)
+        cur = [cur] if isinstance(cur, str) else (list(cur) if cur else [])
+        schema[vol.Optional(key, description={"suggested_value": cur})] = \
+            _domain_selector(hass, ADVANCED_DOMAINS[key], multiple=True)
     for key in ADVANCED_NUMBERS:
         schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
             vol.All(vol.Coerce(float), vol.Range(min=0.0))
@@ -55,6 +61,29 @@ def _advanced_schema(hass, current: dict) -> vol.Schema:
         schema[vol.Optional(key, description={"suggested_value": bool(current.get(key, True))})] = \
             selector.BooleanSelector()
     return vol.Schema(schema)
+
+
+def _outlook_schema(current: dict) -> vol.Schema:
+    """Options step "outlook": 7-day outlook and week-planning settings (all optional)."""
+    schema = {}
+    for key, default in OUTLOOK_NUMBERS.items():
+        v = current.get(key)
+        schema[vol.Optional(key, description={"suggested_value": default if v is None else v})] = \
+            vol.All(vol.Coerce(float), vol.Range(min=0.0))
+    for key, default in OUTLOOK_BOOLS.items():
+        v = current.get(key)
+        schema[vol.Optional(key, description={"suggested_value": default if v is None else bool(v)})] = \
+            selector.BooleanSelector()
+    return vol.Schema(schema)
+
+
+def clean_multi(value):
+    """Multi-select value -> list of entity ids (empty strings dropped); None when empty."""
+    if not value:
+        return None
+    vals = [value] if isinstance(value, str) else list(value)
+    vals = [v for v in vals if isinstance(v, str) and v.strip()]
+    return vals or None
 
 
 class MPCOptionsFlow(config_entries.OptionsFlow):
@@ -66,7 +95,9 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         self._rooms: list[dict] = [dict(r) for r in data.get(CONF_ROOMS, [])]
         self._house: dict = dict(data.get(CONF_HOUSE, {}))
         self._sensors: dict = {k: data[k] for k in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE) if data.get(k)}
-        self._advanced: dict = {k: data[k] for k in (*ADVANCED_ENTITIES, *ADVANCED_NUMBERS, *ADVANCED_BOOLS) if data.get(k) is not None}
+        self._advanced: dict = {k: data[k] for k in (*ADVANCED_ENTITIES, *ADVANCED_MULTI, *ADVANCED_NUMBERS, *ADVANCED_BOOLS)
+                                if data.get(k) is not None}
+        self._outlook: dict = {k: data[k] for k in (*OUTLOOK_NUMBERS, *OUTLOOK_BOOLS) if data.get(k) is not None}
 
     async def async_step_init(self, user_input=None):
         return await self.async_step_rooms_menu()
@@ -93,8 +124,32 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                     self._advanced[key] = user_input[key]
                 else:
                     self._advanced.pop(key, None)
-            return await self.async_step_extras()
+            for key in ADVANCED_MULTI:
+                v = clean_multi(user_input.get(key))
+                if v:
+                    self._advanced[key] = v
+                else:
+                    self._advanced.pop(key, None)
+            return await self.async_step_outlook()
         return self.async_show_form(step_id="advanced", data_schema=_advanced_schema(self.hass, self._advanced))
+
+    async def async_step_outlook(self, user_input=None):
+        """7-day outlook / week planning settings (defaults shown); afterwards to extras."""
+        if user_input is not None:
+            for key, default in OUTLOOK_NUMBERS.items():
+                v = user_input.get(key)
+                if v is None or float(v) == float(default):
+                    self._outlook.pop(key, None)        # default: not stored, so a new default applies
+                else:
+                    self._outlook[key] = float(v)
+            for key, default in OUTLOOK_BOOLS.items():
+                v = user_input.get(key)
+                if v is None or bool(v) == default:
+                    self._outlook.pop(key, None)
+                else:
+                    self._outlook[key] = bool(v)
+            return await self.async_step_extras()
+        return self.async_show_form(step_id="outlook", data_schema=_outlook_schema(self._outlook))
 
     async def async_step_room(self, user_input=None):
         if user_input is not None:
@@ -177,7 +232,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         '              "t_indoor": "sensor.avg_air", "rh_indoor": "sensor.avg_humidity"},\n'
         '  "boiler": {"entity": "number.hp_dhw_setpoint", "tank": "sensor.hp_tank",\n'
         '             "toggle": "input_boolean.mpc_boiler_actief"},\n'
-        '  "ev": {"plan": "sensor.ev_charger_power"}\n}'
+        '  "ev": {"plan": "sensor.ev_charger_power", "soc": "sensor.ev_battery_level"}\n}'
     )
 
     def _extras_schema(self):
@@ -198,9 +253,14 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                     CONF_ROOMS: self._rooms, CONF_HOUSE: self._house}
             for key, val in self._sensors.items():
                 data[key] = val
-            for key in (*ADVANCED_ENTITIES, *ADVANCED_NUMBERS, *ADVANCED_BOOLS):
+            for key in (*ADVANCED_ENTITIES, *ADVANCED_MULTI, *ADVANCED_NUMBERS, *ADVANCED_BOOLS):
                 if key in self._advanced:
                     data[key] = self._advanced[key]
+                else:
+                    data.pop(key, None)
+            for key in (*OUTLOOK_NUMBERS, *OUTLOOK_BOOLS):
+                if key in self._outlook:
+                    data[key] = self._outlook[key]
                 else:
                     data.pop(key, None)
             raw = (user_input.get("extras") or "").strip()

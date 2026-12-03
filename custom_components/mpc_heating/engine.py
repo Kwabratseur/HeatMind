@@ -31,7 +31,7 @@ from . import plan as plan_mod
 from . import price as price_mod
 from . import trust as trust_mod
 from .const import DOMAIN
-from .house import StatesView, build_house, effective_config
+from .house import StatesView, build_house, effective_config, entity_list
 from . import ring as ring_mod
 from . import week as week_mod
 
@@ -436,8 +436,8 @@ class ShadowEngine:
                 temp=t_out_series)
         sst = self._st(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
         solar_series = fc.solcast_to_solar(sst.attributes if sst else {}, grid, default=0.0)
-        ig = self._st(cfg.get("internal_gains")) if cfg.get("internal_gains") else None
-        internal = (_numv(ig) if ig is not None else None) or 0.0
+        # internal gains: the sum of the configured sensors (one entity or a list)
+        internal = sum((_num(self._st(e)) or 0.0) for e in entity_list(cfg.get("internal_gains")))
         vent = self._st(cfg.get("ventilation")) if cfg.get("ventilation") else None
         ventilation = (_numv(vent) if vent is not None else None) or 0.0
         return fc.make_forecast_inputs(grid, t_out_series, price_series, solar_series,

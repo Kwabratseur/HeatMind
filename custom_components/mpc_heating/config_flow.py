@@ -27,7 +27,8 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
-from .const import (ADVANCED_BOOLS, ADVANCED_DOMAINS, ADVANCED_ENTITIES, ADVANCED_NUMBERS, CONF_ATTIC,
+from .const import (ADVANCED_BOOLS, ADVANCED_DOMAINS, ADVANCED_ENTITIES, ADVANCED_MULTI, ADVANCED_NUMBERS,
+                    CONF_ATTIC, OUTLOOK_BOOLS, OUTLOOK_NUMBERS,
                     CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
                     CONF_PRICE, CONF_ROOMS, CONF_T_OUT, DEFAULT_NAME, DOMAIN, ROOM_CLIMATE,
                     ROOM_CONTROLLED, ROOM_EMITTER, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL,
@@ -49,12 +50,12 @@ def _single_selector(hass: HomeAssistant, domain: str) -> selector.SelectSelecto
     )
 
 
-def _domain_selector(hass: HomeAssistant, domains) -> selector.SelectSelector:
+def _domain_selector(hass: HomeAssistant, domains, multiple=False) -> selector.SelectSelector:
     options = sorted({e for d in domains for e in _entities(hass, d)})
     return selector.SelectSelector(
         selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=e, label=e) for e in options],
-            multiple=False, custom_value=True)
+            multiple=multiple, custom_value=True)
     )
 
 
@@ -64,6 +65,11 @@ def _advanced_schema(hass: HomeAssistant, current: dict) -> vol.Schema:
     for key in ADVANCED_ENTITIES:
         schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
             _domain_selector(hass, ADVANCED_DOMAINS[key])
+    for key in ADVANCED_MULTI:
+        cur = current.get(key)
+        cur = [cur] if isinstance(cur, str) else (list(cur) if cur else [])
+        schema[vol.Optional(key, description={"suggested_value": cur})] = \
+            _domain_selector(hass, ADVANCED_DOMAINS[key], multiple=True)
     for key in ADVANCED_NUMBERS:
         schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
             vol.All(vol.Coerce(float), vol.Range(min=0.0))
@@ -71,6 +77,29 @@ def _advanced_schema(hass: HomeAssistant, current: dict) -> vol.Schema:
         schema[vol.Optional(key, description={"suggested_value": bool(current.get(key, True))})] = \
             selector.BooleanSelector()
     return vol.Schema(schema)
+
+
+def _outlook_schema(current: dict) -> vol.Schema:
+    """Options step "outlook": 7-day outlook and week-planning settings (all optional)."""
+    schema = {}
+    for key, default in OUTLOOK_NUMBERS.items():
+        v = current.get(key)
+        schema[vol.Optional(key, description={"suggested_value": default if v is None else v})] = \
+            vol.All(vol.Coerce(float), vol.Range(min=0.0))
+    for key, default in OUTLOOK_BOOLS.items():
+        v = current.get(key)
+        schema[vol.Optional(key, description={"suggested_value": default if v is None else bool(v)})] = \
+            selector.BooleanSelector()
+    return vol.Schema(schema)
+
+
+def clean_multi(value):
+    """Multi-select value -> list of entity ids (empty strings dropped); None when empty."""
+    if not value:
+        return None
+    vals = [value] if isinstance(value, str) else list(value)
+    vals = [v for v in vals if isinstance(v, str) and v.strip()]
+    return vals or None
 
 
 def _multi_sensor_selector(hass: HomeAssistant) -> selector.SelectSelector:
@@ -196,6 +225,10 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             for key in ADVANCED_ENTITIES:
                 if user_input.get(key):
                     data[key] = user_input[key]
+            for key in ADVANCED_MULTI:
+                v = clean_multi(user_input.get(key))
+                if v:
+                    data[key] = v
             for key in ADVANCED_NUMBERS:
                 if user_input.get(key) is not None:
                     data[key] = float(user_input[key])
