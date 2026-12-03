@@ -377,6 +377,8 @@ class ShadowEngine:
             zid, ent = z["id"], z.get("climate")
             num = _num(self._st(f"{ZONE_PREF_PREFIX}{zid}"))
             if num is not None and num > 0:
+                if zid in (self._act.get("no_pref_logged") or []):
+                    self._act["no_pref_logged"].remove(zid)
                 if prefs.get(zid) != num:
                     prefs[zid] = float(num)
                     self._dirty = True
@@ -392,6 +394,11 @@ class ShadowEngine:
                 out.append(float(prefs[zid]))
                 continue
             self._no_pref.append(z["name"])
+            logged = self._act.setdefault("no_pref_logged", [])
+            if zid in logged:                # once per zone, not every cycle (keeps the event log useful)
+                out.append(float(cur) if cur is not None else 20.0)
+                continue
+            logged.append(zid)
             self.event(f"voorkeur {z['name']} onbekend (thermostaat toont de laatste MPC-waarde): "
                        f"zone wordt niet gestuurd tot number.mpc_heating_voorkeur_{zid} is ingesteld "
                        f"of de thermostaat met de hand/het schema wordt gezet")
