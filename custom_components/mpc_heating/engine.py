@@ -100,6 +100,8 @@ class ShadowEngine:
             self._act.update(d["act"])
         if not (self._act.get("presence_hist")):
             await self._rebuild_presence_hist()
+        if not (self._act.get("past_ring")):
+            await self._rebuild_ring()
 
     async def _rebuild_presence_hist(self):
         """Herbouw presence_hist uit de recorder-geschiedenis van person.* (bv. na een restart
@@ -136,6 +138,99 @@ class ShadowEngine:
                 t += 900
             if hist:
                 self._act["presence_hist"] = hist[-24 * 7 * 4:]
+                self._dirty = True
+        except Exception:
+            pass
+
+    def _ring_sources(self):
+        """ring key -> (entity_id, attribute) voor de 48 u 'past'-ring die mpc.json voedt."""
+        from .const import (CONF_BATTERY_SOC, CONF_HP_OUTLET, CONF_HP_POWER, CONF_PRICE,
+                            CONF_PRICE_FALLBACK, CONF_T_OUT, CONF_T_OUT_FALLBACK)
+        cfg = self.cfg or effective_config(self.entry)
+        src = {}
+        ent = cfg.get(CONF_T_OUT) or cfg.get(CONF_T_OUT_FALLBACK)
+        if ent:
+            src["To"] = (ent, None)
+        if cfg.get(CONF_HP_POWER):
+            src["P"] = (cfg[CONF_HP_POWER], None)
+        ent = cfg.get(CONF_PRICE) or cfg.get(CONF_PRICE_FALLBACK)
+        if ent:
+            src["price"] = (ent, None)
+        if cfg.get(CONF_HP_OUTLET):
+            src["sup"] = (cfg[CONF_HP_OUTLET], None)
+        if cfg.get(CONF_BATTERY_SOC):
+            src["bat_soc"] = (cfg[CONF_BATTERY_SOC], None)
+        ex = cfg.get("extras") or {}
+        fan = (ex.get("fan") or {}).get("entity")
+        if fan:
+            src["fan"] = (fan, "percentage")
+        bl = (ex.get("blinds") or {}).get("entity")
+        if bl:
+            src["blind"] = (bl, "current_position")
+        tank = ((ex.get("boiler") or cfg.get("boiler") or {}).get("tank"))
+        if tank:
+            src["tank"] = (tank, None)
+        for room in self.house.get("rooms", []):
+            nm = room.get("name")
+            if not nm:
+                continue
+            if room.get("controlled") and room.get("climate"):
+                src[f"{nm}|T"] = (room["climate"], "current_temperature")
+                src[f"{nm}|sp"] = (room["climate"], "temperature")
+            elif room.get("sensor"):
+                src[f"{nm}|T"] = (room["sensor"], None)
+        return src
+
+    def append_ring(self, now=None):
+        """Huidige sample aan de 48 u 'past'-ring hangen (persisted; mpc.json 'past' + zone-historie)."""
+        now = time.time() if now is None else float(now)
+        t = int(now)
+        ring = self._act.setdefault("past_ring", {})
+        for key, (ent, attr) in self._ring_sources().items():
+            st = self._st(ent)
+            v = None
+            if st is not None and st.state not in ("unknown", "unavailable"):
+                v = _numv(st.attributes.get(attr)) if attr else _num(st)
+            pts = ring.setdefault(key, [])
+            if pts and pts[-1][0] == t:
+                pts[-1][1] = v
+            else:
+                pts.append([t, v])
+            if len(pts) > 200:
+                del pts[:len(pts) - 200]
+        self._dirty = True
+
+    async def _rebuild_ring(self):
+        """Herbouw de 48 u 'past'-ring uit de recorder-geschiedenis (na een restart): per kwartier."""
+        try:
+            from datetime import datetime, timezone
+            from homeassistant.components.recorder.history import get_significant_states
+            src = self._ring_sources()
+            ents = sorted({e for e, _a in src.values()})
+            if not ents:
+                return
+            now = time.time()
+            t0 = now - 48 * 3600
+            start = datetime.fromtimestamp(t0, timezone.utc)
+            res = await self.hass.async_add_executor_job(
+                get_significant_states, self.hass, start, None, None, ents)
+            ring = {}
+            for key, (ent, attr) in src.items():
+                states = sorted(res.get(ent) or [], key=lambda s: s.last_updated)
+                pts, si, cur = [], 0, None
+                t = t0
+                while t <= now:
+                    t_dt = datetime.fromtimestamp(t, timezone.utc)
+                    while si < len(states) and states[si].last_updated <= t_dt:
+                        st = states[si]
+                        si += 1
+                        if st.state not in ("unknown", "unavailable"):
+                            cur = _numv(st.attributes.get(attr)) if attr else _num(st)
+                    pts.append([int(t), cur])
+                    t += 900
+                ring[key] = pts
+            if ring:
+                self._act["past_ring"] = ring
                 self._dirty = True
         except Exception:
             pass

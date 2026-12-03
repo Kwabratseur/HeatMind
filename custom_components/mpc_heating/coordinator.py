@@ -56,6 +56,10 @@ class MPCCoordinator(DataUpdateCoordinator):
                 self.hass.async_add_executor_job(self.engine.run_cycle), timeout=180)
         except Exception as err:
             data["plan"] = {"error": f"run_cycle timeout/fout: {err!r}"}
+        try:
+            self.engine.append_ring()  # 48 u 'past'-ring voor mpc.json (historie in het dashboard)
+        except Exception:
+            pass
         await self.engine.async_save_if_dirty()  # engine ran in a worker thread; save on the loop
         # actuator writes ONLY when the marker switch is on (AppDaemon then sits in shadow)
         data["wrote"] = await async_apply_plan(
@@ -166,7 +170,8 @@ class MPCCoordinator(DataUpdateCoordinator):
                     with open(os.path.join(base, "mpc.json"), "w") as fh:
                         _json.dump(_safe(pub.mpc_json_payload(data, cfg, marker_on,
                                                               params=self.engine._p,
-                                                              track=self.engine._track)), fh)
+                                                              track=self.engine._track,
+                                                              ring=self.engine._act.get("past_ring"))), fh)
                     try:
                         from .house_page import render_house_page
                         html = render_house_page(self.hass, self.entry, data,

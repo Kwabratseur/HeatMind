@@ -36,7 +36,7 @@ def _nulls(n):
     return [None] * n
 
 
-def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
+def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ring=None):
     """Coordinator ``data`` -> mpc.json-shaped dict (the AppDaemon dashboard contract).
 
     Args:
@@ -47,6 +47,9 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
         params: fitted model params (engine._p); when given, the network tab gets real
             conductances/flows via mc.network_edges.
         track: engine trust/learn track (probes, rmse) for the learning block.
+        ring: engine 48 h past ring ({key: [[t, v], ...]}); when present, the 'past' arrays and
+            the per-zone T/sp history get the real 15-min history (n_past = 192) instead of a
+            single sample.
 
     Returns:
         dict with the mpc.json keys (zones, past, future, goals, outlook, trust, kpi, model,
@@ -63,8 +66,33 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
     setpoints = plan.get("setpoints") or {}
     layout = data.get("layout") or []
     n_future = int(plan.get("steps") or 96)
-    n_past = 1  # the HACS side keeps no 48 h ring (yet); one current sample keeps the charts alive
+    ring = ring or {}
+    n_past = 192 if any(ring.get(k) for k in ring) else 1
     t_now = int(now)
+    t_past0 = t_now - (n_past - 1) * STEP_S
+
+    def ring_series(key):
+        """Ring samples mapped onto the 15-min grid [t_past0 .. t_now] (last value <= t wins)."""
+        pts = ring.get(key) or []
+        if not pts:
+            return None
+        out, j, v = [], 0, None
+        for i in range(n_past):
+            t = t_past0 + i * STEP_S
+            while j < len(pts) and pts[j][0] <= t:
+                v = pts[j][1]
+                j += 1
+            out.append(v)
+        return out
+
+    def past1(key, cur):
+        """Full-length past array from the ring, falling back to a single current sample."""
+        s = ring_series(key)
+        if s is not None:
+            return s
+        a = _nulls(n_past)
+        a[-1] = cur
+        return a
 
     series = plan.get("series") or {}
     inp_series = plan.get("inp_series") or {}
@@ -77,8 +105,8 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
         t_plan = series.get("T")[zi] if series.get("T") and zi < len(series["T"]) else _nulls(n_future)
         zones.append({
             "id": nm, "name": nm,
-            "T": [measured.get(nm)], "pred6": _nulls(n_past), "pred1": _nulls(n_past),
-            "sp": [setpoints.get(nm)], "sp_plan_past": _nulls(n_past), "sp_base_past": _nulls(n_past),
+            "T": past1(f"{nm}|T", measured.get(nm)), "pred6": _nulls(n_past), "pred1": _nulls(n_past),
+            "sp": past1(f"{nm}|sp", setpoints.get(nm)), "sp_plan_past": _nulls(n_past), "sp_base_past": _nulls(n_past),
             "T_plan": t_plan, "T_base": _nulls(n_future),
             "sp_plan": sp_plan,
             "sp_base": _arr([setpoints.get(nm)], n_future),
@@ -87,7 +115,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
             "rmse_1h": None, "rmse_6h": None, "d": 0.0, "d_hist": _nulls(n_past),
         })
     uncontrolled = [{"id": r["name"], "name": r["name"], "sensor": r.get("entity"), "level": r.get("floor"),
-                     "T": [r.get("temp")], "pred6": _nulls(n_past), "pred1": _nulls(n_past),
+                     "T": past1(f"{r['name']}|T", r.get("temp")), "pred6": _nulls(n_past), "pred1": _nulls(n_past),
                      "T_plan": _nulls(n_future), "T_base": _nulls(n_future),
                      "rmse_1h": _nulls(n_past), "rmse_6h": _nulls(n_past), "neighbours": [],
                      "d": 0.0, "d_hist": _nulls(n_past)}
@@ -99,17 +127,13 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
                  "tank_sp", "dhw", "blind_plan", "co2", "co2_pred1", "fan_mpc", "blind_mpc", "ev",
                  "ev_soc", "bat_soc")
     past = {k: _nulls(n_past) for k in past_keys}
-    past["price"] = [live.get("price")]
-    past["To"] = [live.get("t_out")]
-    past["P"] = [live.get("hp_power_w")]
-    if extras.get("fan"):
-        past["fan"] = [extras["fan"].get("level")]
-    if extras.get("blinds"):
-        past["blind"] = [extras["blinds"].get("position")]
-    if extras.get("boiler"):
-        past["tank"] = [extras["boiler"].get("tank")]
-    if live.get("battery_soc") is not None:
-        past["bat_soc"] = [live["battery_soc"]]
+    past["price"] = past1("price", live.get("price"))
+    past["To"] = past1("To", live.get("t_out"))
+    past["P"] = past1("P", live.get("hp_power_w"))
+    past["fan"] = past1("fan", (extras.get("fan") or {}).get("level"))
+    past["blind"] = past1("blind", (extras.get("blinds") or {}).get("position"))
+    past["tank"] = past1("tank", (extras.get("boiler") or {}).get("tank"))
+    past["bat_soc"] = past1("bat_soc", live.get("battery_soc"))
 
     future_keys = ("master_plan", "dhw_sp", "Qv", "ev_plan", "sup", "sup_base", "Tw", "P", "cop",
                    "heating", "P_base", "price", "To", "pv", "fan", "fan_base", "blind", "blind_base",
@@ -136,7 +160,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None):
         "mode": "active" if marker_on else "shadow",
         "reason": plan.get("fallback"),
         "snap": outlook.get("cold_snap"),
-        "step_s": STEP_S, "t_past0": t_now - (n_past - 1) * STEP_S, "t_now": t_now,
+        "step_s": STEP_S, "t_past0": t_past0, "t_now": t_now,
         "n_past": n_past, "n_future": n_future,
         "zones": zones, "uncontrolled": uncontrolled,
         "house": {"file": "config-entry", "rooms": len(layout),
