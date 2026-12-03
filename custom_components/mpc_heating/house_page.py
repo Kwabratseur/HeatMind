@@ -50,8 +50,7 @@ def build_snapshot(hass, cfg, data):
         if name in id_of and z.get("sp_now") is not None:
             sp[id_of[name]] = round(float(z["sp_now"]), 2)
     t_out = _num(hass, cfg.get("t_out"))
-    if t_out is not None:
-        T["buiten"] = round(t_out, 1)
+    T["buiten"] = round(t_out, 1) if t_out is not None else 0.0
     live = (data or {}).get("live") or {}
     hf = live.get("hf") or {}
     rad = {id_of[n]: bool(z.get("sp_now") is not None and measured.get(n) is not None
@@ -61,9 +60,10 @@ def build_snapshot(hass, cfg, data):
         "rad": rad, "hf_loss": hf.get("per_zone") or {},
         "tijd": time.strftime("%Y-%m-%d %H:%M"),
         "T": T, "sp": sp, "rh": {}, "co2": {}, "rad": {},
-        "buiten": T.get("buiten"),
-        "prijs": _num(hass, cfg.get("price")) or 0,
-        "wp": {"W": _num(hass, cfg.get("hp_power")), "hz": _num(hass, cfg.get("hp_compressor"))},
+        "buiten": T.get("buiten") if T.get("buiten") is not None else 0.0,
+        "prijs": _num(hass, cfg.get("price")) or 0.0,
+        "wp": {"W": _num(hass, cfg.get("hp_power")) or 0.0, "p": _num(hass, cfg.get("hp_power")) or 0.0,
+               "hz": _num(hass, cfg.get("hp_compressor")) or 0.0},
         "pv": _num(hass, cfg.get("pv")) or 0,
         "ev": _num(hass, cfg.get("ev_plan")) or 0,
         "vent": _num(hass, cfg.get("ventilation")) or 0,
