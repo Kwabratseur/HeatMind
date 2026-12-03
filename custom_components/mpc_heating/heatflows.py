@@ -34,7 +34,7 @@ def compute_hf(hass, cfg, data) -> dict:
 
     walls = 0.0
     per_zone = {}
-    for z in house.get("zones", []):
+    for z in house.get("rooms", []):   # alle kamers incl. ongestuurd (huis-plaatje leest hf_loss_<zone> per kamer)
         t = temps.get(z["id"])
         env = float(z.get("envelope") or 0.0)
         if t is not None and dT is not None:
