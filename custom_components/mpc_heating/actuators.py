@@ -36,6 +36,47 @@ async def _set_temperature(hass, entity, value):
                                     {"entity_id": entity, "temperature": value}, blocking=True)
 
 
+async def wake_heat_pump(hass: HomeAssistant, cfg: dict, act: dict, force: bool = False) -> bool:
+    """Nudge de heat-pump-local setpoint-entity (+1 K, 90 s later restore) als de supply-setpoint
+    unavailable is — na een herstart blijft die anders stil tot iemand handmatig iets wijzigt.
+    Rate-limit: max 1x per 600 s, max 3 mislukte pogingen (zoals de AppDaemon wake_heat_pump)."""
+    from homeassistant.helpers.event import async_call_later
+    sp_ent = cfg.get("supply_setpoint")
+    if not sp_ent:
+        return False
+    st = hass.states.get(sp_ent)
+    if st is not None and st.state != "unavailable":
+        return True
+    wake = cfg.get("wake_entity")
+    if not wake or not (force or cfg.get("wake_in_shadow", True)):
+        return False
+    now = time.time()
+    if now - float(act.get("last_wake") or 0) < 600 or int(act.get("wake_failures") or 0) >= 3:
+        return False
+    cur = _num(hass.states.get(wake))
+    if cur is None:
+        return False
+    good = act.get("last_supply_ok") or cur
+    nudge = cur + 1 if cur < 60 else cur - 1
+    act["last_wake"] = now
+    await hass.services.async_call("number", "set_value", {"entity_id": wake, "value": nudge}, blocking=True)
+    _LOGGER.info("mpc_heating: warmtepomp wakker gemaakt (%s %s -> %s °C), setpoint %s °C wordt over 90 s hersteld",
+                 wake, cur, nudge, good)
+
+    async def _restore(_now):
+        target = sp_ent if (hass.states.get(sp_ent) is not None
+                             and hass.states.get(sp_ent).state != "unavailable") else wake
+        await hass.services.async_call("number", "set_value", {"entity_id": target, "value": good}, blocking=True)
+        if target == sp_ent:
+            act["last_supply_ok"] = good
+        if hass.states.get(wake) is not None and hass.states.get(wake).state in ("unavailable", "unknown"):
+            act["wake_failures"] = int(act.get("wake_failures") or 0) + 1
+        act["_wake_dirty"] = True
+
+    async_call_later(hass, 90, _restore)
+    return True
+
+
 async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg, act=None) -> dict:
     """Write the first plan step (zones, supply, master gate, boiler) — only when marker on.
 
@@ -171,4 +212,9 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     except Exception as err:
         _LOGGER.warning("mpc_heating: actuator write failed: %r", err)
         out["error"] = repr(err)
+        try:
+            if act is not None:
+                await wake_heat_pump(hass, cfg, act, force=True)
+        except Exception:
+            pass
     return out

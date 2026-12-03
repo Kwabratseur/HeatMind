@@ -218,7 +218,9 @@
           "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
           "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
           "presence_away_hours": "Duur weg (uren)",
-          "presence_predict": "Presence-predictie volgen"
+          "presence_predict": "Presence-predictie volgen",
+          "wake_entity": "Wake-entity (warmtepomp)",
+          "wake_in_shadow": "Ook wakker in shadow-modus"
         }
       }
     }

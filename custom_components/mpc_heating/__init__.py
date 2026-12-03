@@ -151,6 +151,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         "price": "price", "price_fallback": "price_fallback", "solcast_now": "solcast_now",
         "battery_soc": "battery_soc", "battery_capacity_kwh": "battery_capacity_kwh",
         "presence": "presence", "ventilation": "ventilation",
+        "wake_entity": "wake_entity", "wake_in_shadow": "wake_in_shadow",
     }
 
     async def _import_appdaemon_config(call: ServiceCall) -> dict:
