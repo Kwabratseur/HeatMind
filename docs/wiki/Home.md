@@ -12,9 +12,14 @@ quarter-hour price/weather horizon, and only acts when it trusts itself. Everyth
 inspectable in dashboards served straight from `/local/house/` — or in native Lovelace cards
 via the HACS integration.
 
-## Two ways to run it
+## Two ways to run it (HACS integration is the primary line since v1.5, 2026-12-03)
 
-| | HACS integration (`custom_components/mpc_heating`) | AppDaemon apps (repo root `*.py`) |
+The UI (Lovelace cards + full `mpc`/house pages) lives in the companion repo
+[Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard) — install
+both via HACS. The pages are embedded in the dashboard's single JS since v1.4 (no `www/` copy
+needed), and the house picture is generated in JS from this integration's config flow.
+
+| | HACS integration (`custom_components/mpc_heating`) — **recommended** | AppDaemon apps (repo root `*.py`) — legacy |
 |---|---|---|
 | Install | HACS → custom repository → Install, then *Add integration* (config-flow wizard) | `bash update_mpc.sh` copies the apps into the AppDaemon apps dir |
 | Config | config entry + options flow (rooms, house, sensors) | `apps.yaml` block (`apps_mpc_template.yaml`) |

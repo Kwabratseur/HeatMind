@@ -1,5 +1,21 @@
 # Roadmap — Home Heating MPC
 
+## Update 2026-12-03 — native HACS-integratie is de primaire lijn (v1.5.x op `release`)
+
+✅ **Fase 0 (must-haves)** — gedaan (licentie, demo-huis, CI, versietags).
+✅ **Fase 1 (HACS)** — gedaan als **Integration** (niet appdaemon): `custom_components/mpc_heating` met volledige config flow.
+✅ **Fase 2 (generalisatie)** — goeddeels gedaan: config flow wizard + options flow (rooms/house/sensors/advanced/extras), health levels 0–4, `mpc_heating.import_appdaemon_config` importeert een bestaande `apps.yaml` in één service-call (health level 4 zonder handwerk), alle input-entities gekoppeld aan het device (Apparaten & services).
+✅ **Fase 3 (echte integratie)** — gedaan: `release` = native integratie v1.5.3 (actieve sturing, coordinator, services incl. `presence_control`, presence met auto person.* + weg-timer + predictie, health, outlook, learn). UI zit in het companion-repo [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard) (HACS frontend, sinds v1.4 als single-JS bundle met srcdoc; huisplaatje gegenereerd in JS uit de config flow).
+
+**Nog open / mist:**
+- AppDaemon helemaal obsoleet: `heat_flows`-sensoren (`hf_gain_*`, `ventilation_rate`) vervangen door core/solcast-sensoren als HACS-inputs.
+- HACS 1.3.1 → 2.x upgraden (dan serveert `/hacsfiles/<repo>/` de hele repo incl. `www/`).
+- Runtime huis-render: integratie publiceert gegenereerde SVG via `to_house_yaml()` + `house_render/build_overview.py` bij options-wijziging (nu: JS-generator in de page + offline generator).
+- Officiële HA marketplace (quality scale) — HACS is nu de route.
+- Wiki-pagina's actueel houden bij elke release; meertalig UI (nu NL, docs EN).
+
+---
+
 Van privé-project naar deelbaar project. Geschreven in het Nederlands; de wiki-pagina's zijn Engels.
 
 Huidige staat (na PR #1 en de realtime-UI PR):

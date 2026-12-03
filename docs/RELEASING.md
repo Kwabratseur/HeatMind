@@ -22,3 +22,19 @@ dat doet: manifest `version` bump → commit → `git tag v1.0.2` → push branc
 **Niet doen:** tags force-pushen (branch protection blokkeert dat hier); bij een foute tag: verwijder release+tag in de GitHub-UI en maak een nieuwe patch-versie.
 
 Zie ook `AI_USAGE.md` (AI-disclosure) en `PUBLIC_FLIP.md` (privacy) — bij een public release).
+
+---
+
+## Twee repos, één release-ritme (2026-12-03)
+
+HeatMind (deze repo, branch `release`) en **heatmind-dashboard** (UI, branch `main`) horen bij
+elkaar en releasen in stap:
+
+- **HeatMind:** vibe-branch → PR → merge `--no-ff` naar `release` → annotated tag `vX.Y.Z`
+  (`release.yml` bouwt `mpc_verwarming.zip`). In HA: `update.install` met expliciete
+  `version` werkt vóór HACS pollt; **na een custom-integration update is een HA-restart
+  verplicht** (config-entry reload laadt geen Python-modules opnieuw).
+- **heatmind-dashboard:** `bash tools/release.sh X.Y.Z` (commit → push main → tag `vX.Y.Z`).
+  Frontend-only: géén HA-restart, wel cache legen/herladen (of `?v=`-bump in de resource-URL).
+- Na elke release: verifiëren in HA (sensoren `source: mpc_heating (HACS)`, health level,
+  bron-badge `vX.Y.Z` in de page-kaart) en loggen in de kennisbasis.

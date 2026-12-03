@@ -14,8 +14,12 @@ Both can even run side by side during a transition — the marker switch
 
 1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category **Integration** → Add (or the README badge).
 2. Install **HeatMind (MoPreCont)**, restart Home Assistant.
-3. Settings → Devices & services → **Add integration** → "Home Heating MPC" → wizard: name → rooms → house → sensors.
-4. Optional native view: `view_mpc_hacs.yaml` (raw editor) + the `heatmind-card` resource.
+3. Settings → Devices & services → **Add integration** → "Home Heating MPC" → wizard: name → rooms → house → sensors → advanced → extras.
+4. Migrating from an existing AppDaemon setup: copy the live `apps.yaml` to `/config/apps_mpc.yaml` and call
+   service `mpc_heating.import_appdaemon_config` (path: `apps_mpc.yaml`) — options are filled automatically and a cycle runs at once.
+5. Install the companion UI repo [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)
+   (HACS, category Frontend) and add a `custom:heatmind-page` card (`page: mpc` or `page: house`) to a dashboard —
+   the full pages are embedded in its single JS file (srcdoc), so no `www/` copy is needed.
 
 Details: [HACS integration](HACS-integration.md).
 
