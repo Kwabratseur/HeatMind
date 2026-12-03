@@ -62,7 +62,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
         plan = data.get("plan") or {}
         measured = plan.get("measured") or {}
         sensor_of = {u["id"]: u.get("sensor") for u in house.get("uncontrolled", [])}
-        layout = [{"name": r["name"], "floor": r["floor"], "controlled": r["controlled"],
+        layout = [{"id": r["id"], "name": r["name"], "floor": r["floor"], "controlled": r["controlled"],
                    "temp": measured.get(r["name"]),
                    "entity": r.get("climate") or sensor_of.get(r["id"])}
                   for r in house.get("rooms", [])]
