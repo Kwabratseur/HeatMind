@@ -1,8 +1,10 @@
-# Generated house overview (house_render)
+# Generated house overview — historical design doc
 
-> **Moved:** the house generator (`house_render/`), the generated page and its test now live in
-> [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard) so they
-> install and update via HACS. This page is kept as design documentation.
+> **Moved & retired:** the house generator, the generated page and its test live in
+> [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard), where the
+> house map is rendered dynamically in JS from the integration's `layout` attribute (no
+> `huis.yaml`, no `house_render/` run on update). The AppDaemon-era `house_render/` code in this
+> repo is retired. This page is kept as historical design documentation only.
 
 Step 3 of the generalisation: generate the house drawing instead of drawing it. The
 `house_render/` folder turns `huis.yaml` (step 1) plus a new `installation.yaml` into a tidy SVG

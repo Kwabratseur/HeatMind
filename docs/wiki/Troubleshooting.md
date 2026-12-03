@@ -1,101 +1,79 @@
-# Troubleshooting
+# Troubleshooting (HACS integration)
 
-Start on the **Health tab**: it shows the capability level, what the next level needs, the model in
-use and the last fit attempt with its reason, learned behaviour, and a diagnosis report where
-every check says what was found and what to do about it.
+Start with the **Health checks** on `sensor.mpc_heating_status` (attributes `health` / `level`):
+capability level, what the next level needs (`next`), the model in use and last fit attempt, and a
+diagnosis list where every check says what was found and what to do. Also check Settings → System →
+Logs filtered on `mpc_heating` (errors/warnings; empty = healthy) and the HA **Repairs** issues.
 
-## The engine will not start / plan
+## Right after a (re)start
 
-- **Level 0 missing**: check that every zone's `climate` entity exists and that `t_out` is a real
-  sensor with a numeric state. The Health report lists what was found.
-- **No model yet**: the first fit (bootstrap) loads ~10 days of history and can take minutes; the
-  cycle waits for it. Look at Health for "fit running" and at the AppDaemon log for errors.
-- **`apps.yaml` not picked up**: the block must be top-level under `mpc_engine:` with
-  `module: mpc_engine` and `class: MPCEngine`; restart AppDaemon after changes.
-- **Keys behaving unexpectedly**: everything you leave out falls back to the example house in
-  `mpc_engine.py`. Set keys from `apps_mpc_template.yaml` explicitly, even as `null`.
+- Health level can read low (0–2) for the first cycle(s): entities are still coming up — Tuya
+  heat-pump sensors in particular can be `unknown` for a few minutes. This recovers by itself;
+  don't restart again in a loop.
+- The 24 h `flow_hist` ring and the recorder history are rebuilt after a restart ("historie
+  aangevuld uit de recorder" in the events); until then those views degrade gracefully.
+
+## The integration will not start / plan
+
+- **Import errors after an update** (`Unexpected exception importing platform ...` in the log):
+  broken integration code — reinstall via HACS and restart. `tests/test_hacs_imports.py` covers
+  imports offline.
+- **Config entry not loaded**: Settings → Devices & services → the `mpc_heating` entry must be
+  enabled; changes in the options flow trigger a reload + immediate cycle.
+- **Missing entities**: Health `entities: fail` names the role and entity — fix the name in the
+  options flow (advanced step). Levels 0–4 adapt to what exists.
+- **No model yet**: the first fit loads ~10 days of recorder history and runs in the background
+  (can take minutes). Health shows `fit` / `fit_quality` once it lands.
 
 ## Prediction error stays large
 
-- Check on Health which zones drive the error. A zone at its parameter bounds needs excitation:
-  run the **learning mode** (2–3 days).
-- Check the **solar ratio** on Health: a wrong `sol_ratio_h` (windows vs panels) shows up as a
-  sun-dependent error.
-- **Uncontrolled rooms** on the house page tell their own story: measured, predicted 6 h ago and
-  expectation. A structural gap there usually means a wrong neighbour or floor assignment in
-  `huis.yaml`.
-- The **master release**: if the heat pump does not do what the plan says, check the release curve
-  on Health (x50/x90) and whether MPC keeps the master at own temperature + x90 + 0.2 K.
-- `refit` only accepts a model that predicts the last 2 days at least 5 % better (open loop) or
-  10 % better closed-loop. That is intentional: with 2 days of validation data, a few percent is
-  noise. Use *Previous model* to compare directly.
+- Health shows which zones drive the 1 h / 6 h error (`tracking`, `fit_quality`; worst zone is
+  named). A structural disturbance (> 300 W mean over 24 h) shows as `disturbance: warn` — an open
+  window, a stove, an unmodelled neighbour room.
+- Enable `learn_auto` (auto-learn probes, trust ≥ 0.8) or run `mpc_heating.fit_now` after a big
+  change (new room, new radiator).
+- A fit is accepted only if it validates clearly better; use *Previous model* to compare directly.
 
 ## Comfort problems
 
-- **A zone is back on its normal setpoint**: it was "held" (too cold while MPC gave it less heat)
-  or its authority reached 0 because its 1 h error grew. Health shows why; the hold lifts after
-  `zone_hold_hours` (2 h).
-- **Full fallback** (MPC writes nothing): no fitted model, validation error above
-  `quality_rmse_stop` (1.5 K), mean 1 h error above 1.5 K for 3 cycles, or more than half the
-  zones held. Fix the model (learning mode, `huis.yaml` review), then let it grow back — trust is
-  graded, not switched.
-- **Too warm in the sun**: the master veto blocks release when the coming hour has >1500 W sun on
-  the windows while the house is not cold. The reason is on the master card and in the log.
-- **Cold shower**: the boiler setpoint advice loads the tank in the cheapest hours. If you have
-  `input_boolean.mpc_boiler_actief` on and run out, check the boiler card (how often it loaded) and
-  the price ranking; `dhw_stats` learns the start deficit.
+- A zone back on its normal setpoint: it was **held** (too cold while MPC gave less heat) or its
+  authority dropped to 0 after its 1 h error grew; the hold lifts after 2 h. Health says why.
+- **Full fallback** (nothing written): no fitted model, validation > 1.5 K, mean 1 h error > 1.5 K
+  for 3 cycles, or more than half the zones held. Fix the model, then let trust grow back.
+- Manual changes by people are respected as overrides (max 12 h, until the next pattern change);
+  `mpc_heating.presence_control` clears one. MPC's own writes never count as overrides.
 
-## Cycling
+## Updates and versions
 
-Above 24 starts per day or more than 7 short runs per week, Health warns. Fixes: a profile with a
-higher **quiet** weight (`w_cycle`), check whether short runs are DHW (they count too), and check
-the emitter capacity (a small `UA` means the heat pump cycles to hold a setpoint).
+- **No HACS update offered**: HACS compares the installed version with the latest release **tag**;
+  releases are made with `bash tools/release.sh <version>` (manifest bump alone does nothing) —
+  see [Releasing](https://github.com/Kwabratseur/HeatMind/blob/release/docs/RELEASING.md).
+- Install with an explicit version if HACS' poll is stale: `update.install` with
+  `data: {"version": "vX.Y.Z"}` on `update.heatmind_moprecont_home_heating_mpc`.
+- **After every integration update: restart HA** (`homeassistant.restart`). A config-entry reload
+  does not reload Python code — without a restart the old code keeps running (tell-tale: missing
+  `source: "mpc_heating (HACS)"` attribute). During the restart the HA connection briefly 502s.
+- Verify after restart: `source` attribute present, health level back to normal after one cycle,
+  clean `mpc_heating` log, dashboard health card shows the HACS badge and the new version.
+- Dashboard (frontend-only) needs no restart — a hard browser refresh / cache clear; check the
+  source badge (`window.__heatmindDashV`) shows the new version.
 
-## State and recovery
+## Known non-issues (by design / false positives)
 
-- `state.json` (default `/homeassistant/mpc/state.json`) holds the model + logbook. Deleting it
-  means learning again; keep backups with it.
-- Raising `MODEL_VERSION` forces a fresh fit while keeping history.
-- *Previous model* restores the model before the last accepted fit.
-- After a `huis.yaml` change the engine carries learned values over (per room and floor) and
-  refits in the background; the event shows under Events.
-
-## Commands (also from automations)
-
-Fire the HA event `mpc_command` with `cmd`: `refit`, `restore`, `learn_on`/`learn_off`,
-`clear_override` (`zone`), `discover`. The dashboard sends these from the Health tab; a script or
-automation can too.
-
-## Dashboards
-
-- The house page shows a snapshot outside HA: that is by design — open it through the HA view
-  (`view_huisoverzicht.yaml`) for the live version.
-- After updating `www/house/*.html`, bump the iframe `?v=N` in the views, or the browser may serve
-  the old file from cache.
-- Values not updating: the controls page reads `mpc.json`; if it stalls, check that AppDaemon can
-  write to `/homeassistant/www/house/` and reload the page.
-
-## HACS integration
-
-- **Import errors after an update** (`Unexpected exception importing platform ...` in
-  Settings → System → Logs): broken `config_flow`/`__init__`. `tests/test_hacs_imports.py`
-  and `test_hacs_ha_compat.py` cover this offline; fix the import and reinstall via HACS.
-- **Marker switch missing**: the integration creates `switch.mpc_heating_active` on setup; if
-  it is gone after a restart, check that the config entry is still enabled (Settings → Devices
-  & services). It restores its previous state; default is **off**.
-- **Both systems write at once**: that cannot happen by design — while the marker is on, the
-  AppDaemon engine forces shadow (`hacs_marker`). If you disabled the check with
-  `hacs_marker: ""`, you own the coordination.
-- **Services do nothing**: `mpc_heating.refresh` / `mpc_heating.fit_now` need the integration
-  loaded; check the domain is `mpc_heating` and the entry is enabled.
-- **No HACS update offered**: HACS compares the installed manifest version with the latest
-  release **tag**. Releases are made with `bash tools/release.sh <version>` — a manifest bump
-  alone does nothing (see [Releasing](https://github.com/Kwabratseur/HeatMind/blob/release/docs/RELEASING.md)).
+- Health `goals` reporting `number.mpc_heating_voorkeur_` as missing: the check tests the bare
+  prefix; the real per-zone entities (`number.mpc_heating_voorkeur_<zone>`) exist. Cosmetic.
+- Health `outlook` advice "add Solcast day sensors": the advice string is static; if
+  `pv.no_solcast_h` is 0, Solcast is fine — the gap is the `weather.*` forecast horizon
+  (`T_o.no_forecast_h`), which depends on your weather integration. The band beyond the forecast
+  is wider by design.
+- Health `plant`: "heat-pump fit not applicable in the HACS integration" — by design; heat is
+  estimated as electric power × COP (η × Carnot).
+- `cal.factor` empty until ≥ 3 measured days per lead; `battery: null` / empty island hours until
+  `battery_capacity_kwh` is set; `ev_windows` empty while HAEO has no charge plan.
 
 ## Tests (offline sanity check)
 
 ```
-for t in tests/test_*.py; do python3 "$t" || break; done   # full suite (20 files); also in CI
-python3 tests/test_house_render.py     # stdlib only
-python3 tests/test_network.py          # numpy + PyYAML
+for t in tests/test_*.py; do python3 "$t" || break; done   # full suite; also in CI (tests.yml)
+python3 tests/test_hacs_imports.py     # integration import smoke test
 ```

@@ -38,3 +38,13 @@ elkaar en releasen in stap:
   Frontend-only: géén HA-restart, wel cache legen/herladen (of `?v=`-bump in de resource-URL).
 - Na elke release: verifiëren in HA (sensoren `source: mpc_heating (HACS)`, health level,
   bron-badge `vX.Y.Z` in de page-kaart) en loggen in de kennisbasis.
+
+## Huidige stand (2026-12-03)
+
+- HeatMind **v1.10.0** (branch `release`), dashboard **v1.6.1** (branch `main`) — beide live.
+- PR-flow: vibe-branch → draft PR (`--base release` / `--base main`) → in deze Vibe-omgeving is
+  `gh pr merge` niet toegestaan → lokaal `git merge --no-ff` naar de base + push.
+- Dashboard-release: vergeet de handmatige bump van `window.__heatmindDashV` in
+  `heatmind-dashboard.js` niet (bron-badge + iframe-cache-buster; v1.6.0 vergat dit, v1.6.1 fixt het).
+- HA: `update.install` met expliciete `version` werkt vóór HACS' poll; daarna **altijd
+  `homeassistant.restart`**.

@@ -1,167 +1,108 @@
-# Installation
+# Installation (HACS integration only)
 
-Two ways to run HeatMind, both from this one repository:
+HeatMind runs as a native Home Assistant integration installed via HACS. There is no AppDaemon
+path anymore — the legacy apps at the repo root are retired (2026-12-03).
 
-- **Option A — HACS integration** (recommended for new installs): native config-flow wizard,
-  options flow, services, marker switch, Lovelace card. See [HACS integration](HACS-integration.md).
-- **Option B — AppDaemon apps**: the classic package at the repo root; `git clone` (or download)
-  and `bash update_mpc.sh` does the copying for you. Continue below.
+## Prerequisites
 
-Both can even run side by side during a transition — the marker switch
-`switch.mpc_heating_active` decides who is in charge ([HACS integration](HACS-integration.md#coexistence-with-the-appdaemon-line-the-marker-switch)).
-
-## Option A: HACS integration (short)
-
-1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category **Integration** → Add (or the README badge).
-2. Install **HeatMind (MoPreCont)**, restart Home Assistant.
-3. Settings → Devices & services → **Add integration** → "Home Heating MPC" → wizard: name → rooms → house → sensors → advanced → extras.
-4. Migrating from an existing AppDaemon setup: copy the live `apps.yaml` to `/config/apps_mpc.yaml` and call
-   service `mpc_heating.import_appdaemon_config` (path: `apps_mpc.yaml`) — options are filled automatically and a cycle runs at once.
-5. Install the companion UI repo [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)
-   (HACS, category Frontend) and add a `custom:heatmind-page` card (`page: mpc` or `page: house`) to a dashboard —
-   the full pages are embedded in its single JS file (srcdoc), so no `www/` copy is needed.
-
-Details: [HACS integration](HACS-integration.md).
-
-## Option B: AppDaemon apps
-
-### Prerequisites
-
-- Home Assistant with the **AppDaemon add-on** (or a stand-alone AppDaemon pointed at HA).
+- Home Assistant with **HACS** (2.x recommended; 1.3.1 only serves the JS of the dashboard repo,
+  not its `www/` pages).
 - One `climate` entity per room you want to control, and an outdoor temperature sensor. Everything
-  else is optional: the engine detects what your installation has and adapts (levels 0–4, see below).
-- The **EnergyZero** integration (or any source that can publish day-ahead prices with a forecast
-  attribute; without it the engine falls back to a static price pattern and tells you on Health).
-- Optional but recommended: a Solcast (PV forecast) integration, per-room temperature sensors, a
-  CO2 sensor, ventilation and blind entities, heat-pump internals (power, outlet, compressor,
-  supply setpoint).
+  else is optional — the engine picks a capability level from what exists (levels 0–4, below).
+- Recommended: a price sensor with a forecast attribute (e.g. EnergyZero day-ahead), a Solcast
+  PV-forecast integration, per-room temperature sensors, ventilation, CO2, blinds, heat-pump
+  internals (power, thermal capacity, outlet temperature, compressor frequency, writable supply
+  setpoint), tapwater signal, home battery SoC + capacity, EV charger power + HAEO plan.
 
-## 1. Install the apps
+## 1. Add and install the repository
 
-Copy the Python files to the AppDaemon apps directory (default `/homeassistant/appdaemon/apps/`):
+1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category
+   **Integration** → Add (or use the "Add to HACS" badge in the README — the repo is public,
+   no token needed).
+2. Install **HeatMind (MoPreCont)** in HACS, then **restart Home Assistant** (a custom-integration
+   update is only loaded on restart; a config-entry reload does not reload the Python code).
 
-```
-mpc_engine.py  mpc_core.py  mpc_learn.py  mpc_trust.py  mpc_actuators.py
-mpc_outlook.py  mpc_price.py  mpc_health.py  heat_flows.py  house_discovery.py
-```
+Manual install without HACS: copy `custom_components/mpc_heating/` to
+`config/custom_components/mpc_heating/` and restart HA.
 
-Or, if you cloned the repo: `bash update_mpc.sh` copies the apps **with backups**, installs the
-dashboards, regenerates the house overview and checks `apps.yaml` and `configuration.yaml` for
-missing keys. `--dry-run` shows what it would do.
+## 2. Run the config-flow wizard
 
-## 2. Configure the engine in apps.yaml
+Settings → Devices & services → **Add integration** → "Home Heating MPC" (domain `mpc_heating`):
 
-Copy `apps_mpc_template.yaml` into your AppDaemon `apps.yaml` and fill in your zones:
+1. **name** — instance name;
+2. **rooms** — per room: name, `climate` entity, temperature sensor (optional), floor;
+3. **house** — floor envelope, calibration, attic sensor, uncontrolled rooms;
+4. **sensors** — outdoor temperature (+ fallback), weather forecast, heat-pump sensors, supply
+   setpoint/baseline, tapwater, price;
+5. **advanced** — every health role (ventilation, solar, internal gains, Solcast days, master,
+   battery, EV, …);
+6. **extras** — one JSON dict for actuator blocks: `fan`, `blinds`, `cooling`, `boiler`, `ev`
+   (see [Configuration reference](Configuration-reference.md#extras-json)).
 
-```yaml
-mpc_engine:
-  module: mpc_engine
-  class: MPCEngine
-  zones:
-    - id: living            # short, unique, stable (state is keyed on it)
-      name: Living room
-      climate: climate.living
-      floor: 0              # 0 = ground floor, 1 = first floor, ...
-      envelope: 30          # U·A to outside in W/K (energy label or rough estimate)
-      emitter: 120           # radiator capacity in W/K (≈ power at ΔT50 / 50)
-      solar: 0.6            # share of solar gain through its windows
-      internal: 0.3         # share of internal gains
-      neighbours: [kitchen] # rooms sharing interior walls
-  master: climate.heatpump   # optional: master thermostat guarding the heat pump
-  t_out: sensor.outdoor_temperature
-  hp_power: sensor.heatpump_power      # level 1
-  price: sensor.mpc_energy_prices      # level 4 (day-ahead prices)
-  # ... every key is listed with its default in Configuration reference
-```
+The options flow (⋮ → Configure on the entry) edits all of this later without re-running the
+wizard; a HACS code update never requires the wizard again unless the config schema version changes
+(`async_migrate_entry` handles that).
 
-Only `id`, `name` and `climate` are required per zone. Anything you do not have stays `null`;
-the engine picks a capability level from what exists and shows on the Health tab what the next
-level needs. **Master thermostat:** any standard HA `climate` entity works. If a master thermostat
-guards the heat pump, configure it as `master`; the engine learns the offset at which it releases
-the heat pump (there is no brand lock-in).
+**Migrating from an old AppDaemon setup:** copy the live `apps.yaml` to `/config/apps_mpc.yaml` and
+call service `mpc_heating.import_appdaemon_config` — the options are mapped automatically and a
+cycle runs at once.
 
-## 3. Merge the helpers into configuration.yaml
+## 3. Install the dashboard (companion repo)
 
-Merge `configuration_mpc.yaml` into your `configuration.yaml` (or add its packages): the
-`input_boolean.mpc_active` switch, preference helpers, the `input_select` goal helpers, the
-weather template, and the recorder settings. Restart Home Assistant.
+HACS → ⋮ → Custom repositories → `https://github.com/Kwabratseur/heatmind-dashboard`, category
+**Frontend** → Add → install → add a `custom:heatmind-page` card (`page: mpc` or `page: house`) to
+a dashboard. The full pages (`mpc.html`, `house_overview.html`) are embedded in the single JS bundle
+(since v1.4), so no `www/` copy or iframe `?v=` bump is needed anymore; after a dashboard update a
+browser cache clear / hard refresh is enough (check the source badge shows the new version —
+maintainers: bump `window.__heatmindDashV` in `heatmind-dashboard.js` at every release).
 
-## 4. Add your own automations (optional)
+## 4. First run: shadow mode
 
-`automations_mpc.yaml` contains examples of automations that step aside while MPC is steering
-(e.g. your old night-setback automation). Paste them in via the automation editor.
+Leave `switch.mpc_heating_active` **off**. The integration now:
 
-## 5. Install the dashboards
+1. loads ~10 days of recorder history and runs the first fit (background, can take minutes);
+2. plans every 15 minutes exactly as if it were steering, and writes `mpc.json` / `live.json`;
+3. shows model quality and missing entities on the Health checks of `sensor.mpc_heating_status`.
 
-- Copy `www/house/*` to `/homeassistant/www/house/`.
-- Add `view_mpc.yaml` (controls page) and `view_huisoverzicht.yaml` (generated house overview) as
-  dashboard views via the raw editor. Bump the iframe `?v=N` when you update the HTML.
-- `view_huis.yaml` is the per-room controls view.
+Watch the 1 h / 6 h prediction error per zone for a few days (Health → `tracking` / `fit_quality`),
+then switch `switch.mpc_heating_active` **on**. Trust grows with prediction quality — MPC never
+jumps straight to full control.
 
-## 6. Describe your house (recommended)
-
-Run the discovery scan once (button "Scan house" on the Health tab, or `house_discovery.py` on
-AppDaemon start when `huis.yaml` is missing). It walks your HA floors/areas/entities and writes a
-reviewable `huis.yaml`; you correct neighbours, floor assignments and sensor choices. See
-[House description](House-description.md).
-
-## 7. First run: shadow mode
-
-Leave `input_boolean.mpc_active` **off**. The engine now:
-
-1. loads ~10 days of recorder history and runs the first fit (a few minutes, in the background);
-2. plans every quarter hour exactly as if it were steering, and logs everything;
-3. on the Health tab, shows the model quality and what it still needs.
-
-Watch the prediction error per zone (1 h and 6 h) for a few days. Only then switch on
-`input_boolean.mpc_active`. MPC never jumps: trust grows with prediction quality
-(see [How it works](How-it-works.md)).
+Note: right after a HA restart the health level can read low for a cycle or two (entities are still
+coming up, e.g. Tuya sensors can be `unknown` for a few minutes); it recovers on its own.
 
 ## Updating
 
-- **One-click from HA**: the `input_button.mpc_update` button (app `mpc_updater.py`) runs
-  `pull_mpc.sh`, which pulls the latest release from GitHub and installs it with
-  `update_mpc.sh`. All output lands in the AppDaemon log; a failed update explains itself there.
-  (`pull_mpc.sh` reads a read-only token from `$GITHUB_TOKEN`, `$MPC_TOKEN_FILE`,
-  `~/.mpc_github_token` or `/homeassistant/.mpc_github_token`; without git it falls back to the
-  zipball, so it also works in the HA-core container.)
-- **Manually**: `bash pull_mpc.sh [--ref vX.Y.Z] [--dry-run] [--yes]` or just
-  `bash update_mpc.sh` again on an already-cloned repo. It backs up the replaced files
-  (`backup_<date>/`), copies apps + dashboards and regenerates the house overview.
-- **HACS line**: update via HACS (release tags); maintainers release with
-  `bash tools/release.sh <version>` (see [Releasing](https://github.com/Kwabratseur/HeatMind/blob/release/docs/RELEASING.md)).
-
-Your own values live in `apps.yaml` (which is never overwritten) and in
-`/homeassistant/mpc/state.json` (model + logbook: do not delete it, that would mean learning
-again). Raising `MODEL_VERSION` in the config forces a fresh fit. Before updating to a version
-whose defaults changed, snapshot them with `python3 tools/export_config.py` (see the tip below).
+- HACS refreshes repository info periodically; the `update.heatmind_moprecont_home_heating_mpc`
+  entity shows the latest release tag. Installing with an explicit version also works before the
+  poll: `update.install` with `data: {"version": "vX.Y.Z"}`.
+- After every integration update: **`homeassistant.restart`** (mandatory — see above). The
+  dashboard is frontend-only and needs no restart.
+- Verify after restart: `source: "mpc_heating (HACS)"` on `sensor.mpc_heating_status` /
+  `sensor.mpc_heating_plan`, health level, no `mpc_heating` errors/warnings in Settings → System →
+  Logs, and the dashboard's health card shows the HACS badge.
+- Maintainers release with `bash tools/release.sh <version>` — see
+  [Releasing](https://github.com/Kwabratseur/HeatMind/blob/release/docs/RELEASING.md).
 
 ## Capability levels
 
-The engine determines from your entities what it can do, so a house with one thermostat still
-gets a (simpler) model:
+The engine determines from your configured entities what it can do:
 
 | Level | Needs | Unlocks |
 |---|---|---|
-| 0 | thermostat(s) + outdoor temperature | single/multi-zone RC model, pre-heat, cool-down time |
-| 1 | + electric power of the heat pump/boiler | cost-aware pre-heating, COP from defaults |
-| 2 | + per-room temperatures with valve/heating state | coupled multi-zone network, per-room errors |
-| 3 | + heat-pump internals and a writable supply setpoint | heating-curve + COP fit, DHW detection, supply control |
-| 4 | + ventilation, solar and internal gains, price forecast | the full model incl. island operation |
+| 0 | thermostat(s) + outdoor temperature | multi-zone RC model, pre-heat, cool-down time during outages |
+| 1 | + electric power of the heat pump | cost-aware pre-heating on price |
+| 2 | + per-room temperatures with valve/heating state | coupled multi-zone network, per-room prediction errors |
+| 3 | + heat-pump internals and a writable supply setpoint | supply-temperature control, DHW detection, COP from power |
+| 4 | + ventilation, solar, internal gains, price forecast | full model incl. island operation, 7-day outlook |
 
-The Health tab shows your level, what is missing for the next one, and a diagnosis report.
-
-**Tip — snapshot your config before an update:** `python3 tools/export_config.py` prints the
-built-in `DEFAULTS` as an apps.yaml block. Run it against the *old* code (`--engine /path/to/old_mpc_engine.py`)
-before updating to a version whose defaults changed, paste the output into your `apps.yaml`, and your
-installation keeps its own zones/entities instead of inheriting the built-in (demo) defaults.
+The Health checks show your level, what is missing for the next one (`next`), and a diagnosis
+report. In the HACS integration the heat-pump model is intentionally not fitted separately
+(health check `plant`): heat is estimated as electric power × COP (η × Carnot).
 
 ## Tests
 
 ```
-for t in tests/test_*.py; do python3 "$t" || break; done   # full suite (20 files); runs in CI (GitHub Actions)
-python3 tests/test_house_render.py     # stdlib only
-python3 tests/test_house_discovery.py  # stdlib
-python3 tests/test_network.py          # needs numpy + PyYAML
-python3 tests/test_hacs_imports.py     # HACS integration imports (stdlib + shims)
+for t in tests/test_*.py; do python3 "$t" || break; done   # full suite, also runs in CI (tests.yml)
+python3 tests/test_hacs_imports.py     # integration import smoke test (stdlib + shims)
 ```
