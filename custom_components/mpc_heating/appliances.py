@@ -44,7 +44,11 @@ EXCLUDE = ["radiator", "solis", "pv", "solar", "grid", "electricity_meter", "met
            "laadpaal", "standby", "base_load", "load_power", "balance", "thermal", "internal_heat",
            "ventilation_loss", "infiltration_loss", "compress", "active_power_l", "_l1", "_l2", "_l3",
            "charging_power", "gain_", "loss_", "co2", "humidity", "battery", "total", "mpc_", "heatmind",
-           "inverter", "boiler", "machine_power", "dsmr", "p1_", "power_consumption", "power_production"]
+           "inverter", "boiler", "machine_power", "dsmr", "p1_", "power_consumption", "power_production",
+           # switches that are part of the heating itself (zone valves, thermostat relays, inverted
+           # heating switches): they follow the room temperature, they do not cause it
+           "heating", "verwarming", "thermostat", "valve", "klep", "inverted", "tado", "mpc_heating"]
+SWITCH_T = 6.0          # a switch needs stronger evidence: many switches follow the clock (lights, schedules)
 
 
 def discover(states, exclude=(), known=()):
@@ -112,7 +116,9 @@ def scan(grid, powers, temps, kinds=None, night=None):
     if not temps:
         return {}
     T = {z: np.asarray(v, float) for z, v in temps.items()}
-    with np.errstate(all="ignore"):
+    import warnings
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
+        warnings.simplefilter("ignore", RuntimeWarning)
         mean_t = np.nanmean(np.vstack(list(T.values())), axis=0)
     night = night_mask(grid) if night is None else night
     results = {}
@@ -163,7 +169,9 @@ def fan_bands(grid, temps, fan, bands=FAN_BANDS, night=None):
     grid = np.asarray(grid, float)
     night = night_mask(grid) if night is None else night
     T = {z: np.asarray(v, float) for z, v in temps.items()}
-    with np.errstate(all="ignore"):
+    import warnings
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
+        warnings.simplefilter("ignore", RuntimeWarning)
         mean_t = np.nanmean(np.vstack(list(T.values())), axis=0)
     bands = sorted(float(b) for b in bands)
     idx = np.abs(np.where(ok, pct, 0.0)[:, None] - np.asarray(bands)[None, :]).argmin(axis=1)
@@ -196,7 +204,8 @@ def proposals(results, decisions):
     for res in results.values():
         if res.get("delta_k") is None:
             continue
-        if abs(res["delta_k"]) >= DELTA_K and abs(res.get("t") or 0) >= T_STAT:
+        t_min = SWITCH_T if res.get("kind") == "switch" else T_STAT
+        if abs(res["delta_k"]) >= DELTA_K and abs(res.get("t") or 0) >= t_min:
             qual.setdefault(res["appliance"], []).append(res)
     out = []
     for rs in qual.values():
