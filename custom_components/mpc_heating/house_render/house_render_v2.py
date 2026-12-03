@@ -22,6 +22,7 @@ BG, LIJN, MUTE = "#14181D", "#EAF0F4", "#9DB0BF"
 WALL, SLAB = "#3B4955", "#46545F"
 WARM, SETC, LOSS = "#FF8A3D", "#FFB27D", "#FF8F73"
 AIR, WATER, ZONC, SLAGC, GREEN, BLUE = "#8CCB9B", "#7FB0C4", "#CFAE57", "#F2C14E", "#7FB6A6", "#7FB0C4"
+INTERN = "#C9A0DC"   # paars: interne warmtestroom tussen kamers (teken in de pill = richting)
 
 # live-slots: elk label dat in Home Assistant live meebeweegt registreert zich hier
 SLOTS = []   # {"e": entity, "a": attribute?, "p": prefix?, "s": suffix?, "u": unit?, "d": decimalen?, "k": factor?, "m": multi?}
@@ -444,7 +445,7 @@ def doorsnede(huis, inst, snap):
                     xm = (x1a + x2a + x1b + x2b) / 4
                 if q is None:
                     q = 3.0 * min(x2a - x1a, 120) * (t1 - t2)
-                kleur = LOSS if q > 0 else BLUE
+                kleur = INTERN
                 el.append(pijl_hor(xm - 26 if q > 0 else xm + 26, xm + 26 if q > 0 else xm - 26,
                                    (y1a + y2a) / 2, kleur))
                 el.append(pill(xm, (y1a + y2a) / 2 - 20, f"{q:+.0f} W", kleur,
@@ -454,7 +455,7 @@ def doorsnede(huis, inst, snap):
                 xm = ((x1a + x2a) / 2 + (x1b + x2b) / 2) / 2
                 if q is None:
                     q = 45.0 * (t1 - t2)
-                kleur = LOSS if q > 0 else BLUE
+                kleur = INTERN
                 el.append(pijl_vert(xm, ym + 28 if q > 0 else ym - 28, ym - 28 if q > 0 else ym + 28, kleur))
                 el.append(pill(xm + 42, ym + 2, f"{q:+.0f} W", kleur,
                                entity=fent, live={"e": fent, "u": " W"}))
@@ -678,8 +679,8 @@ def doorsnede(huis, inst, snap):
     el.append(tekst(600, ly + 5, "sensor, no control", 14, MUTE, "start"))
     el.append(pijl_hor(780, 836, ly - 4, LOSS))
     el.append(tekst(850, ly + 5, "heat loss (measured, hf-*)", 14, MUTE, "start"))
-    el.append(pijl_hor(1070, 1126, ly - 4, BLUE))
-    el.append(tekst(1140, ly + 5, "wall heat (priority × measured ΔT)", 14, MUTE, "start"))
+    el.append(pijl_hor(1070, 1126, ly - 4, INTERN))
+    el.append(tekst(1140, ly + 5, "internal flow between rooms (sign = direction)", 14, MUTE, "start"))
     el.append(tekst(1400, ly + 5, "dashed = uncontrolled", 14, MUTE, "start"))
     el.append(f'<path class="pipe aan" d="M24 {ly + 34} L80 {ly + 34}" fill="none" stroke="{WARM}" stroke-width="3" stroke-dasharray="10 7"/>')
     el.append(tekst(92, ly + 39, "supply (along the ceiling, flows on heat demand)", 14, MUTE, "start"))
