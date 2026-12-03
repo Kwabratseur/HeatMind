@@ -853,6 +853,24 @@ class ShadowEngine:
             return None
         return sum(1 for v in vals if v) * 2 >= len(vals)
 
+    def _presence_hourly(self, hist, now, hours=168):
+        """Last 7 days as one value per clock hour (majority of that hour's quarter samples):
+        [{"t": hour start, "present": bool|None}]. mpc.json used to carry the last 168 quarter
+        samples (42 h), which the dashboard drew as 7 days."""
+        base = now - (now % 3600)
+        start = base - (hours - 1) * 3600
+        buckets = {}
+        for h in hist:
+            if h.get("present") is None or h.get("t", 0) < start:
+                continue
+            buckets.setdefault(int((h["t"] - start) // 3600), []).append(bool(h["present"]))
+        out = []
+        for i in range(hours):
+            vals = buckets.get(i)
+            out.append({"t": int(start + i * 3600),
+                        "present": (sum(vals) * 2 >= len(vals)) if vals else None})
+        return out
+
     def _presence_forecast(self, now, hours=168):
         hist = self._act.get("presence_hist") or []
         buckets = {}
@@ -918,7 +936,7 @@ class ShadowEngine:
                                  "away_until": away_until or None, "away_active": bool(away_until),
                                  "away_hours": away_hours,
                                  "predict": predict_on, "predicted": predicted,
-                                 "hist": hist[-168:], "pred": self._presence_forecast(now),
+                                 "hist": self._presence_hourly(hist, now), "pred": self._presence_forecast(now),
                                  "present": present, "away_k": away_k, "mass_factor": round(factor, 3),
                                  "drop_applied_k": round(drop, 2), "t": now}
         if present is not False:
