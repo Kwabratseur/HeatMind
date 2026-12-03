@@ -100,21 +100,29 @@ the weights from the sliders.
 ### Health
 
 - **Level** and what the next level needs (see [Installation](Installation.md#capability-levels)).
-- **Buttons/actions**: *Fit now* (`mpc_heating.fit_now`), *Previous model*; the multi-day
-  learning session is not exposed in HACS — only the low-amplitude auto-learn probe
-  (`learn_auto` option, needs trust ≥ 0.8).
+- **Buttons/actions**: *Fit now* (`mpc_heating.fit_now`), *Previous model* (`restore_model`),
+  *Start/stop leermodus* (`mpc_heating.learn_on`/`learn_off`, 1/3/7 days), *Huisscan*
+  (`discover_house`) for appliance learning.
 - **Settings that participate**: which entities were found and are being used.
 - **Learned behaviour**: thermostat switching offsets, solar ratio, fan curve, master release curve,
   price predictor R² and effects.
 - **Checks and report**: the diagnosis list, each with what was found and what to do about it.
 
-## Learning — what HACS has
+## Learning — what the integration has
 
 The model refits automatically (nightly and when errors stay large); `mpc_heating.fit_now`
-forces one. For parameter separation the HACS integration offers the **auto-learn probe**
-(`learn_auto` in the options, default off, requires trust ≥ 0.8): one small zone excitation at a
-time, within the daily budget, while MPC is steering. The classic multi-day learning session from
-the AppDaemon era is not ported (see [How it works](How-it-works.md#learning)).
+forces one. For parameter separation there are two modes (details in
+[How it works](How-it-works.md#learning)):
+
+- **auto-learning** — `switch.mpc_heating_leermodus_auto` (default on): small excitations while MPC
+  steers, amplitude `number.mpc_heating_leermodus_schaal`, within the daily budget
+  `number.mpc_heating_leermodus_budget`;
+- **learning session** — *Start leermodus* on the Health tab (`mpc_heating.learn_on`, 1/3/7 days):
+  full-amplitude excitation, refit at the end.
+
+**Appliance learning** (*Huisscan* / the learning tab): finds which appliance actually warms which
+room (and which fan level cools it), shows proposals, and applies them only after you accept them
+(`mpc_corr` events; results in `sensor.mpc_appliance_links`).
 
 ## The house page
 
@@ -122,16 +130,18 @@ The generated cross-section with the Sankey below it lives in the dashboard repo
 [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)). Rooms are
 clickable (per-room temperature, preference, history);
 the info block top-left summarises the heat balance and the Rc values. The iframe height is fitted
-from inside the page (`iframe_fit.js`): the controls page grows with its content (you scroll with
-the dashboard), the house page takes its natural height on desktop, capped to the screen, and the
-YAML aspect ratio on a phone.
+from inside the page (`iframe_fit.js`): the controls page (`data-fit="fill"`) always fills the whole
+card — content longer than the screen scrolls *inside* the page, so the card height never jumps —
+and the house page takes its natural height on desktop, capped to the screen, and the YAML aspect
+ratio on a phone.
 
 ## Recommended first weeks
 
 1. **Shadow mode** for at least a few days: watch the 1 h / 6 h prediction error per zone on
    Health and whether the plan looks sensible on All controls.
 2. Switch on `switch.mpc_heating_active`, keep the current profile.
-3. If you want faster parameter learning, enable `learn_auto` in the options (auto-learn probes).
+3. If you want faster parameter learning, leave auto-learning on
+   (`switch.mpc_heating_leermodus_auto`) or start a multi-day learning session on Health.
 4. Try the profiles on Goals; check cycling on All controls.
 5. Leave the boiler advice writing off (`switch.mpc_heating_boiler_actief`) until you trust the
    price ranking, then switch it on.

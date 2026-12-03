@@ -41,7 +41,7 @@ elkaar en releasen in stap:
 
 ## Huidige stand (2026-12-03)
 
-- HeatMind **v1.10.0** (branch `release`), dashboard **v1.6.1** (branch `main`) — beide live.
+- HeatMind **v1.16.2** (branch `release`), dashboard **v1.6.10** (branch `main`) — beide live.
 - PR-flow: vibe-branch → draft PR (`--base release` / `--base main`) → in deze Vibe-omgeving is
   `gh pr merge` niet toegestaan → lokaal `git merge --no-ff` naar de base + push.
 - Dashboard-release: vergeet de handmatige bump van `window.__heatmindDashV` in

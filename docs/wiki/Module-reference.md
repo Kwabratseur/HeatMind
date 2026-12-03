@@ -10,24 +10,63 @@ What every integration module does. All configuration keys are in the
 
 ## Integration modules
 
-- **`__init__.py`** — entry setup: coordinator, platforms, services, update listener; state persisted in the config entry + storage.
-- **`config_flow.py` / `options_flow.py`** — the wizard (name/rooms/house/sensors/advanced/extras) and the options flow; schema version + `async_migrate_entry`.
-- **`coordinator.py`** — `DataUpdateCoordinator`: one MPC cycle every 15 min; publishes the status/plan sensors and `mpc.json`/`live.json`; writes NaN/Inf as null (JSON-safe).
-- **`engine.py`** — the MPC loop: builds inputs from history + live states, runs the optimiser, applies trust gating and overrides, computes the outlook context.
-- **`core/mpc_core.py`** — pure numpy (no HA code, offline-testable): RC network build, equations, heat-delivery layer, Levenberg–Marquardt fit, Kalman filter, coordinate-descent optimiser, `PROFILES`.
-- **`core/mpc_learn.py`** — learning-session logic (AppDaemon-era module, vendored); the HACS engine uses the lighter `learn.py` probe decision instead. Explicit multi-day learning sessions are **not** wired in HACS.
-- **`learn.py`** — auto-learn probe decision (`decide_probe`/`register_probe`): fires only with `learn_auto` on and trust alpha ≥ 0.8, max one probe per `probe_min_hours`, within the daily budget.
-- **`ensemble.py` / `outlook.py`** — the 7-day outlook: 40-member ensemble over uncertain outdoor temperature, sun, internal gains and model error, calibrated daily per lead; per-day energy/cost, hourly bands, EV windows, battery, island autonomy, profiles, cold-snap detection.
+- **`__init__.py`** — entry setup: coordinator, platforms, services, event listeners
+  (`mpc_command` for dashboard commands, `mpc_corr` for appliance decisions); state persisted in
+  the config entry + storage.
+- **`config_flow.py` / `options_flow.py`** — the wizard (name/rooms/house/sensors/advanced/outlook/extras)
+  and the options flow; schema version + `async_migrate_entry`. The extras step takes free-form JSON
+  (actuator blocks **and** engine settings such as `price_model`, `temp_sources`, `weights`, gate/master
+  thresholds — see [Configuration reference](Configuration-reference.md)).
+- **`coordinator.py`** — `DataUpdateCoordinator`: one MPC cycle every 15 min; publishes the status/plan
+  sensors and `mpc.json`/`live.json`; writes NaN/Inf as null (JSON-safe).
+- **`engine.py`** — the MPC loop: builds inputs from history + live states, runs the optimiser, applies
+  trust gating, the master-release **gate veto**, the **persistent disturbance**, warm start after a
+  restart, compressor-cycle protection and overrides, computes the outlook context, and owns the
+  learning state (`learn_on`/`learn_off`, auto-learning budget).
+- **`core/mpc_core.py`** — pure numpy (no HA code, offline-testable): RC network build, equations,
+  heat-delivery layer, Levenberg–Marquardt fit, Kalman filter, coordinate-descent optimiser, `PROFILES`.
+- **`core/mpc_learn.py`** — the full learning-session logic (vendored); the integration's `learn.py`
+  implements the same two modes (session + auto) against the live engine.
+- **`learn.py`** — learning modes: `start_session`/`finish_session`/`auto_acc`, per-block excitation
+  levels, thermostat `probe_zones`, `master_margin`, and `apply()` which injects the probe pattern into
+  the optimised plan once per cycle. Driven by `mpc_heating.learn_on`/`learn_off` and
+  `switch.mpc_heating_leermodus_auto` + `number.mpc_heating_leermodus_schaal/_budget`.
+- **`appliances.py`** — appliance learning (ported): `discover`/`scan` (Welch contrast per appliance×zone),
+  `fan_bands`, `proposals`, `decide` (accept/reject/reset via the `mpc_corr` event), `links`/`zone_heat`
+  (accepted links move appliance power into per-zone gains), `payload` for the sensors.
+- **`control.py` / `criteria.py`** — control parity: setpoint writing with hysteresis, override handling,
+  CV modes, compressor start/stop protection, wake/restore.
+- **`cycles.py`** — compressor cycle counting (starts, short runs) for the cycling KPI.
+- **`cooling.py`** — summer cooling: season switch (running-mean outdoor temperature + hysteresis +
+  calendar window), dew-point-limited supply temperature (never condensing), per-zone valve control
+  with hysteresis; heating plan is vetoed in summer.
+- **`fan.py` / `blinds.py`** — fan model (CO2 balance, fan curve, guard limits, learned bands) and blind
+  decisions (daylight model, warm-day levels, movement cost) incl. their optimiser models.
+- **`dhw.py`** — tap-water detection from boiler/outlet behaviour and the DHW-aware availability in the plan.
+- **`fitdata.py` / `fitpipe.py`** — recorder history loading (8-day ring) and the nightly fit pipeline:
+  heat-source selection from real data, accept/reject validation, previous-model restore.
+- **`forecast.py` / `outlook.py` / `ensemble.py`** — weather/price/PV forecasts, the 7-day outlook with
+  calibrated ensemble bands, EV windows, battery plan, island autonomy, per-profile week simulation.
+- **`price.py`** — day-ahead + ridge-regression price predictor (refit nightly, R² in Health).
+- **`heatflows.py`** — heat-flow attribution (heat pump thermal/electric/nominal source, per-zone fallback
+  chain) and the `sensor.mpc_heating_hf_*` sensors + `sensor.hf_data_quality`.
 - **`health.py`** — capability levels (0–4), entity roles and the diagnosis checks shown on the Health tab.
-- **`publish.py`** — writes `mpc.json` (plan, history, outlook, network, goals, kpi, model, health, autonomy) and `live.json`; `source` label.
+- **`publish.py`** — writes `mpc.json` (plan, history, outlook, network, goals, kpi, model, learning,
+  health, autonomy, sources coverage) and `live.json`; `source` label.
 - **`network.py`** — RC-network block (nodes/edges/flows + `flow_hist` ring, 24 h) for the dashboard's network tab.
-- **`live.py` / `week.py`** — live snapshot values and the 7-day recorder dataset (ring buffer rebuilt from the recorder after a restart).
-- **`ev.py`** — HAEO charge-plan parsing (`forecast` attribute → W per MPC step).
-- **`presence.py` (engine-side presence block)** — presence state, away drop (`away_k`), week history + prediction.
-- **`sensor.py` / `switch.py` / `number.py` / `select.py` / `time.py` / `binary_sensor.py`** — the `mpc_heating.*` entities (status, plan, heat-flows, marker switch, control entities).
-- **`services.yaml`** — `refresh`, `fit_now`, `presence_control`, `import_appdaemon_config`.
-- **`house.py` / `house_page.py` / `house_render/`** — house/rooms model from the config entry and the (dashboard-side) house page data; `layout` attribute drives the dynamic house map.
-- **`appliances.py`** — data-only stub; appliance learning was **not** ported from AppDaemon (the sensor says so honestly).
+- **`live.py` / `week.py` / `ring.py` / `history.py`** — live snapshot values, the 7-day recorder dataset and
+  ring buffers rebuilt from the recorder after a restart.
+- **`plan.py` / `pareto.py`** — the 36 h plan structure and the hourly per-profile comparison (Goals tab).
+- **`ev.py`** — HAEO charge-plan parsing (`forecast` attribute → W per MPC step), SoC, fallback `now_w`.
+- **`discovery.py`** — house scan (`mpc_heating.discover_house`): candidate entities per role.
+- **`trust.py`** — graded per-zone authority from prediction error and the fallback conditions.
+- **`house.py` / `house_page.py`** — house/rooms model from the config entry and the house-page data;
+  `layout` attribute drives the dynamic house map. (Presence is an engine-side block, not a separate module.)
+- **`entity.py` / `sensor.py` / `switch.py` / `number.py` / `select.py` / `time.py`** — the `mpc_heating.*`
+  entities: status, plan, heat-flows, appliance sensors (`sensor.mpc_appliance_links/_correlations`),
+  the marker switch `switch.mpc_heating_active`, control entities, auto-learning entities.
+- **`services.yaml`** — `refresh`, `fit_now`, `restore_model`, `learn_on`, `learn_off`, `outlook_now`,
+  `discover_house`, `import_state`, `import_appdaemon_config`, `presence_control`.
 
 ## Tests
 

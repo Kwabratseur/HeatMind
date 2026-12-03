@@ -1,7 +1,7 @@
 # HACS integration (`custom_components/mpc_heating`)
 
 The HACS integration is the **only** supported way to run HeatMind (branch `release`, current
-release v1.10.0). It is fully config-flow driven and wraps the pure-numpy MPC core vendored in
+release v1.16.2). It is fully config-flow driven and wraps the pure-numpy MPC core vendored in
 `custom_components/mpc_heating/core/`. The legacy AppDaemon apps at the repo root are retired
 (2026-12-03) and no longer write anything. Companion UI:
 [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard).
@@ -45,9 +45,15 @@ Since the AppDaemon line is retired there is no second writer anymore; the switc
 - Control entities under the `mpc_heating` device: profile/CV/air/comfort-class selects, night
   window (time + min), `number.mpc_heating_offset`, `number.mpc_heating_bezoekers`,
   per-zone `number.mpc_heating_voorkeur_<zone>`, weights for the "Eigen" profile, presence
-  override, boiler switch, away settings (`number.mpc_heating_away_k` / `_away_hours`).
-- Services (domain `mpc_heating`): `refresh` (force a plan cycle), `fit_now`,
-  `presence_control`, `import_appdaemon_config`.
+  override, boiler switch, away settings (`number.mpc_heating_away_k` / `_away_hours`),
+  auto-learning (`switch.mpc_heating_leermodus_auto`, `number.mpc_heating_leermodus_schaal`,
+  `number.mpc_heating_leermodus_budget`).
+- Sensors for appliance learning: `sensor.mpc_appliance_correlations`, `sensor.mpc_appliance_links`.
+- Services (domain `mpc_heating`): `refresh` (force a plan cycle), `fit_now`, `restore_model`,
+  `learn_on` / `learn_off` (learning session), `outlook_now`, `discover_house` (house/appliance scan),
+  `presence_control`, `import_state`, `import_appdaemon_config`. Dashboard buttons fire the
+  `mpc_command` event (refit, restore, learn_on/off, clear_override, discover); appliance
+  accept/reject goes over the `mpc_corr` event.
 - Publishes `/config/www/house/mpc.json` + `live.json` for the dashboard.
 
 ## Lovelace / dashboard

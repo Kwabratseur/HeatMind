@@ -63,7 +63,11 @@ One free-form JSON dict in the extras step for actuator blocks:
 - `ev.entity` = live charger power (W); `ev.plan` = the sensor whose **`forecast` attribute** holds
   the HAEO charge plan (`[{time, value kW}]`); `ev.soc` = EV battery %; `ev.now_w` = constant fallback
   for the future `ev_plan` when no plan exists.
-- `fan`/`blinds`/`boiler` drive the fan, blind and DHW setpoint actuators; `cooling` is reserved.
+- `fan`/`blinds`/`boiler` drive the fan, blind and DHW setpoint actuators; `cooling` switches on
+  summer cooling (season detection, dew-point-limited supply, per-zone valves — see
+  [How it works](How-it-works.md#summer-cooling-extras-block-cooling)).
+- The same extras JSON can also carry engine settings that have no form field yet:
+  `price_model`, `temp_sources`, `weights`, gate/master thresholds (`gate_*`, `master_*`).
 
 ## Control entities created by the integration
 
@@ -73,10 +77,16 @@ mode / air quality / comfort class, night window (`time.mpc_heating_nacht_start/
 per-zone `number.mpc_heating_voorkeur_<zone>`, Eigen-profile weights
 (`number.mpc_heating_w_comfort/_w_air/_w_price/_w_calm/_w_sun`), `number.mpc_heating_band`,
 presence (`switch.mpc_heating_presence_override`, `number.mpc_heating_away_k`,
-`number.mpc_heating_away_hours`), `switch.mpc_heating_boiler_actief`.
+`number.mpc_heating_away_hours`), `switch.mpc_heating_boiler_actief`, auto-learning
+(`switch.mpc_heating_leermodus_auto` — default on, `number.mpc_heating_leermodus_schaal` 0.25,
+`number.mpc_heating_leermodus_budget` € 0.15/day). Appliance-learning results show in
+`sensor.mpc_appliance_correlations` / `sensor.mpc_appliance_links`.
 
 ## Engine behaviour keys (options, not per-entity)
 
-`learn_auto` (auto-learn probes; default off in HACS, requires trust ≥ 0.8), `outlook_members`
-(ensemble size, default 40), plus the profile weights above. Everything else (cycle, horizon,
-comfort band, trust thresholds) is code-level and covered in [How it works](How-it-works.md).
+`outlook_members` (ensemble size, default 40), plus the profile weights above. The learning modes
+are driven by the entities listed above and the `learn_on`/`learn_off` services (a session runs
+0.5–14 days at full amplitude; auto-learning runs continuously within its daily budget).
+Settings without a form field go in the extras JSON (`price_model`, `temp_sources`, `weights`,
+`gate_*`/`master_*`). Everything else (cycle, horizon, comfort band, trust thresholds) is code-level
+and covered in [How it works](How-it-works.md).

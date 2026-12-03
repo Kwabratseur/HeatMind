@@ -100,20 +100,27 @@ stored and shown on Health with the reason it was or was not accepted.
 
 ### Learning
 
-> In the HACS integration only the low-amplitude **auto-learn probe** is wired (`learn.py`,
-> `learn_auto` option, needs trust ≥ 0.8). The explicit multi-day learning session described
-> below exists in the vendored AppDaemon-era module but is **not** exposed in HACS.
-
 Under normal operation the data are poorly exciting: the same setpoints every day, a supply
-setpoint that hardly moves. Identification needs inputs that vary independently. So the learning
-mode (only while MPC is active, always inside the comfort band) adds small deliberate variations:
-supply setpoint −4/0/+4 K per 2 h block (heating curve, emitter capacity, COP), zone setpoints
-−0.4/0/+0.4 K each on their own 2–4 h rhythm (capacities, couplings), master offset 0.3…1.5 K per
-block until the release curve is learned. Every variation is simulated first: if it would cost
-comfort (more than 0.5 K·h below the band over 36 h) it is halved, then dropped. The extra
-electricity is counted and shown as the price of learning. A "thermostat probe" parks zones with too
-few switching quarters near their own temperature in quiet hours so the switching point can be
-learned. At the end a refit runs automatically.
+setpoint that hardly moves, a master thermostat always far above its own temperature. Identification
+needs inputs that vary independently, so the integration has **two learning modes** (`learn.py`,
+a port of the AppDaemon learning module):
+
+- a **session** — `mpc_heating.learn_on` with 0.5–14 days (the dashboard's *Start leermodus*
+  button; `mpc_heating.learn_off` stops early): full amplitude, only while MPC is active and always
+  inside the comfort band. Supply setpoint −4/0/+4 K per 2 h block (heating curve, emitter capacity,
+  COP), zone setpoints −0.4/0/+0.4 K each on their own 2–4 h rhythm (capacities, couplings), master
+  offset 0.3–1.5 K per block until the release curve is learned, and a "thermostat probe" that parks
+  zones with too few switching quarters near their own temperature in quiet hours so the switching
+  point can be learned. At the end a refit runs automatically.
+- **auto-learning** — `switch.mpc_heating_leermodus_auto` (default on): the same pattern at low
+  amplitude (`number.mpc_heating_leermodus_schaal`, default 0.25×), continuously while MPC steers,
+  until the daily budget (`number.mpc_heating_leermodus_budget`, default € 0.15) is spent.
+
+Every variation is simulated first: if it would cost comfort (more than 0.5 K·h below the band over
+36 h, or 0.25 K·h "too warm") it is halved, then reduced to setpoints only, then skipped. The extra
+electricity is counted and shown as the price of learning. The learned results (master release curve
+x90, per-zone thermostat offsets, solar ratio, fan curve) are shown on the Health tab and in
+`mpc.json` (`learning`).
 ![Learning mode](../flowcharts/07_leermodus.svg)
 
 ## The optimiser
@@ -242,7 +249,7 @@ then the predictor): <15 % cheaper hours ahead → 60 °C, <35 % → 55 °C, <65
 (`future.dhw_sp` in `mpc.json`); written to the heat pump only when
 `switch.mpc_heating_boiler_actief` is on and MPC is steering, at most once per hour.
 
-## Summer cooling (reserved via extras `cooling`)
+## Summer cooling (extras block `cooling`)
 
 Three layers, all veto-first:
 
@@ -263,21 +270,20 @@ In summer the heating plan is vetoed (no heating setpoints, no supply setpoint);
 *Verwarmen* does the opposite. Night cooling runs through the fan — the optimiser already
 weighs ventilation heat, so "fan high on a cool night" wins the trade-off by itself.
 
-## Appliance learning — not ported to HACS
+## Appliance learning (ported; `appliances.py`)
 
-The engine normally splits measured internal gains over the zones with fixed shares. The
-AppDaemon-era appliance-learning module is a **stub** in the HACS integration (`appliances.py`;
-the sensor says so) — correlation learning is a known follow-up.
-
-Historical description of the AppDaemon module:
-module learns which room each appliance actually warms: per appliance and per zone it computes
-the room's excess temperature (vs the house mean) with the appliance on vs off (Welch
-t-statistic, night window 23:00–07:00 preferred) and the correlation between appliance power
-and the room's temperature change. A pair becomes a **proposal** only at |contrast| ≥ 0.25 K,
-|t| ≥ 3 with enough samples — and is applied only after you accept it, because correlation is
-not attribution (a desk lamp "correlates" with the bedroom via the sun). Accepted pairs make
-per-zone electric gains (`sensor.hf_gain_electric_<zone>`) measurable, which the engine then
-credits to the right room. Logs: `appliances.jsonl` (~30 days).
+The engine normally splits measured internal gains over the zones with fixed shares. Appliance
+learning makes that attribution measurable: per appliance and per zone it computes the room's excess
+temperature (vs the house mean) with the appliance on vs off (Welch t-statistic, night window
+23:00–07:00 preferred) and the correlation between appliance power and the room's temperature
+change. A pair becomes a **proposal** only at |contrast| ≥ 0.25 K, |t| ≥ 3 with enough samples —
+and is applied only after you accept it, because correlation is not attribution (a desk lamp
+"correlates" with the bedroom via the sun). Accepted pairs make per-zone electric gains measurable,
+which the engine then credits to the right room. The same scan also learns the **fan bands** (which
+ventilation level actually cools which room at night). Progress and decisions are published in
+`sensor.mpc_appliance_correlations` / `sensor.mpc_appliance_links` and on the dashboard's learning
+tab; commands go over the HA event `mpc_corr` (`scan` / `accept` / `reject` / `reset`), or the
+*Huisscan* button (`mpc_heating.discover_house`). Logs: `appliances.jsonl` (~30 days).
 
 ## Packaging: the HACS integration (`custom_components/mpc_heating`)
 
