@@ -223,7 +223,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
                   "val_rmse_6h": ((trust or {}).get("fit_val") or {}).get("rmse_6h"),
                   "train_rmse_6h": None, "mismatch": 0,
                   "refits": (trust or {}).get("refits") or [], "plant": (params or {}).get("plant") or {}},
-        "network": network_payload(layout, measured, params, live=live, ring_series=ring_series),
+        "network": plan.get("network") or network_payload(layout, measured, params, live=live, ring_series=ring_series),
         "level": {"level": health.get("level"), "caps": health.get("caps"),
                   "next": health.get("next") or [],
                   "level_text": health.get("level_text") or {}, "level_gains": health.get("level_gains") or {}},

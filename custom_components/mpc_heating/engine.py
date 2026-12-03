@@ -32,6 +32,7 @@ from . import price as price_mod
 from . import trust as trust_mod
 from .const import DOMAIN
 from .house import StatesView, build_house, effective_config, entity_list
+from . import network as net_mod
 from . import ring as ring_mod
 from . import week as week_mod
 
@@ -40,6 +41,7 @@ _LOGGER = logging.getLogger(__name__)
 
 ACT_SCHEMA = 3
 WEEK_REFRESH_S = 6 * 3600
+DT_S = 900
 
 
 def migrate_act(act, house=None):
@@ -601,6 +603,10 @@ class ShadowEngine:
             summary["extras"] = self._extras(cfg, inp, grid, temps, sps)
             self._cycle_ring = self._cycle_ring_values(out, summary, names, sps, sup_base, inp)
             self._future_series(summary, inp, grid, sup_base)
+            try:
+                summary["network"] = self._network_block(out, inp, summary, cfg)
+            except Exception as err:          # the network view is diagnostics; never break the cycle
+                summary["network_error"] = repr(err)
             summary["health"] = self._health(cfg)
             summary["model"] = self._model_block()
             self._maybe_outlook(cfg, summary)
@@ -633,6 +639,29 @@ class ShadowEngine:
             idx = np.clip(np.searchsorted(ts, grid, side="right") - 1, 0, len(pts) - 1)
             ser["ev_plan"] = [round(pts[i][1] if grid[k] < ts[-1] + 3600 else 0.0, 0)
                               for k, i in enumerate(idx)]
+
+    def _network_block(self, out, inp, summary, cfg):
+        """RC-network payload (network.py, AppDaemon network_json) + per-edge flows into the ring."""
+        mc = plan_mod.mc
+        if self._est is None or self._p is None or inp is None:
+            return None
+        first = lambda k, d=0.0: float(np.asarray(inp[k])[0]) if inp.get(k) is not None and len(inp[k]) else d
+        inp0 = {"T_o": first("T_o", 10.0), "T_att": first("T_att", first("T_o", 10.0)),
+                "S": first("S"), "I": first("I"), "Qv": first("Qv")}
+        res = (out.get("plan") or {}).get("res") or {}
+        Q0 = np.asarray(res["Q"])[0] if res.get("Q") is not None and len(res["Q"]) else None
+        now = time.time()
+        ring = self._act.setdefault("past_ring", {})
+        flows = net_mod.edge_flows(mc, self._p, np.asarray(self._est.T, float), inp0["T_o"], inp0["T_att"])
+        for k, f in enumerate(flows):
+            ring_mod.append(ring, f"flow|{k}", int(now), f, now=now)
+        grid = [now - 86400 + DT_S * (i + 1) for i in range(96)]
+        flow_hist = [[ring_mod.value_at(ring.get(f"flow|{k}") or [], t) for t in grid] for k in range(len(flows))]
+        sc = (self.last_fit or {}).get("score") or (self._track.get("fit_val") or {})
+        return net_mod.build_network(mc, self._p, self._plant, self._est, inp0, self.house.get("rooms", []),
+                                     Q0=Q0, measured=summary.get("measured"), cfg=cfg, week=self._week,
+                                     history=self._track.get("param_history"), flow_hist=flow_hist,
+                                     val=sc.get("rmse_all"))
 
     def _model_block(self):
         """mpc.json 'model' block (AppDaemon write_json): fit time/reason/last attempt, validation
@@ -1260,6 +1289,12 @@ class ShadowEngine:
         self._p = p_new
         self._est = None
         self.last_fit = {"time": stamp, "reason": reason, "score": sc}
+        try:   # parameter history for the network view (AppDaemon st['param_history'])
+            ph = self._track.setdefault("param_history", [])
+            ph.append(net_mod.param_summary(mc, p_new, self._plant, sc, time.time()))
+            del ph[:-60]
+        except Exception:
+            pass
         self._track["fit_last"] = {"time": stamp, "reason": reason, "accepted": True,
                                    "val_new": sc.get("rmse_all")}
         self.event(f"model gefit ({reason}): 6 u-fout {np.nanmean([v for v in sc.get('rmse_6h') or [] if v is not None] or [np.nan]):.2f} K")

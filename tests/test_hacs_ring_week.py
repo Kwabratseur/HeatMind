@@ -223,6 +223,26 @@ def test_cycle_carries_kpi_model_and_base_series():
     assert "Living room|sp_plan" in cr and "Living room|sp_base" in cr and "P_plan" in cr
 
 
+def test_cycle_carries_the_rc_network():
+    import json
+    eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(DATA))
+    s = eng.run_cycle()
+    assert "error" not in s and "network_error" not in s, (s.get("error"), s.get("network_error"))
+    N = s["network"]
+    rooms = [n for n in N["nodes"] if not str(n["zid"]).startswith("mass")]
+    masses = [n for n in N["nodes"] if str(n["zid"]).startswith("mass")]
+    assert [n["name"] for n in rooms] == ["Living room", "bathroom"] and masses
+    liv = rooms[0]
+    assert liv["C"] > 0 and liv["tau_h"] > 0 and liv["controlled"]
+    assert set(liv["inputs"]) >= {"radiator", "zon", "intern", "ventilatie", "constant (b)", "storing (Kalman)"}
+    assert "radiator" not in rooms[1]["inputs"] and rooms[1]["measured"] == 18.2
+    assert all(isinstance(e["flow"], int) for e in N["edges"]) and N["H_tr"] > 0
+    assert len(N["flow_hist"]) == len(N["edges"]) and all(len(h) == 96 for h in N["flow_hist"])
+    assert N["flow_hist"][0][-1] == N["edges"][0]["flow"]          # this cycle's flow is in the history
+    assert N["history"] and N["perf"]["tau_h"] > 0
+    json.dumps(N)                                                  # mpc.json-serialisable
+
+
 def test_append_ring_supply_falls_back_to_outlet_and_logs_extra():
     eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(DATA))
     eng.set_states({k: types.SimpleNamespace(entity_id=k, state=v.state, attributes=v.attributes)
