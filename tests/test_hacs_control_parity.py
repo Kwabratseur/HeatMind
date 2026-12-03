@@ -188,3 +188,14 @@ def test_cooling_hand_modes_notes_and_fans():
     assert cool.sub_dew_allowed(True, "off") == (False, False)
     assert cool.sub_dew_allowed(True, "12.0") == (True, True)
     assert cool.merge_cooling({"work_mode": "select.wm"}) is not None
+
+
+def test_gate_veto_not_fooled_by_the_night_window():
+    eng = _eng()
+    n = 8
+    sp = np.array([20.0, 19.0])
+    ctx = {"pref": np.tile([17.0, 17.0], (n, 1)),            # night: pref drops to 'niet kouder dan'
+           "lower": np.tile([17.0, 17.0], (n, 1)), "warm": np.tile(sp - 0.15 + 1.0, (n, 1)),
+           "night": np.ones(n, bool)}
+    assert eng._gate_veto({"ctx": ctx}, [19.9, 18.9], {}, {"S": np.zeros(n)}) is None
+    assert "boven de voorkeur" in eng._gate_veto({"ctx": ctx}, [20.7, 19.7], {}, {"S": np.zeros(n)})

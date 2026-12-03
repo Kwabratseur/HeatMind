@@ -1128,7 +1128,15 @@ class ShadowEngine:
         T = np.array([np.nan if t is None else float(t) for t in list(temps)[:nc]], float)
         warm = np.asarray(ctx["warm"][0], float)[:nc]
         lower = np.asarray(ctx["lower"][0], float)[:nc]
-        pref = np.asarray(ctx["pref"][0], float)[:nc]
+        # the preference itself (setpoint − thermostat offset), NOT ctx['pref']: inside the night window
+        # that drops to 'niet kouder dan', which made every night look 'warmer than wanted' and kept the
+        # heat pump off while rooms got cold (AppDaemon: warm − warm_k)
+        warm_k = float(((getattr(self, "_criteria", None) or {}).get("w") or {}).get("warm_k", 1.0))
+        pref = warm - warm_k
+        # a room counts as really cold against its normal lower limit, not the night limit
+        if ctx.get("night") is not None and bool(np.asarray(ctx["night"])[0]):
+            band = float(((getattr(self, "_criteria", None) or {}).get("w") or {}).get("band", 1.0))
+            lower = np.maximum(lower, pref - band)
         ok = np.isfinite(T)
         if not ok.any():
             return None
