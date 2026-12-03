@@ -552,6 +552,20 @@ class ShadowEngine:
                 temp=t_out_series)
         sst = self._st(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
         solar_series = fc.solcast_to_solar(sst.attributes if sst else {}, grid, default=0.0)
+        # BJReplay Solcast: the 'now' sensor has no forecast attribute; take the day sensors
+        # (detailedForecast, p50) the 7-day outlook already uses
+        # (detailedForecast, p50) the 7-day outlook already uses. Only into the plan once the fit has
+        # learned the window-sun per PV watt (sol_ratio_h); before that it is shown, not used.
+        self._pv_raw = np.asarray(solar_series, float)
+        if not np.any(np.asarray(solar_series, float) > 0):
+            try:
+                bands = self._pv_bands(cfg, grid)
+                if bands is not None:
+                    self._pv_raw = np.nan_to_num(np.asarray(bands[0], float))
+                    if (self._plant or {}).get("sol_ratio_h"):
+                        solar_series = self._pv_raw
+            except Exception:
+                pass
         # PV watts -> window gains with the fitted sun-per-PV ratio (per hour of the day), the basis
         # the building model was fitted on (solar_gain); 1.0 until the first fit measured it
         solar_series = plan_mod.mc.solar_gain_forecast(self._plant, grid, solar_series)
@@ -621,7 +635,9 @@ class ShadowEngine:
             summary = plan_mod.plan_summary(out, names, grid=grid)
             inp_p = (inp or {}).get("price")
             inp_t = (inp or {}).get("T_o")
-            inp_s = (inp or {}).get("S")
+            inp_s = getattr(self, "_pv_raw", None)
+            if inp_s is None:
+                inp_s = (inp or {}).get("S")
             summary["inp_series"] = {
                 "price": [round(float(v), 3) for v in inp_p[:len(grid)]] if inp_p is not None else None,
                 "T_o": [round(float(v), 1) for v in inp_t[:len(grid)]] if inp_t is not None else None,
@@ -855,6 +871,9 @@ class ShadowEngine:
         except Exception:
             pass
         vals["sup_plan"] = summary.get("sup_now")
+        pv = getattr(self, "_pv_raw", None)
+        if pv is not None and len(pv):
+            vals["pv"] = round(float(pv[0]), 0)
         if sup_base is not None and len(sup_base):
             vals["sup_base"] = round(float(sup_base[0]), 1)
         res = (out.get("plan") or {}).get("res") or {}

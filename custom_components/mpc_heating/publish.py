@@ -153,7 +153,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
                     for j, r in enumerate(rr for rr in layout if not rr.get("controlled"))]
 
     extras = plan.get("extras") or {}
-    past_keys = ("sup", "sup_plan", "sup_base", "P", "P_plan", "price", "To", "applied", "mode",
+    past_keys = ("sup", "sup_plan", "sup_base", "P", "P_plan", "price", "To", "applied", "mode", "pv",
                  "master", "master_plan", "Qv", "cop", "cop_pred", "fan", "fan_plan", "blind", "tank",
                  "tank_sp", "dhw", "blind_plan", "co2", "co2_pred1", "fan_mpc", "blind_mpc", "ev",
                  "ev_soc", "bat_soc")
