@@ -297,7 +297,7 @@ def test_migrate_v2_to_v3_drops_restart_overrides():
 def test_presence_history_is_hourly_over_seven_days():
     eng = _engine_with({})
     now = 1_796_000_400.0                      # an hour boundary
-    hist = [{"t": now - k * 900, "present": (k // 4) % 2 == 0} for k in range(7 * 96)]
+    hist = [{"t": now - h * 3600 + q * 900, "present": h % 2 == 0} for h in range(168) for q in range(4)]
     out = eng._presence_hourly(hist, now)
     assert len(out) == 168 and out[-1]["t"] == int(now) and out[0]["t"] == int(now - 167 * 3600)
     assert out[-1]["present"] is True and out[-2]["present"] is False   # alternating hours
