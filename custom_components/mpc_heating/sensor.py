@@ -126,6 +126,7 @@ class MPCHfDataQuality(CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{entry.entry_id}_hf_data_quality"
+        self.entity_id = "sensor.hf_data_quality"
         self._attr_device_info = device_info(entry)
         self._entry = entry
 
@@ -144,42 +145,54 @@ class MPCHfDataQuality(CoordinatorEntity, SensorEntity):
         return "ok" if ok else "fallback"
 
 
-class MPCApplianceLinks(CoordinatorEntity, SensorEntity):
-    """Apparaat-zone koppelingen (schema-stub; de leermodus zelf zat in AppDaemon mpc_appliances)."""
+class _MPCApplianceBase(CoordinatorEntity, SensorEntity):
+    """Appliance learning mode (appliances.py); state from the engine, refreshed every cycle."""
 
     _attr_has_entity_name = False
-    _attr_name = "mpc_appliance_links"      # -> sensor.mpc_appliance_links
+
+    def __init__(self, coordinator, entry: ConfigEntry, oid: str, uid: str) -> None:
+        super().__init__(coordinator)
+        self.entity_id = f"sensor.{oid}"               # the id the dashboard reads
+        self._attr_name = oid
+        self._attr_unique_id = f"{entry.entry_id}_{uid}"
+        self._attr_device_info = device_info(entry)
+
+    def _payload(self):
+        from . import appliances as appl_mod
+        eng = self.coordinator.engine
+        st = eng._act.get("appl") or {}
+        get = lambda e: (lambda x: x.state if x is not None else None)(self.coordinator.hass.states.get(e))
+        return appl_mod.payload(st, appl_mod.links(st, get))
+
+
+class MPCApplianceLinks(_MPCApplianceBase):
+    """Accepted appliance-room links, live, plus the fan-band analysis."""
+
     _attr_icon = "mdi:link-variant"
-    _attr_extra_state_attributes = {"links": [], "fan_bands": {},
-                                    "note": "Apparaat-koppelingen worden in de HACS-integratie nog niet geleerd."}
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_appliance_links"
-        self._attr_device_info = device_info(entry)
+        super().__init__(coordinator, entry, "mpc_appliance_links", "appliance_links")
 
     @property
     def native_value(self):
-        return 0
+        _cs, _c, ls, lk = self._payload()
+        self._attr_extra_state_attributes = lk
+        return ls
 
 
-class MPCApplianceCorrelations(CoordinatorEntity, SensorEntity):
-    """Apparaat-thermostaat correlaties (schema-stub, idem)."""
+class MPCApplianceCorrelations(_MPCApplianceBase):
+    """Appliance-room correlations: proposals, accepted links, learning progress."""
 
-    _attr_has_entity_name = False
-    _attr_name = "mpc_appliance_correlations"   # -> sensor.mpc_appliance_correlations
-    _attr_icon = "mdi:chart-scatter-plot"
-    _attr_extra_state_attributes = {"correlations": [], "history": [],
-                                    "note": "Leermodus voor apparaten is nog niet geport naar de HACS-integratie."}
+    _attr_icon = "mdi:lightning-bolt-circle"
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_appliance_correlations"
-        self._attr_device_info = device_info(entry)
+        super().__init__(coordinator, entry, "mpc_appliance_correlations", "appliance_correlations")
 
     @property
     def native_value(self):
-        return 0
+        cs, corr, _ls, _l = self._payload()
+        self._attr_extra_state_attributes = corr
+        return cs
 
 
 class MPCHfLossSensor(CoordinatorEntity, SensorEntity):
