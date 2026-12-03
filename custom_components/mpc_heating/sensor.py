@@ -24,8 +24,8 @@ async def async_setup_entry(
 
 
 def _slim_plan(plan):
-    """Plan-copy voor sensor-attributes: de zware presence-historie/voorspelling eruit, zodat het
-    attribuut onder de 16 kB recorder-limiet blijft (mpc.json houdt de volledige reeksen)."""
+    """Plan-copy voor sensor-attributes: zware reeksen (presence hist/pred, series, inp_series)
+    eruit, zodat het attribuut onder de 16 kB recorder-limiet blijft (mpc.json houdt alles)."""
     plan = dict(plan or {})
     pr = plan.get("presence")
     if isinstance(pr, dict):
@@ -33,6 +33,8 @@ def _slim_plan(plan):
         pr.pop("hist", None)
         pr.pop("pred", None)
         plan["presence"] = pr
+    plan.pop("series", None)
+    plan.pop("inp_series", None)
     return plan
 
 
