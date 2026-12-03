@@ -78,6 +78,30 @@ def test_fitdata_maps_the_week_to_the_appdaemon_dataset():
     assert set(d["avail"]) >= {"thermostaten", "buitentemperatuur", "warmtepompvermogen"}
 
 
+def test_heat_source_follows_the_data_not_the_config():
+    w, house, p, plant = _synthetic_week()
+    assert fitdata.heat_source(CFG, w) == "thermal"
+    w2 = {k: v for k, v in w.items() if k != "Qhp"}          # configured sensor renamed / never reported
+    assert fitdata.heat_source(CFG, w2) == "electric"
+    w3 = {k: v for k, v in w2.items() if k != "P"}
+    assert fitdata.heat_source(CFG, w3) == "nominal"
+    d = fitdata.build(w3, CFG, house, mc, plant)
+    assert d["heat_source"] == "nominal" and not d["caps"]["hp_thermal"]
+    assert d["Qhp"].sum() > 0                                 # valves x nominal output, not zero
+    res = fitpipe.run(mc, d, p, dict(plant), fitdata.caps(CFG), CFG, {"fitted": True, "mismatch": 0})
+    assert res["ok"] and "skipped" in res["pinfo"]           # no heat-pump fit on estimated heat
+
+
+def test_fit_refuses_without_any_heat_input():
+    w, house, p, plant = _synthetic_week()
+    w = {k: v for k, v in w.items() if k not in ("Qhp", "P")}
+    for z in house["zones"]:
+        w[f"{z['name']}|valve"] = np.zeros(len(w["grid"]))
+    d = fitdata.build(w, CFG, house, mc, plant)
+    res = fitpipe.run(mc, d, p, dict(plant), fitdata.caps(CFG), CFG, {"fitted": True, "mismatch": 0})
+    assert not res["ok"] and "warmte-invoer" in res["error"]
+
+
 def test_dhw_detection_from_outlet_and_tank_rise():
     n = 8
     week = {"outlet": np.array([35, 35, 50, 50, 35, 35, 35, 35.0]), "sup_sp": np.full(n, 35.0),

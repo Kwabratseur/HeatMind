@@ -714,7 +714,7 @@ class ShadowEngine:
         sc = fit.get("score") or (self._track.get("fit_val") or {})
         info = dict(fit.get("plant_info") or (self._track.get("fit_last") or {}).get("plant_info")
                     or {"skipped": "nog geen fit met warmtepompdata",
-                        "heat_source": fitdata_mod.heat_source(self.cfg)})
+                        "heat_source": fitdata_mod.heat_source(self.cfg, self._week)})
         try:
             if self._p is not None:
                 info["h_model"] = round(float(mc.model_h(self._p)), 1)
