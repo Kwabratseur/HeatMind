@@ -300,10 +300,16 @@ class ShadowEngine:
         self._week_busy = True
         self._week_t = now - WEEK_REFRESH_S + 900
         try:
-            rows = await hist.async_fetch_rows(self.hass, ents, now - 8 * 86400, now)
+            import asyncio
+            t0 = time.time()
+            rows = await asyncio.wait_for(
+                hist.async_fetch_week_rows(self.hass, ents, now - 8 * 86400, now), timeout=300)
+            t1 = time.time()
             self._week = await self.hass.async_add_executor_job(
                 week_mod.build_week, rows, cfg, self.house, now, 8)
             self._week_t = now
+            _LOGGER.info("mpc_heating: weekdataset %d entiteiten, %d rijen in %.1f s (+%.1f s opbouw)",
+                         len(ents), sum(len(v) for v in rows.values()), t1 - t0, time.time() - t1)
         except Exception as err:
             _LOGGER.warning("mpc_heating: weekdataset ophalen mislukt (retry over 15 min): %r", err)
             return False

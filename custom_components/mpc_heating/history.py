@@ -207,3 +207,62 @@ async def async_fetch_fit_data(hass, cfg, house, days=8):
     grid = fit_grid(end, days)
     return build_fit_data(rows_by_entity, grid, zones, unc,
                           t_att_default=None if attic else (rows and 10.0))
+
+
+def _stat_rows(points):
+    """statistics_during_period rows -> (epoch, mean, {}) rows (start may be a float or a datetime)."""
+    out = []
+    for r in points or []:
+        t = r.get("start")
+        if hasattr(t, "timestamp"):
+            t = t.timestamp()
+        m = r.get("mean")
+        if t is None or m is None:
+            continue
+        out.append((float(t), m, {}))
+    return out
+
+
+async def async_fetch_week_rows(hass, entity_ids, start, end):
+    """Rows for the 8-day week dataset without loading raw high-frequency sensor states.
+
+    Numeric sensors come from the recorder's 5-minute long-term statistics (mean), which HA keeps
+    for ~10 days: a Tuya power sensor that reports every few seconds is a few thousand rows
+    instead of hundreds of thousands of states (that query ran for many minutes and loaded the
+    host). Everything else (climate attributes, fan %, cover position, binary sensors, numbers) and
+    sensors without statistics come from states with significant_changes_only=True (climate
+    attribute changes are significant in HA; sensor attribute noise is not).
+    Returns {entity_id: [(epoch, state, attributes)]}.
+    """
+    from homeassistant.components.recorder import get_instance
+    from homeassistant.util import dt as dt_util
+
+    ids = sorted({e for e in entity_ids if e})
+    sensors = [e for e in ids if e.startswith("sensor.")]
+    s_dt = dt_util.utc_from_timestamp(start)
+    e_dt = dt_util.utc_from_timestamp(end)
+
+    def _fetch():
+        out, need_states = {}, [e for e in ids if not e.startswith("sensor.")]
+        try:
+            from homeassistant.components.recorder.statistics import statistics_during_period
+            stats = statistics_during_period(hass, s_dt, e_dt, set(sensors), "5minute", None, {"mean"})
+            for eid in sensors:
+                rows = _stat_rows(stats.get(eid))
+                if rows:
+                    out[eid] = rows
+                else:
+                    need_states.append(eid)        # no long-term statistics (no state_class)
+        except Exception:
+            need_states.extend(sensors)
+        if need_states:
+            from homeassistant.components.recorder.history import get_significant_states
+            res = get_significant_states(hass, s_dt, e_dt, entity_ids=need_states,
+                                         include_start_time_state=True,
+                                         significant_changes_only=True, no_attributes=False)
+            for eid in need_states:
+                out[eid] = [(st.last_updated.timestamp(), st.state, dict(st.attributes))
+                            for st in (res.get(eid) or [])]
+        return out
+
+    return await get_instance(hass).async_add_executor_job(_fetch)
