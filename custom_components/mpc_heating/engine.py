@@ -268,15 +268,20 @@ class ShadowEngine:
 
     def _goals_block(self, cfg):
         """Doelen-controls als entity-ids + live waarden, voor de mpc.html Doelen-pagina."""
-        from .const import (ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BEZOEKERS, ENT_COMFORTKLASSE,
-                            ENT_CV_MODUS, ENT_LUCHT, ENT_NACHT, ENT_OFFSET,
-                            ENT_PRESENCE_OVERRIDE, ENT_PROFIEL, ZONE_PREF_PREFIX)
+        from .const import (ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_BOILER,
+                            ENT_COMFORTKLASSE, ENT_CV_MODUS, ENT_LUCHT, ENT_NACHT,
+                            ENT_NACHT_END, ENT_NACHT_MIN, ENT_NACHT_START, ENT_OFFSET,
+                            ENT_PRESENCE_OVERRIDE, ENT_PROFIEL, ENT_W_AIR, ENT_W_COMFORT,
+                            ENT_W_PRICE, ZONE_PREF_PREFIX)
         return {
             "entities": {"profile": ENT_PROFIEL, "cv": ENT_CV_MODUS, "air": ENT_LUCHT,
                          "comfort_class": ENT_COMFORTKLASSE, "night": ENT_NACHT,
-                         "offset": ENT_OFFSET, "visitors": ENT_BEZOEKERS,
-                         "presence_override": ENT_PRESENCE_OVERRIDE,
+                         "night_start": ENT_NACHT_START, "night_end": ENT_NACHT_END,
+                         "night_min": ENT_NACHT_MIN, "offset": ENT_OFFSET, "visitors": ENT_BEZOEKERS,
+                         "presence_override": ENT_PRESENCE_OVERRIDE, "boiler": ENT_BOILER,
                          "away_k": ENT_AWAY_K, "away_hours": ENT_AWAY_HOURS,
+                         "band": ENT_BAND, "w_comfort": ENT_W_COMFORT, "w_air": ENT_W_AIR,
+                         "w_price": ENT_W_PRICE,
                          "zone_pref_prefix": ZONE_PREF_PREFIX},
             "profile": self._state(ENT_PROFIEL) or cfg.get("profile", "Balans"),
             "air": self._state(ENT_LUCHT), "cls": self._state(ENT_COMFORTKLASSE),
