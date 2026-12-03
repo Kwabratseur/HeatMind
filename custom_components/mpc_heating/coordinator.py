@@ -5,6 +5,7 @@ Polls the configured climate zones and sensors into a small diagnostic snapshot
 to climate/number entities: control is a later phase, and until then the marker
 switch decides who is in charge (docs/HACS.md, coexistence protocol).
 """
+import asyncio
 import logging
 import time
 
@@ -47,7 +48,11 @@ class MPCCoordinator(DataUpdateCoordinator):
             await self.engine.async_refresh_weather()
         except Exception:
             pass
-        data["plan"] = await self.hass.async_add_executor_job(self.engine.run_cycle)
+        try:
+            data["plan"] = await asyncio.wait_for(
+                self.hass.async_add_executor_job(self.engine.run_cycle), timeout=180)
+        except Exception as err:
+            data["plan"] = {"error": f"run_cycle timeout/fout: {err!r}"}
         await self.engine.async_save_if_dirty()  # engine ran in a worker thread; save on the loop
         # actuator writes ONLY when the marker switch is on (AppDaemon then sits in shadow)
         data["wrote"] = await async_apply_plan(
