@@ -137,6 +137,14 @@ class MPCCoordinator(DataUpdateCoordinator):
                     pts.append([t, v])
                 if len(pts) > 200:
                     del pts[:len(pts) - 200]
+            for k, v in (live["hf"].get("per_zone") or {}).items():   # zoneverlies naar buiten (RC-netwerk buitenranden)
+                pts = ring.setdefault(f"loss|{k}", [])
+                if pts and pts[-1][0] == t:
+                    pts[-1][1] = v
+                else:
+                    pts.append([t, v])
+                if len(pts) > 200:
+                    del pts[:len(pts) - 200]
             self.engine._dirty = True
         except Exception:
             pass

@@ -186,12 +186,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "trust": {"alpha": trust.get("alpha"), "g": trust.get("g"), "rmse_1h_mean": trust.get("rmse_1h_mean"),
                   "quality": trust.get("quality"), "held": trust.get("held")},
         "cycles": None,
-        "kpi": {"cost_plan": plan.get("cost"), "cost_base": None,
-                "starts_plan_day": None, "starts_base_day": None,
-                "kwh_plan": plan.get("kwh"), "kwh_base": None,
-                "under_kh_plan": None, "under_kh_base": None,
-                "rmse_1h": trust.get("rmse_1h_mean"), "rmse_6h": None,
-                "terminal": None},
+        "kpi": _kpi_block(plan, outlook, trust),
         "model": {"fit_time": fit.get("time"), "reason": fit.get("reason"),
                   "plant_info": None, "last_attempt": {},
                   "val_rmse_6h": ((trust or {}).get("fit_val") or {}).get("rmse_6h_mean"),
@@ -214,6 +209,21 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "presence": plan.get("presence"),
         "source": "mpc_heating (HACS)",   # keep literal: this module is loaded standalone by the offline tests
     }
+
+
+def _kpi_block(plan, outlook, trust):
+    """KPI-chips bovenaan (kosten/kWh/comfort/starts/voorspelfout); 'normaal' uit de pareto-basisrij."""
+    goals = (plan or {}).get("goals") or {}
+    terms = goals.get("terms") or {}
+    prows = ((outlook or {}).get("pareto") or {}).get("rows") or []
+    brow = next((r for r in prows if r.get("profile") == "Balans"), None) or {}
+    fit_val = (trust or {}).get("fit_val") or {}
+    return {"cost_plan": plan.get("cost"), "cost_base": brow.get("energie"),
+            "starts_plan_day": terms.get("starts"), "starts_base_day": None,
+            "kwh_plan": plan.get("kwh"), "kwh_base": brow.get("kwh"),
+            "under_kh_plan": terms.get("kh_onder"), "under_kh_base": None,
+            "rmse_1h": (trust or {}).get("rmse_1h_mean"),
+            "rmse_6h": fit_val.get("rmse_6h_mean"), "terminal": None}
 
 
 def live_now_values(live):
