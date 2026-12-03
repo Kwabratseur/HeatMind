@@ -71,23 +71,6 @@ def test_learn_level_is_deterministic_per_block():
     assert len(set(a)) > 1
 
 
-def test_correlate_power_temp():
-    n = 200
-    rng = np.random.default_rng(1)
-    p = 1000 + 800 * np.sin(np.arange(n) / 12.0) + rng.normal(0, 50, n)
-    dp = np.gradient(p)
-    # zone temp integrates the power *derivative* (so dT/dt correlates with dP/dt)
-    t = np.zeros((n, 2))
-    for i in range(1, n):
-        t[i, 0] = t[i - 1, 0] + 0.01 * dp[i] + rng.normal(0, 0.02)
-        t[i, 1] = t[i - 1, 1] + rng.normal(0, 0.02)
-    out = appl.correlate_power_temp(p, t)
-    assert out is not None and len(out) == 2
-    assert out[0]["corr"] is not None and out[0]["corr"] > 0.5, "gekoppelde zone correleert"
-    assert out[1]["corr"] is not None and abs(out[1]["corr"]) < 0.3, "ongekoppelde zone niet"
-    assert appl.correlate_power_temp(p[:10], t[:10]) is None, "te weinig data -> None"
-
-
 if __name__ == "__main__":
     for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
         fn()

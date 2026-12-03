@@ -12,6 +12,7 @@ requires filling in the wizard again (unless the schema version changes).
 """
 import datetime as dt
 import json
+import logging
 import time
 
 from homeassistant.config_entries import ConfigEntry
@@ -31,6 +32,8 @@ except ImportError:
 PLATFORMS = ["switch", "sensor", "select", "number", "time"]
 DEFAULT_FIT_TIME = "03:20:00"
 
+
+_LOGGER = logging.getLogger(__name__)
 
 def _schedule_daily(hass, entry, action, fit_time):
     """Run ``action`` daily at local ``fit_time``; version-proof (async_track_time was
@@ -256,6 +259,17 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     hass.bus.async_listen("mpc_command", _on_mpc_command)
 
+    async def _on_mpc_corr(event) -> None:
+        """Appliance learning commands from the dashboard (AppDaemon mpc_corr)."""
+        for coordinator in hass.data.get(DOMAIN, {}).values():
+            try:
+                await coordinator.engine.appliance_command(event.data or {})
+            except Exception as err:
+                _LOGGER.warning("mpc_corr %s mislukt: %r", (event.data or {}).get("cmd"), err)
+            coordinator.async_update_listeners()
+
+    hass.bus.async_listen("mpc_corr", _on_mpc_corr)
+
     hass.services.async_register(DOMAIN, "refresh", _refresh)
     hass.services.async_register(DOMAIN, "fit_now", _fit_now)
     hass.services.async_register(DOMAIN, "restore_model", _restore_model)
@@ -293,6 +307,25 @@ def _mpc_entity_ids(cfg: dict) -> list:
     return sorted(set(ids))
 
 
+FIXED_IDS = {"appliance_links": "sensor.mpc_appliance_links",
+             "appliance_correlations": "sensor.mpc_appliance_correlations",
+             "hf_data_quality": "sensor.hf_data_quality"}
+
+
+def _fix_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Entities the dashboard reads by a fixed id got a device-name prefix
+    (sensor.heatmind_mpc_appliance_links): rename them back once."""
+    from homeassistant.helpers import entity_registry as er
+    reg = er.async_get(hass)
+    for uid, want in FIXED_IDS.items():
+        eid = reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{uid}")
+        if eid and eid != want and reg.async_get(want) is None:
+            try:
+                reg.async_update_entity(eid, new_entity_id=want)
+            except Exception as err:
+                _LOGGER.warning("entity id %s -> %s niet gelukt: %r", eid, want, err)
+
+
 def _link_entities_to_device(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Koppel de geconfigureerde input-entities aan het mpc_heating-device, zodat ze onder
     Instellingen -> Apparaten & services -> mpc_heating te zien zijn. Entities die al aan een
@@ -318,6 +351,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def _nightly_fit(now):
         result = await coordinator.engine.run_fit()
         coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
+
+    async def _appliance_scan(now=None):
+        try:
+            await coordinator.engine.async_scan_appliances()
+        except Exception as err:
+            _LOGGER.warning("apparatenscan mislukt: %r", err)
+        coordinator.async_update_listeners()
+
+    entry.async_on_unload(_schedule_daily(hass, entry, _appliance_scan, dt.time(4, 0)))
+    from homeassistant.helpers.event import async_call_later
+    entry.async_on_unload(async_call_later(hass, 600, _appliance_scan))   # first scan 10 min after start
 
     fit_time = dt.time.fromisoformat(str(effective_config(entry).get("fit_time") or DEFAULT_FIT_TIME))
     entry.async_on_unload(_schedule_daily(hass, entry, _nightly_fit, fit_time))
@@ -364,6 +408,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if watched:
         entry.async_on_unload(async_track_state_change_event(hass, watched, _on_state_change))
 
+    _fix_entity_ids(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _link_entities_to_device(hass, entry)
     return True

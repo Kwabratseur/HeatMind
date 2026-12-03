@@ -14,6 +14,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
+from . import appliances as appl_mod
 from . import blinds as blinds_mod
 from . import control
 from . import cooling as cool_mod
@@ -574,8 +575,124 @@ class ShadowEngine:
         internal = fitdata_mod.cap_internal(internal, fitdata_mod.internal_max(cfg))
         vent = self._st(cfg.get("ventilation")) if cfg.get("ventilation") else None
         ventilation = (_numv(vent) if vent is not None else None) or 0.0
-        return fc.make_forecast_inputs(grid, t_out_series, price_series, solar_series,
-                                       internal=internal, ventilation=ventilation), grid
+        inp = fc.make_forecast_inputs(grid, t_out_series, price_series, solar_series,
+                                      internal=internal, ventilation=ventilation)
+        try:
+            self._apply_appliance_links(inp, grid)
+        except Exception:
+            pass                       # learned links are a refinement; never break the plan
+        return inp, grid
+
+    # ------------------------------------------------------------------ appliance learning
+    def _appl(self):
+        return self._act.setdefault("appl", {"decisions": {}, "meta": {}, "results": {}, "appliances": {},
+                                             "fan_bands": {}, "n": 0, "n_hist": []})
+
+    def appliance_links(self):
+        """Accepted appliance links, live from the states snapshot."""
+        return appl_mod.links(self._appl(), lambda e: self._state(e) if self._states is not None else None)
+
+    def _apply_appliance_links(self, inp, grid):
+        """Accepted links into the plan: a warming appliance's live power moves out of the shared
+        internal gains into its room; a cooling link (window, hood, fan) is a negative input in its
+        room (learned contrast x the room's conductance). Both fade over 2 h along the horizon."""
+        st = self._act.get("appl") or {}
+        if not any(v == "accepted" for v in (st.get("decisions") or {}).values()):
+            return
+        mc = plan_mod.mc
+        rooms = [r["id"] for r in self.house.get("rooms", [])]
+        G = np.zeros(mc.NZ)
+        if self._p is not None:
+            for a, b, g, _k in mc.network_edges(self._p):
+                for n in (a, b):
+                    if isinstance(n, int) and n < mc.NZ:
+                        G[n] += g
+        Iz0, moved = appl_mod.zone_heat(self.appliance_links(), rooms[:mc.NZ], G)
+        n = len(grid)
+        fade = np.exp(-np.arange(n) * DT_S / 7200.0)
+        inp["Iz"] = np.asarray(inp["Iz"], float) + fade[:, None] * np.asarray(Iz0, float)[None, :]
+        inp["I"] = np.maximum(np.asarray(inp["I"], float) - moved * fade, 0.0)
+
+    async def async_scan_appliances(self, days=7):
+        """Appliance learning scan (AppDaemon mpc_appliances.scan) on the recorder's 5-minute history:
+        candidate appliances, room temperatures and the fan stand over ``days`` days."""
+        st = self._appl()
+        cfg = effective_config(self.entry)
+        snap = list(self.hass.states.async_all())
+        ex = cfg.get("extras") or {}
+        known = set(entity_list(cfg.get("internal_gains")))
+        for k in ("hp_power", "ev", "battery_soc"):
+            if cfg.get(k):
+                known.add(cfg[k])
+        cands = appl_mod.discover(snap, exclude=(cfg.get("appliance_exclude") or []), known=known)
+        cands.update({k: tuple(v) for k, v in (cfg.get("appliances") or {}).items()} if isinstance(cfg.get("appliances"), dict) else {})
+        st["appliances"] = {k: [v[0], v[1]] for k, v in cands.items()}
+        rooms = self.house.get("rooms", [])
+        room_ent = {}
+        for r in rooms:
+            e = r.get("climate") if r.get("controlled") else next(
+                (u.get("sensor") for u in self.house.get("uncontrolled", []) if u["id"] == r["id"]), None)
+            if e:
+                room_ent[r["id"]] = e
+        fan_e = (ex.get("fan") or {}).get("entity")
+        ids = sorted({v[0] for v in cands.values()} | set(room_ent.values()) | ({fan_e} if fan_e else set()))
+        now = time.time()
+        rows = await hist.async_fetch_week_rows(self.hass, ids, now - days * 86400, now)
+
+        def _build():
+            grid = np.arange((now - days * 86400) // appl_mod.STEP * appl_mod.STEP, now, appl_mod.STEP)
+            def cur_t(r):
+                v = (r[2] or {}).get("current_temperature") if (r[2] or {}).get("current_temperature") is not None else r[1]
+                try:
+                    v = float(v)
+                except (TypeError, ValueError):
+                    return np.nan
+                return v if 5.0 <= v <= 40.0 else np.nan
+            temps = {z: hist.series_from_rows(rows.get(e), grid, mapper=cur_t, max_age=6 * 3600)
+                     for z, e in room_ent.items()}
+            powers, kinds = {}, {}
+            for name, (eid, kind) in cands.items():
+                if kind == "switch":
+                    m = lambda r: 1.0 if r[1] in ("on", "open") else (0.0 if r[1] in ("off", "closed") else np.nan)
+                    powers[name] = hist.series_from_rows(rows.get(eid), grid, mapper=m, max_age=days * 86400)
+                else:
+                    powers[name] = hist.series_from_rows(rows.get(eid), grid, max_age=1800)
+                kinds[name] = kind
+            res = appl_mod.scan(grid, powers, temps, kinds)
+            fb = {}
+            if fan_e:
+                fm = lambda r: 0.0 if r[1] == "off" else ((r[2] or {}).get("percentage") if (r[2] or {}).get("percentage") is not None else np.nan)
+                fan = hist.series_from_rows(rows.get(fan_e), grid, mapper=fm, max_age=6 * 3600)
+                fb = appl_mod.fan_bands(grid, temps, fan, (ex.get("fan") or {}).get("bands") or appl_mod.FAN_BANDS)
+            n = int(np.sum(np.isfinite(np.vstack(list(temps.values()))).any(axis=0))) if temps else 0
+            return res, fb, n
+
+        res, fb, n = await self.hass.async_add_executor_job(_build)
+        # keep what matters for proposals / accepted links (the full table is large)
+        keep = {k: v for k, v in res.items()
+                if v.get("delta_k") is not None and (abs(v.get("t") or 0) >= 2.0 or k in st["decisions"])}
+        st.update({"results": keep, "fan_bands": fb, "n": n, "t": int(now), "checked": len(res),
+                   "info": None if n >= 4 * appl_mod.MIN_ON else f"verzamelt ({n} metingen, analyse vanaf {4 * appl_mod.MIN_ON})"})
+        st["n_hist"] = (st.get("n_hist") or [])[-191:] + [[int(now), n]]
+        appl_mod.refresh_meta(st)
+        prop = appl_mod.proposals(keep, st["decisions"])
+        self.event(f"Apparatenscan: {len(cands)} apparaten, {len(res)} apparaat-kamer combinaties, "
+                   f"{len(prop)} voorstellen, {len(fb)} kamers met ventilatorbanden")
+        self._dirty = True
+        await self.async_save_if_dirty()
+        return {"appliances": len(cands), "checked": len(res), "proposals": len(prop)}
+
+    async def appliance_command(self, data):
+        """mpc_corr event: scan / accept / reject / reset."""
+        cmd = (data or {}).get("cmd")
+        if cmd == "scan":
+            return await self.async_scan_appliances()
+        txt = appl_mod.decide(self._appl(), cmd, data.get("appliance"), data.get("zone"))
+        if txt:
+            self.event(txt)
+            self._dirty = True
+            await self.async_save_if_dirty()
+        return txt
 
     def _supply_baseline(self, n, grid):
         """Per-step supply baseline: the weather-compensated stooklijn sensor (supply_baseline) when
