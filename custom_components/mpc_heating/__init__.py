@@ -294,17 +294,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Coroutine callback on purpose: it must run on the event loop (frame.py thread-safety check).
     # One cancel handle that is replaced every tick (registering a new unload callback per tick
     # grew the unload list by ~1440 entries per day).
-    live_cancel = {"fn": None}
+    live_cancel = {"fn": None, "unloaded": False}
 
     async def _live_tick(now):
         try:
             await coordinator.async_update_live()
         finally:
-            live_cancel["fn"] = async_track_point_in_utc_time(
-                hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL)
+            # an unload during the await must not leave a stray 60-s loop on the old coordinator
+            if not live_cancel["unloaded"]:
+                live_cancel["fn"] = async_track_point_in_utc_time(
+                    hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL)
+
+    def _stop_live():
+        live_cancel["unloaded"] = True
+        if live_cancel["fn"]:
+            live_cancel["fn"]()
 
     live_cancel["fn"] = async_track_point_in_utc_time(hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL)
-    entry.async_on_unload(lambda: live_cancel["fn"] and live_cancel["fn"]())
+    entry.async_on_unload(_stop_live)
 
     # manual setpoint changes (a person in HA, not our own writes) -> zone/master override
     cfg = effective_config(entry)

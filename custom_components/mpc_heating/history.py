@@ -173,11 +173,13 @@ async def async_fetch_fit_data(hass, cfg, house, days=8):
     """Convenience: fetch all configured entities and build the fit dataset (or None)."""
     zones = house.get("zones", [])
     unc = house.get("uncontrolled", [])
-    # solar on the same basis as the optimiser's forecast input S (the PV power, solcast_now);
+    # solar: the measured window gain only (solar_gain). The optimiser's forecast S is not yet on
+    # a matching basis (solcast_now has no forecast attribute on BJReplay Solcast), so the PV power
+    # is deliberately NOT used here; the 7-day outlook release builds S from solcast_days.
     # internal gains: all configured sensors, summed in build_fit_data
     ig = cfg.get("internal_gains")
     internal = [ig] if isinstance(ig, str) else [e for e in (ig or []) if e]
-    ids = {"t_out": cfg.get("t_out"), "solar": cfg.get("solcast_now") or cfg.get("solar_gain"),
+    ids = {"t_out": cfg.get("t_out"), "solar": cfg.get("solar_gain"),
            "ventilation": cfg.get("ventilation")}
     for i, e in enumerate(internal):
         ids[f"internal#{i}"] = e

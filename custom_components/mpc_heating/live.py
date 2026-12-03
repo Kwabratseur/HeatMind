@@ -54,16 +54,15 @@ def build_live(cfg, zones, get_state, marker_on, next_cycle_in_s=None, track=Non
         live["rmse_1h_mean"] = track.get("rmse_1h_mean")
     for z in zones or []:
         ent = z.get("climate")
-        if not ent:
-            continue
-        st = get_state(ent)
-        sp = get_state(ent, attribute="temperature")
-        cur = get_state(ent, attribute="current_temperature")
-        hvac = get_state(ent, attribute="hvac_action")
+        # every zone gets an entry (same order as the dashboard's zones), also without a thermostat
+        st = get_state(ent) if ent else None
+        sp = get_state(ent, attribute="temperature") if ent else None
+        cur = get_state(ent, attribute="current_temperature") if ent else None
+        hvac = get_state(ent, attribute="hvac_action") if ent else None
         sensor = z.get("sensor")
         if cur is None and sensor:
             cur = _num(get_state(sensor))
-        live["zones"][z.get("id") or ent] = {
+        live["zones"][z.get("id") or ent or z.get("name")] = {
             "name": z.get("name"),
             "state": st,
             "sp": None if _num(sp) is None else round(float(_num(sp)), 2),

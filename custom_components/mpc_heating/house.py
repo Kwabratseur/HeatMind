@@ -108,19 +108,18 @@ def _available(st):
 
 
 def entities_ready(cfg, house, snap):
-    """(ready, missing): ready when the outdoor sensor (if configured) and at least half of the
-    zone thermostats have a real state with a current temperature. Pure, so it is testable."""
+    """(ready, missing): ready when an outdoor temperature (t_out or t_out_fallback, if configured)
+    and every zone thermostat have a real state with a current temperature. Used during the
+    startup grace period only; afterwards zones without a reading are planned around but not
+    written (engine 'no_reading'). Pure, so it is testable."""
     missing = []
-    t_out = cfg.get("t_out")
-    if t_out and not _available(snap.get(t_out)):
-        missing.append(t_out)
+    outs = [e for e in (cfg.get("t_out"), cfg.get("t_out_fallback")) if e]
+    if outs and not any(_available(snap.get(e)) for e in outs):
+        missing.append(outs[0])
     zones = [z.get("climate") for z in house.get("zones", []) if z.get("climate")]
-    bad = [e for e in zones if not _available(snap.get(e))
-           or snap[e].attributes.get("current_temperature") is None]
-    missing.extend(bad)
-    ok_zones = len(zones) - len(bad)
-    ready = not (t_out and t_out in missing) and (not zones or ok_zones * 2 >= len(zones))
-    return ready, missing
+    missing.extend(e for e in zones if not _available(snap.get(e))
+                   or snap[e].attributes.get("current_temperature") is None)
+    return not missing, missing
 
 
 def entity_list(value):

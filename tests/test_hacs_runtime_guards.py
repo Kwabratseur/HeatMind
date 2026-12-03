@@ -56,6 +56,7 @@ def _import(name):
 
 engine = _import("engine")
 house = sys.modules["custom_components.mpc_heating.house"]
+ring_mod = sys.modules["custom_components.mpc_heating.ring"]
 actuators = _import("actuators")
 
 
@@ -69,20 +70,16 @@ HOUSE = {"zones": [{"id": f"z{i}", "name": f"Z{i}", "climate": f"climate.z{i}"} 
          "rooms": [], "uncontrolled": []}
 
 
-def test_entities_ready_waits_for_outdoor_and_half_the_zones():
-    cfg = {"t_out": "sensor.out"}
+def test_entities_ready_waits_for_outdoor_and_every_zone():
+    cfg = {"t_out": "sensor.out", "t_out_fallback": "sensor.hp_ambient"}
     snap = {f"climate.z{i}": S("heat", current_temperature=19.5) for i in range(4)}
     ready, missing = house.entities_ready(cfg, HOUSE, snap)
     assert not ready and missing == ["sensor.out"]
-    snap["sensor.out"] = S("7.8")
+    snap["sensor.hp_ambient"] = S("6.1")                   # the fallback outdoor sensor is enough
     assert house.entities_ready(cfg, HOUSE, snap)[0]
-    # 2 of 4 thermostats still unavailable is acceptable (half), 3 of 4 is not
-    snap["climate.z0"] = S("unavailable")
-    snap["climate.z1"] = S("heat")                   # no current_temperature yet
-    assert house.entities_ready(cfg, HOUSE, snap)[0]
-    snap["climate.z2"] = S("unknown")
+    snap["climate.z1"] = S("heat")                        # no current_temperature yet
     ready, missing = house.entities_ready(cfg, HOUSE, snap)
-    assert not ready and set(missing) == {"climate.z0", "climate.z1", "climate.z2"}
+    assert not ready and missing == ["climate.z1"]
 
 
 def test_entities_ready_without_config_is_ready():
@@ -90,15 +87,19 @@ def test_entities_ready_without_config_is_ready():
 
 
 def test_migrate_act_drops_false_overrides_and_bad_pred_samples():
-    act = {"overrides": {"bedroom": {"value": 15.4, "until": 9e9}}, "master_override": 9e9,
+    act = {"overrides": {"bedroom": {"value": 15.4, "until": 9e9}, "kitchen": {"value": 19.0, "until": 9e9}},
+           "zone_last_written": {"climate.bedroom": [15.4, 1.0], "climate.kitchen": [17.2, 1.0]},
+           "master_override": 9e9,
            "past_ring": {"bedroom|pred6": [[1, 20.0]], "bedroom|T": [[1, 19.4]], "To": [[1, 7.0]]}}
-    assert engine.migrate_act(act) is True
-    assert act["overrides"] == {} and act["master_override"] == 0.0
+    hs = {"zones": [{"id": "bedroom", "climate": "climate.bedroom"}, {"id": "kitchen", "climate": "climate.kitchen"}]}
+    assert engine.migrate_act(act, hs) is True
+    # bedroom = MPC's own value (false positive) -> dropped; kitchen differs -> a real manual change, kept
+    assert set(act["overrides"]) == {"kitchen"} and act["master_override"] == 0.0
     assert set(act["past_ring"]) == {"bedroom|T", "To"}
     assert act["schema"] == engine.ACT_SCHEMA
     # second run is a no-op
     act["overrides"] = {"kitchen": {"value": 18.0, "until": 9e9}}
-    assert engine.migrate_act(act) is False
+    assert engine.migrate_act(act, hs) is False
     assert act["overrides"]
 
 
@@ -170,6 +171,83 @@ def test_event_log_dedupes_and_caps():
     eng.event("e59", now=2000)
     ev = eng._act["events"]
     assert len(ev) == 50 and ev[-1] == {"t": 2000, "text": "e59"}
+
+
+def test_preference_never_stacks_on_own_writes():
+    eng = _engine_with({})
+    eng._week = None
+    eng.house = {"zones": [{"id": "bedroom", "name": "bedroom", "climate": "climate.bedroom"},
+                           {"id": "kitchen", "name": "kitchen", "climate": "climate.kitchen"}]}
+    # shadow / person / schedule value: that is the preference
+    assert eng._preference_setpoints([19.0, 20.5]) == [19.0, 20.5]
+    # MPC wrote 17.6 to the bedroom: the remembered preference stays the baseline (no drift)
+    eng._act["zone_last_written"]["climate.bedroom"] = [17.6, 1.0]
+    assert eng._preference_setpoints([17.5, 20.5]) == [19.0, 20.5]     # tado rounded 17.6 -> 17.5
+    # presence/offset are applied on that baseline each cycle, never on the last write -> no ratchet
+    for _ in range(5):
+        assert eng._preference_setpoints([17.5, 20.5])[0] == 19.0
+    # a person changes it: new preference
+    eng.note_external_change("climate.bedroom", 18.0)
+    assert eng._act["zone_pref"]["bedroom"] == 18.0
+
+
+def test_preference_unknown_uses_week_median_once_available():
+    import numpy as np
+    eng = _engine_with({})
+    eng.house = {"zones": [{"id": "moira", "name": "moira", "climate": "climate.moira"}]}
+    eng._act["zone_last_written"]["climate.moira"] = [16.4, 1.0]
+    eng._week = None
+    assert eng._preference_setpoints([16.4]) == [20.0]            # temporary, not remembered
+    assert "moira" not in eng._act.get("zone_pref", {})
+    eng._week = {"grid": np.arange(4.0), "moira|sp": np.array([18.0, 18.5, 18.5, 30.0])}
+    assert eng._preference_setpoints([16.4]) == [18.5]
+    assert eng._act["zone_pref"]["moira"] == 18.5
+    assert any("voorkeur moira" in e["text"] for e in eng._act["events"])
+
+
+def test_cold_check_only_counts_when_mpc_held_heat_back():
+    ring = ring_mod
+    r, now = {}, 1_796_000_400
+    for k in range(8):
+        t = now - k * 900
+        ring.append(r, "applied", t, 1, now=now)
+        ring.append(r, "a|T", t, 18.0, now=now)
+        ring.append(r, "a|sp_base", t, 20.0, now=now)
+        ring.append(r, "a|sp_plan", t, 20.0, now=now)       # MPC did not lower zone a
+        ring.append(r, "b|T", t, 18.0, now=now)
+        ring.append(r, "b|sp_base", t, 20.0, now=now)
+        ring.append(r, "b|sp_plan", t, 19.0, now=now)       # MPC lowered zone b
+    cold, cold_all = ring.cold_check(r, ["a", "b"], now, offset=0.15)
+    assert cold == [0.0, 1.85] and cold_all == [1.85, 1.85]
+    for k in range(8):                                     # tap-water run: not MPC's fault
+        ring.append(r, "dhw", now - k * 900, 1.0, now=now)
+    assert ring.cold_check(r, ["a", "b"], now, offset=0.15)[0] == [0.0, 0.0]
+
+
+def test_zone_without_reading_is_not_written():
+    table = {"switch.mpc_heating_active": S("on"),
+             "climate.bedroom": S("heat", current_temperature=None, temperature=19.0)}
+    eng = _engine_with(table)
+    hass = types.SimpleNamespace(states=FakeStates(table))
+    hass.services = FakeServices(hass, lambda e, v: None)
+    plan = {"zones": {"bedroom": {"sp_now": 22.0}}, "no_reading": ["bedroom"], "need_w": 0.0}
+    out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, {}, act=eng._act))
+    assert out["skipped"] == ["bedroom"] and not hass.services.calls
+
+
+def test_fallback_writes_only_the_normal_zone_setpoints():
+    table = {"switch.mpc_heating_active": S("on"),
+             "climate.bedroom": S("heat", current_temperature=19.0, temperature=17.0, min_temp=5, max_temp=30),
+             "climate.master": S("heat", current_temperature=19.0, temperature=19.0)}
+    eng = _engine_with(table)
+    hass = types.SimpleNamespace(states=FakeStates(table))
+    hass.services = FakeServices(hass, lambda e, v: None)
+    plan = {"fallback": "Model niet goed genoeg", "zones": {"bedroom": {"sp_now": 19.5}},
+            "sup_now": 35.0, "need_w": 3000.0, "measured": {"bedroom": 19.0}}
+    cfg = {"master": "climate.master", "supply_setpoint": "number.sup"}
+    out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
+    assert hass.services.calls == [("climate", "set_temperature", {"entity_id": "climate.bedroom", "temperature": 19.5})]
+    assert out["reason"].startswith("fallback")
 
 
 if __name__ == "__main__":

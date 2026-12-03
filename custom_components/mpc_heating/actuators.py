@@ -97,11 +97,14 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     marker = hass.states.get(MARKER)
     if marker is None or marker.state != "on":
         return {"wrote": False, "reason": "marker off (shadow)"}
-    if plan_summary.get("fallback"):
-        return {"wrote": False, "reason": f"fallback: {plan_summary['fallback']}"}
     if plan_summary.get("error"):
         return {"wrote": False, "reason": f"plan error: {plan_summary['error']}"}
     out = {"wrote": True}
+    # fallback: only the zone setpoints are written, and the engine has set them to the preference
+    # (the normal setpoints) - nothing MPC-specific (supply, master gate, boiler, fan, blinds)
+    fallback = plan_summary.get("fallback")
+    if fallback:
+        out["reason"] = f"fallback: {fallback} (zones terug naar normaal)"
 
     async def step(name, coro):
         """Losse write: een falende entiteit (bv. Tuya offline) mag de andere actuatoren niet blokkeren."""
@@ -114,10 +117,14 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     extras = plan_summary.get("extras") or {}
     cooling = extras.get("cooling") or {}
     # in an active cooling branch the valve setpoints replace the heating plan setpoints
-    cool_sps = cooling.get("setpoints") or {} if cooling.get("active") else {}
+    cool_sps = (cooling.get("setpoints") or {}) if cooling.get("active") and not fallback else {}
     plan_zones = plan_summary.get("zones") or {}
+    no_reading = set(plan_summary.get("no_reading") or [])
     for z, info in zip(zones, plan_zones.values()):
         sp = cool_sps.get(z.get("id"), (info or {}).get("sp_now"))
+        if z.get("name") in no_reading:
+            out.setdefault("skipped", []).append(z.get("name"))   # no temperature reading: leave it alone
+            continue
         if z.get("climate") and sp is not None:
             if act is not None and (info or {}).get("override"):
                 continue                      # manual override active: leave the zone alone
@@ -141,6 +148,8 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                 except Exception as err:
                     raise RuntimeError(f"set_temperature {z['climate']} = {v} (plan {sp}, min {lo}, max {hi}): {err}") from err
             await step(f"zone:{z.get('climate')}", _wz())
+    if fallback:
+        return out
     # cooling: hvac mode on the heat pump + cooling supply setpoint
     if cooling.get("active"):
         ccfg = (cfg.get("extras") or {}).get("cooling") or {}
@@ -221,9 +230,10 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                 else:
                     # own write recorded before the call (see the zone writes above)
                     act.setdefault("zone_last_written", {})[master] = [float(sp), time.time()]
-                    act["master_last_write"] = time.time()
                     await step("master", _set_temperature(hass, master, sp))
-                    act["master_writes"]["n"] = int(act["master_writes"].get("n", 0)) + 1
+                    if "master" not in (out.get("errors") or {}):   # a failed write must not block the retry
+                        act["master_last_write"] = time.time()
+                        act["master_writes"]["n"] = int(act["master_writes"].get("n", 0)) + 1
                     out["gate"] = gate
             else:
                 await step("master", _set_temperature(hass, master, sp))

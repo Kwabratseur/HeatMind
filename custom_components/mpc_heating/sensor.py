@@ -246,7 +246,8 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
     _attr_name = "MPC heating plan"
     _attr_icon = "mdi:chart-timeline-variant"
     _unrecorded_attributes = frozenset({"goals", "extras", "presence", "trust", "fit", "zones",
-                                        "measured", "setpoints", "overrides"})
+                                        "measured", "setpoints", "overrides", "model", "kpi",
+                                        "no_reading"})
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)

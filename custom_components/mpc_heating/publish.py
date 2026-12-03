@@ -280,8 +280,11 @@ def live_now_values(live):
           "master": live.get("master_sp"), "ev": live.get("ev_w"), "ev_soc": live.get("ev_soc"),
           "fan": live.get("fan_pct"), "tank": live.get("tank_c"), "tank_sp": live.get("tank_sp"),
           "bat_soc": live.get("battery_soc"), "cop": live.get("cop")}
-    for zid, z in (live.get("zones") or {}).items():
-        nv[zid] = {"t": z.get("t"), "sp": z.get("sp")}
+    # per-zone entries (HACS shape) under their own key, plus flat only where no flat key exists
+    # (a room called "master" or "sup" must not replace nv.master / nv.sup)
+    nv["zones"] = {zid: {"t": z.get("t"), "sp": z.get("sp")} for zid, z in (live.get("zones") or {}).items()}
+    for zid, z in nv["zones"].items():
+        nv.setdefault(zid, z)
     return nv
 
 

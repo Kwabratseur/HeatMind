@@ -160,3 +160,35 @@ def merge_backfill(ring, series, now, step_s=900):
             prune(merged, now)
             added += len(new)
     return added
+
+
+def cold_check(ring, zone_names, now, offset=0.0, window_s=2 * 3600):
+    """Per controlled zone the largest shortfall (K) under the preference in the last 2 h, counted
+    only where MPC held heat back: the cycle was applied and the plan setpoint was below the
+    preference (or the plan supply below the normal supply), outside tap-water runs. A room that is
+    also too cold under normal control is no reason to fall back (AppDaemon MPCEngine.tracking).
+
+    Returns (cold, cold_all): lists in zone order.
+    """
+    def at(key, t):
+        return value_at(ring.get(key) or [], t)
+
+    times = sorted({t for t, _v in (ring.get("applied") or []) if now - window_s <= t <= now})
+    cold = [0.0] * len(zone_names)
+    cold_all = [0.0] * len(zone_names)
+    for t in times:
+        applied = at("applied", t)
+        sup_p, sup_b = at("sup_plan", t), at("sup_base", t)
+        dhw_busy = (at("dhw", t) or 0.0) > 0.5
+        sup_less = bool(applied and sup_p is not None and sup_b is not None and sup_p < sup_b - 0.5)
+        for z, nm in enumerate(zone_names):
+            T, base = at(f"{nm}|T", t), at(f"{nm}|sp_base", t)
+            if T is None or base is None:
+                continue
+            short = base - offset - T
+            cold_all[z] = max(cold_all[z], short)
+            plan = at(f"{nm}|sp_plan", t)
+            sp_less = bool(applied and plan is not None and plan < base - 0.05)
+            if (sp_less or sup_less) and not dhw_busy:
+                cold[z] = max(cold[z], short)
+    return [round(v, 2) for v in cold], [round(v, 2) for v in cold_all]

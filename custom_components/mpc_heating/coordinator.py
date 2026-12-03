@@ -45,6 +45,13 @@ class MPCCoordinator(DataUpdateCoordinator):
         self._started = time.time()
         self._retry_cancel = None
 
+    async def async_shutdown(self) -> None:
+        """Cancel the pending startup retry before the coordinator goes away."""
+        if self._retry_cancel is not None:
+            self._retry_cancel()
+            self._retry_cancel = None
+        await super().async_shutdown()
+
     def _schedule_retry(self):
         """Eén extra cyclus over RETRY_S (niet stapelen)."""
         if self._retry_cancel is not None:
@@ -66,10 +73,6 @@ class MPCCoordinator(DataUpdateCoordinator):
             await self.engine.async_refresh_weather()
         except Exception:
             pass
-        try:
-            await asyncio.wait_for(self.engine.async_refresh_week(), timeout=120)
-        except Exception as err:
-            _LOGGER.debug("weekdataset: %r", err)
         # states-snapshot op de event loop: de engine leest in een executor-thread en
         # hass.states is daar niet thread-safe (None na restart) — via StatesView wel
         snap = {s.entity_id: s for s in self.hass.states.async_all()}
@@ -97,10 +100,8 @@ class MPCCoordinator(DataUpdateCoordinator):
             eng = self.engine
             now = time.time()
             if now - float(eng._act.get("rebuild_t") or 0.0) > 300:
-                if not eng._act.get("past_ring") or not eng._act.get("presence_hist"):
+                if not eng._act.get("presence_hist"):
                     eng._act["rebuild_t"] = now
-                    if not eng._act.get("past_ring"):
-                        await eng._rebuild_ring()
                     if not eng._act.get("presence_hist"):
                         await eng._rebuild_presence_hist()
         except Exception:
@@ -121,6 +122,11 @@ class MPCCoordinator(DataUpdateCoordinator):
             self.engine.append_ring(extra=extra)
         except Exception as err:
             _LOGGER.debug("append_ring mislukt: %r", err)
+        # 8-day dataset + ring backfill: background, after the plan was written (never delays control)
+        try:
+            self.hass.async_create_background_task(self.engine.async_refresh_week(), "mpc_heating week dataset")
+        except AttributeError:
+            self.hass.async_create_task(self.engine.async_refresh_week())
         try:
             from .actuators import wake_heat_pump
             marker_on = (self.hass.states.get("switch.mpc_heating_active") or None)

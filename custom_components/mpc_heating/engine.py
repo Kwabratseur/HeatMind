@@ -42,7 +42,7 @@ ACT_SCHEMA = 2
 WEEK_REFRESH_S = 6 * 3600
 
 
-def migrate_act(act):
+def migrate_act(act, house=None):
     """One-time upgrades of the persisted actuator state.
 
     v2: overrides and master_override before v2 were mostly false positives (own writes recorded
@@ -52,7 +52,16 @@ def migrate_act(act):
     """
     if int(act.get("schema") or 1) >= ACT_SCHEMA:
         return False
-    act["overrides"] = {}
+    # keep an override only when it differs from what MPC itself last wrote to that zone
+    # (then it was a real manual change, not one of the false positives)
+    climate_of = {z["id"]: z.get("climate") for z in (house or {}).get("zones", [])}
+    written = act.get("zone_last_written") or {}
+    keep = {}
+    for zid, ov in (act.get("overrides") or {}).items():
+        last = written.get(climate_of.get(zid))
+        if last is not None and abs(float(last[0]) - float(ov.get("value", 0))) >= 0.55:
+            keep[zid] = ov
+    act["overrides"] = keep
     act["master_override"] = 0.0
     ring = act.get("past_ring") or {}
     for k in [k for k in ring if k.endswith("|pred1") or k.endswith("|pred6")]:
@@ -100,6 +109,7 @@ class ShadowEngine:
         self._cycle_ring = {}
         self._week = None              # 8-day measured dataset (week.py), in memory, refreshed every WEEK_REFRESH_S
         self._week_t = 0.0
+        self._week_busy = False
         self._dirty = False  # set from the executor thread; saved on the event loop (see coordinator)
         # persisted actuator state for the extras (fan/blinds/cooling/DHW): overrides, hysteresis,
         # season bookkeeping, comfort floor, write throttles; plus zone/master overrides, the
@@ -126,11 +136,9 @@ class ShadowEngine:
             self._track.update(d["track"])
         if d and d.get("act"):
             self._act.update(d["act"])
-        migrate_act(self._act)
+        migrate_act(self._act, self.house)
         if not (self._act.get("presence_hist")):
             await self._rebuild_presence_hist()
-        if not (self._act.get("past_ring")):
-            await self._rebuild_ring()
 
     async def _rebuild_presence_hist(self):
         """Herbouw presence_hist uit de recorder-geschiedenis van person.* (bv. na een restart
@@ -273,22 +281,27 @@ class ShadowEngine:
         successful build the 48 h past ring is backfilled where it has gaps (restart, fresh install).
         """
         now = time.time()
-        if not force and self._week is not None and now - self._week_t < WEEK_REFRESH_S:
+        if self._week_busy or (not force and now - self._week_t < WEEK_REFRESH_S):
             return False
         cfg = effective_config(self.entry)
         spec = week_mod.week_spec(cfg, self.house)
         ents = sorted({e for _k, e, _m in spec})
         if not ents:
             return False
+        # throttle on the attempt, not on success: a failing/slow recorder query must not re-run
+        # every cycle; a failure retries after 15 min
+        self._week_busy = True
+        self._week_t = now - WEEK_REFRESH_S + 900
         try:
             rows = await hist.async_fetch_rows(self.hass, ents, now - 8 * 86400, now)
             self._week = await self.hass.async_add_executor_job(
                 week_mod.build_week, rows, cfg, self.house, now, 8)
             self._week_t = now
         except Exception as err:
-            _LOGGER.warning("mpc_heating: weekdataset ophalen mislukt (retry bij volgende cyclus): %r", err)
-            self._week_t = now - WEEK_REFRESH_S + 900       # retry in 15 min, not every cycle
+            _LOGGER.warning("mpc_heating: weekdataset ophalen mislukt (retry over 15 min): %r", err)
             return False
+        finally:
+            self._week_busy = False
         ring = self._act.setdefault("past_ring", {})
         added = ring_mod.merge_backfill(ring, week_mod.backfill_series(self._week, now), now)
         if added:
@@ -313,6 +326,7 @@ class ShadowEngine:
 
     def _zone_readings(self):
         temps, names = [], []
+        self._no_reading = []          # controlled zones without a temperature: planned around, never written
         for room in self.house["rooms"]:
             names.append(room["name"])
             t = None
@@ -325,6 +339,8 @@ class ShadowEngine:
                     (u["sensor"] for u in self.house["uncontrolled"] if u["id"] == room["id"]), None)
                 st = self._st(sensor) if sensor else None
                 t = _num(st) if st is not None else None
+            if t is None and room.get("controlled"):
+                self._no_reading.append(room["name"])
             temps.append(t if t is not None else 20.0)
         sps = []
         for z in self.house["zones"]:
@@ -333,6 +349,49 @@ class ShadowEngine:
             v = _numv(sp)
             sps.append(v if v is not None else 21.0)
         return temps, sps, names
+
+    def _is_own_write(self, entity_id, value):
+        """True when ``value`` is what MPC itself last wrote to this entity (tado rounds to 0.5 K)."""
+        last = (self._act.get("zone_last_written") or {}).get(entity_id)
+        return last is not None and value is not None and abs(float(last[0]) - float(value)) < 0.55
+
+    def _preference_setpoints(self, raw_sps):
+        """The wanted (comfort) setpoint per zone — never MPC's own last write.
+
+        The thermostat's setpoint is the preference only when MPC did not write it (shadow mode, a
+        person, the tado schedule); that value is remembered in act['zone_pref']. When the
+        thermostat shows MPC's own write, the remembered preference is used instead, so the plan,
+        presence drop, house offset and trust blending never stack on MPC's previous output (that
+        drifted/ratcheted the setpoints every cycle). Without a remembered preference yet: the
+        8-day median setpoint of the zone, else 20 °C (logged as an event).
+        """
+        prefs = self._act.setdefault("zone_pref", {})
+        out = []
+        for i, z in enumerate(self.house.get("zones", [])):
+            cur = raw_sps[i] if i < len(raw_sps) else None
+            zid, ent = z["id"], z.get("climate")
+            if cur is not None and not (ent and self._is_own_write(ent, cur)):
+                if prefs.get(zid) != cur:
+                    prefs[zid] = float(cur)
+                    self._dirty = True
+                out.append(float(cur))
+                continue
+            if prefs.get(zid) is None:
+                med = None
+                if self._week is not None and f"{z['name']}|sp" in self._week:
+                    v = self._week[f"{z['name']}|sp"]
+                    if np.isfinite(v).any():
+                        med = float(np.clip(np.nanmedian(v), 16.0, 23.0))
+                if med is None:
+                    out.append(20.0)          # week dataset not loaded yet: temporary, not remembered
+                    continue
+                prefs[zid] = round(med, 1)
+                self._dirty = True
+                self.event(
+                    f"voorkeur {z['name']} onbekend (thermostaat toont MPC-waarde): {prefs[zid]:.1f} °C aangenomen "
+                    f"(mediaan 8 dagen) — stel number.mpc_heating_voorkeur_{zid} in om dit vast te zetten")
+            out.append(float(prefs[zid]))
+        return out
 
     def event(self, text, now=None):
         """Gebeurtenis voor het dashboard (mpc.json 'events', AppDaemon MPCEngine.event).
@@ -466,9 +525,19 @@ class ShadowEngine:
     def run_cycle(self) -> dict:
         """One shadow cycle. Never raises — a failed plan degrades to diagnostics only."""
         cfg = effective_config(self.entry)
-        t_out = _num(self._st(cfg.get("t_out"))) or 10.0
-        price = _num(self._st(cfg.get("price"))) or 0.30
+        # explicit None checks: 0.0 °C outside or a price of exactly 0 are real values
+        t_out = _num(self._st(cfg.get("t_out")))
+        if t_out is None and cfg.get("t_out_fallback"):
+            t_out = _num(self._st(cfg.get("t_out_fallback")))
+        if t_out is None:
+            t_out = 10.0
+        price = _num(self._st(cfg.get("price")))
+        if price is None and cfg.get("price_fallback"):
+            price = _num(self._st(cfg.get("price_fallback")))
+        if price is None:
+            price = 0.30
         temps, sps, names = self._zone_readings()
+        sps = self._preference_setpoints(sps)
         sps = self._presence_adjust(sps, cfg)
         sps = self._controls_adjust(sps, cfg)
         try:
@@ -488,6 +557,7 @@ class ShadowEngine:
                 "price": [round(float(v), 3) for v in inp_p[:len(grid)]] if inp_p is not None else None,
                 "T_o": [round(float(v), 1) for v in inp_t[:len(grid)]] if inp_t is not None else None,
                 "pv": [round(float(v), 0) for v in inp_s[:len(grid)]] if inp_s is not None else None}
+            summary["no_reading"] = list(getattr(self, "_no_reading", []) or [])
             summary.update({"t_out": t_out, "price": price,
                             "measured": {nm: (round(t, 2) if t is not None else None) for nm, t in zip(names, temps)},
                             "setpoints": {z["name"]: (round(s, 2) if s is not None else None) for z, s in zip(self.house["zones"], sps)},
@@ -811,6 +881,7 @@ class ShadowEngine:
             if z.get("climate") == entity_id:
                 until = control.override_until(now, float(cfg.get("override_hours", 1)))
                 self._act.setdefault("overrides", {})[z["id"]] = {"value": float(value), "until": until}
+                self._act.setdefault("zone_pref", {})[z["id"]] = float(value)   # a person's choice = the new preference
                 self.event(f"handmatige wijziging {z.get('name', z['id'])}: {float(value):.1f} °C "
                            f"(MPC blijft eraf tot {time.strftime('%H:%M', time.localtime(until))})", now)
                 self._dirty = True
@@ -1031,7 +1102,8 @@ class ShadowEngine:
             act["dhw_comfort_until"] = until
             price_series = (inp or {}).get("price")
             if price_series is None:
-                price_series = np.full(len(grid), self._snum(cfg.get("price")) or 0.30)
+                _p = self._snum(cfg.get("price"))
+                price_series = np.full(len(grid), 0.30 if _p is None else _p)
             plan = dhw_mod.boiler_plan(grid, price_series, bcfg2, until)
             cur = self._snum(bcfg2["entity"])
             sp, why, allowed = dhw_mod.boiler_write(
@@ -1070,7 +1142,9 @@ class ShadowEngine:
         track["rmse_6h_all"] = tr["rmse_6h"]
         for k in ("rmse_1h_mean", "rmse_6h_mean", "rmse_1h_n", "rmse_6h_n", "rmse_1h_unc", "rmse_6h_unc"):
             track[k] = tr[k]
-        track["cold"] = [max(0.0, (sps[i] if i < len(sps) else 21.0) - temps[i]) for i in range(n_ctl)]
+        # cold check (AppDaemon tracking): only shortfalls where MPC itself held heat back
+        track["cold"], track["cold_all"] = ring_mod.cold_check(
+            ring, [z["name"] for z in self.house["zones"]], now, offset=float(plan_mod.mc.THERMOSTAT_OFFSET))
         res = out["plan"].get("res", {})
         if res.get("T") is not None:
             # stamped at the time they predict (t0 + 1 h / + 6 h), all rooms incl. uncontrolled
@@ -1087,8 +1161,13 @@ class ShadowEngine:
         summary["trust"] = {"alpha": [round(float(a), 2) for a in auth["alpha"]], "g": round(auth["g"], 2),
                             "rmse_1h_mean": track.get("rmse_1h_mean"), "quality": auth["quality"],
                             "held": [zone_ids[i] for i in np.where(auth["held"])[0]]}
-        # blend the plan towards the current setpoints by g*alpha (trust gating)
+        # fallback: every zone back to its preference (AppDaemon enter_fallback restores the baseline)
         zones = summary.get("zones", {})
+        if zones and reason:
+            for i, (nm, info) in enumerate(zones.items()):
+                if i < len(sps) and sps[i] is not None:
+                    info["sp_now"] = round(float(sps[i]), 2)
+        # blend the plan towards the preference setpoints by g*alpha (trust gating)
         if zones and not reason:
             for i, (nm, info) in enumerate(zones.items()):
                 if i < len(sps) and info.get("sp_now") is not None:
