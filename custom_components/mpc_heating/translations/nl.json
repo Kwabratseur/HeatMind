@@ -66,6 +66,7 @@
           "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
           "master": "Masterthermostaat",
           "battery_soc": "Accu-SoC-sensor",
+          "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
           "battery_capacity_kwh": "Accucapaciteit (kWh)",
           "price_fallback": "Prijssensor (reserve)",
           "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",
@@ -94,6 +95,10 @@
     "fit_now": {
       "name": "Model nu fitten",
       "description": "Fit het thermische huismodel op de laatste dagen recorder-geschiedenis en bewaar het."
+    },
+    "restore_model": {
+      "name": "Vorig model herstellen",
+      "description": "Zet het huismodel terug naar de versie van voor de laatste overgenomen fit (nog een keer aanroepen maakt het herstel ongedaan)."
     },
     "import_appdaemon_config": {
       "name": "Importeer AppDaemon-config",
@@ -219,6 +224,7 @@
           "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
           "master": "Masterthermostaat",
           "battery_soc": "Accu-SoC-sensor",
+          "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
           "battery_capacity_kwh": "Accucapaciteit (kWh)",
           "price_fallback": "Prijssensor (reserve)",
           "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",

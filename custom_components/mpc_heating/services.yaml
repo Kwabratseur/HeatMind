@@ -10,6 +10,12 @@ fit_now:
     Fit het huismodel (en het ridge-prijsmodel) nu op de recorder-historie, in plaats van te
     wachten op de nachtelijke fit.
 
+restore_model:
+  name: Vorig model herstellen
+  description: >-
+    Zet het huismodel terug naar de versie van voor de laatste overgenomen fit (nog een keer
+    aanroepen maakt het herstel ongedaan).
+
 outlook_now:
   name: Vooruitblik nu
   description: >-

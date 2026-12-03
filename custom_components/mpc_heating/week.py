@@ -19,6 +19,7 @@ except ImportError:  # offline tests load this module standalone
 DT = 900
 WEEK_S = 7 * 86400
 MAX_AGE = 2 * 3600
+SLOW_MAX_AGE = 6 * 3600     # climate entities only report on change: hold their last row longer
 
 
 def _f(v):
@@ -33,6 +34,24 @@ def _as_list(v):
     if not v:
         return []
     return [v] if isinstance(v, str) else [e for e in v if e]
+
+
+def _valve_map(r):
+    """Climate row -> 1 while the zone calls for heat (hvac_action heating), 0 otherwise."""
+    if r[1] in (None, "unavailable", "unknown"):
+        return np.nan
+    return 1.0 if (r[2] or {}).get("hvac_action") == "heating" else 0.0
+
+
+def _on_map(r):
+    """Master thermostat row -> 1 while it releases the heat pump. A climate entity reports that in
+    hvac_action; a switch in its state."""
+    if r[1] in (None, "unavailable", "unknown"):
+        return np.nan
+    act = (r[2] or {}).get("hvac_action")
+    if act is not None:
+        return 1.0 if act == "heating" else 0.0
+    return 1.0 if r[1] == "on" else 0.0
 
 
 def week_spec(cfg, house):
@@ -59,7 +78,12 @@ def week_spec(cfg, house):
             ("co2", fan.get("co2") or next(iter(_as_list(fan.get("co2_guard"))), None), st),
             ("blind", bl.get("entity"), attr("current_position")),
             ("tank", boiler.get("tank"), st), ("tank_sp", boiler.get("entity"), st),
-            ("ev", ev.get("entity") or ev.get("plan"), st), ("ev_soc", ev.get("soc"), st)]
+            ("ev", ev.get("entity") or ev.get("plan"), st), ("ev_soc", ev.get("soc"), st),
+            # fit dataset (fitdata.py): compressor, PV now, master thermostat state
+            ("comp", cfg.get("hp_compressor"), st), ("T_o_fb", cfg.get("t_out_fallback"), st),
+            ("T_att", next(iter(_as_list(cfg.get("t_attic") or (cfg.get("house") or {}).get("attic"))), None), st), ("solcast", cfg.get("solcast_now"), st),
+            ("master_T", cfg.get("master"), attr("current_temperature")),
+            ("master_on", cfg.get("master"), _on_map)]
     for i, e in enumerate(_as_list(cfg.get("internal_gains"))):
         spec.append((f"I#{i}", e, st))
     for z in house.get("zones", []):
@@ -67,6 +91,7 @@ def week_spec(cfg, house):
             spec.append((f"{z['name']}|T", z["climate"], attr("current_temperature")))
             spec.append((f"{z['name']}|sp", z["climate"],
                          lambda r: 15.0 if r[1] == "off" else _f((r[2] or {}).get("temperature"))))
+            spec.append((f"{z['name']}|valve", z["climate"], _valve_map))
     for u in house.get("uncontrolled", []):
         if u.get("sensor"):
             spec.append((f"{u['name']}|T", u["sensor"], st))
@@ -81,7 +106,8 @@ def build_week(rows_by_entity, cfg, house, end, days=8):
         rows = rows_by_entity.get(ent)
         if not rows:
             continue
-        arr = hist.series_from_rows(rows, grid, mapper=mapper, max_age=MAX_AGE)
+        slow = "|" in key or key.startswith("master")
+        arr = hist.series_from_rows(rows, grid, mapper=mapper, max_age=SLOW_MAX_AGE if slow else MAX_AGE)
         if np.isfinite(arr).any():
             out[key] = arr
     # internal gains: the sum of the configured sensors
@@ -144,7 +170,7 @@ def backfill_series(week, now, hours=48):
     sel = (g >= now - hours * 3600) & (g <= now)
     out = {}
     pairs = [k.split(":") if ":" in k else (k, k) for k in RING_KEYS]
-    pairs += [(k, k) for k in week if "|" in k]
+    pairs += [(k, k) for k in week if "|" in k and not k.endswith("|valve")]
     for src, dst in pairs:
         if src not in week:
             continue

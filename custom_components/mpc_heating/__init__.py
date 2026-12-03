@@ -66,6 +66,12 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             result = await coordinator.engine.run_fit(reason="handmatig")
             coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
 
+    async def _restore_model(call: ServiceCall) -> None:
+        """Back to the model before the last accepted fit."""
+        for coordinator in hass.data.get(DOMAIN, {}).values():
+            await coordinator.engine.restore_model()
+            await coordinator.async_request_refresh()
+
     async def _outlook_now(call: ServiceCall) -> None:
         """Force a 7-day outlook recompute (cold snap, EV windows, battery, island, comfort alerts)."""
         for coordinator in hass.data.get(DOMAIN, {}).values():
@@ -214,7 +220,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         """Dashboard-commando's (event mpc_command): clear_override (zone of alles), refit."""
         data = event.data or {}
         cmd = data.get("cmd")
-        if cmd not in ("clear_override", "refit"):
+        if cmd not in ("clear_override", "refit", "restore"):
             return
         for coordinator in hass.data.get(DOMAIN, {}).values():
             eng = coordinator.engine
@@ -226,6 +232,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                     eng._act["overrides"] = {}
                 eng._dirty = True
                 await eng.async_save_if_dirty()
+            elif cmd == "restore":
+                await eng.restore_model()
             else:
                 result = await eng.run_fit(reason="dashboard")
                 coordinator.async_set_updated_data({**(coordinator.data or {}), "fit_result": result})
@@ -235,6 +243,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     hass.services.async_register(DOMAIN, "refresh", _refresh)
     hass.services.async_register(DOMAIN, "fit_now", _fit_now)
+    hass.services.async_register(DOMAIN, "restore_model", _restore_model)
     hass.services.async_register(DOMAIN, "outlook_now", _outlook_now)
     hass.services.async_register(DOMAIN, "discover_house", _discover_house)
     hass.services.async_register(DOMAIN, "import_state", _import_state)

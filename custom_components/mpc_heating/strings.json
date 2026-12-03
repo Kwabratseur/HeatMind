@@ -66,6 +66,7 @@
           "internal_gains": "Internal gain sensors (W, several are summed)",
           "master": "Master thermostat",
           "battery_soc": "Battery SoC sensor",
+          "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
           "battery_capacity_kwh": "Battery capacity (kWh)",
           "price_fallback": "Price sensor (fallback)",
           "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
@@ -94,6 +95,10 @@
     "fit_now": {
       "name": "Fit model now",
       "description": "Fit the thermal house model on the last days of recorder history and persist it."
+    },
+    "restore_model": {
+      "name": "Restore previous model",
+      "description": "Go back to the house model from before the last accepted fit (calling it again undoes the restore)."
     },
     "import_appdaemon_config": {
       "name": "Import AppDaemon config",
@@ -219,6 +224,7 @@
           "internal_gains": "Internal gain sensors (W, several are summed)",
           "master": "Master thermostat",
           "battery_soc": "Battery SoC sensor",
+          "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
           "battery_capacity_kwh": "Battery capacity (kWh)",
           "price_fallback": "Price sensor (fallback)",
           "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
