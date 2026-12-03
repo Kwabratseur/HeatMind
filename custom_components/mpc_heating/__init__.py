@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LIVE_INTERVAL
 from .coordinator import MPCCoordinator
-from .house import ad_to_options, build_house, effective_config
+from .house import ad_to_options, build_house, effective_config, is_setpoint_change
 
 try:  # removed from homeassistant.helpers.event in HA 2026.x
     from homeassistant.helpers.event import async_track_time as _track_time
@@ -322,17 +322,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def _on_state_change(event):
         new = event.data.get("new_state")
         old = event.data.get("old_state")
-        if new is None or new.state in ("unavailable", "unknown"):
-            return
-        ent = new.entity_id
-        if "temperature" not in new.attributes:
-            return
-        sp = new.attributes.get("temperature")
-        old_sp = old.attributes.get("temperature") if old else None
-        if sp is None or (old_sp is not None and abs(float(sp) - float(old_sp)) < 0.05):
+        if not is_setpoint_change(old, new):
             return
         ctx = getattr(new, "context", None)
-        coordinator.engine.note_external_change(ent, float(sp), context_id=getattr(ctx, "id", None))
+        coordinator.engine.note_external_change(new.entity_id, float(new.attributes["temperature"]),
+                                                context_id=getattr(ctx, "id", None))
 
     if watched:
         entry.async_on_unload(async_track_state_change_event(hass, watched, _on_state_change))

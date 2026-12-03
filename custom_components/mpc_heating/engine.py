@@ -38,7 +38,7 @@ from . import week as week_mod
 _LOGGER = logging.getLogger(__name__)
 
 
-ACT_SCHEMA = 2
+ACT_SCHEMA = 3
 WEEK_REFRESH_S = 6 * 3600
 
 
@@ -50,8 +50,15 @@ def migrate_act(act, house=None):
     the prediction was made instead of the time predicted -> drop them so the 'predicted 1 h / 6 h
     earlier' lines restart correct.
     """
-    if int(act.get("schema") or 1) >= ACT_SCHEMA:
+    schema = int(act.get("schema") or 1)
+    if schema >= ACT_SCHEMA:
         return False
+    if schema == 2:
+        # v3: overrides set by thermostats coming back from 'unavailable' at a restart (not people)
+        act["overrides"] = {}
+        act["master_override"] = 0.0
+        act["schema"] = ACT_SCHEMA
+        return True
     # keep an override only when it differs from what MPC itself last wrote to that zone
     # (then it was a real manual change, not one of the false positives)
     climate_of = {z["id"]: z.get("climate") for z in (house or {}).get("zones", [])}

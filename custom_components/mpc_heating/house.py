@@ -196,3 +196,24 @@ def ad_to_options(engine_cfg, extras=None):
     if extras:
         mapped["extras"] = extras
     return mapped
+
+
+def is_setpoint_change(old, new):
+    """True when a climate state change is a setpoint change by a person or schedule.
+
+    A thermostat coming back from 'unavailable'/'unknown' or appearing for the first time (HA
+    restart, integration reconnect) is not a change: treating it as one gave every zone a 1 h and
+    the master a 3 h 'manual' override after each restart, with MPC's old values.
+    """
+    if new is None or new.state in ("unavailable", "unknown"):
+        return False
+    if old is None or old.state in ("unavailable", "unknown"):
+        return False
+    sp = new.attributes.get("temperature")
+    old_sp = old.attributes.get("temperature")
+    if sp is None or old_sp is None:
+        return False
+    try:
+        return abs(float(sp) - float(old_sp)) >= 0.05
+    except (TypeError, ValueError):
+        return False
