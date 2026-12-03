@@ -29,7 +29,7 @@ async def _svc(hass, domain, service, data):
     """blocking service call met timeout: een hangende device (bv. tuya_heat_pump na een
     herstart) mag de coordinator-cyclus nooit blokkeren."""
     await asyncio.wait_for(
-        hass.services.async_call(domain, service, data), timeout=10)
+        hass.services.async_call(domain, service, data, blocking=True), timeout=10)
 
 
 def _num(state):
@@ -123,7 +123,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
             if clim and cooling.get("hvac") in ("cool", "off", "heat"):
                 await _svc(hass, "climate", "set_hvac_mode",
                                                {"entity_id": clim, "hvac_mode": cooling["hvac"]},
-                                               blocking=True)
+                                               )
             wm = ccfg.get("work_mode")
             target = {"heat": ccfg.get("work_heat"), "cool": ccfg.get("work_cool"),
                       "off": ccfg.get("work_off")}.get(cooling.get("hvac"))
@@ -133,7 +133,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
             if cooling.get("running") and ccfg.get("setpoint") and cooling.get("supply") is not None:
                 await _svc(hass, "number", "set_value",
                                                {"entity_id": ccfg["setpoint"], "value": cooling["supply"]},
-                                               blocking=True)
+                                               )
             out["cooling"] = {k: cooling.get(k) for k in ("hvac", "running", "supply", "blocked")}
         # fan (write only on a real change >= 3 %)
         fex = extras.get("fan") or {}
@@ -143,7 +143,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
             if cur is None or abs(float(cur) - float(fex["level"])) >= 3:
                 await _svc(hass, "fan", "set_percentage",
                                                {"entity_id": fcfg["entity"], "percentage": int(round(float(fex["level"])))},
-                                               blocking=True)
+                                               )
                 out["fan"] = fex["level"]
         # blinds (fixed night/day transitions at once, free moves throttled in the decision)
         bex = extras.get("blinds") or {}
@@ -153,7 +153,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
             if cur is None or abs(float(cur) - float(bex["position"])) >= 5:
                 await _svc(hass, "cover", "set_cover_position",
                                                {"entity_id": bcfg["entity"], "position": int(round(float(bex["position"])))},
-                                               blocking=True)
+                                               )
                 out["blinds"] = bex["position"]
         sup_ent = cfg.get("supply_setpoint")
         sup = plan_summary.get("sup_now")
