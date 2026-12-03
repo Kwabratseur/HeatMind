@@ -663,6 +663,8 @@ class ShadowEngine:
                     "sol_ratio_h": (self._plant or {}).get("sol_ratio_h")}
             except Exception:
                 pass
+            summary["learning"]["master_margin"] = learn_mod.master_margin(
+                self._track.get("master_gate"), float(cfg.get("master_offset", 0.8)))
             summary["master_learn"] = {
                 "margin": learn_mod.master_margin(self._track.get("master_gate"), float(cfg.get("master_offset", 0.8))),
                 "sweep": getattr(self, "_learn_master", None)}
