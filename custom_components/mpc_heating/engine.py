@@ -167,14 +167,18 @@ class ShadowEngine:
         cached = self._weather_fc.get(ent)
         if cached and now - cached[0] < 900:
             return
-        try:
-            import asyncio
-            resp = await asyncio.wait_for(self.hass.services.async_call(
-                "weather", "get_forecasts", {"entity_id": ent, "type": "hourly"},
-                blocking=True, return_response=True), timeout=15)
-        except Exception:
-            return
-        fc_list = ((resp or {}).get(ent) or {}).get("forecast") or []
+        import asyncio
+        fc_list = []
+        for ftype in ("hourly", "daily"):   # bv. Buienradar ondersteunt alleen daily
+            try:
+                resp = await asyncio.wait_for(self.hass.services.async_call(
+                    "weather", "get_forecasts", {"entity_id": ent, "type": ftype},
+                    blocking=True, return_response=True), timeout=15)
+            except Exception:
+                continue
+            fc_list = ((resp or {}).get(ent) or {}).get("forecast") or []
+            if fc_list:
+                break
         if fc_list:
             self._weather_fc[ent] = (now, fc_list)
 
