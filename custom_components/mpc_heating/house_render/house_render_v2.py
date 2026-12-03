@@ -316,7 +316,7 @@ def doorsnede(huis, inst, snap):
 
 
     for kid, (x1, y1, x2, y2, k) in pos.items():
-        zone = {"office": "office", "bathroom": "bath"}.get(kid, kid)
+        zone = kid
         ZONES[zone] = {"t": k.get("temperatuur"), "rad": k.get("klep")}
         t = T.get(zone)
         controlled = k.get("rol") == "controlled"
@@ -377,7 +377,7 @@ def doorsnede(huis, inst, snap):
     # stijgleidingen lopen als paar door de linkerwand en raken zo de ring
     # van elke verdieping.
     x_rijs_a, x_rijs_r = X0 + 30, X0 + 42
-    zonevan = lambda kid: {"office": "office", "bathroom": "bath"}.get(kid, kid)
+    zonevan = lambda kid: kid
     for v, top, bot in banden:
         rrs = [(x2, y2, bool(RAD.get(zonevan(kid))))
                for kid, (x1, y1, x2, y2, k) in pos.items()
@@ -415,17 +415,24 @@ def doorsnede(huis, inst, snap):
               f'stroke="{WATER if WP_AAN else "#46586B"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}" '
               f'marker-end="url(#pijl)"/>')
 
-    # verticale warmtestromen (vloer/plafond-koppelingen, prior x dT)
+    # warmtestromen tussen buren (prior x dT, native hf.flows als die er zijn): álle paren tekenen
+    HFL2 = snap.get("hf", {}).get("flows") or {}
     for k in kamers:
         for b in (k.get("buren") or []):
             if b not in pos or k["id"] not in pos or b <= k["id"]:
                 continue
-            z1 = {"office": "office", "bathroom": "bath"}.get(k["id"], k["id"])
-            z2 = {"office": "office", "bathroom": "bath"}.get(b, b)
+            z1, z2 = k["id"], b
             t1, t2 = T.get(z1), T.get(z2)
             if not (isinstance(t1, (int, float)) and isinstance(t2, (int, float))):
                 continue
-            dtk = abs(t1 - t2)
+            pa, pb = sorted((z1, z2))
+            fent = f"sensor.mpc_heating_hf_flow_{pa}_{pb}"
+            if f"{z1}>{z2}" in HFL2:
+                q = float(HFL2[f"{z1}>{z2}"])
+            elif f"{z2}>{z1}" in HFL2:
+                q = -float(HFL2[f"{z2}>{z1}"])
+            else:
+                q = None
             x1a, y1a, x2a, y2a, _ = pos[k["id"]]
             x1b, y1b, x2b, y2b, _ = pos[b]
             if abs(y1a - y1b) < 5:
@@ -434,19 +441,23 @@ def doorsnede(huis, inst, snap):
                 elif abs(x1a - x2b) < 6:
                     xm = x1a
                 else:
-                    continue
-                q = 3.0 * min(x2a - x1a, 120) * (t1 - t2)
+                    xm = (x1a + x2a + x1b + x2b) / 4
+                if q is None:
+                    q = 3.0 * min(x2a - x1a, 120) * (t1 - t2)
                 kleur = LOSS if q > 0 else BLUE
                 el.append(pijl_hor(xm - 26 if q > 0 else xm + 26, xm + 26 if q > 0 else xm - 26,
                                    (y1a + y2a) / 2, kleur))
-                el.append(pill(xm, (y1a + y2a) / 2 - 20, f"{q:+.0f} W", kleur))
-            elif abs((x1a + x2a) / 2 - (x1b + x2b) / 2) < 150:
+                el.append(pill(xm, (y1a + y2a) / 2 - 20, f"{q:+.0f} W", kleur,
+                               entity=fent, live={"e": fent, "u": " W"}))
+            else:
                 ym = min(y1a, y1b)
                 xm = ((x1a + x2a) / 2 + (x1b + x2b) / 2) / 2
-                q = 45.0 * (t1 - t2)
+                if q is None:
+                    q = 45.0 * (t1 - t2)
                 kleur = LOSS if q > 0 else BLUE
                 el.append(pijl_vert(xm, ym + 28 if q > 0 else ym - 28, ym - 28 if q > 0 else ym + 28, kleur))
-                el.append(pill(xm + 42, ym + 2, f"{q:+.0f} W", kleur))
+                el.append(pill(xm + 42, ym + 2, f"{q:+.0f} W", kleur,
+                               entity=fent, live={"e": fent, "u": " W"}))
 
     # per-kamer warmteverlies naar buiten (ambient): pijl omhoog uit de kamer
     t_buiten = T.get("buiten")
@@ -462,7 +473,8 @@ def doorsnede(huis, inst, snap):
             continue
         xm = (x1a + x2a) / 2
         el.append(pijl_vert(xm, y1a - 6, y1a - 48, LOSS, lw=max(1.5, min(5.0, 1.5 + abs(fl) / 150))))
-        el.append(pill(xm + 30, y1a - 34, f"{fl:+.0f} W", LOSS))
+        el.append(pill(xm + 30, y1a - 34, f"{fl:+.0f} W", LOSS,
+                       entity=f"sensor.hf_loss_{z}", live={"e": f"sensor.hf_loss_{z}", "u": " W"}))
 
     # ventilatie volgens installatie.yaml: rechte kanalen in de stijl van de
     # leidingen maar met eigen kleur en ritme; afzuig in keuken + badkamer,

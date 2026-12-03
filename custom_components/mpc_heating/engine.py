@@ -70,6 +70,7 @@ class ShadowEngine:
         self.store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
         self.last_fit = None
         self._track = {"rmse_1h": [], "rmse_1h_n": 0, "holds": {}, "probes": {}, "fitted": False}
+        self._weather_fc = {}          # weather.* entity -> (ts, hourly forecast list); HA 2026+ heeft geen 'forecast' attribuut meer
         self._dirty = False  # set from the executor thread; saved on the event loop (see coordinator)
         # persisted actuator state for the extras (fan/blinds/cooling/DHW): overrides, hysteresis,
         # season bookkeeping, comfort floor, write throttles; plus zone/master overrides, the
@@ -131,6 +132,41 @@ class ShadowEngine:
             sps.append(v if v is not None else 21.0)
         return temps, sps, names
 
+    def _weather_ent(self, cfg):
+        t_out_ent = cfg.get("t_out")
+        return cfg.get("weather") or (t_out_ent if (t_out_ent or "").startswith("weather.") else None)
+
+    def _weather_attrs(self, cfg):
+        """Weather-entity attributen; 'forecast' valt terug op de cache uit weather.get_forecasts."""
+        ent = self._weather_ent(cfg)
+        wst = self.hass.states.get(ent) if ent else None
+        attrs = dict(wst.attributes) if wst is not None else {}
+        if not attrs.get("forecast") and ent:
+            cached = self._weather_fc.get(ent)
+            if cached and cached[1]:
+                attrs["forecast"] = cached[1]
+        return attrs
+
+    async def async_refresh_weather(self, cfg=None):
+        """Haal de uurlijkse weersverwachting op via weather.get_forecasts (max 1x per 15 min)."""
+        cfg = cfg or effective_config(self.entry)
+        ent = self._weather_ent(cfg)
+        if not ent:
+            return
+        now = time.time()
+        cached = self._weather_fc.get(ent)
+        if cached and now - cached[0] < 900:
+            return
+        try:
+            resp = await self.hass.services.async_call(
+                "weather", "get_forecasts", {"entity_id": ent, "type": "hourly"},
+                blocking=True, return_response=True)
+        except Exception:
+            return
+        fc_list = ((resp or {}).get(ent) or {}).get("forecast") or []
+        if fc_list:
+            self._weather_fc[ent] = (now, fc_list)
+
     def _forecast_inputs(self, n):
         """Per-step inputs from weather/price/solcast entity attributes (constants on failure).
 
@@ -141,11 +177,7 @@ class ShadowEngine:
         cfg = self.cfg
         now = time.time()
         grid = np.arange(now, now + n * plan_mod.mc.DT, plan_mod.mc.DT, dtype=float)
-        t_out_ent = cfg.get("t_out")
-        wst = self.hass.states.get(t_out_ent) if t_out_ent else None
-        weather_ent = cfg.get("weather") or (t_out_ent if (t_out_ent or "").startswith("weather.") else None)
-        wst_fc = self.hass.states.get(weather_ent) if weather_ent else None
-        wf_attrs = wst_fc.attributes if wst_fc else (wst.attributes if wst else {})
+        wf_attrs = self._weather_attrs(cfg)
         t_out_series = fc.weather_to_t_out(wf_attrs, grid)
         pst = self.hass.states.get(cfg.get("price")) if cfg.get("price") else None
         price_series = fc.price_to_series(pst.attributes if pst else {}, grid, default=0.30)
@@ -430,6 +462,10 @@ class ShadowEngine:
             st = self.hass.states.get(e)
             if st is None:
                 return None
+            if attribute == "forecast" and not st.attributes.get("forecast"):
+                cached = self._weather_fc.get(e)
+                if cached and cached[1]:
+                    return cached[1]
             return st.attributes.get(attribute) if attribute else st.state
         try:
             return health_mod.report(cfg, self.house.get("zones", []),
@@ -460,10 +496,7 @@ class ShadowEngine:
         nh = 7 * 24
         now = time.time()
         grid_h = np.arange(now, now + nh * 3600.0, 3600.0)
-        t_out_ent = cfg.get("t_out")
-        weather_ent = cfg.get("weather") or (t_out_ent if (t_out_ent or "").startswith("weather.") else None)
-        wst = self.hass.states.get(weather_ent) if weather_ent else None
-        attrs = wst.attributes if wst else {}
+        attrs = self._weather_attrs(cfg)
         t_o = fc.weather_to_t_out(attrs, grid_h)
         pst = self.hass.states.get(cfg.get("price")) if cfg.get("price") else None
         price_h = fc.price_to_series(pst.attributes if pst else {}, grid_h, default=0.30)
