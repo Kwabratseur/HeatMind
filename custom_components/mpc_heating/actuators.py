@@ -10,6 +10,7 @@ Marker off/unknown -> never write (pure shadow). This is the fallback protocol o
 docs/HACS.md §1: the AppDaemon MPC remains the fallback option as long as the marker is off.
 EV charging is exposed as plan data only for now (no charger writes yet).
 """
+import asyncio
 import logging
 import time
 
@@ -24,6 +25,13 @@ MARKER = "switch.mpc_heating_active"
 _gate_state = {}   # entry_id -> "on"/"off" (hysteresis of the master gate)
 
 
+async def _svc(hass, domain, service, data):
+    """blocking service call met timeout: een hangende device (bv. tuya_heat_pump na een
+    herstart) mag de coordinator-cyclus nooit blokkeren."""
+    await asyncio.wait_for(
+        hass.services.async_call(domain, service, data), timeout=10)
+
+
 def _num(state):
     try:
         return float(state.state)
@@ -32,8 +40,8 @@ def _num(state):
 
 
 async def _set_temperature(hass, entity, value):
-    await hass.services.async_call("climate", "set_temperature",
-                                    {"entity_id": entity, "temperature": value}, blocking=True)
+    await _svc(hass, "climate", "set_temperature",
+                                    {"entity_id": entity, "temperature": value})
 
 
 async def wake_heat_pump(hass: HomeAssistant, cfg: dict, act: dict, force: bool = False) -> bool:
@@ -59,14 +67,14 @@ async def wake_heat_pump(hass: HomeAssistant, cfg: dict, act: dict, force: bool 
     good = act.get("last_supply_ok") or cur
     nudge = cur + 1 if cur < 60 else cur - 1
     act["last_wake"] = now
-    await hass.services.async_call("number", "set_value", {"entity_id": wake, "value": nudge}, blocking=True)
+    await _svc(hass, "number", "set_value", {"entity_id": wake, "value": nudge})
     _LOGGER.info("mpc_heating: warmtepomp wakker gemaakt (%s %s -> %s °C), setpoint %s °C wordt over 90 s hersteld",
                  wake, cur, nudge, good)
 
     async def _restore(_now):
         target = sp_ent if (hass.states.get(sp_ent) is not None
                              and hass.states.get(sp_ent).state != "unavailable") else wake
-        await hass.services.async_call("number", "set_value", {"entity_id": target, "value": good}, blocking=True)
+        await _svc(hass, "number", "set_value", {"entity_id": target, "value": good})
         if target == sp_ent:
             act["last_supply_ok"] = good
         if hass.states.get(wake) is not None and hass.states.get(wake).state in ("unavailable", "unknown"):
@@ -113,17 +121,17 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
             ccfg = (cfg.get("extras") or {}).get("cooling") or {}
             clim = ccfg.get("climate")
             if clim and cooling.get("hvac") in ("cool", "off", "heat"):
-                await hass.services.async_call("climate", "set_hvac_mode",
+                await _svc(hass, "climate", "set_hvac_mode",
                                                {"entity_id": clim, "hvac_mode": cooling["hvac"]},
                                                blocking=True)
             wm = ccfg.get("work_mode")
             target = {"heat": ccfg.get("work_heat"), "cool": ccfg.get("work_cool"),
                       "off": ccfg.get("work_off")}.get(cooling.get("hvac"))
             if wm and target:
-                await hass.services.async_call("select", "select_option",
-                                               {"entity_id": wm, "option": target}, blocking=True)
+                await _svc(hass, "select", "select_option",
+                                               {"entity_id": wm, "option": target})
             if cooling.get("running") and ccfg.get("setpoint") and cooling.get("supply") is not None:
-                await hass.services.async_call("number", "set_value",
+                await _svc(hass, "number", "set_value",
                                                {"entity_id": ccfg["setpoint"], "value": cooling["supply"]},
                                                blocking=True)
             out["cooling"] = {k: cooling.get(k) for k in ("hvac", "running", "supply", "blocked")}
@@ -133,7 +141,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
         if fex.get("level") is not None and fex.get("toggle_on", True) and fcfg.get("entity"):
             cur = fex.get("current")
             if cur is None or abs(float(cur) - float(fex["level"])) >= 3:
-                await hass.services.async_call("fan", "set_percentage",
+                await _svc(hass, "fan", "set_percentage",
                                                {"entity_id": fcfg["entity"], "percentage": int(round(float(fex["level"])))},
                                                blocking=True)
                 out["fan"] = fex["level"]
@@ -143,7 +151,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
         if bex.get("position") is not None and bex.get("reason") != "handmatig bediend" and bcfg.get("entity"):
             cur = bex.get("current")
             if cur is None or abs(float(cur) - float(bex["position"])) >= 5:
-                await hass.services.async_call("cover", "set_cover_position",
+                await _svc(hass, "cover", "set_cover_position",
                                                {"entity_id": bcfg["entity"], "position": int(round(float(bex["position"])))},
                                                blocking=True)
                 out["blinds"] = bex["position"]
@@ -158,8 +166,8 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                 sup = max(lo, sup)
             if hi is not None:
                 sup = min(hi, sup)
-            await hass.services.async_call("number", "set_value",
-                                           {"entity_id": sup_ent, "value": sup}, blocking=True)
+            await _svc(hass, "number", "set_value",
+                                           {"entity_id": sup_ent, "value": sup})
             out["supply"] = sup
 
         # master thermostat gate
@@ -214,8 +222,8 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                                                min_c=float(boiler.get("min", 45.0)),
                                                max_c=float(boiler.get("max", 60.0)))
                 why = "band fallback"
-            await hass.services.async_call("number", "set_value",
-                                           {"entity_id": bent, "value": target}, blocking=True)
+            await _svc(hass, "number", "set_value",
+                                           {"entity_id": bent, "value": target})
             out["boiler"] = target
             out["boiler_reason"] = why
     except Exception as err:

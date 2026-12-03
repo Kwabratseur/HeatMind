@@ -158,9 +158,10 @@ class ShadowEngine:
         if cached and now - cached[0] < 900:
             return
         try:
-            resp = await self.hass.services.async_call(
+            import asyncio
+            resp = await asyncio.wait_for(self.hass.services.async_call(
                 "weather", "get_forecasts", {"entity_id": ent, "type": "hourly"},
-                blocking=True, return_response=True)
+                blocking=True, return_response=True), timeout=15)
         except Exception:
             return
         fc_list = ((resp or {}).get(ent) or {}).get("forecast") or []
