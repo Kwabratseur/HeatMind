@@ -247,6 +247,45 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     return True
 
 
+DOMAINS = ("sensor", "binary_sensor", "input_boolean", "input_number", "input_select", "switch",
+           "number", "climate", "weather", "device_tracker", "person", "fan", "cover")
+
+
+def _mpc_entity_ids(cfg: dict) -> list:
+    """All entity ids the integration is configured with (sensors, rooms, extras)."""
+    ids = []
+    for val in cfg.values():
+        if isinstance(val, str) and "." in val and val.split(".")[0] in DOMAINS:
+            ids.append(val)
+        elif isinstance(val, list):
+            ids.extend(v for v in val if isinstance(v, str) and "." in v and v.split(".")[0] in DOMAINS)
+    house = build_house(cfg)
+    for z in house.get("zones", []):
+        ids.extend(e for e in (z.get("climate"), z.get("sensor")) if e)
+    for u in house.get("uncontrolled", []):
+        if u.get("sensor"):
+            ids.append(u["sensor"])
+    for block in (cfg.get("extras") or {}).values():
+        if isinstance(block, dict):
+            ids.extend(v for v in block.values() if isinstance(v, str) and "." in v and v.split(".")[0] in DOMAINS)
+    return sorted(set(ids))
+
+
+def _link_entities_to_device(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Koppel de geconfigureerde input-entities aan het mpc_heating-device, zodat ze onder
+    Instellingen -> Apparaten & services -> mpc_heating te zien zijn. Entities die al aan een
+    ander device hangen (bijv. climate.* van de thermostaat-integratie) blijven staan waar ze zijn."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, entry.entry_id)},
+        name=entry.title or "HeatMind MPC", manufacturer="Kwabratseur", model="Home Heating MPC")
+    ent_reg = er.async_get(hass)
+    for eid in _mpc_entity_ids(effective_config(entry)):
+        reg_ent = ent_reg.async_get(eid)
+        if reg_ent and reg_ent.device_id is None and hass.states.get(eid) is not None:
+            ent_reg.async_update_entity(eid, device_id=device.id)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Home Heating MPC integration from a config entry."""
     coordinator = MPCCoordinator(hass, entry)
@@ -295,6 +334,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.async_on_unload(async_track_state_change_event(hass, watched, _on_state_change))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _link_entities_to_device(hass, entry)
     return True
 
 
