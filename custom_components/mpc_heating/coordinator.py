@@ -24,6 +24,7 @@ _LOGGER = logging.getLogger(__name__)
 SENSOR_KEYS = (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)
 STARTUP_GRACE_S = 600    # zo lang na het laden wachten op ontbrekende entiteiten; daarna toch plannen
 RETRY_S = 60
+FOLLOWUP_S = 20 * 60     # after a restart: keep refreshing every RETRY_S while configured entities are missing
 
 
 
@@ -44,6 +45,20 @@ class MPCCoordinator(DataUpdateCoordinator):
         self._last_cycle = None
         self._started = time.time()
         self._retry_cancel = None
+        self._followups = 0
+
+    def _startup_followup(self, plan):
+        """After a restart integrations (Tuya, tado) come up one by one: the first cycles plan and
+        report health with entities still missing. Refresh again (like the mpc_heating.refresh
+        service) every RETRY_S while any configured entity is still missing, for FOLLOWUP_S, and
+        always once more after the first full cycle."""
+        if time.time() - self._started > FOLLOWUP_S:
+            return
+        ents = (((plan or {}).get("health") or {}).get("entities")) or []
+        missing = [e for e in ents if e.get("entity") and e.get("status") not in ("ok", "niet ingesteld")]
+        if missing or self._followups == 0:
+            self._followups += 1
+            self._schedule_retry()
 
     async def async_shutdown(self) -> None:
         """Cancel the pending startup retry before the coordinator goes away."""
@@ -111,6 +126,7 @@ class MPCCoordinator(DataUpdateCoordinator):
         data["wrote"] = await async_apply_plan(
             self.hass, self.entry, self.engine.house.get("zones", []), data["plan"],
             effective_config(self.entry), act=self.engine._act)
+        self.engine._last_wrote = data["wrote"]
         try:
             # 48 u 'past'-ring: metingen + afgeleide waarden van deze cyclus (plan, normaal, toegepast)
             wrote = data.get("wrote") or {}
@@ -153,6 +169,7 @@ class MPCCoordinator(DataUpdateCoordinator):
                            "entity": r.get("climate") or sensor_of.get(r["id"])}
                           for r in house.get("rooms", [])]
         await self._publish(data, full=True)
+        self._startup_followup(data.get("plan"))
         zone_entities = [z["climate"] for z in build_house(effective_config(self.entry)).get("zones", [])
                          if z.get("climate")]
         for entity_id in zone_entities:

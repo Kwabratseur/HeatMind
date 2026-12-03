@@ -153,7 +153,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
                     for j, r in enumerate(rr for rr in layout if not rr.get("controlled"))]
 
     extras = plan.get("extras") or {}
-    past_keys = ("sup", "sup_plan", "sup_base", "P", "P_plan", "price", "To", "applied", "mode",
+    past_keys = ("sup", "sup_plan", "sup_base", "P", "P_plan", "price", "To", "applied", "mode", "pv",
                  "master", "master_plan", "Qv", "cop", "cop_pred", "fan", "fan_plan", "blind", "tank",
                  "tank_sp", "dhw", "blind_plan", "co2", "co2_pred1", "fan_mpc", "blind_mpc", "ev",
                  "ev_soc", "bat_soc")
@@ -193,7 +193,13 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
     if extras.get("blinds"):
         future["blind"] = _arr([extras["blinds"].get("position")], n_future)
     if extras.get("boiler"):
-        future["dhw_sp"] = _arr([extras["boiler"].get("sp")], n_future)
+        b = extras["boiler"]
+        if b.get("sp_series"):
+            future["dhw_sp"] = (list(b["sp_series"]) + [b["sp_series"][-1]] * n_future)[:n_future]
+        else:
+            future["dhw_sp"] = _arr([b.get("sp")], n_future)
+        if b.get("tank_pred"):
+            future["tank"] = (list(b["tank_pred"]) + [None] * n_future)[:n_future]
 
     overrides = [{"zone": k, "value": v.get("value"), "until": int(v.get("until") or 0)}
                  for k, v in (plan.get("overrides") or {}).items()]
@@ -214,6 +220,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "outlook": outlook,
         "pareto": outlook.get("pareto"),
         "learning": plan.get("learning") or learning_payload(track),
+        "sources": plan.get("sources"),
         "trust": {"alpha": trust.get("alpha"), "g": trust.get("g"), "rmse_1h_mean": trust.get("rmse_1h_mean"),
                   "quality": trust.get("quality"), "held": trust.get("held")},
         "cycles": None,

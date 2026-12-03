@@ -552,6 +552,20 @@ class ShadowEngine:
                 temp=t_out_series)
         sst = self._st(cfg.get("solcast_now")) if cfg.get("solcast_now") else None
         solar_series = fc.solcast_to_solar(sst.attributes if sst else {}, grid, default=0.0)
+        # BJReplay Solcast: the 'now' sensor has no forecast attribute; take the day sensors
+        # (detailedForecast, p50) the 7-day outlook already uses
+        # (detailedForecast, p50) the 7-day outlook already uses. Only into the plan once the fit has
+        # learned the window-sun per PV watt (sol_ratio_h); before that it is shown, not used.
+        self._pv_raw = np.asarray(solar_series, float)
+        if not np.any(np.asarray(solar_series, float) > 0):
+            try:
+                bands = self._pv_bands(cfg, grid)
+                if bands is not None:
+                    self._pv_raw = np.nan_to_num(np.asarray(bands[0], float))
+                    if (self._plant or {}).get("sol_ratio_h"):
+                        solar_series = self._pv_raw
+            except Exception:
+                pass
         # PV watts -> window gains with the fitted sun-per-PV ratio (per hour of the day), the basis
         # the building model was fitted on (solar_gain); 1.0 until the first fit measured it
         solar_series = plan_mod.mc.solar_gain_forecast(self._plant, grid, solar_series)
@@ -621,7 +635,9 @@ class ShadowEngine:
             summary = plan_mod.plan_summary(out, names, grid=grid)
             inp_p = (inp or {}).get("price")
             inp_t = (inp or {}).get("T_o")
-            inp_s = (inp or {}).get("S")
+            inp_s = getattr(self, "_pv_raw", None)
+            if inp_s is None:
+                inp_s = (inp or {}).get("S")
             summary["inp_series"] = {
                 "price": [round(float(v), 3) for v in inp_p[:len(grid)]] if inp_p is not None else None,
                 "T_o": [round(float(v), 1) for v in inp_t[:len(grid)]] if inp_t is not None else None,
@@ -638,6 +654,17 @@ class ShadowEngine:
                 self._track, getattr(self, "_learn_info", None), self._learn_auto_cfg(),
                 self._mpc_active(), self._plant,
                 ((getattr(self, "_prev_model", None) or {}).get("fit") or {}).get("time"))
+            try:   # learned solar gain factor per room (share of the window-sun input, model order)
+                g = self._p.get("g") if self._p is not None else None
+                ratio = float((self._plant or {}).get("sol_ratio", 1.0))
+                summary["learning"]["solar_g"] = None if g is None else {
+                    "rooms": [r["name"] for r in self.house.get("rooms", [])],
+                    "g": [round(float(v), 4) for v in g], "sol_ratio": round(ratio, 3),
+                    "sol_ratio_h": (self._plant or {}).get("sol_ratio_h")}
+            except Exception:
+                pass
+            summary["learning"]["master_margin"] = learn_mod.master_margin(
+                self._track.get("master_gate"), float(cfg.get("master_offset", 0.8)))
             summary["master_learn"] = {
                 "margin": learn_mod.master_margin(self._track.get("master_gate"), float(cfg.get("master_offset", 0.8))),
                 "sweep": getattr(self, "_learn_master", None)}
@@ -663,11 +690,33 @@ class ShadowEngine:
                 summary["network_error"] = repr(err)
             summary["health"] = self._health(cfg, summary)
             summary["model"] = self._model_block()
+            summary["sources"] = self._sources_block(cfg)
             self._maybe_outlook(cfg, summary)
             self._dirty = True
             return summary
         except Exception as err:
             return {"optimised": False, "error": repr(err), "t_out": t_out, "price": price}
+
+    def _sources_block(self, cfg):
+        """Data sources for the health page: per series of the 8-day history the entity and its
+        coverage, plus the heat source the fit uses (replaces AppDaemon's heat_flows data quality)."""
+        wk = self._week
+        if not wk or "grid" not in wk:
+            return {"loaded": False}
+        spec = {k: e for k, e, _m in week_mod.week_spec(cfg, self.house)}
+        rows = []
+        for k, e in spec.items():
+            if k.endswith("|sp") or k.endswith("|valve") or k.startswith("I#"):
+                continue
+            a = wk.get(k)
+            cov = 0.0 if a is None else float(np.isfinite(a).mean())
+            rows.append({"key": k, "entity": e, "coverage": round(cov, 3)})
+        if wk.get("I") is not None:
+            rows.append({"key": "I", "entity": ", ".join(entity_list(cfg.get("internal_gains"))),
+                         "coverage": round(float(np.isfinite(wk["I"]).mean()), 3)})
+        return {"loaded": True, "days": round((wk["grid"][-1] - wk["grid"][0]) / 86400, 1),
+                "age_min": round((time.time() - self._week_t) / 60), "rows": rows,
+                "heat_source": fitdata_mod.heat_source(cfg, wk)}
 
     def _mpc_active(self):
         """True while the integration writes to the heating (marker switch on, no fallback)."""
@@ -824,6 +873,9 @@ class ShadowEngine:
         except Exception:
             pass
         vals["sup_plan"] = summary.get("sup_now")
+        pv = getattr(self, "_pv_raw", None)
+        if pv is not None and len(pv):
+            vals["pv"] = round(float(pv[0]), 0)
         if sup_base is not None and len(sup_base):
             vals["sup_base"] = round(float(sup_base[0]), 1)
         res = (out.get("plan") or {}).get("res") or {}
@@ -1122,7 +1174,8 @@ class ShadowEngine:
             extra = health_mod.extra_checks(
                 cfg, get_state, track=self._track, week=self._week, ring=self._act.get("past_ring"),
                 summary=summary, outlook=self._act.get("outlook"), cycle_s=self._act.get("cycle_s"),
-                zones=self.house.get("zones", []), uncontrolled=self.house.get("uncontrolled", []))
+                zones=self.house.get("zones", []), uncontrolled=self.house.get("uncontrolled", []),
+                wrote=getattr(self, "_last_wrote", None), events=self._act.get("events"), act=self._act)
             # AppDaemon names: the extra checks replace a same-id basic check ('prediction' -> 'tracking')
             rep["checks"] = [c for c in rep.get("checks") or []
                              if c.get("id") not in {e["id"] for e in extra} and c.get("id") != "prediction"] + extra
@@ -1428,6 +1481,17 @@ class ShadowEngine:
             out["boiler"] = {"sp": sp, "reason": why, "allowed": allowed, "current": cur,
                              "tank": tank, "comfort_until": until, "drop": drop,
                              "plan": [{"t": int(t), "sp": s, "rank": r} for t, s, r in plan[:8]]}
+            # setpoint per step (hourly plan, then held) and the expected tank temperature
+            try:
+                sp_steps = np.full(len(grid), float(sp if sp is not None else (cur or bcfg2["min"])))
+                for t, s_, _r in plan:
+                    sp_steps[grid >= t] = s_
+                out["boiler"]["sp_series"] = [round(float(v), 1) for v in sp_steps]
+                prof = dhw_mod.tank_profile(self._week)
+                out["boiler"]["tank_pred"] = dhw_mod.tank_forecast(grid, tank, sp_steps, prof)
+                out["boiler"]["tank_model"] = {k: prof[k] for k in ("rise", "hyst", "n")}
+            except Exception:
+                pass
 
         evcfg = ex.get("ev") or {}
         ev_ent = evcfg.get("plan") or evcfg.get("entity")
@@ -1589,7 +1653,8 @@ class ShadowEngine:
         gate = tr.get("master_gate") or {}
         tr.setdefault("learn_hist", []).append({
             "t": t0, "x50": gate.get("x50"), "x90": gate.get("x90"),
-            "th": [round(float(v), 2) if v is not None else None for v in (self._plant.get("th_offset") or [])]})
+            "th": [round(float(v), 2) if v is not None else None for v in (self._plant.get("th_offset") or [])],
+            "g": [round(float(v), 4) for v in (self._p.get("g") if self._p is not None else [])]})
         del tr["learn_hist"][:-60]
         r3 = lambda v: round(v, 3) if v is not None and np.isfinite(v) else None
         tr["fit_last"] = {"time": stamp, "epoch": t0, "reason": res.get("reason"), "accepted": res["accepted"],

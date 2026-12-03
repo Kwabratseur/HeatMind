@@ -214,3 +214,43 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_health_writes_week_learning_and_overrides():
+    now = 1_796_000_400.0
+    ev = [{"t": now - 3600 * i, "text": "handmatige wijziging kitchen: 20 °C"} for i in range(7)]
+    out = health.extra_checks({"master": "climate.m"}, lambda e, attribute=None: None, week=None, now=now,
+                              wrote={"wrote": True, "supply": 33.0, "supply_writable": False},
+                              events=ev, act={"master_writes": {"n": 30}},
+                              track={"learn_auto": {"day": int(now // 86400), "steps": 4, "cost_eur": 0.02}})
+    ids = {c["id"]: c for c in out}
+    assert ids["writes"]["status"] == "warn" and "supply" in ids["writes"]["detail"]
+    assert ids["week"]["status"] == "info"
+    assert ids["learning"]["status"] == "ok"
+    assert ids["overrides"]["status"] == "warn"
+    assert ids["master_writes"]["status"] == "warn"
+    n = 4 * 96
+    wk = {"grid": now - 900 * np.arange(n)[::-1], "T_o": np.where(np.arange(n) > n - 200, 5.0, np.nan)}
+    out = health.extra_checks({}, lambda e, attribute=None: None, week=wk, now=now)
+    assert {c["id"] for c in out} >= {"recorder"}
+
+
+def test_tank_profile_and_forecast_reload_cycle():
+    dhw = sys.modules.get("custom_components.mpc_heating.dhw") or __import__("importlib").import_module("custom_components.mpc_heating.dhw")
+    n = 8 * 96
+    g = 1_796_000_400.0 - 900 * np.arange(n)[::-1]
+    T = np.empty(n); frac = np.zeros(n); t = 50.0; load = False
+    for i in range(n):
+        if not load and t < 45:
+            load = True
+        if load:
+            t = min(50.0, t + 3.0); frac[i] = 1.0
+            load = t < 50.0
+        else:
+            t -= 0.2
+        T[i] = t
+    prof = dhw.tank_profile({"grid": g, "tank": T, "dhw_frac": frac, "tank_sp": np.full(n, 50.0)})
+    assert abs(prof["rise"] - 3.0) < 0.6 and abs(prof["drop"][3] - 0.2) < 0.05 and 3 < prof["hyst"] < 7
+    pred = dhw.tank_forecast(np.arange(96) * 900.0 + g[-1], 48.0, np.full(96, 50.0), prof)
+    assert len(pred) == 96 and min(pred) > 40 and max(pred) <= 50.0
+    assert any(b > a for a, b in zip(pred, pred[1:]))          # it reloads

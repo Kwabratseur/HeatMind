@@ -125,8 +125,16 @@ def build_week(rows_by_entity, cfg, house, end, days=8):
             cop = out["Qhp"] / out["P"]
         out["cop"] = np.where((out["P"] > 150) & (cop > 0.8) & (cop < 9), cop, np.nan)
     # tap-water electricity: heat-pump power while it is loading the boiler
-    if "dhw" in out and "P" in out:
-        out["dhw_P"] = np.nan_to_num(out["P"]) * np.nan_to_num(out["dhw"])
+    # (boiler-temperature rise / outlet above the supply setpoint first, the binary signal as fallback:
+    # the heat pump's own "producing hot water" flag is often unavailable or late)
+    if "P" in out:
+        try:
+            from . import fitdata as _fd
+        except ImportError:  # offline tests
+            import fitdata as _fd  # type: ignore
+        frac = _fd.dhw_series(out, cfg, len(grid))
+        out["dhw_frac"] = frac
+        out["dhw_P"] = np.nan_to_num(out["P"]) * frac
     return out
 
 
