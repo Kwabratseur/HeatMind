@@ -418,3 +418,13 @@ def test_health_flags_stale_rooms_and_scores_price_timing():
     assert H.stale_rooms({"a|T": [[now - 60, 20.0]]}, ["a"], now)[0]["status"] == "ok"
     pt = H.price_timing(ring_, now)
     assert pt["status"] == "ok" and pt["title"].startswith("Stroom ingekocht tegen 0.57")   # 0.2 / 0.35
+
+
+def test_cold_snap_extends_horizon_and_terminal_value():
+    eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(DATA))
+    eng._act = {"outlook": {"cold_snap": {"strength": 0.0}}}
+    assert eng._snap_horizon({}) == (engine.PLAN_H, 1.0)
+    eng._act = {"outlook": {"cold_snap": {"strength": 0.5}}}
+    assert eng._snap_horizon({"snap_horizon_h": 72, "snap_boost": 1.5}) == (72, 1.75)
+    eng._act = {"outlook": {"cold_snap": {"strength": 1.0}}}
+    assert eng._snap_horizon({"snap_horizon_h": 200, "snap_boost": 5}) == (96, 3.0)
