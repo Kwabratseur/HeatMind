@@ -220,6 +220,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "mode": "active" if marker_on else "shadow",
         "reason": plan.get("fallback"),
         "snap": outlook.get("cold_snap"),
+        "outlook_events": {k: outlook.get(k) for k in ("cold_snap", "heatwave", "price_stress", "mild") if outlook.get(k)},
         "step_s": STEP_S, "t_past0": t_past0, "t_now": t_now,
         "n_past": n_past, "n_future": n_future,
         "zones": zones, "uncontrolled": uncontrolled,

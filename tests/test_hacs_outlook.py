@@ -119,6 +119,34 @@ def test_comfort_alerts():
     assert ol.comfort_alerts(np.full((48, 1), 21.5), sp, ["living"], CFG) == []
 
 
+
+def test_heatwave_price_stress_and_mild_events():
+    cfg = dict(ol.OUTLOOK_DEFAULTS)
+    t = [20.0] * 168
+    assert ol.heatwave(t, cfg)["strength"] == 0.0
+    t[60] = 29.0                                        # 2 K over 27 within 12-120 h
+    hw = ol.heatwave(t, cfg)
+    assert hw["strength"] == 0.75 and hw["at_h"] == 60
+    pr = [0.20] * 36 + [0.30] * 132                     # +50 % beyond the plan
+    ps = ol.price_stress(pr, cfg)
+    assert ps["ratio"] == 1.5 and ps["strength"] == 1.0
+    assert ol.price_stress([0.2] * 168, cfg)["strength"] == 0.0
+    md = ol.mild_ahead([2.0] * 24 + [8.0] * 144, cfg)   # 6 K milder
+    assert md["strength"] == 1.0
+
+
+def test_plan_effect_combines_events():
+    cfg = dict(ol.OUTLOOK_DEFAULTS)
+    assert ol.plan_effect({}, cfg) == (36, 1.0, 0.0)
+    assert ol.plan_effect({"cold_snap": {"strength": 0.5}}, cfg) == (72, 1.75, 0.0)
+    assert ol.plan_effect({"price_stress": {"strength": 1.0}}, cfg) == (72, 2.0, 0.0)
+    assert ol.plan_effect({"mild": {"strength": 1.0}}, cfg) == (36, 0.5, 0.0)
+    # a mild spell does not cancel the pre-heat for a cold snap
+    assert ol.plan_effect({"mild": {"strength": 1.0}, "cold_snap": {"strength": 0.5}}, cfg)[1] == 1.75
+    h, sc, pc = ol.plan_effect({"heatwave": {"strength": 1.0}}, cfg)
+    assert (h, sc, pc) == (72, 0.0, 1.0)
+
+
 if __name__ == "__main__":
     for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
         fn()

@@ -1167,23 +1167,20 @@ class ShadowEngine:
         return out if enough else None
 
     def _snap_horizon(self, cfg):
-        """Plan horizon (h) and terminal-value scale from the cold-snap lookahead (AppDaemon parity).
+        """Plan horizon (h) and terminal-value scale from the outlook events (outlook.plan_effect):
+        cold snap / expensive stretch pre-heat, mild spell coasts, heatwave pre-cools (AppDaemon
+        parity for the cold snap).
 
         When the 7-day outlook sees a cold snap (p10 drops snap_delta_k below now within 24-120 h),
         the plan looks further ahead (snap_horizon_h, max 96 h) and values heat left in the house at
         the end of the horizon higher (1 + snap_boost x strength, max 3), so it pre-heats in cheap
         hours before the cold arrives. Otherwise: PLAN_H and 1.0.
         """
-        snap = ((getattr(self, "_act", None) or {}).get("outlook") or {}).get("cold_snap") or {}
-        try:
-            strength = float(snap.get("strength") or 0.0)
-        except (TypeError, ValueError):
-            strength = 0.0
-        if strength <= 0:
-            return PLAN_H, 1.0
-        h = max(PLAN_H, min(int(_numv(cfg.get("snap_horizon_h")) or 72), 96))
-        boost = _numv(cfg.get("snap_boost"))
-        return h, float(min(3.0, 1.0 + (1.5 if boost is None else boost) * strength))
+        ev = ((getattr(self, "_act", None) or {}).get("outlook") or {})
+        ocfg = {**outlook_mod.OUTLOOK_DEFAULTS, **{k: v for k, v in (cfg or {}).items() if v is not None}}
+        h, scale, precool = outlook_mod.plan_effect(ev, ocfg, PLAN_H)
+        self._precool_k = precool
+        return h, scale
 
     def _shift_decisions(self, now=None):
         """Warm start: the previous plan's 2 h block decisions; on a 2 h boundary they move one block
@@ -1856,6 +1853,17 @@ class ShadowEngine:
                             "week_kwh": r.get("kwh"), "week_cost": r.get("energie"), "daily": [],
                             "horizon_h": PLAN_H} for r in prow or []] or None
         out["cold_snap"] = outlook_mod.cold_snap(_numv(self._snum(cfg.get("t_out"))), list(ens["T_o"]["p10"]), cfg)
+        out["heatwave"] = outlook_mod.heatwave(list(ens["T_o"]["p50"]), ocfg)
+        out["price_stress"] = outlook_mod.price_stress(list(ens["price"]["p50"]), ocfg)
+        out["mild"] = outlook_mod.mild_ahead(list(ens["T_o"]["p50"]), ocfg)
+        prev_ev = st.get("events_on") or {}
+        on = {}
+        for k, label in (("cold_snap", "koufront"), ("heatwave", "hittegolf"), ("price_stress", "dure periode"),
+                         ("mild", "zachte periode")):
+            on[k] = bool((out.get(k) or {}).get("strength"))
+            if on[k] and not prev_ev.get(k):
+                self.event(f"Vooruitblik: {label} op komst (sterkte {out[k]['strength']}); het plan kijkt verder vooruit")
+        st["events_on"] = on
         self._dirty = True
         return out
 
@@ -1989,6 +1997,10 @@ class ShadowEngine:
             upper = [float(s) + 1.0 for s in sps]
             if getattr(self, "_criteria", None) is not None and getattr(self, "_last_upper", None) is not None:
                 upper = list(self._last_upper[:len(zone_ids)])
+            # heatwave ahead: cool earlier (lower trigger), so the house enters the heat cooler
+            pk = float(getattr(self, "_precool_k", 0.0) or 0.0)
+            if pk > 0:
+                upper = [u - pk for u in upper]
             dec = cool_mod.cooling_decision(
                 ccfg, now=now, Tz=list(temps[:len(zone_ids)]),
                 upper=upper, dp=dp,
