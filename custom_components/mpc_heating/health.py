@@ -565,8 +565,91 @@ def extra_checks(cfg, get_state, track=None, week=None, ring=None, summary=None,
         _chk(out, "price_model", "ok" if (r2 is not None and r2h is not None and r2 > r2h) else "info",
              f"Prijsvoorspeller gefit (R² {r2:.2f})" if isinstance(r2, (int, float)) else "Prijsvoorspeller gefit",
              "" if r2h is None else f"alleen uur-van-de-dag: R² {r2h:.2f}")
+    out.extend(stale_rooms(ring, names, now))
+    pt = price_timing(ring, now)
+    if pt:
+        out.append(pt)
     # cycle duration
     if cycle_s is not None and cycle_s > 60:
         _chk(out, "cycle", "warn", f"Kwartiercyclus duurt {cycle_s:.0f} s",
              "Langer dan een minuut: de HA-host is druk of de vooruitblik is zwaar (minder outlook_members).")
     return out
+
+
+STALE_S = 1800      # a room temperature older than 30 min in the past ring counts as stale
+
+
+def stale_rooms(ring, names, now, stale_s=STALE_S):
+    """Rooms whose newest measured temperature in the 48 h past ring is older than ``stale_s``.
+
+    Catches a dead sensor battery, a renamed entity, or a room the cycle does not log (as the
+    uncontrolled rooms before v1.21.1, which only got the 6-hourly recorder backfill).
+    """
+    out = []
+    if not ring or not names:
+        return out
+    old = []
+    for nm in names:
+        pts = [p for p in (ring.get(f"{nm}|T") or []) if p[1] is not None]
+        age = now - pts[-1][0] if pts else None
+        if age is None or age > stale_s:
+            old.append((nm, age))
+    if old:
+        det = ", ".join(f"{nm}: " + ("geen meting" if a is None else f"laatste meting {a / 3600:.1f} u geleden")
+                        for nm, a in old)
+        _chk(out, "stale_rooms", "warn", f"Geen recente temperatuur van {len(old)} kamer(s)", det,
+             "Controleer de sensor (batterij, bereik, hernoemd?). Zonder meting rekent het model op zijn "
+             "voorspelling en wordt de fout groter.")
+    else:
+        _chk(out, "stale_rooms", "ok", "Alle kamers hebben een recente temperatuur",
+             f"{len(names)} kamers, allemaal binnen {stale_s // 60} min")
+    return out
+
+
+def price_timing(ring, now, hours=(24, 48)):
+    """Price paid per kWh by the heat pump vs the plain average price, over the last 24 h and 48 h.
+
+    Uses the past ring: electric power 'P' (W) weighted by the price at that time. A ratio below 1
+    means the heat pump ran in cheaper hours than average.
+    Returns one check dict, or None without enough data.
+    """
+    try:
+        from .ring import value_at
+    except ImportError:  # offline tests
+        from ring import value_at  # type: ignore
+    P = (ring or {}).get("P") or []
+    pr = (ring or {}).get("price") or []
+    if len(P) < 8 or len(pr) < 8:
+        return None
+    res = {}
+    for h in hours:
+        lo = now - h * 3600
+        pts = [(t, float(v)) for t, v in P if t >= lo and v is not None]
+        prices = [float(v) for t, v in pr if t >= lo and v is not None]
+        if len(pts) < 8 or not prices:
+            continue
+        num = den = 0.0
+        for i, (t, w) in enumerate(pts):
+            dt_ = min((pts[i + 1][0] if i + 1 < len(pts) else now) - t, 3600)   # hold until the next sample
+            p = value_at(pr, t, tol=3600)
+            if p is None or w <= 0:
+                continue
+            num += w * dt_ * p
+            den += w * dt_
+        if den <= 0:
+            continue
+        kwh = den / 3.6e6
+        res[h] = {"ratio": num / den / (sum(prices) / len(prices)), "kwh": kwh, "paid": num / den}
+    if 24 not in res or res[24]["kwh"] < 1.0:
+        return None
+    r = res[24]["ratio"]
+    status = "ok" if r <= 0.97 else ("info" if r <= 1.03 else "warn")
+    det = f"afgelopen 24 u: {res[24]['kwh']:.1f} kWh voor gemiddeld € {res[24]['paid']:.3f}/kWh ({r:.2f}× het gemiddelde)"
+    if 48 in res:
+        det += f"; 48 u: {res[48]['ratio']:.2f}×"
+    out = []
+    _chk(out, "price_timing", status, f"Stroom ingekocht tegen {r:.2f}× de gemiddelde prijs", det,
+         "" if status == "ok" else "De warmtepomp draait niet vooral in de goedkope uren. Een hoger "
+         "prijsgewicht (profiel 'Eigen') of meer voorverwarmen in goedkope uren helpt; een kort "
+         "verschil tussen dure en goedkope uren laat weinig te winnen.")
+    return out[0]

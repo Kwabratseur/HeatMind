@@ -11,6 +11,11 @@ empty values, so the render degrades gracefully instead of crashing.
 """
 import time
 
+try:
+    from .const import API_VERSION
+except ImportError:  # offline tests load this module on its own
+    from const import API_VERSION  # type: ignore
+
 STEP_S = 900  # 15-min grid, same as the AppDaemon app
 
 
@@ -207,6 +212,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
                  for k, v in (plan.get("overrides") or {}).items()]
     fit = plan.get("fit") or {}
     return {
+        "api": API_VERSION,
         "generated": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(now)),
         "mode": "active" if marker_on else "shadow",
         "reason": plan.get("fallback"),

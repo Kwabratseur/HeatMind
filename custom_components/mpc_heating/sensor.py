@@ -12,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .entity import device_info
-from .const import DOMAIN, MARKER_SWITCH_NAME, SOURCE_LABEL
+from .const import DOMAIN, MARKER_SWITCH_NAME, SOURCE_LABEL, API_VERSION
 from .house import build_house, effective_config
 
 
@@ -98,6 +98,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
         plan = _slim_plan(plan)
         return {
             "source": SOURCE_LABEL,
+            "api": API_VERSION,
             "presence": plan.get("presence") if isinstance(plan, dict) else None,
             "marker_entity": "switch.mpc_heating_active",
             "marker_on": self.native_value == "active",

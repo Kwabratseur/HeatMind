@@ -405,3 +405,16 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_health_flags_stale_rooms_and_scores_price_timing():
+    from custom_components.mpc_heating import health as H
+    now = NOW
+    ring_ = {"a|T": [[now - 60, 20.0]], "b|T": [[now - 7200, 19.0]],
+             "P": [[now - 86400 + i * 900, (2000.0 if i % 96 < 24 else 0.0)] for i in range(96)],
+             "price": [[now - 86400 + i * 900, (0.2 if i % 96 < 24 else 0.4)] for i in range(96)]}
+    st = H.stale_rooms(ring_, ["a", "b", "c"], now)
+    assert st[0]["status"] == "warn" and "b:" in st[0]["detail"] and "c: geen meting" in st[0]["detail"]
+    assert H.stale_rooms({"a|T": [[now - 60, 20.0]]}, ["a"], now)[0]["status"] == "ok"
+    pt = H.price_timing(ring_, now)
+    assert pt["status"] == "ok" and pt["title"].startswith("Stroom ingekocht tegen 0.57")   # 0.2 / 0.35
