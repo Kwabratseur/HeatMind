@@ -230,7 +230,8 @@
           "add_room": "Kamer toevoegen",
           "edit_room": "Kamer bewerken",
           "remove_room": "Kamer verwijderen",
-          "init": "← Terug"
+          "init": "← Terug",
+          "scan_house": "Huis scannen (HA-verdiepingen & ruimtes)"
         }
       },
       "room": {
@@ -409,7 +410,8 @@
           "control": "Regeling",
           "outlook": "7-daagse vooruitblik",
           "devices": "Apparaten",
-          "save": "Opslaan"
+          "save": "Opslaan",
+          "companions": "Suggesties uit HAEO / HAFO / prijs & PV"
         }
       },
       "edit_room": {
@@ -524,6 +526,25 @@
           "ridge": "Ridge (regularisatie)",
           "flat_tail_h": "Vlakke staart (h)"
         }
+      },
+      "scan_house": {
+        "title": "Huis scannen",
+        "description": "Ruimtes uit je Home Assistant-verdiepingen en -ruimtes die nog niet ingesteld zijn. Aangevinkte ruimtes worden toegevoegd; stel daarna de buren in via Kamer bewerken.\n\n{found}\n\nOpmerkingen:\n{notes}",
+        "data": {
+          "add": "Deze ruimtes toevoegen"
+        }
+      },
+      "companions": {
+        "title": "Suggesties uit HAEO / HAFO",
+        "description": "Gevonden HAFO-voorspellingen en de metingen waarop ze gebaseerd zijn:\n{pairs}\n\nGemeten apparaatsensoren gaan naar interne warmte: de fit leert van de metingen, de planning gebruikt automatisch hun HAFO-voorspelling. Warmtepomp, EV en hele-huis-meters blijven eruit (geen interne warmte). Marginale prijs van HAEO: {price}. Alles blijft later aanpasbaar.",
+        "data": {
+          "internal_gains": "Interne warmte (gemeten apparaatvermogen)",
+          "price": "Prijs (HAEO marginale prijs of marktprijs)",
+          "price_fallback": "Reserve-prijssensoren",
+          "presence": "Aanwezigheid",
+          "weather": "Weersverwachting",
+          "solcast_days": "Solcast-dagsensoren"
+        }
       }
     },
     "error": {
@@ -532,7 +553,8 @@
       "climate_required": "Een geregelde kamer heeft een climate-entiteit nodig.",
       "sensor_required": "Een niet-geregelde kamer heeft een temperatuursensor nodig.",
       "climate_no_temperature": "Deze climate-entiteit meldt geen temperatuur; kies een temperatuursensor.",
-      "invalid_json": "Geen geldig JSON-object."
+      "invalid_json": "Geen geldig JSON-object.",
+      "scan_failed": "De scan is mislukt (template-engine of register); zie de opmerkingen."
     }
   },
   "selector": {

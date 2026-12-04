@@ -230,7 +230,8 @@
           "add_room": "Add room",
           "edit_room": "Edit room",
           "remove_room": "Remove room",
-          "init": "← Back"
+          "init": "← Back",
+          "scan_house": "Scan the house (HA floors & areas)"
         }
       },
       "room": {
@@ -409,7 +410,8 @@
           "control": "Control settings",
           "outlook": "7-day outlook",
           "devices": "Devices",
-          "save": "Save"
+          "save": "Save",
+          "companions": "Suggestions from HAEO / HAFO / price & PV"
         }
       },
       "edit_room": {
@@ -524,6 +526,25 @@
           "ridge": "Ridge (regularisation)",
           "flat_tail_h": "Flat tail (h)"
         }
+      },
+      "scan_house": {
+        "title": "Scan the house",
+        "description": "Rooms found in your Home Assistant floors and areas that are not configured yet. Ticked rooms are added; set their neighbours afterwards with Edit room.\n\n{found}\n\nNotes:\n{notes}",
+        "data": {
+          "add": "Add these rooms"
+        }
+      },
+      "companions": {
+        "title": "Suggestions from HAEO / HAFO",
+        "description": "HAFO forecasts found, and the measurements they are based on:\n{pairs}\n\nMeasured appliance sensors go into internal gains: the fit learns from the measurements, the plan uses their HAFO forecasts automatically. The heat pump, EV and whole-house meters are left out (they are not internal heat). HAEO's marginal price: {price}. Everything stays editable later.",
+        "data": {
+          "internal_gains": "Internal gains (measured appliance power)",
+          "price": "Price (HAEO marginal price or market price)",
+          "price_fallback": "Price fallbacks",
+          "presence": "Presence",
+          "weather": "Weather forecast",
+          "solcast_days": "Solcast day sensors"
+        }
       }
     },
     "error": {
@@ -532,7 +553,8 @@
       "climate_required": "A controlled room needs a climate entity.",
       "sensor_required": "A room that is not controlled needs a temperature sensor.",
       "climate_no_temperature": "This climate entity reports no temperature; pick a temperature sensor.",
-      "invalid_json": "Not a valid JSON object."
+      "invalid_json": "Not a valid JSON object.",
+      "scan_failed": "The scan failed (template engine or registry); see the notes."
     }
   },
   "selector": {

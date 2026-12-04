@@ -753,8 +753,10 @@ class ShadowEngine:
         # sensors with a forecast attribute (HAEO load outputs, HAFO forecasts): a series per step
         try:
             from . import companions
+            src = self._states if self._states is not None else self.hass.states
             ser = companions.internal_series(self._st, entity_list(cfg.get("internal_gains")), grid,
-                                             internal, cap=fitdata_mod.internal_max(cfg))
+                                             internal, cap=fitdata_mod.internal_max(cfg),
+                                             pairs=companions.forecast_map(src.async_all("sensor")))
             if ser is not None:
                 internal = ser
         except Exception:

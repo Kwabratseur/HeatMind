@@ -84,14 +84,57 @@ def forecast_series(state, grid, cap=None):
     return out
 
 
-def internal_series(states_get, entities, grid, now_total, cap=None):
-    """Internal gains per step: forecast entities follow their forecast, the others stay at their
-    current value. None when no entity has a forecast (the plan then keeps the constant)."""
+def forecast_map(states):
+    """{measured entity: HAFO forecast entity} from the HAFO helpers present (their ``source_entity``)."""
+    out = {}
+    for st in states or []:
+        a = getattr(st, "attributes", None) or {}
+        src = a.get("source_entity")
+        if src and isinstance(a.get("forecast"), list):
+            out.setdefault(src, st.entity_id)
+    return out
+
+
+_HP = re.compile(r"heat_?pump|warmtepomp|machine_power|compressor")
+_EV = re.compile(r"(^|_)(ev|car|auto|laadpaal|charger|wallbox)(_|$)|\d+_\d+_\d+_\d+")
+_TOTAL = re.compile(r"meter|total|consumption|verbruik|grid|net_|_rest|rest_|house|huis|switchboard")
+
+
+def hafo_pairs(states, hp_power=None):
+    """HAFO forecast helpers with what they are based on, sorted appliance-first:
+    [{"source", "forecast", "name", "kind"}], kind = appliance | heat_pump | ev | total. Only appliances
+    are internal heat; the heat pump, the EV and whole-house meters would count heat twice or outside."""
+    names = {}
+    for st in states or []:
+        names[st.entity_id] = (getattr(st, "attributes", None) or {}).get("friendly_name") or st.entity_id
+    out = []
+    for src, fc in sorted(forecast_map(states).items()):
+        key = f"{src} {fc} {names.get(src, '')}".lower()
+        if hp_power and src == hp_power or _HP.search(key):
+            kind = "heat_pump"
+        elif _EV.search(key):
+            kind = "ev"
+        elif _TOTAL.search(key):
+            kind = "total"
+        else:
+            kind = "appliance"
+        out.append({"source": src, "forecast": fc, "name": names.get(src, src), "kind": kind})
+    order = {"appliance": 0, "total": 1, "heat_pump": 2, "ev": 3}
+    return sorted(out, key=lambda p: (order[p["kind"]], p["source"]))
+
+
+def internal_series(states_get, entities, grid, now_total, cap=None, pairs=None):
+    """Internal gains per step: an entity follows its own ``forecast`` attribute, else its HAFO forecast
+    (``pairs``: measured -> forecast entity), else stays at its current value. None when nothing has a
+    forecast (the plan then keeps the constant). The measured sensors stay the input of the fit."""
     total = np.zeros(len(grid))
     any_fc = False
+    pairs = pairs or {}
     for e in entities:
         st = states_get(e)
         s = forecast_series(st, grid)
+        if s is None and pairs.get(e):
+            s = forecast_series(states_get(pairs[e]), grid)
         if s is not None:
             total += s
             any_fc = True
@@ -130,6 +173,7 @@ def suggest(states):
     - presence: all person.* entities;
     - weather: the first weather entity.
     """
+    states = list(states or [])
     ids = {}
     for s in states:
         ids[s.entity_id] = s
@@ -171,7 +215,10 @@ def suggest(states):
     hafo = [e for e in keys if e.startswith("sensor.") and e.endswith("_power_forecast")
             and not _SKIP_LOAD.search(e[len("sensor."):-len("_power_forecast")])
             and e != HP_FORECAST_ENTITY]
-    if haeo_loads:
+    measured = [p["source"] for p in hafo_pairs(states) if p["kind"] == "appliance"]
+    if measured:                  # measured sensors (fit) whose HAFO forecasts are used for planning
+        out["internal_gains"] = measured
+    elif haeo_loads:
         out["internal_gains"] = haeo_loads
     elif hafo:
         out["internal_gains"] = hafo

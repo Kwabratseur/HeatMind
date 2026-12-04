@@ -106,7 +106,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         the response returns the new rooms so the caller can review them. Applying the proposal to
         the entry's rooms happens via the options flow.
         """
-        from homeassistant.helpers.template import Template
         from . import discovery as disc
         entry_id = call.data.get("entry_id")
         coordinators = [hass.data[DOMAIN][entry_id]] if entry_id and entry_id in hass.data.get(DOMAIN, {}) \
@@ -114,27 +113,19 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         for coordinator in coordinators:
             entry = coordinator.entry
             cfg = effective_config(entry)
-            raw = await Template(disc.REGISTRY_TEMPLATE, hass).async_render()
-            registry = json.loads(raw) if isinstance(raw, str) else raw
-            climate_T = {}
-            for a in registry:
-                for e in a.get("entities") or []:
-                    if e[0].startswith("climate."):
-                        st = hass.states.get(e[0])
-                        climate_T[e[0]] = st.attributes.get("current_temperature") if st else None
-            zones = build_house(cfg).get("zones", [])
-            attic = (cfg.get("house") or {}).get("attic") or []
-            prop = disc.propose(registry, zones, attic, cfg.get("t_out"), climate_T)
+            prop = await disc.async_scan(hass, cfg)
             store_key = f"{DOMAIN}_{entry.entry_id}_house"
             from homeassistant.helpers.storage import Store
             store = Store(hass, 1, store_key)
             existing = await store.async_load()
             desc = disc.merge(existing, prop)
             await store.async_save(desc)
-            coordinator.async_set_updated_data({**(coordinator.data or {}),
-                                               "house_scan": {"rooms": len(desc.get("kamers") or []),
-                                                              "nieuw": [r["naam"] for r in desc.get("kamers", []) if r.get("nieuw")],
-                                                              "gescand": desc.get("gescand")}})
+            # data + listeners only: async_set_updated_data would re-arm the 15-min cycle timer
+            coordinator.data = {**(coordinator.data or {}),
+                                "house_scan": {"rooms": len(desc.get("kamers") or []),
+                                               "nieuw": [r["naam"] for r in desc.get("kamers", []) if r.get("nieuw")],
+                                               "gescand": desc.get("gescand")}}
+            coordinator.async_update_listeners()
 
     async def _import_state(call: ServiceCall) -> None:
         """Import the AppDaemon app's state.json (fit/trust) so the HACS version continues where it stopped."""
