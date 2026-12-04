@@ -24,73 +24,13 @@ mirroring the apps.yaml blocks of the AppDaemon app (docs/HACS.md §3).
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import selector
+from homeassistant.core import callback
 
-from .const import (ADVANCED_BOOLS, ADVANCED_DOMAINS, ADVANCED_ENTITIES, ADVANCED_MULTI, ADVANCED_NUMBERS,
-                    CONF_ATTIC, OUTLOOK_BOOLS, OUTLOOK_NUMBERS,
-                    CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER,
-                    CONF_PRICE, CONF_ROOMS, CONF_T_OUT, DEFAULT_NAME, DOMAIN, ROOM_CLIMATE,
-                    ROOM_CONTROLLED, ROOM_EMITTER, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL,
-                    ROOM_NAME, ROOM_NEIGHBOURS, ROOM_SENSOR, ROOM_SOLAR)
-from .house import slug
-from .options_flow import MPCOptionsFlow
+from .const import (CONF_ATTIC, CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_ROOMS, DEFAULT_NAME,
+                    DOMAIN)
+from . import flow_common as fc
+from .options_flow import MPCOptionsFlow, house_schema, sensors_schema
 
-MAX_FLOOR = 3
-
-
-def _entities(hass: HomeAssistant, domain: str) -> list[str]:
-    return sorted(s.entity_id for s in hass.states.async_all(domain))
-
-
-def _single_selector(hass: HomeAssistant, domain: str) -> selector.SelectSelector:
-    options = [selector.SelectOptionDict(value=e, label=e) for e in _entities(hass, domain)]
-    return selector.SelectSelector(
-        selector.SelectSelectorConfig(options=options, multiple=False, custom_value=True)
-    )
-
-
-def _domain_selector(hass: HomeAssistant, domains, multiple=False) -> selector.SelectSelector:
-    options = sorted({e for d in domains for e in _entities(hass, d)})
-    return selector.SelectSelector(
-        selector.SelectSelectorConfig(
-            options=[selector.SelectOptionDict(value=e, label=e) for e in options],
-            multiple=multiple, custom_value=True)
-    )
-
-
-def _advanced_schema(hass: HomeAssistant, current: dict) -> vol.Schema:
-    """Optional extended entities (step "advanced"); current values are suggested."""
-    schema = {}
-    for key in ADVANCED_ENTITIES:
-        schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
-            _domain_selector(hass, ADVANCED_DOMAINS[key])
-    for key in ADVANCED_MULTI:
-        cur = current.get(key)
-        cur = [cur] if isinstance(cur, str) else (list(cur) if cur else [])
-        schema[vol.Optional(key, description={"suggested_value": cur})] = \
-            _domain_selector(hass, ADVANCED_DOMAINS[key], multiple=True)
-    for key in ADVANCED_NUMBERS:
-        schema[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
-            vol.All(vol.Coerce(float), vol.Range(min=0.0))
-    for key in ADVANCED_BOOLS:
-        schema[vol.Optional(key, description={"suggested_value": bool(current.get(key, True))})] = \
-            selector.BooleanSelector()
-    return vol.Schema(schema)
-
-
-def _outlook_schema(current: dict) -> vol.Schema:
-    """Options step "outlook": 7-day outlook and week-planning settings (all optional)."""
-    schema = {}
-    for key, default in OUTLOOK_NUMBERS.items():
-        v = current.get(key)
-        schema[vol.Optional(key, description={"suggested_value": default if v is None else v})] = \
-            vol.All(vol.Coerce(float), vol.Range(min=0.0))
-    for key, default in OUTLOOK_BOOLS.items():
-        v = current.get(key)
-        schema[vol.Optional(key, description={"suggested_value": default if v is None else bool(v)})] = \
-            selector.BooleanSelector()
-    return vol.Schema(schema)
 
 
 def clean_multi(value):
@@ -100,13 +40,6 @@ def clean_multi(value):
     vals = [value] if isinstance(value, str) else list(value)
     vals = [v for v in vals if isinstance(v, str) and v.strip()]
     return vals or None
-
-
-def _multi_sensor_selector(hass: HomeAssistant) -> selector.SelectSelector:
-    options = [selector.SelectOptionDict(value=e, label=e) for e in _entities(hass, "sensor")]
-    return selector.SelectSelector(
-        selector.SelectSelectorConfig(options=options, multiple=True, custom_value=True)
-    )
 
 
 class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -123,6 +56,8 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._name = DEFAULT_NAME
         self._rooms: list[dict] = []
+        self._house: dict = {}
+        self._sensors: dict = {}
 
     async def async_step_user(self, user_input=None):
         """Step 1: name."""
@@ -146,94 +81,40 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_menu(step_id="rooms_menu", menu_options=menu)
 
     async def async_step_add_room(self, user_input=None):
-        """Menu option add_room -> show the (empty) room form."""
         return await self.async_step_room()
 
     async def async_step_finish_rooms(self, user_input=None):
-        """Menu option finish_rooms -> continue to the house-level step."""
         return await self.async_step_house()
 
     async def async_step_room(self, user_input=None):
-        """One room: identity, role, entities, priors, neighbours."""
+        """One room: entity pickers, validation, starting values in a collapsed section."""
         if user_input is not None:
-            room = dict(user_input)
-            room[ROOM_FLOOR] = int(room.get(ROOM_FLOOR) or 0)
-            room[ROOM_CONTROLLED] = bool(room.get(ROOM_CONTROLLED, True))
-            for k in (ROOM_ENVELOPE, ROOM_SOLAR, ROOM_INTERNAL, ROOM_EMITTER):
-                if room.get(k) is not None:
-                    room[k] = float(room[k])
-            room[ROOM_NEIGHBOURS] = list(room.get(ROOM_NEIGHBOURS) or [])
-            # re-adding a room with the same name edits it
-            self._rooms = [r for r in self._rooms if slug(r.get(ROOM_NAME)) != slug(room[ROOM_NAME])]
+            room = fc.room_from_input(user_input)
+            errors = fc.validate_room(self.hass, room, self._rooms)
+            if errors:
+                return self.async_show_form(step_id="room", data_schema=fc.room_schema(self._rooms, room),
+                                            errors=errors)
             self._rooms.append(room)
             return await self.async_step_rooms_menu()
-        others = [r[ROOM_NAME] for r in self._rooms]
-        neighbour_options = [selector.SelectOptionDict(value=n, label=n) for n in others]
-        schema = vol.Schema({
-            vol.Required(ROOM_NAME): str,
-            vol.Required(ROOM_FLOOR, default="0"): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[selector.SelectOptionDict(value=str(i), label=f"niveau {i}") for i in range(MAX_FLOOR + 1)])
-            ),
-            vol.Required(ROOM_CONTROLLED, default=True): bool,
-            vol.Optional(ROOM_CLIMATE): _single_selector(self.hass, "climate"),
-            vol.Optional(ROOM_SENSOR): _single_selector(self.hass, "sensor"),
-            vol.Required(ROOM_ENVELOPE, default=8.0): vol.Coerce(float),
-            vol.Required(ROOM_SOLAR, default=0.1): vol.All(vol.Coerce(float), vol.Range(min=0.0, max=1.0)),
-            vol.Required(ROOM_INTERNAL, default=0.1): vol.All(vol.Coerce(float), vol.Range(min=0.0, max=1.0)),
-            vol.Required(ROOM_EMITTER, default=40.0): vol.Coerce(float),
-            vol.Optional(ROOM_NEIGHBOURS, default=[]): selector.SelectSelector(
-                selector.SelectSelectorConfig(options=neighbour_options, multiple=True)
-            ),
-        })
-        return self.async_show_form(step_id="room", data_schema=schema)
+        return self.async_show_form(step_id="room", data_schema=fc.room_schema(self._rooms, None))
 
     async def async_step_house(self, user_input=None):
-        """House-level step: floor envelope, calibration prior, attic sensors."""
         if user_input is not None:
             self._house = {CONF_FLOOR_ENVELOPE: float(user_input.get(CONF_FLOOR_ENVELOPE) or 3.0),
                            CONF_CALIBRATION: float(user_input.get(CONF_CALIBRATION) or 1.0),
                            CONF_ATTIC: list(user_input.get(CONF_ATTIC) or [])}
             return await self.async_step_sensors()
-        schema = vol.Schema({
-            vol.Required(CONF_FLOOR_ENVELOPE, default=3.0): vol.Coerce(float),
-            vol.Required(CONF_CALIBRATION, default=1.0): vol.Coerce(float),
-            vol.Optional(CONF_ATTIC, default=[]): _multi_sensor_selector(self.hass),
-        })
-        return self.async_show_form(step_id="house", data_schema=schema)
+        return self.async_show_form(step_id="house", data_schema=house_schema({}))
 
     async def async_step_sensors(self, user_input=None):
-        """Step: optional basic sensors; continues to the advanced step."""
         if user_input is not None:
-            self._sensors = dict(user_input)
+            self._sensors = {k: v for k, v in user_input.items() if v}
             return await self.async_step_advanced()
-        schema = vol.Schema({
-            vol.Optional(CONF_T_OUT): _single_selector(self.hass, "sensor"),
-            vol.Optional(CONF_HP_POWER): _single_selector(self.hass, "sensor"),
-            vol.Optional(CONF_PRICE): _single_selector(self.hass, "sensor"),
-        })
-        return self.async_show_form(step_id="sensors", data_schema=schema)
+        return self.async_show_form(step_id="sensors", data_schema=sensors_schema({}))
 
     async def async_step_advanced(self, user_input=None):
-        """Step: optional extended entities (heat-pump internals, DHW, battery, EV, ...);
-        creates the (shadow-mode) entry."""
         if user_input is not None:
-            data = {"name": self._name, CONF_ROOMS: self._rooms, CONF_HOUSE: self._house}
-            for key in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE):
-                if self._sensors.get(key):
-                    data[key] = self._sensors[key]
-            for key in ADVANCED_ENTITIES:
-                if user_input.get(key):
-                    data[key] = user_input[key]
-            for key in ADVANCED_MULTI:
-                v = clean_multi(user_input.get(key))
-                if v:
-                    data[key] = v
-            for key in ADVANCED_NUMBERS:
-                if user_input.get(key) is not None:
-                    data[key] = float(user_input[key])
-            for key in ADVANCED_BOOLS:
-                if user_input.get(key) is not None:
-                    data[key] = bool(user_input[key])
+            data = {"name": self._name, CONF_ROOMS: fc.symmetric_neighbours(self._rooms),
+                    CONF_HOUSE: self._house, **self._sensors, **fc.advanced_from_input(user_input)}
             return self.async_create_entry(title=self._name, data=data)
-        return self.async_show_form(step_id="advanced", data_schema=_advanced_schema(self.hass, {}))
+        return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema({}))

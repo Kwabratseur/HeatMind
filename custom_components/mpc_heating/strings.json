@@ -30,6 +30,17 @@
           "internal": "Internal gain share (0-1)",
           "emitter": "Emitter capacity (W/K)",
           "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)"
+        },
+        "sections": {
+          "starting_values": {
+            "name": "Starting values (learned later)",
+            "data": {
+              "envelope": "Envelope loss (W/K to outdoors)",
+              "solar": "Solar gain share (0-1)",
+              "internal": "Internal gain share (0-1)",
+              "emitter": "Emitter capacity (W/K)"
+            }
+          }
         }
       },
       "house": {
@@ -79,10 +90,64 @@
           "presence_predict": "Follow presence prediction",
           "wake_entity": "Wake entity (heat pump)",
           "wake_in_shadow": "Wake also in shadow"
+        },
+        "sections": {
+          "heat_pump": {
+            "name": "Heat pump",
+            "data": {
+              "hp_capacity_kw": "Heat-pump thermal capacity (kW)",
+              "hp_outlet": "Supply temperature sensor",
+              "hp_compressor": "Compressor frequency sensor",
+              "supply_setpoint": "Writable supply setpoint (number)",
+              "supply_baseline": "Weather-dependent baseline sensor",
+              "dhw": "Tap-water signal",
+              "wake_entity": "Wake entity (heat pump)",
+              "wake_in_shadow": "Wake also in shadow"
+            }
+          },
+          "weather_sun": {
+            "name": "Weather & sun",
+            "data": {
+              "t_out_fallback": "Outdoor temperature (fallback)",
+              "weather": "Weather entity (hourly forecast)",
+              "solcast_now": "PV forecast sensor (e.g. solcast)",
+              "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
+              "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
+              "ventilation": "Ventilation airflow sensor (m³/h)"
+            }
+          },
+          "energy": {
+            "name": "Energy & gains",
+            "data": {
+              "price_fallback": "Price sensor (fallback)",
+              "internal_gains": "Internal gain sensors (W, several are summed)",
+              "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
+              "battery_soc": "Battery SoC sensor",
+              "battery_capacity_kwh": "Battery capacity (kWh)"
+            }
+          },
+          "presence": {
+            "name": "Presence & master thermostat",
+            "data": {
+              "master": "Master thermostat",
+              "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
+              "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)",
+              "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
+              "presence_away_hours": "Away duration (h)",
+              "presence_predict": "Follow presence prediction"
+            }
+          }
         }
       }
     },
-    "error": {},
+    "error": {
+      "name_required": "A name is required.",
+      "name_taken": "A room with this name already exists.",
+      "climate_required": "A controlled room needs a climate entity.",
+      "sensor_required": "A room that is not controlled needs a temperature sensor.",
+      "climate_no_temperature": "This climate entity reports no temperature; pick a temperature sensor.",
+      "invalid_json": "Not a valid JSON object."
+    },
     "abort": {
       "already_configured": "An integration with this name already exists."
     }
@@ -104,7 +169,10 @@
       "name": "Start learning mode",
       "description": "Vary setpoints, supply and master thermostat deliberately for some days (inside the comfort band) so the fit learns the house and heat pump better. Only works while MPC controls.",
       "fields": {
-        "days": {"name": "Days", "description": "Duration of the learning mode (0.5 to 14 days)."}
+        "days": {
+          "name": "Days",
+          "description": "Duration of the learning mode (0.5 to 14 days)."
+        }
       }
     },
     "learn_off": {
@@ -156,13 +224,12 @@
     "step": {
       "rooms_menu": {
         "title": "Rooms",
-        "description": "Edit the rooms of your house (the house picture is generated from this list).",
+        "description": "Current rooms: {rooms}",
         "menu_options": {
-          "add_room": "Add / edit a room",
-          "remove_room": "Remove a room",
-          "finish_rooms": "Done with rooms, continue",
-          "extras": "Actuators (fan/blinds/cooling/boiler/EV)",
-          "advanced": "Advanced sensors/entities"
+          "add_room": "Add room",
+          "edit_room": "Edit room",
+          "remove_room": "Remove room",
+          "init": "← Back"
         }
       },
       "room": {
@@ -179,6 +246,17 @@
           "internal": "Internal gain share (0-1)",
           "emitter": "Emitter capacity (W/K)",
           "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)"
+        },
+        "sections": {
+          "starting_values": {
+            "name": "Starting values (learned later)",
+            "data": {
+              "envelope": "Envelope loss (W/K to outdoors)",
+              "solar": "Solar gain share (0-1)",
+              "internal": "Internal gain share (0-1)",
+              "emitter": "Emitter capacity (W/K)"
+            }
+          }
         }
       },
       "remove_room": {
@@ -248,6 +326,53 @@
           "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
           "ventilation": "Ventilation airflow sensor (m³/h)",
           "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)"
+        },
+        "sections": {
+          "heat_pump": {
+            "name": "Heat pump",
+            "data": {
+              "hp_capacity_kw": "Heat-pump thermal capacity (kW)",
+              "hp_outlet": "Supply temperature sensor",
+              "hp_compressor": "Compressor frequency sensor",
+              "supply_setpoint": "Writable supply setpoint (number)",
+              "supply_baseline": "Weather-dependent baseline sensor",
+              "dhw": "Tap-water signal",
+              "wake_entity": "Wake entity (heat pump)",
+              "wake_in_shadow": "Wake also in shadow"
+            }
+          },
+          "weather_sun": {
+            "name": "Weather & sun",
+            "data": {
+              "t_out_fallback": "Outdoor temperature (fallback)",
+              "weather": "Weather entity (hourly forecast)",
+              "solcast_now": "PV forecast sensor (e.g. solcast)",
+              "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
+              "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
+              "ventilation": "Ventilation airflow sensor (m³/h)"
+            }
+          },
+          "energy": {
+            "name": "Energy & gains",
+            "data": {
+              "price_fallback": "Price sensor (fallback)",
+              "internal_gains": "Internal gain sensors (W, several are summed)",
+              "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
+              "battery_soc": "Battery SoC sensor",
+              "battery_capacity_kwh": "Battery capacity (kWh)"
+            }
+          },
+          "presence": {
+            "name": "Presence & master thermostat",
+            "data": {
+              "master": "Master thermostat",
+              "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
+              "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)",
+              "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
+              "presence_away_hours": "Away duration (h)",
+              "presence_predict": "Follow presence prediction"
+            }
+          }
         }
       },
       "outlook": {
@@ -270,7 +395,142 @@
           "snap_boost": "Cold snap: extra terminal weight",
           "snap_horizon_h": "Cold snap: plan horizon (h)"
         }
+      },
+      "init": {
+        "title": "HeatMind settings",
+        "description": "Pick a part to change; changes are kept until you choose Save.",
+        "menu_options": {
+          "rooms_menu": "Rooms",
+          "house": "House",
+          "sensors": "Sensors",
+          "advanced": "Extra entities",
+          "control": "Control settings",
+          "outlook": "7-day outlook",
+          "devices": "Devices",
+          "save": "Save"
+        }
+      },
+      "edit_room": {
+        "title": "Edit room",
+        "description": "Which room?",
+        "data": {
+          "room": "Room"
+        }
+      },
+      "devices": {
+        "title": "Devices",
+        "description": "Each device has its own form; leave the main entity empty to switch it off.",
+        "menu_options": {
+          "init": "← Back",
+          "dev_fan": "Fan / ventilation",
+          "dev_blinds": "Blinds",
+          "dev_cooling": "Cooling",
+          "dev_boiler": "Boiler (DHW)",
+          "dev_ev": "Electric car",
+          "dev_price_model": "Price model",
+          "extras": "Raw JSON (all settings)"
+        }
+      },
+      "control": {
+        "title": "Control settings",
+        "description": "Empty fields use the default.",
+        "data": {
+          "master_offset": "Master thermostat offset (K)",
+          "master_max_writes": "Master thermostat max writes per day",
+          "gate_warm_k": "Gate: warm margin (K)",
+          "gate_hot_k": "Gate: hot margin (K)",
+          "gate_cold_k": "Gate: cold margin (K)",
+          "gate_sun_w": "Gate: sun threshold (W)",
+          "heat_nominal_w": "Nominal heating power (W)",
+          "h_reference": "Reference H (W/K)",
+          "export_price": "Export price (€/kWh)",
+          "dhw_threshold": "DHW detection threshold (K/h)",
+          "dhw_outlet_k": "DHW supply jump (K)",
+          "fit_time": "Nightly fit time"
+        }
+      },
+      "dev_fan": {
+        "title": "Fan / ventilation",
+        "data": {
+          "entity": "Fan entity",
+          "toggle": "On/off helper",
+          "co2": "CO₂ sensor",
+          "co2_guard": "CO₂ guard sensors",
+          "demand": "Ventilation demand sensor",
+          "rh_guard": "Humidity guard sensor",
+          "co2_guard_ppm": "CO₂ guard limit (ppm)",
+          "rh_guard_delta": "Humidity guard rise (%)",
+          "volume": "Ventilated volume (m³)",
+          "infiltration": "Infiltration (m³/h)"
+        }
+      },
+      "dev_blinds": {
+        "title": "Blinds",
+        "data": {
+          "entity": "Cover entity",
+          "toggle": "On/off helper",
+          "zone": "Room",
+          "shade_tout": "Shade above outdoor temperature (°C)",
+          "min_move_minutes": "Minimum minutes between moves",
+          "night_closed": "Closed at night"
+        }
+      },
+      "dev_cooling": {
+        "title": "Cooling",
+        "data": {
+          "climate": "Heat pump climate entity",
+          "work_mode": "Work-mode select",
+          "setpoint": "Cooling supply setpoint",
+          "t_indoor": "Indoor temperature sensor",
+          "rh_indoor": "Indoor humidity sensor",
+          "fans": "Fan-coil switch or sensor",
+          "sub_dew_helper": "Below-dew-point helper",
+          "work_heat": "Work mode: heating",
+          "work_cool": "Work mode: cooling",
+          "work_off": "Work mode: off",
+          "supply_min": "Min. cooling supply (°C)",
+          "supply_max": "Max. cooling supply (°C)"
+        }
+      },
+      "dev_boiler": {
+        "title": "Boiler (DHW)",
+        "data": {
+          "entity": "Boiler setpoint entity",
+          "tank": "Tank temperature sensor",
+          "toggle": "On/off helper",
+          "min": "Minimum setpoint (°C)",
+          "max": "Maximum setpoint (°C)",
+          "comfort_floor_c": "Comfort floor (°C)",
+          "very_cheap": "Very cheap price (€/kWh)",
+          "window_h": "Planning window (h)"
+        }
+      },
+      "dev_ev": {
+        "title": "Electric car",
+        "data": {
+          "plan": "Charge plan sensor",
+          "entity": "Charger power sensor or switch",
+          "soc": "State of charge sensor"
+        }
+      },
+      "dev_price_model": {
+        "title": "Price model",
+        "data": {
+          "actual": "Actual price sensor",
+          "wind": "Wind forecast sensor",
+          "train_days": "Training days",
+          "ridge": "Ridge (regularisation)",
+          "flat_tail_h": "Flat tail (h)"
+        }
       }
+    },
+    "error": {
+      "name_required": "A name is required.",
+      "name_taken": "A room with this name already exists.",
+      "climate_required": "A controlled room needs a climate entity.",
+      "sensor_required": "A room that is not controlled needs a temperature sensor.",
+      "climate_no_temperature": "This climate entity reports no temperature; pick a temperature sensor.",
+      "invalid_json": "Not a valid JSON object."
     }
   }
 }
