@@ -4,8 +4,12 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import mpc_core as mc
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "custom_components", "mpc_heating", "core"))
+import importlib.util as _ilu  # noqa: E402
+# a private copy: other tests configure the shared mpc_core module for their own house
+_spec = _ilu.spec_from_file_location("mpc_core_test_copy", os.path.join(sys.path[0], "mpc_core.py"))
+mc = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(mc)
 
 mc.configure({"zones": [
     {"id": "z1", "floor": 0, "envelope": 14.0, "emitter": 60.0, "internal": 0.6, "solar": 0.6},

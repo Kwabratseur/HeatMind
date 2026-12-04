@@ -1,11 +1,10 @@
 """A1-A5: config-flow fields and the AppDaemon importer (mpc_heating.import_appdaemon_config).
 
-The importer is tested against the AppDaemon DEFAULTS block of mpc_engine.py (read with ast, so
-AppDaemon itself is not needed): that is the configuration the HACS options must reproduce.
+The importer is tested against the DEFAULTS block of the retired AppDaemon mpc_engine.py (frozen in
+tests/fixtures/appdaemon_defaults.json): that is the configuration the HACS options must reproduce.
 
 Run:  python3 tests/test_hacs_config_import.py
 """
-import ast
 import importlib.util
 import json
 import os
@@ -27,11 +26,9 @@ const = _load("const")
 
 
 def _ad_defaults():
-    tree = ast.parse(open(os.path.join(ROOT, "mpc_engine.py")).read())
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "DEFAULTS" for t in node.targets):
-            return ast.literal_eval(node.value)
-    raise AssertionError("DEFAULTS not found in mpc_engine.py")
+    """The DEFAULTS block of the retired AppDaemon mpc_engine.py (frozen as a fixture)."""
+    with open(os.path.join(HERE, "fixtures", "appdaemon_defaults.json"), encoding="utf-8") as f:
+        return json.load(f)
 
 
 def test_importer_maps_the_appdaemon_defaults():
