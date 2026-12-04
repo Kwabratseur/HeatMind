@@ -49,7 +49,8 @@
         "data": {
           "floor_envelope": "Floor envelope to crawl space/ground (W/K)",
           "calibration": "Calibration prior (1.0 = no correction)",
-          "attic": "Attic temperature sensors (empty = roof sees outdoor air)"
+          "attic": "Attic temperature sensors (empty = roof sees outdoor air)",
+          "roof": "Roof"
         }
       },
       "sensors": {
@@ -65,7 +66,7 @@
         "title": "Advanced (optional)",
         "description": "Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.",
         "data": {
-          "t_out_fallback": "Outdoor temperature (fallback)",
+          "t_out_fallback": "Outdoor temperature fallbacks (several: the first that works is used)",
           "weather": "Weather entity (hourly forecast)",
           "hp_capacity_kw": "Heat-pump thermal capacity (kW)",
           "hp_outlet": "Supply temperature sensor",
@@ -79,8 +80,8 @@
           "battery_soc": "Battery SoC sensor",
           "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
           "battery_capacity_kwh": "Battery capacity (kWh)",
-          "price_fallback": "Price sensor (fallback)",
-          "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
+          "price_fallback": "Price fallbacks (several: the first that works is used)",
+          "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
           "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
           "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)",
           "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
@@ -108,7 +109,7 @@
           "weather_sun": {
             "name": "Weather & sun",
             "data": {
-              "t_out_fallback": "Outdoor temperature (fallback)",
+              "t_out_fallback": "Outdoor temperature fallbacks (several: the first that works is used)",
               "weather": "Weather entity (hourly forecast)",
               "solcast_now": "PV forecast sensor (e.g. solcast)",
               "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
@@ -119,7 +120,7 @@
           "energy": {
             "name": "Energy & gains",
             "data": {
-              "price_fallback": "Price sensor (fallback)",
+              "price_fallback": "Price fallbacks (several: the first that works is used)",
               "internal_gains": "Internal gain sensors (W, several are summed)",
               "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
               "battery_soc": "Battery SoC sensor",
@@ -130,7 +131,7 @@
             "name": "Presence & master thermostat",
             "data": {
               "master": "Master thermostat",
-              "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
+              "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
               "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)",
               "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
               "presence_away_hours": "Away duration (h)",
@@ -272,7 +273,8 @@
         "data": {
           "floor_envelope": "Floor envelope to crawl space/ground (W/K)",
           "calibration": "Calibration prior (1.0 = no correction)",
-          "attic": "Attic temperature sensors (empty = roof sees outdoor air)"
+          "attic": "Attic temperature sensors (empty = roof sees outdoor air)",
+          "roof": "Roof"
         }
       },
       "sensors": {
@@ -301,7 +303,7 @@
         "title": "Advanced (optional)",
         "description": "Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.",
         "data": {
-          "t_out_fallback": "Outdoor temperature (fallback)",
+          "t_out_fallback": "Outdoor temperature fallbacks (several: the first that works is used)",
           "weather": "Weather entity (hourly forecast)",
           "hp_capacity_kw": "Heat-pump thermal capacity (kW)",
           "hp_outlet": "Supply temperature sensor",
@@ -315,8 +317,8 @@
           "battery_soc": "Battery SoC sensor",
           "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
           "battery_capacity_kwh": "Battery capacity (kWh)",
-          "price_fallback": "Price sensor (fallback)",
-          "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
+          "price_fallback": "Price fallbacks (several: the first that works is used)",
+          "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
           "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
           "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)",
           "presence_away_hours": "Away duration (h)",
@@ -344,7 +346,7 @@
           "weather_sun": {
             "name": "Weather & sun",
             "data": {
-              "t_out_fallback": "Outdoor temperature (fallback)",
+              "t_out_fallback": "Outdoor temperature fallbacks (several: the first that works is used)",
               "weather": "Weather entity (hourly forecast)",
               "solcast_now": "PV forecast sensor (e.g. solcast)",
               "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
@@ -355,7 +357,7 @@
           "energy": {
             "name": "Energy & gains",
             "data": {
-              "price_fallback": "Price sensor (fallback)",
+              "price_fallback": "Price fallbacks (several: the first that works is used)",
               "internal_gains": "Internal gain sensors (W, several are summed)",
               "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
               "battery_soc": "Battery SoC sensor",
@@ -366,7 +368,7 @@
             "name": "Presence & master thermostat",
             "data": {
               "master": "Master thermostat",
-              "presence": "Presence entity (person/binary_sensor/device_tracker; empty = off, manual control only)",
+              "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
               "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)",
               "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
               "presence_away_hours": "Away duration (h)",
@@ -531,6 +533,14 @@
       "sensor_required": "A room that is not controlled needs a temperature sensor.",
       "climate_no_temperature": "This climate entity reports no temperature; pick a temperature sensor.",
       "invalid_json": "Not a valid JSON object."
+    }
+  },
+  "selector": {
+    "roof": {
+      "options": {
+        "pitched": "Pitched",
+        "flat": "Flat"
+      }
     }
   }
 }

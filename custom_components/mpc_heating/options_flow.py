@@ -56,6 +56,9 @@ def house_schema(house: dict) -> vol.Schema:
         vol.Required(CONF_CALIBRATION, default=float(house.get(CONF_CALIBRATION, 1.0))): fc.number_box(0.1, 10, "any"),
         vol.Optional(CONF_ATTIC, description={"suggested_value": attic} if attic else None):
             fc.entity_selector("sensor", multiple=True, device_class="temperature"),
+        vol.Required("roof", default=house.get("roof", "pitched")): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=["pitched", "flat"], translation_key="roof",
+                                          mode=selector.SelectSelectorMode.LIST)),
     })
 
 
@@ -142,7 +145,8 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             self._data[CONF_HOUSE] = {CONF_FLOOR_ENVELOPE: float(user_input.get(CONF_FLOOR_ENVELOPE) or 3.0),
                                       CONF_CALIBRATION: float(user_input.get(CONF_CALIBRATION) or 1.0),
-                                      CONF_ATTIC: list(user_input.get(CONF_ATTIC) or [])}
+                                      CONF_ATTIC: list(user_input.get(CONF_ATTIC) or []),
+                                      "roof": user_input.get("roof") or "pitched"}
             return await self.async_step_init()
         return self.async_show_form(step_id="house", data_schema=house_schema(self._data.get(CONF_HOUSE) or {}))
 

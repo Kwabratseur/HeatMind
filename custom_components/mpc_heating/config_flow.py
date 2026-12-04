@@ -102,7 +102,8 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._house = {CONF_FLOOR_ENVELOPE: float(user_input.get(CONF_FLOOR_ENVELOPE) or 3.0),
                            CONF_CALIBRATION: float(user_input.get(CONF_CALIBRATION) or 1.0),
-                           CONF_ATTIC: list(user_input.get(CONF_ATTIC) or [])}
+                           CONF_ATTIC: list(user_input.get(CONF_ATTIC) or []),
+                           "roof": user_input.get("roof") or "pitched"}
             return await self.async_step_sensors()
         return self.async_show_form(step_id="house", data_schema=house_schema({}))
 

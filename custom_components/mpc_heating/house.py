@@ -18,6 +18,27 @@ def slug(name):
     return re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_") or "room"
 
 
+FALLBACK_MULTI = ("t_out_fallback", "price_fallback")
+_SNAP = {}     # latest states snapshot (entity_id -> State), set by the coordinator on the event loop
+
+
+def set_snapshot(snap):
+    """Remember the latest states snapshot for first_available() (thread-safe dict reads)."""
+    global _SNAP
+    _SNAP = snap or {}
+
+
+def first_available(entities):
+    """First entity of a list with a usable state; the first one when none is (or nothing is known).
+    A fallback field may hold several sensors: the first that works is used."""
+    ents = [e for e in entities if isinstance(e, str) and e]
+    for e in ents:
+        st = _SNAP.get(e)
+        if st is not None and getattr(st, "state", None) not in ("unavailable", "unknown", ""):
+            return e
+    return ents[0] if ents else None
+
+
 def effective_config(entry):
     """entry.data merged with entry.options (options win).
 
@@ -35,6 +56,11 @@ def effective_config(entry):
               "dhw_threshold", "dhw_outlet_k", "fit_time"):
         if k in ex and cfg.get(k) in (None, "", [], {}):
             cfg[k] = ex[k]
+    for k in FALLBACK_MULTI:
+        v = cfg.get(k)
+        if isinstance(v, (list, tuple)):
+            cfg[k] = first_available(v)
+
     return cfg
 
 

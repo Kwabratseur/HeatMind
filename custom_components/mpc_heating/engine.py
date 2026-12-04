@@ -434,6 +434,14 @@ class ShadowEngine:
             q = max(f(cfg.get("hp_power")) - float(self._plant.get("standby", 50.0)), 0.0) * \
                 float(mc.cop(self._plant, np.array([tw]), np.array([t_out]))[0])
         q = q or 0.0
+        # Heat into the rooms comes from the emitters, not straight from the heat pump: with a buffer
+        # (inline vessel) the pump can charge the CV water for an hour and the rooms draw on it for
+        # hours after (the heat pump only circulates while the water is warm enough). So the room-side
+        # heat is UA_z · (T_water − T_z) per zone whose valve is open; the difference with the heat
+        # pump output is what goes into (or comes out of) the CV water.
+        hp_q = 0.0 if dhw else q
+        delivered = self._emitter_heat(get, temps, out_t)
+        heating = hp_q if delivered is None else delivered
         el = sum((f(e) or 0.0) for e in entity_list(cfg.get("internal_gains")))
         el = fitdata_mod.cap_internal(el, fitdata_mod.internal_max(cfg))
         s_meas = f(cfg.get("solar_gain"))
@@ -452,10 +460,35 @@ class ShadowEngine:
             Tm = None
         res = hf_mod.compute(mc, self._p, self.house.get("rooms", []), temps, t_out, t_att, Tm,
                              qv=f(cfg.get("ventilation")) or 0.0,
-                             gains={"heating": 0.0 if dhw else q, "dhw": q if dhw else 0.0, "electric": el,
+                             gains={"heating": heating, "dhw": q if dhw else 0.0, "electric": el,
                                     "solar": solar, "people": people},
                              sources=self._temp_sources)
+        if res is not None:
+            res["hp_out"] = round(hp_q, 1)
+            res["emitters"] = None if delivered is None else round(delivered, 1)
+            res["cv_buffer"] = None if delivered is None else round(hp_q - delivered, 1)   # + charging, − discharging
         return res
+
+    def _emitter_heat(self, get, temps, t_water):
+        """Heat the radiators/floor loops give to the rooms now (W), or None without a water temperature.
+        Mean water temperature ≈ supply − 2.5 K (half a typical 5 K spread); a zone counts while its
+        climate reports hvac_action 'heating' (no hvac_action: while the water is warmer than the room)."""
+        if t_water is None:
+            return None
+        ua = list((self._plant or {}).get("UA") or [])
+        tw = float(t_water) - 2.5
+        total = 0.0
+        for i, z in enumerate(self.house.get("zones", [])):
+            if i >= len(ua):
+                break
+            tz = temps.get(z.get("id"))
+            if tz is None:
+                continue
+            act = get(z.get("climate"), "hvac_action") if z.get("climate") else None
+            if act is not None and act != "heating":
+                continue
+            total += float(ua[i]) * max(tw - float(tz), 0.0)
+        return total
 
     def fit_wall_models(self):
         """Refit the wall-box models (T_room = a + b·T_box + c·T_out) on the week dataset."""
@@ -1497,10 +1530,12 @@ class ShadowEngine:
             st = self._st(ov)
             if st is not None:
                 present = st.state == "on"
-        if present is None and ent:
-            st = self._st(ent)
-            if st is not None:
-                present = st.state not in ("not_home", "off", "unavailable", "unknown", "")
+        ents = entity_list(ent)       # one entity or several (e.g. one person tracker per resident)
+        if present is None and ents:
+            known = [self._st(e) for e in ents]
+            known = [st for st in known if st is not None and st.state not in ("unavailable", "unknown", "")]
+            if known:     # anyone home = home
+                present = any(st.state not in ("not_home", "off", "away") for st in known)
         if present is None and not ent and persons:
             present = any((self._st(p) or None) and self._st(p).state == "home" for p in persons)
         predict_on = bool(cfg.get("presence_predict", True))
@@ -1516,10 +1551,11 @@ class ShadowEngine:
         hist.append({"t": int(now), "present": present})
         del hist[:-24 * 7 * 4]   # keep a week of quarter-hour samples
         self._dirty = True       # presence_hist moet de store in, anders leeg na een restart
-        self._act["presence"] = {"entity": ent or (f"auto: {', '.join(persons)}" if persons else None),
+        ent_label = ", ".join(ents) if ents else None
+        self._act["presence"] = {"entity": ent_label or (f"auto: {', '.join(persons)}" if persons else None),
                                  "auto": bool(not ent and persons),
                                  "persons": persons,
-                                 "state": (self._st(ent).state if ent and self._st(ent) else None),
+                                 "state": (", ".join(self._st(e).state for e in ents if self._st(e)) or None),
                                  "override_entity": ov,
                                  "override_state": (self._st(ov).state if ov and self._st(ov) else None),
                                  "away_until": away_until or None, "away_active": bool(away_until),

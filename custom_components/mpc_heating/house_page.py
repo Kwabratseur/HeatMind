@@ -124,6 +124,8 @@ def render_house_page(hass, entry, data, states=None):
     for ent_key, cfg_key in _ENT_MAP.items():
         if cfg.get(cfg_key):
             inst[ent_key] = cfg[cfg_key]
+    roof = ((cfg.get("house") or {}).get("roof") or (cfg.get("extras") or {}).get("roof") or "pitched")
+    inst["dak"] = "plat" if roof == "flat" else "punt"
     if tank_entity(cfg):
         inst["ent_tank"] = tank_entity(cfg)
     if buffer_entity(cfg):

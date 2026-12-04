@@ -17,7 +17,7 @@ from . import publish as pub
 from .actuators import async_apply_plan
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
 from .engine import ShadowEngine
-from .house import build_house, effective_config, entities_ready
+from .house import build_house, effective_config, entities_ready, set_snapshot
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -113,6 +113,7 @@ class MPCCoordinator(DataUpdateCoordinator):
         # hass.states is daar niet thread-safe (None na restart) — via StatesView wel
         snap = {s.entity_id: s for s in self.hass.states.async_all()}
         self.engine.set_states(snap)
+        set_snapshot(snap)
         ready, missing = entities_ready(effective_config(self.entry),
                                         build_house(effective_config(self.entry)), snap)
         if not ready and time.time() - self._started < STARTUP_GRACE_S:
@@ -272,7 +273,9 @@ class MPCCoordinator(DataUpdateCoordinator):
             return
         data = dict(self.data or {})
         # verse snapshot: de live-waarden lezen via de engine, anders tot 15 min oud
-        self.engine.set_states({s.entity_id: s for s in self.hass.states.async_all()})
+        snap = {s.entity_id: s for s in self.hass.states.async_all()}
+        self.engine.set_states(snap)
+        set_snapshot(snap)
         data["live"] = self._live_snapshot()
         data = self._with_hf(data)
         marker = self.hass.states.get("switch.mpc_heating_active")
