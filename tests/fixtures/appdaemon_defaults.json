@@ -1,0 +1,233 @@
+{
+ "zones": [
+  {
+   "id": "living",
+   "name": "Woonkamer",
+   "climate": "climate.livingroom",
+   "floor": 0,
+   "envelope": 14.8,
+   "solar": 0.3,
+   "internal": 0.32,
+   "emitter": 80,
+   "neighbours": [
+    "kitchen"
+   ]
+  },
+  {
+   "id": "kitchen",
+   "name": "Keuken",
+   "climate": "climate.kitchen",
+   "floor": 0,
+   "envelope": 11.6,
+   "solar": 0.25,
+   "internal": 0.3,
+   "emitter": 60
+  },
+  {
+   "id": "bedroom",
+   "name": "Slaapkamer",
+   "climate": "climate.bedroom",
+   "floor": 1,
+   "envelope": 8.0,
+   "solar": 0.17,
+   "internal": 0.14,
+   "emitter": 45,
+   "neighbours": [
+    "study",
+    "guest"
+   ]
+  },
+  {
+   "id": "study",
+   "name": "Kantoor",
+   "climate": "climate.study",
+   "floor": 1,
+   "envelope": 5.5,
+   "solar": 0.11,
+   "internal": 0.12,
+   "emitter": 35,
+   "neighbours": [
+    "guest"
+   ]
+  },
+  {
+   "id": "guest",
+   "name": "Logeerkamer",
+   "climate": "climate.guest_room",
+   "floor": 1,
+   "envelope": 8.0,
+   "solar": 0.17,
+   "internal": 0.12,
+   "emitter": 45
+  }
+ ],
+ "floor_envelope": 3.0,
+ "calibration": 1.0,
+ "heat_nominal_w": 6000,
+ "toggle": "input_boolean.mpc_active",
+ "hacs_marker": "switch.mpc_heating_active",
+ "master": null,
+ "master_offset": 0.5,
+ "master_mode": "gate",
+ "master_ref": null,
+ "gate_on_w": 400,
+ "gate_off_w": 100,
+ "gate_warm_k": 0.5,
+ "gate_hot_k": 0.5,
+ "gate_sun_w": 1500,
+ "gate_cold_k": 0.5,
+ "master_max_writes": 30,
+ "master_lower_k": 0.3,
+ "master_override_hours": 3,
+ "master_house_offset": 0.0,
+ "supply_setpoint": "number.heat_pump_heating_setpoint",
+ "supply_readback": [
+  "number.heat_pump_heating_setpoint",
+  "number.heat_pump_heating_temperature"
+ ],
+ "wake_entity": "number.heat_pump_heating_temperature",
+ "wake_in_shadow": true,
+ "h_reference": null,
+ "floor_area": 100,
+ "elements": {
+  "wall_rc": 6.0,
+  "roof_rc": 4.0,
+  "floor_rc": 8.0,
+  "window_u": 2.9
+ },
+ "supply_limits": [
+  28,
+  50
+ ],
+ "supply_baseline": "sensor.supply_setpoint_baseline",
+ "t_out": "sensor.outdoor_temperature",
+ "t_out_fallback": "sensor.heat_pump_ambient_temperature",
+ "t_attic": [
+  "sensor.attic_temperature",
+  "sensor.corridor_temperature"
+ ],
+ "house_file": "huis.yaml",
+ "hp_capacity_kw": "sensor.heat_pump_heating_cooling_capacity",
+ "hp_power": "sensor.heat_pump_machine_power",
+ "hp_outlet": "sensor.heat_pump_water_outlet_temperature",
+ "hp_compressor": "sensor.heat_pump_compressor_frequency",
+ "dhw": "binary_sensor.heat_pump_producing_hot_water",
+ "dhw_derivative": "sensor.heat_pump_dhw_derivative",
+ "dhw_threshold": 5.0,
+ "dhw_outlet_k": 8.0,
+ "dhw_setpoint": "number.heat_pump_hot_water_temperature",
+ "dhw_tank": "sensor.heat_pump_water_tank_temperature",
+ "solar_gain": "sensor.hf_gain_solar",
+ "internal_gains": [
+  "sensor.hf_gain_electric",
+  "sensor.hf_gain_people"
+ ],
+ "appliance_links": "sensor.mpc_appliance_links",
+ "ventilation": "sensor.ventilation_rate",
+ "solcast_now": "sensor.solcast_pv_forecast_power_now",
+ "solcast_days": [
+  "sensor.solcast_pv_forecast_forecast_today",
+  "sensor.solcast_pv_forecast_forecast_tomorrow",
+  "sensor.solcast_pv_forecast_forecast_day_3",
+  "sensor.solcast_pv_forecast_forecast_day_4",
+  "sensor.solcast_pv_forecast_forecast_day_5",
+  "sensor.solcast_pv_forecast_forecast_day_6",
+  "sensor.solcast_pv_forecast_forecast_day_7"
+ ],
+ "price": "sensor.mpc_energy_prices",
+ "price_fallback": null,
+ "weather_forecast": "sensor.mpc_weather_hourly",
+ "ventilation_fan": "fan.ventilation",
+ "ev_power": "sensor.ev_charger_power",
+ "ev_plan": "sensor.ev_charger_power",
+ "ev_soc": "sensor.ev_battery_level",
+ "battery_soc": "sensor.pv_inverter_battery_soc",
+ "battery_capacity_kwh": 0,
+ "battery_reserve": 0.1,
+ "essential_load_w": 300,
+ "survival_temp": 17.0,
+ "survival_supply": 35.0,
+ "state_dir": "/homeassistant/mpc",
+ "json_path": "/homeassistant/www/house/mpc.json",
+ "live_path": "/homeassistant/www/house/live.json",
+ "live_interval_s": 60,
+ "fit_days": 10,
+ "fit_time": "03:20:00",
+ "learn_probe_target": 40,
+ "learn_auto": true,
+ "learn_auto_scale": 0.25,
+ "learn_auto_budget": 0.15,
+ "override_hours": 1,
+ "hold_hours": 2,
+ "refit_rmse": 0.6,
+ "fallback_rmse": 1.5,
+ "fallback_cold": 1.0,
+ "min_quality_rmse": 0.8,
+ "trust_rmse": [
+  0.4,
+  1.0
+ ],
+ "quality_rmse": [
+  0.6,
+  1.0
+ ],
+ "quality_rmse_stop": 1.5,
+ "zone_hold_hours": 2,
+ "fallback_cycles": 3,
+ "weights": {},
+ "criteria": {},
+ "panel_helpers": [
+  {
+   "entity": "input_boolean.gas_boiler_on",
+   "label": "Noodketel (OpenTherm)",
+   "note": "Alleen in noodgevallen; dan bedient House thermostat de gasketel."
+  },
+  {
+   "entity": "input_number.visitors",
+   "label": "Bezoekers",
+   "note": "Telt mee in de CO2-balans (infiltratie en personenschatting)."
+  },
+  {
+   "entity": "input_number.fixed_costs_energy",
+   "label": "Vaste energiekosten",
+   "note": "Bepaalt de prijsbewuste boilertemperatuur (sensor.dhw_setpoint)."
+  }
+ ],
+ "export_price": 0.05,
+ "base_load_w": 400,
+ "snap_delta_k": 4.0,
+ "snap_window_h": [
+  24,
+  120
+ ],
+ "snap_boost": 1.5,
+ "snap_horizon_h": 72,
+ "ev_max_w": 7400,
+ "ev_daily_kwh": 0,
+ "ev_heat_penalty": 0.02,
+ "dhw_shift": true,
+ "dhw_max_w": 3000,
+ "battery_max_w": 5000,
+ "comfort_alert_margin": 1.0,
+ "attr_members": 6,
+ "fan": {
+  "entity": "fan.ventilation",
+  "co2": "sensor.guest_room_co2_value_2",
+  "co2_guard": [
+   "sensor.guest_room_co2_value_2"
+  ],
+  "rh_guard": "sensor.delta_humidity_bathroom_indoor",
+  "demand": "sensor.calculated_fan_setting",
+  "volume": 267.82
+ },
+ "blinds": {
+  "entity": "cover.blinds_cover",
+  "zone": "living"
+ },
+ "cooling": {
+  "climate": "climate.heat_pump",
+  "setpoint": "number.heat_pump_cooling_setpoint",
+  "t_indoor": "sensor.average_air_temperature",
+  "rh_indoor": "sensor.average_house_humidity"
+ }
+}

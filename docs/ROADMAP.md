@@ -6,13 +6,6 @@
 
 ## Nog echt open (geverifieerd tegen de code, 2026-12-03)
 
-1. **PII-resten in publieke bestanden** — `PUBLIC_FLIP.md` claimt dat serienummers gescrubd zijn,
-   maar nog aanwezig: `tests/registry_fixture.json` en `tests/huis_voorbeeld.yaml`
-   (`itho_24b4`, `d0xizu` in Tuya device-namen) en in het dashboard-repo `view_mpc_hacs.yaml`
-   (`d0xizu`). Vervangen door generieke voorbeelden.
-2. **Root-legacy opruimen** — de retired AppDaemon-bestanden staan nog in de repo-root
-   (`apps_mpc.yaml`, `automations_mpc.yaml`, `mpc_*.py`, `heat_flows.py`, `house_discovery.py`, …).
-   Beslissing nodig: houden als history (met banner) of verwijderen uit de tree.
 3. **Officiële HA marketplace (quality scale)** — nu alleen HACS. Vereist o.a. i18n, docs-standaarden
    en quality-scale checks; HACS blijft de praktische route.
 4. **Meertalige UI** — de dashboard-pagina's zijn NL-only; docs/wiki zijn EN. Meertalig UI
@@ -23,6 +16,12 @@
    is gedaan.
 
 ## Afgehandeld (geverifieerd in v1.16.2)
+
+- **PII-resten** — `tests/registry_fixture.json` en `tests/huis_voorbeeld.yaml` verwijderd (alleen
+  gebruikt door AppDaemon-tests); het importer-test leest een bevroren `tests/fixtures/appdaemon_defaults.json`.
+- **Root-legacy opgeruimd** — de AppDaemon-bestanden (`mpc_*.py`, `heat_flows.py`, `house_discovery.py`,
+  `apps_mpc*.yaml`, `automations_mpc.yaml`, `configuration_mpc.yaml`, `update_mpc.sh`, `pull_mpc.sh`,
+  `view_huis.yaml`, root `www/`) en hun tests zijn uit de tree; ze staan nog in de git-historie.
 
 - **Fase 0–3 (delen/publiceren):** MIT-licentie, demo-huis, CI (~29 testbestanden, groen),
   versietags via `tools/release.sh` + `release.yml`.
