@@ -24,6 +24,8 @@ _LOGGER = logging.getLogger(__name__)
 SENSOR_KEYS = (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)
 STARTUP_GRACE_S = 600    # zo lang na het laden wachten op ontbrekende entiteiten; daarna toch plannen
 RETRY_S = 60
+CYCLE_TIMEOUT_S = 600          # a full cycle normally takes seconds; run_cycle itself is capped at 180 s
+WATCHDOG_S = 2 * 15 * 60 + 300  # no completed cycle for this long -> force one
 FOLLOWUP_S = 20 * 60     # after a restart: keep refreshing every RETRY_S while configured entities are missing
 
 
@@ -43,6 +45,7 @@ class MPCCoordinator(DataUpdateCoordinator):
         self.engine = ShadowEngine(hass, entry)
         self._loaded = False
         self._last_cycle = None
+        self._cycle_started = None
         self._started = time.time()
         self._retry_cancel = None
         self._followups = 0
@@ -80,6 +83,24 @@ class MPCCoordinator(DataUpdateCoordinator):
         self._retry_cancel = async_call_later(self.hass, RETRY_S, _retry)
 
     async def _async_update_data(self) -> dict:
+        """One full cycle, bounded: a hanging await (recorder, store, a device) must never stop
+        the control loop for hours. On timeout the previous data stays and the next cycle runs."""
+        self._cycle_started = time.time()
+        try:
+            return await asyncio.wait_for(self._cycle(), timeout=CYCLE_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            _LOGGER.error("mpc_heating: full cycle took longer than %s s and was cancelled", CYCLE_TIMEOUT_S)
+            try:
+                self.engine.event(f"cyclus afgebroken na {CYCLE_TIMEOUT_S} s (hing)")
+            except Exception:
+                pass
+            prev = dict(self.data or {})
+            prev["wrote"] = {"wrote": False, "reason": "cycle timeout"}
+            return prev
+        finally:
+            self._cycle_started = None
+
+    async def _cycle(self) -> dict:
         if not self._loaded:
             await self.engine.async_load()
             self._loaded = True
@@ -256,8 +277,22 @@ class MPCCoordinator(DataUpdateCoordinator):
         data = self._with_hf(data)
         marker = self.hass.states.get("switch.mpc_heating_active")
         data["shadow"] = not (marker is not None and marker.state == "on")
-        self.async_set_updated_data(data)
+        # NOT async_set_updated_data(): that cancels and re-arms the 15-min cycle timer, so a
+        # 60-s live tick could keep pushing the full cycle away. Only update data + listeners.
+        self.data = data
+        self.async_update_listeners()
         await self._publish(data, full=False)
+        self._watchdog()
+
+    def _watchdog(self):
+        """Force a full cycle when none completed for WATCHDOG_S and none is running."""
+        last = self._last_cycle
+        if last is None or self._cycle_started is not None:
+            return
+        if time.time() - last > WATCHDOG_S:
+            _LOGGER.warning("mpc_heating: no full cycle for %d min, forcing one", int((time.time() - last) / 60))
+            self._last_cycle = time.time()          # one forced attempt per WATCHDOG_S
+            self.hass.async_create_task(self.async_refresh())
 
     async def _publish(self, data, full):
         """Write www/house/mpc.json (per cycle) and live.json (per live tick) — the dashboard
