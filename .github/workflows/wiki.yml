@@ -1,0 +1,56 @@
+# Copies docs/wiki/*.md to the GitHub wiki (HeatMind.wiki.git) when they change on release.
+# Needs: the wiki created once (first page via the Wiki tab) and
+# Settings → Actions → General → Workflow permissions → Read and write.
+name: Sync wiki
+
+on:
+  push:
+    branches: [release]
+    paths: ["docs/wiki/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone the wiki
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git clone "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki \
+            || { echo "::error::Wiki repository not found. Create the first wiki page via the Wiki tab once."; exit 1; }
+
+      - name: Copy pages (wiki-style links)
+        run: |
+          # remove pages that no longer exist in docs/wiki, keep the wiki's own git data
+          find wiki -maxdepth 1 -name '*.md' -delete
+          cp docs/wiki/*.md wiki/
+          # [text](Page.md) / [text](Page.md#anchor) -> [text](Page) / [text](Page#anchor); external links untouched
+          sed -i -E 's/\]\(([A-Za-z0-9_-]+)\.md(#[^)]*)?\)/](\1\2)/g' wiki/*.md
+          # relative repository paths: ../x = docs/x, ../../x = repo root; images via raw so they render
+          R="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/release"
+          B="https://github.com/${GITHUB_REPOSITORY}/blob/release"
+          sed -i -E \
+            -e "s#\]\(\.\./\.\./([^)]+\.(svg|png|gif|jpg))\)#](${R}/\1)#g" \
+            -e "s#\]\(\.\./([^.][^)]*\.(svg|png|gif|jpg))\)#](${R}/docs/\1)#g" \
+            -e "s#\]\(\.\./\.\./([^)]+)\)#](${B}/\1)#g" \
+            -e "s#\]\(\.\./([^.][^)]*)\)#](${B}/docs/\1)#g" wiki/*.md
+
+      - name: Push
+        working-directory: wiki
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Wiki already up to date"; exit 0; fi
+          git commit -m "Sync from docs/wiki @ ${GITHUB_SHA::7}"
+          git push
