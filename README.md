@@ -1,6 +1,6 @@
 # HeatMind — MoPreCont
 
-<img src="logo.png" alt="HeatMind" width="120">
+![HeatMind: model predictive heating for Home Assistant](docs/images/hero.png)
 
 **Model-predictive heating control for Home Assistant.** HeatMind learns how your house heats up
 and cools down, looks ahead at the weather and the energy price, and plans the thermostat
@@ -9,12 +9,30 @@ sunny or mild, and not when it is expensive.
 
 - **Learns your house:** every night it fits a thermal model of your rooms (walls, roof, floor,
   radiators, sun, internal heat) from your Home Assistant history. No U-values or floor plans needed.
-- **Plans ahead:** every 15 minutes it plans the next 24 h per room against the price and weather
+- **Plans ahead:** every 15 minutes it plans the next 36 h per room against the price and weather
   forecast, and a 7-day outlook for cold snaps and expensive days.
 - **Acts only when it trusts itself:** it starts in *shadow mode* (it plans but writes nothing),
   tracks its own prediction error, and only takes over when you switch it on.
 - **Shows its work:** a generated picture of your house with live heat flows, a heat-balance
   Sankey, plans, prices and model quality, in the companion dashboard.
+
+![How HeatMind works: measure, learn, plan, act, every 15 minutes](docs/images/how-it-works.png)
+
+### What it did in a real house
+
+![Cost of a typical winter day: gas boiler €15.87, heat pump €9.75, heat pump with HeatMind €8.33](docs/images/results.png)
+
+<sub>One house in the Netherlands, measured in Home Assistant and compared per heating degree day. The MPC
+period is still short (about 10 days), so treat these as early figures; your house will differ.</sub>
+
+### What you get to see
+
+| | |
+|---|---|
+| ![Overview: cost, savings and plan per room](docs/images/screen-overview.png) | ![The learned RC network of the house with live heat flows](docs/images/rc-network-flow.gif) |
+| **Overview:** cost and kWh for the next 36 h with and without MPC, every room's measured, planned and predicted temperature | **RC network:** the thermal model HeatMind learned of your house, with the heat flowing through it right now |
+| ![Per zone: temperature, supply, power and COP history and plan](docs/images/screen-per-zone.png) | ![7 days: expected heat pump electricity per day with an uncertainty band](docs/images/screen-7-days.png) |
+| **Per zone:** 48 h back and 36 h ahead for temperature, supply temperature, power, COP and ventilation | **7 days:** expected kWh and € per day from a 40-member weather ensemble, with cold-snap detection |
 
 > Licensed under **MIT**. AI assistance in development is disclosed in [AI_USAGE.md](AI_USAGE.md).
 > Issues and questions: <https://github.com/Kwabratseur/HeatMind/issues>
@@ -192,6 +210,8 @@ The companion [heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashb
 - Small cards (`custom:heatmind-*`) for your own dashboards.
 
 The interface follows your Home Assistant language (English or Dutch); there is an NL/EN switch.
+
+![Goals: compare comfort profiles by cost and comfort, set your own weights](docs/images/screen-goals.png)
 
 ---
 
