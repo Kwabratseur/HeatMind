@@ -55,9 +55,12 @@ sunny or mild, and not when it is expensive.
 **Useful companions**
 
 - **EnergyZero / Nord Pool** — hourly prices for today and tomorrow, ready to use as the price sensor.
-- **HAFO** ([hass-energy/hafo](https://github.com/hass-energy/hafo)) — forecasts your power sensors
-  from their own history. Handy to see what your appliances will add as internal heat and power;
-  HeatMind itself uses the live internal-gains sensors.
+- **HAFO** (Home Assistant Forecaster, [docs](https://hafo.haeo.io)) — creates forecast helper sensors
+  from a sensor's own recorder history ("historical shift"), for sensors without a native forecast.
+  Useful for loads such as appliances or a server rack that heat the house: you get a forecast of
+  that internal heat and power next to the live value. HeatMind itself reads the live
+  internal-gains sensors; HAFO pairs with HAEO (Home Assistant Energy Optimizer) for whole-home
+  energy planning.
 - **Solcast** — PV forecast with p10/p90 per day; the 7-day outlook uses the day sensors.
 - **Open-Meteo** — free hourly weather forecast without an API key.
 - **Powercalc** — estimated power sensors for appliances without a meter (internal gains).
