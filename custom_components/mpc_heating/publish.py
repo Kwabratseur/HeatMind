@@ -14,7 +14,10 @@ import time
 try:
     from .const import API_VERSION
 except ImportError:  # offline tests load this module on its own
-    from const import API_VERSION  # type: ignore
+    try:
+        from const import API_VERSION  # type: ignore
+    except ImportError:
+        API_VERSION = 1
 
 STEP_S = 900  # 15-min grid, same as the AppDaemon app
 
