@@ -101,13 +101,6 @@ def test_vendored_extend_inputs_keeps_2d_zone_shape():
     assert e["T_o"].shape == (96 * 7,)
 
 
-if __name__ == "__main__":
-    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
-        fn()
-        print(f"  ok {name}")
-    print("test_hacs_plan: alle tests geslaagd")
-
-
 def test_shadow_plan_runs_on_a_cold_snap_horizon():
     # cold snap: 72 h horizon and a raised terminal value (ctx term_scale) must still optimise
     n = 72 * mc.STEPS_PER_H
@@ -117,3 +110,11 @@ def test_shadow_plan_runs_on_a_cold_snap_horizon():
                                horizon_h=72, ctx=ctx)
     assert out["n"] == 72 * mc.STEPS_PER_H and out["plan"].get("optimised") is True
     assert np.all(np.isfinite(out["plan"]["res"]["T"]))
+
+if __name__ == "__main__":
+    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
+        fn()
+        print(f"  ok {name}")
+    print("test_hacs_plan: alle tests geslaagd")
+
+

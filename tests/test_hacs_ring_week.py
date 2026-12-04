@@ -400,13 +400,6 @@ def test_statistics_rows_conversion():
     assert rows == [(1000.0, 7.5, {}), (1300.0, 8.0, {})]
 
 
-if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_"):
-            fn()
-            print("ok", name)
-
-
 def test_health_flags_stale_rooms_and_scores_price_timing():
     from custom_components.mpc_heating import health as H
     now = NOW
@@ -428,3 +421,11 @@ def test_cold_snap_extends_horizon_and_terminal_value():
     assert eng._snap_horizon({"snap_horizon_h": 72, "snap_boost": 1.5}) == (72, 1.75)
     eng._act = {"outlook": {"cold_snap": {"strength": 1.0}}}
     assert eng._snap_horizon({"snap_horizon_h": 200, "snap_boost": 5}) == (96, 3.0)
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)
+
+
