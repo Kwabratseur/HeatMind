@@ -25,7 +25,8 @@ async def async_setup_entry(
             MPCHfDataQuality(coordinator, entry), MPCApplianceLinks(coordinator, entry),
             MPCApplianceCorrelations(coordinator, entry),
             MPCHfTotalSensor(coordinator, entry, "hf_total_losses", "losses"),
-            MPCHfTotalSensor(coordinator, entry, "hf_total_gains", "gains")]
+            MPCHfTotalSensor(coordinator, entry, "hf_total_gains", "gains"),
+            MPCHeatPumpForecast(coordinator, entry)]
     for r in build_house(effective_config(entry)).get("rooms", []):
         ents.append(MPCHfLossSensor(coordinator, entry, r["id"]))
     seen = set()
@@ -293,3 +294,36 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
         plan = _slim_plan((self.coordinator.data or {}).get("plan") or {})
         plan["source"] = SOURCE_LABEL
         return plan
+
+
+class MPCHeatPumpForecast(CoordinatorEntity, SensorEntity):
+    """Planned electrical power of the heat pump (kW) with a ``forecast`` attribute of {time, value}:
+    the format HAEO reads, so HAEO can take the heat pump as a known Load (companions.py)."""
+
+    _attr_has_entity_name = False
+    _attr_name = "MPC heating heat pump power forecast"
+    _attr_icon = "mdi:heat-pump-outline"
+    _attr_native_unit_of_measurement = "kW"
+    _attr_device_class = "power"
+    _attr_state_class = "measurement"
+    _unrecorded_attributes = frozenset({"forecast"})
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._entry = entry
+        self.entity_id = "sensor.mpc_heating_heat_pump_power_forecast"
+        self._attr_unique_id = f"{entry.entry_id}_hp_power_forecast"
+        self._attr_device_info = device_info(entry)
+
+    def _fc(self):
+        from .companions import hp_forecast
+        plan = (self.coordinator.data or {}).get("plan") or {}
+        return hp_forecast(plan.get("series"))
+
+    @property
+    def native_value(self):
+        return self._fc()[0]
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"forecast": self._fc()[1], "source": SOURCE_LABEL}

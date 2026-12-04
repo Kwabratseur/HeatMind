@@ -55,7 +55,7 @@
       },
       "sensors": {
         "title": "Sensors (optional)",
-        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.",
+        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.\n\nPre-filled from HAEO / HAFO / price and PV integrations (keep, change or clear): {suggested}",
         "data": {
           "t_out": "Outdoor temperature sensor",
           "hp_power": "Heat-pump power sensor",
@@ -64,7 +64,7 @@
       },
       "advanced": {
         "title": "Advanced (optional)",
-        "description": "Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.",
+        "description": "Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.\n\nPre-filled from HAEO / HAFO / price and PV integrations (keep, change or clear): {suggested}",
         "data": {
           "t_out_fallback": "Outdoor temperature fallbacks (several: the first that works is used)",
           "weather": "Weather entity (hourly forecast)",
@@ -279,7 +279,7 @@
       },
       "sensors": {
         "title": "Sensors (optional)",
-        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.",
+        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.\n\nPre-filled from HAEO / HAFO / price and PV integrations (keep, change or clear): {suggested}",
         "data": {
           "t_out": "Outdoor temperature sensor",
           "hp_power": "Heat-pump power sensor",
@@ -301,7 +301,7 @@
       },
       "advanced": {
         "title": "Advanced (optional)",
-        "description": "Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.",
+        "description": "Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.\n\nPre-filled from HAEO / HAFO / price and PV integrations (keep, change or clear): {suggested}",
         "data": {
           "t_out_fallback": "Outdoor temperature fallbacks (several: the first that works is used)",
           "weather": "Weather entity (hourly forecast)",

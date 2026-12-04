@@ -750,6 +750,15 @@ class ShadowEngine:
         # internal gains: the sum of the configured sensors (one entity or a list)
         internal = sum((_num(self._st(e)) or 0.0) for e in entity_list(cfg.get("internal_gains")))
         internal = fitdata_mod.cap_internal(internal, fitdata_mod.internal_max(cfg))
+        # sensors with a forecast attribute (HAEO load outputs, HAFO forecasts): a series per step
+        try:
+            from . import companions
+            ser = companions.internal_series(self._st, entity_list(cfg.get("internal_gains")), grid,
+                                             internal, cap=fitdata_mod.internal_max(cfg))
+            if ser is not None:
+                internal = ser
+        except Exception:
+            pass
         vent = self._st(cfg.get("ventilation")) if cfg.get("ventilation") else None
         ventilation = (_numv(vent) if vent is not None else None) or 0.0
         inp = fc.make_forecast_inputs(grid, t_out_series, price_series, solar_series,

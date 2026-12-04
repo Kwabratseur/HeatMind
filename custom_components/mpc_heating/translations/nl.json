@@ -55,7 +55,7 @@
       },
       "sensors": {
         "title": "Sensoren (optioneel)",
-        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.",
+        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.\n\nVoorgevuld vanuit HAEO / HAFO / prijs- en PV-integraties (houden, wijzigen of leegmaken): {suggested}",
         "data": {
           "t_out": "Buitentemperatuursensor",
           "hp_power": "Vermogenssensor warmtepomp",
@@ -64,7 +64,7 @@
       },
       "advanced": {
         "title": "Geavanceerd (optioneel)",
-        "description": "Extra entiteiten voor de hogere niveaus: interne warmtepompdata, aanvoersturing, tapwater, weers-/PV-verwachting, accu, masterthermostaat. Laat leeg wat je niet hebt; later ook in te vullen via Opties.",
+        "description": "Extra entiteiten voor de hogere niveaus: interne warmtepompdata, aanvoersturing, tapwater, weers-/PV-verwachting, accu, masterthermostaat. Laat leeg wat je niet hebt; later ook in te vullen via Opties.\n\nVoorgevuld vanuit HAEO / HAFO / prijs- en PV-integraties (houden, wijzigen of leegmaken): {suggested}",
         "data": {
           "t_out_fallback": "Reserve-buitentemperatuur (meerdere: de eerste die werkt wordt gebruikt)",
           "weather": "Weer-entiteit (uurlijkse verwachting)",
@@ -279,7 +279,7 @@
       },
       "sensors": {
         "title": "Sensoren (optioneel)",
-        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.",
+        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.\n\nVoorgevuld vanuit HAEO / HAFO / prijs- en PV-integraties (houden, wijzigen of leegmaken): {suggested}",
         "data": {
           "t_out": "Buitentemperatuursensor",
           "hp_power": "Vermogenssensor warmtepomp",
@@ -301,7 +301,7 @@
       },
       "advanced": {
         "title": "Geavanceerd (optioneel)",
-        "description": "Extra entiteiten voor de hogere niveaus: interne warmtepompdata, aanvoersturing, tapwater, weers-/PV-verwachting, accu, masterthermostaat. Laat leeg wat je niet hebt; later ook in te vullen via Opties.",
+        "description": "Extra entiteiten voor de hogere niveaus: interne warmtepompdata, aanvoersturing, tapwater, weers-/PV-verwachting, accu, masterthermostaat. Laat leeg wat je niet hebt; later ook in te vullen via Opties.\n\nVoorgevuld vanuit HAEO / HAFO / prijs- en PV-integraties (houden, wijzigen of leegmaken): {suggested}",
         "data": {
           "t_out_fallback": "Reserve-buitentemperatuur (meerdere: de eerste die werkt wordt gebruikt)",
           "weather": "Weer-entiteit (uurlijkse verwachting)",

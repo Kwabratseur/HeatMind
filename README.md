@@ -55,6 +55,8 @@ sunny or mild, and not when it is expensive.
 **Useful companions**
 
 - **EnergyZero / Nord Pool** — hourly prices for today and tomorrow, ready to use as the price sensor.
+- **HAEO** (Home Assistant Energy Optimizer, [docs](https://haeo.io)) — optimises battery, PV, EV and
+  grid; see "Working together with HAEO" below.
 - **HAFO** (Home Assistant Forecaster, [docs](https://hafo.haeo.io)) — creates forecast helper sensors
   from a sensor's own recorder history ("historical shift"), for sensors without a native forecast.
   Useful for loads such as appliances or a server rack that heat the house: you get a forecast of
@@ -157,6 +159,27 @@ setpoint); frost protection, valve logic and the heat pump's own limits stay wit
 
 **After a restart** it waits until the thermostats report again before planning, so it never plans
 on default values.
+
+**Working together with HAEO (electricity) and HAFO (load forecasts).** HeatMind plans heat,
+[HAEO](https://haeo.io) plans electricity (battery, PV, EV, grid). They meet at the heat pump:
+
+- *HeatMind → HAEO:* `sensor.mpc_heating_heat_pump_power_forecast` is the planned electrical power
+  of the heat pump (kW) with a `forecast` attribute in the format HAEO reads. Add it to HAEO as a
+  **Load** so it knows when the heat pump will run instead of guessing from history.
+- *HAEO → HeatMind:* use HAEO's `…_power_balance_shadow_price` as HeatMind's **price** sensor. That
+  is what a kWh really costs in your house at each moment, with the battery and PV taken into
+  account — so heat is planned when power is cheap *for you*, not just on the market. Keep the market
+  price (or HAEO's grid import price) as the price fallback.
+- *Internal gains with a forecast:* HAEO load outputs (e.g. `sensor.desktop_power`) and HAFO forecast
+  sensors carry a `forecast` attribute. Added as internal-gain sensors, HeatMind plans with their
+  forecast instead of a constant.
+- *Setup help:* when HAEO, HAFO, Nord Pool/EnergyZero, Solcast or `person.*` entities exist, the
+  Sensors and Extra-entities steps are pre-filled with suggestions (you can keep, change or clear
+  them).
+
+Both optimisers react to each other every cycle (HeatMind every 15 min, HAEO when its inputs
+change); the shadow price moves when the heat-pump load moves. In practice this settles, but if
+you see the plan flip-flopping between cycles, use the market price for HeatMind instead.
 
 ---
 

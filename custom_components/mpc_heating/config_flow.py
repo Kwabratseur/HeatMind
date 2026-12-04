@@ -111,11 +111,17 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._sensors = {k: v for k, v in user_input.items() if v}
             return await self.async_step_advanced()
-        return self.async_show_form(step_id="sensors", data_schema=sensors_schema({}))
+        cur, sug = fc.with_suggestions(self.hass, {})
+        return self.async_show_form(step_id="sensors", data_schema=sensors_schema(cur),
+                                    description_placeholders={"suggested": fc.suggestion_text(
+                                        {k: v for k, v in sug.items() if k in ("t_out", "hp_power", "price")})})
 
     async def async_step_advanced(self, user_input=None):
         if user_input is not None:
             data = {"name": self._name, CONF_ROOMS: fc.symmetric_neighbours(self._rooms),
                     CONF_HOUSE: self._house, **self._sensors, **fc.advanced_from_input(user_input)}
             return self.async_create_entry(title=self._name, data=data)
-        return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema({}))
+        cur, sug = fc.with_suggestions(self.hass, {})
+        return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema(cur),
+                                    description_placeholders={"suggested": fc.suggestion_text(
+                                        {k: v for k, v in sug.items() if k not in ("t_out", "hp_power", "price")})})
