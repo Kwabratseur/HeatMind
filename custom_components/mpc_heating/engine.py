@@ -270,6 +270,9 @@ class ShadowEngine:
         co2 = ((ex.get("fan") or {}).get("co2")) or ((ex.get("fan") or {}).get("co2_guard") or [None])[0]
         if co2:
             src["co2"] = (co2, None)
+        # uncontrolled rooms: their sensor lives in house["uncontrolled"]; rooms[*] did not carry it,
+        # so the ring only got their temperature from the periodic recorder backfill (gaps of hours)
+        unc_sensor = {u.get("name"): u.get("sensor") for u in self.house.get("uncontrolled", [])}
         for room in self.house.get("rooms", []):
             nm = room.get("name")
             if not nm:
@@ -277,8 +280,8 @@ class ShadowEngine:
             if room.get("controlled") and room.get("climate"):
                 src[f"{nm}|T"] = (room["climate"], "current_temperature")
                 src[f"{nm}|sp"] = (room["climate"], "temperature")
-            elif room.get("sensor"):
-                src[f"{nm}|T"] = (room["sensor"], None)
+            elif room.get("sensor") or unc_sensor.get(nm):
+                src[f"{nm}|T"] = (room.get("sensor") or unc_sensor[nm], None)
         return src
 
     def append_ring(self, now=None, extra=None):

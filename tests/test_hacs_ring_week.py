@@ -347,6 +347,16 @@ def test_append_ring_supply_falls_back_to_outlet_and_logs_extra():
     assert r["applied"][-1] == [NOW, 1] and r["P_plan"][-1] == [NOW, 800.0]
 
 
+def test_append_ring_logs_uncontrolled_room_temperature():
+    # regression: rooms without a thermostat only got their temperature from the 6-hourly
+    # recorder backfill, so the MPC page showed no measurement for hours
+    eng = engine.ShadowEngine(FakeHass(TABLE), FakeEntry(DATA))
+    eng.set_states({k: types.SimpleNamespace(entity_id=k, state=v.state, attributes=v.attributes)
+                    for k, v in TABLE.items()})
+    eng.append_ring(now=NOW)
+    assert eng._act["past_ring"]["bathroom|T"][-1] == [NOW, 18.2]
+
+
 def test_mpc_json_past_from_ring_and_now_values_shape():
     r = {}
     for k in range(192):
