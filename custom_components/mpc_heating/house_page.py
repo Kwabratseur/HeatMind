@@ -24,6 +24,30 @@ _ENT_MAP = {
 }
 
 
+def _climate_heating(hass, ent, states=None):
+    """True/False from the climate's hvac_action (the real heat demand), None when unknown."""
+    if not ent:
+        return None
+    st = (states.get(ent) if states is not None else hass.states.get(ent))
+    act = st.attributes.get("hvac_action") if st is not None else None
+    if act in (None, "", "unknown"):
+        return None
+    return act == "heating"
+
+
+def tank_entity(cfg):
+    """DHW tank sensor: the boiler device block, else the configured DHW sensor."""
+    ex = cfg.get("extras") if isinstance(cfg.get("extras"), dict) else {}
+    b = ex.get("boiler") if isinstance(ex.get("boiler"), dict) else {}
+    return b.get("tank") or cfg.get("dhw_tank") or None
+
+
+def buffer_entity(cfg):
+    """Buffer-tank sensor (extras "buffer_temp"); without one the buffer shows the supply temperature."""
+    ex = cfg.get("extras") if isinstance(cfg.get("extras"), dict) else {}
+    return cfg.get("buffer_temp") or ex.get("buffer_temp") or None
+
+
 def _num(hass, ent, states=None):
     if not ent:
         return None
@@ -53,17 +77,27 @@ def build_snapshot(hass, cfg, data, states=None):
     T["buiten"] = round(t_out, 1) if t_out is not None else 0.0
     live = (data or {}).get("live") or {}
     hf = live.get("hf") or {}
-    rad = {id_of[n]: bool(z.get("sp_now") is not None and measured.get(n) is not None
-                          and float(z["sp_now"]) > float(measured[n]))
-           for n, z in zones.items() if n in id_of}
+    clim = {r["name"]: r.get("climate") for r in house.get("rooms", [])}
+    rad = {}
+    for n, z in zones.items():
+        if n not in id_of:
+            continue
+        h = _climate_heating(hass, clim.get(n), states)
+        if h is None:       # no hvac_action: demand = setpoint above the room temperature
+            h = bool(z.get("sp_now") is not None and measured.get(n) is not None
+                     and float(z["sp_now"]) > float(measured[n]) + 0.1)
+        rad[id_of[n]] = h
     return {
         "rad": rad, "hf_loss": hf.get("per_zone") or {},
         "tijd": time.strftime("%Y-%m-%d %H:%M"),
-        "T": T, "sp": sp, "rh": {}, "co2": {}, "rad": {},
+        "T": T, "sp": sp, "rh": {}, "co2": {},
         "buiten": T.get("buiten") if T.get("buiten") is not None else 0.0,
         "prijs": _num(hass, cfg.get("price"), states) or 0.0,
         "wp": {"W": _num(hass, cfg.get("hp_power"), states) or 0.0, "p": _num(hass, cfg.get("hp_power"), states) or 0.0,
-               "hz": _num(hass, cfg.get("hp_compressor"), states) or 0.0},
+               "hz": _num(hass, cfg.get("hp_compressor"), states) or 0.0,
+               "tank": _num(hass, tank_entity(cfg), states),
+               "outlet": _num(hass, cfg.get("hp_outlet"), states),
+               "buffer": _num(hass, buffer_entity(cfg), states)},
         "pv": _num(hass, cfg.get("pv"), states) or 0,
         "ev": _num(hass, cfg.get("ev_plan"), states) or 0,
         "vent": _num(hass, cfg.get("ventilation"), states) or 0,
@@ -90,7 +124,18 @@ def render_house_page(hass, entry, data, states=None):
     for ent_key, cfg_key in _ENT_MAP.items():
         if cfg.get(cfg_key):
             inst[ent_key] = cfg[cfg_key]
+    if tank_entity(cfg):
+        inst["ent_tank"] = tank_entity(cfg)
+    if buffer_entity(cfg):
+        inst["ent_buffer"] = buffer_entity(cfg)
     snap = build_snapshot(hass, cfg, data, states)
+    try:
+        src = states if states is not None else hass.states
+        ids = [s.entity_id for s in src.async_all()]
+        hrv2.EXISTING.clear()
+        hrv2.EXISTING.update(ids)
+    except Exception:
+        hrv2.EXISTING.clear()
     hrv2.SLOTS.clear()
     hrv2.ZONES.clear()
     svg = hrv2.doorsnede(huis, inst, snap)

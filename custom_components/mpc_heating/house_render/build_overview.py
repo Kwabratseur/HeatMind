@@ -133,7 +133,8 @@ function sankeyLive() {                      // rebuild bronnen/takken from the 
                   ['Infiltration', v.inf, '#7F95A8'], ['Roof windows', v.rw, '#E09A6F'], ['Walls', v.wal, '#B08898']];
   if (coolOn) takken.push(['Cooling (floor water)', coolW, '#4FB3D9']);
   if (sto > 0) takken.push(['Thermal mass (stored)', sto, '#8A97A3']);
-  SANKEY_D.bronnen = bronnen; SANKEY_D.takken = takken;
+  SANKEY_D.bronnen = bronnen.filter(b => b[1] > 0.5 || b[0] === 'Heat pump');
+  SANKEY_D.takken = takken.filter(t => t[1] > 0.5);
   SANKEY_D.tapwater = v.dhw; SANKEY_D.balans = { opslag: sto };
   if (window.sankeyGetekend) tekenSankey();
 }
@@ -194,7 +195,9 @@ function liveUpdate() {
   });
   document.querySelectorAll('[data-rad]').forEach(c => {
     const s = st(c.dataset.rad);
-    c.style.display = (s && (s.state === 'on' || s.state === 'heat')) ? '' : 'none';
+    const act = s && s.attributes ? s.attributes.hvac_action : undefined;
+    const on = s && (act !== undefined && act !== null ? act === 'heating' : s.state === 'on');
+    c.style.display = on ? '' : 'none';
   });
   coolStrip();
   sankeyLive();

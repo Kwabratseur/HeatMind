@@ -27,11 +27,28 @@ INTERN = "#C9A0DC"   # paars: interne warmtestroom tussen kamers (teken in de pi
 # live-slots: elk label dat in Home Assistant live meebeweegt registreert zich hier
 SLOTS = []   # {"e": entity, "a": attribute?, "p": prefix?, "s": suffix?, "u": unit?, "d": decimalen?, "k": factor?, "m": multi?}
 ZONES = {}   # {zone: {"t": temperatuur-entity, "rad": klep-entity}}
+EXISTING = set()   # entity ids that exist in HA; empty = unknown (no filtering)
+
+
+def _real(ent):
+    """The entity id when it exists in HA (or nothing is known), else None: a pill or value that
+    points at a missing entity (e.g. an AppDaemon-era sensor.hf_*) must not look clickable."""
+    if not ent:
+        return None
+    return ent if (not EXISTING or ent in EXISTING) else None
 
 
 def _slot(spec, klik=True):
     """Registreer een live slot en geef de attributen terug; klik=True maakt de tekst zelf klikbaar."""
     spec = {k: v for k, v in (spec or {}).items() if v}
+    if spec.get("e") and not _real(spec["e"]):
+        spec.pop("e")
+    if spec.get("m"):
+        spec["m"] = [m for m in spec["m"] if _real(m[0])]
+        if not spec["m"]:
+            spec.pop("m")
+    if not spec.get("e") and not spec.get("m"):
+        return ""
     SLOTS.append(spec)
     a = f' data-slot="{len(SLOTS) - 1}"'
     if klik and spec.get("e") and not spec.get("m"):
@@ -55,6 +72,7 @@ def pill(x, y, s, kleur=MUTE, w=None, entity=None, live=None):
     """Pill met waarde; klikbaar (HA-popup); met live ververst de pagina hem."""
     if not entity and isinstance(live, dict) and live.get("e") and not live.get("m"):
         entity = live["e"]
+    entity = _real(entity)
     w = w or (len(s) * 7.6 + 16)
     klik = f' class="klik" data-entity="{entity}"' if entity else ""
     slot = _slot(live, klik=False) if live else ""
@@ -85,14 +103,25 @@ def thermostaat(x, y, sp=None):
 
 
 def pijl_hor(x1, x2, y, kleur, lw=2.5, cls=""):
+    """Horizontal flow arrow: a gentle arc with a halo underneath so it reads on any room colour."""
     c = f' class="{cls}"' if cls else ""
-    return (f'<path{c} d="M{x1:.0f} {y:.0f} Q{(x1 + x2) / 2:.0f} {y - 14:.0f} {x2:.0f} {y:.0f}" '
-            f'fill="none" stroke="{kleur}" stroke-width="{lw}" marker-end="url(#pijl)"/>')
+    d = f'M{x1:.0f} {y:.0f} Q{(x1 + x2) / 2:.0f} {y - 10:.0f} {x2:.0f} {y:.0f}'
+    return (f'<path d="{d}" fill="none" stroke="#14181D" stroke-width="{lw + 3:.1f}" stroke-linecap="round" opacity=".7"/>'
+            f'<path{c} d="{d}" fill="none" stroke="{kleur}" stroke-width="{lw:.1f}" stroke-linecap="round" '
+            f'marker-end="url(#pijl)"/>')
 
 
-def pijl_vert(x, y1, y2, kleur, lw=2.5):
-    return (f'<path d="M{x:.0f} {y1:.0f} Q{x - 14:.0f} {(y1 + y2) / 2:.0f} {x:.0f} {y2:.0f}" '
-            f'fill="none" stroke="{kleur}" stroke-width="{lw}" marker-end="url(#pijl)"/>')
+def pijl_vert(x, y1, y2, kleur, lw=2.5, cls=""):
+    c = f' class="{cls}"' if cls else ""
+    d = f'M{x:.0f} {y1:.0f} Q{x - 10:.0f} {(y1 + y2) / 2:.0f} {x:.0f} {y2:.0f}'
+    return (f'<path d="{d}" fill="none" stroke="#14181D" stroke-width="{lw + 3:.1f}" stroke-linecap="round" opacity=".7"/>'
+            f'<path{c} d="{d}" fill="none" stroke="{kleur}" stroke-width="{lw:.1f}" stroke-linecap="round" '
+            f'marker-end="url(#pijl)"/>')
+
+
+def _lw(q):
+    """Arrow width by flow size: thin for a few W, thick for ~1 kW."""
+    return max(1.6, min(6.0, 1.6 + abs(float(q)) / 180.0))
 
 
 # ------------------------------------------------------------------ de doorsnede
@@ -267,21 +296,29 @@ def doorsnede(huis, inst, snap):
     tx = X0 + 230
     if inst.get("boilervat", True):
         el.append(f'<rect x="{tx}" y="{zy - 6}" width="56" height="118" rx="24" fill="{BG}" stroke="{LOSS}" stroke-width="2.5"/>')
-        lvl = max(0.12, min(1.0, (snap.get("wp", {}).get("tank", 40) or 40) / 60))
-        el.append(f'<rect x="{tx + 5}" y="{zy - 1 + (108 - 108 * lvl):.0f}" width="46" height="{108 * lvl:.0f}" rx="20" '
-                  f'fill="url(#heetwater)" opacity=".85"/>')
-        el.append(tekst(tx + 28, zy + 62, f'{snap.get("wp", {}).get("tank", 40):.0f}°', 13, LIJN, weight="600",
-                        extra=_slot({"e": ent("tank"), "s": "°"})))
+        tank = snap.get("wp", {}).get("tank")
+        if isinstance(tank, (int, float)):
+            lvl = max(0.12, min(1.0, tank / 60))
+            el.append(f'<rect x="{tx + 5}" y="{zy - 1 + (108 - 108 * lvl):.0f}" width="46" height="{108 * lvl:.0f}" rx="20" '
+                      f'fill="url(#heetwater)" opacity=".85"/>')
+        el.append(tekst(tx + 28, zy + 62, f'{tank:.0f}°' if isinstance(tank, (int, float)) else "–", 13, LIJN,
+                        weight="600", extra=_slot({"e": ent("tank"), "s": "°"})))
         el.append(tekst(tx + 28, zy + 132, "DHW tank", 13, MUTE))
     # buffervat (verwarmingsbuffer)
     vat_x = None
     if inst.get("buffer", False):
         tx2 = tx + 140
         el.append(f'<rect x="{tx2}" y="{zy - 6}" width="56" height="118" rx="24" fill="{BG}" stroke="{WARM}" stroke-width="2.5"/>')
-        uit = snap.get("wp", {}).get("outlet")
-        if isinstance(uit, (int, float)):
-            el.append(tekst(tx2 + 28, zy + 62, f'{uit:.0f}°', 13, LIJN, weight="600",
-                            extra=_slot({"e": ent("aanvoer"), "s": "°"})))
+        buf = snap.get("wp", {}).get("buffer")
+        buf_e = ent("buffer") or ent("aanvoer")
+        if not isinstance(buf, (int, float)):
+            buf = snap.get("wp", {}).get("outlet")
+        if isinstance(buf, (int, float)):
+            lvl = max(0.12, min(1.0, buf / 60))
+            el.append(f'<rect x="{tx2 + 5}" y="{zy - 1 + (108 - 108 * lvl):.0f}" width="46" height="{108 * lvl:.0f}" rx="20" '
+                      f'fill="url(#heetwater)" opacity=".6"/>')
+        el.append(tekst(tx2 + 28, zy + 62, f'{buf:.0f}°' if isinstance(buf, (int, float)) else "–", 13, LIJN,
+                        weight="600", extra=_slot({"e": buf_e, "s": "°"})))
         el.append(tekst(tx2 + 28, zy + 132, "buffer tank", 13, MUTE))
         vat_x = tx2 + 56
     elif inst.get("boilervat", True):
@@ -356,7 +393,7 @@ def doorsnede(huis, inst, snap):
             links = x1 < (X0 + X1) / 2
             ax = x1 - 2 if links else x2 + 2
             bx = x1 - 58 if links else x2 + 58
-            el.append(pijl_hor(bx if links else ax, ax if links else bx, y1 + (y2 - y1) * 0.45, LOSS, 2.5, "verlies"))
+            el.append(pijl_hor(bx if links else ax, ax if links else bx, y1 + (y2 - y1) * 0.45, LOSS, _lw(q), "verlies"))
             el.append(pill((ax + bx) / 2, y1 + (y2 - y1) * 0.45 - 18, f'{q:.0f} W', LOSS,
                            entity=f"sensor.hf_loss_{zone}", live={"e": f"sensor.hf_loss_{zone}", "u": " W"}))
         # kozijn op de gevel die de kamer raakt
@@ -447,7 +484,7 @@ def doorsnede(huis, inst, snap):
                     q = 3.0 * min(x2a - x1a, 120) * (t1 - t2)
                 kleur = INTERN
                 el.append(pijl_hor(xm - 26 if q > 0 else xm + 26, xm + 26 if q > 0 else xm - 26,
-                                   (y1a + y2a) / 2, kleur))
+                                   (y1a + y2a) / 2, kleur, _lw(q)))
                 el.append(pill(xm, (y1a + y2a) / 2 - 20, f"{q:+.0f} W", kleur,
                                entity=fent, live={"e": fent, "u": " W"}))
             else:
@@ -456,7 +493,7 @@ def doorsnede(huis, inst, snap):
                 if q is None:
                     q = 45.0 * (t1 - t2)
                 kleur = INTERN
-                el.append(pijl_vert(xm, ym + 28 if q > 0 else ym - 28, ym - 28 if q > 0 else ym + 28, kleur))
+                el.append(pijl_vert(xm, ym + 28 if q > 0 else ym - 28, ym - 28 if q > 0 else ym + 28, kleur, _lw(q)))
                 el.append(pill(xm + 42, ym + 2, f"{q:+.0f} W", kleur,
                                entity=fent, live={"e": fent, "u": " W"}))
 
@@ -464,6 +501,8 @@ def doorsnede(huis, inst, snap):
     t_buiten = T.get("buiten")
     for kid, (x1a, y1a, x2a, y2a, _k) in pos.items():
         z = zonevan(kid)
+        if isinstance(HFL.get(z), (int, float)) and HFL.get(z) > 20:
+            continue                     # already shown as the facade arrow: one loss per room
         fl = HFL.get(kid) or HFL.get(z)
         if fl is None:
             t = T.get(z)
@@ -473,7 +512,7 @@ def doorsnede(huis, inst, snap):
         if not isinstance(fl, (int, float)) or abs(fl) < 1:
             continue
         xm = (x1a + x2a) / 2
-        el.append(pijl_vert(xm, y1a - 6, y1a - 48, LOSS, lw=max(1.5, min(5.0, 1.5 + abs(fl) / 150))))
+        el.append(pijl_vert(xm, y1a - 6, y1a - 48, LOSS, lw=_lw(fl), cls="verlies"))
         el.append(pill(xm + 30, y1a - 34, f"{fl:+.0f} W", LOSS,
                        entity=f"sensor.hf_loss_{z}", live={"e": f"sensor.hf_loss_{z}", "u": " W"}))
 
@@ -697,8 +736,9 @@ def doorsnede(huis, inst, snap):
     el.extend(infoblok(huis, inst, snap))
 
     body = "\n".join(el)
-    defs = (f'<defs><marker id="pijl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" '
-            f'orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker>'
+    defs = (f'<defs><marker id="pijl" viewBox="0 0 12 12" refX="8" refY="6" markerWidth="4.5" markerHeight="4.5" '
+            f'orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M1 1.5 L10 6 L1 10.5 Q3.5 6 1 1.5 z" '
+            f'fill="context-stroke"/></marker>'
             f'<radialGradient id="gloed"><stop offset="0" stop-color="{WARM}" stop-opacity=".55"/>'
             f'<stop offset="1" stop-color="{WARM}" stop-opacity="0"/></radialGradient>'
             f'<linearGradient id="heetwater" x1="0" y1="0" x2="0" y2="1">'
@@ -742,15 +782,19 @@ def sankey_data(snap):
     ]
     if opslag < 0:
         bronnen.append(("Thermal mass (discharge)", -opslag, "#8A97A3"))
+    # the fitted RC model has one facade conductance (walls + windows + infiltration) and one roof
+    # conductance (roof + roof windows): the AppDaemon split categories are only shown when filled
     takken = [
-        ("Windows & doors", hf.get("windows", 0), "#E0705F"),
+        ("Facade (walls, windows, infiltration)", hf.get("walls", 0), "#B08898"),
         ("Ventilation", hf.get("vent", 0), "#5FA8C7"),
         ("Roof", hf.get("roof", 0), "#C98A5F"),
         ("Floor / crawl space", hf.get("floor", 0), "#9A8F7A"),
+        ("Windows & doors", hf.get("windows", 0), "#E0705F"),
         ("Infiltration", hf.get("infil", 0), "#7F95A8"),
         ("Roof windows", hf.get("roofwin", 0), "#E09A6F"),
-        ("Walls", hf.get("walls", 0), "#B08898"),
     ]
+    takken = [t for t in takken if (t[1] or 0) > 0.5]
+    bronnen = [b for b in bronnen if (b[1] or 0) > 0.5 or b[0] in ("Heat pump", "Sun through windows")]
     if opslag > 0:
         takken.append(("Thermal mass (stored)", opslag, "#8A97A3"))
     ent = {"Heat pump": "sensor.hf_gain_heating", "Internal electricity": "sensor.hf_gain_electric",
@@ -758,9 +802,10 @@ def sankey_data(snap):
            "Windows & doors": "sensor.hf_windows", "Ventilation": "sensor.hf_ventilation",
            "Roof": "sensor.hf_roof", "Floor / crawl space": "sensor.hf_floor",
            "Infiltration": "sensor.hf_infiltration", "Roof windows": "sensor.hf_roof_windows",
-           "Walls": "sensor.hf_walls", "Hot water": "sensor.hf_to_dhw",
+           "Walls": "sensor.hf_walls", "Facade (walls, windows, infiltration)": "sensor.hf_walls", "Hot water": "sensor.hf_to_dhw",
            "gains": "sensor.hf_total_gains", "losses": "sensor.hf_total_losses",
            "storage": "sensor.hf_storage"}
+    ent = {k: v for k, v in ent.items() if _real(v)}
     return {"bronnen": bronnen, "takken": takken, "tapwater": hf.get("dhw", 0),
             "balans": {"gains": hf.get("gains", 0), "verliezen": hf.get("losses", 0), "opslag": opslag},
             "tijd": snap.get("tijd", ""), "ent": ent}
