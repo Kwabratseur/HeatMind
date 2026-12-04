@@ -158,7 +158,10 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                 else:
                     self._data.pop(key, None)
             return await self.async_step_init()
-        return self.async_show_form(step_id="sensors", data_schema=sensors_schema(self._data))
+        cur, sug = fc.with_suggestions(self.hass, self._data)
+        return self.async_show_form(step_id="sensors", data_schema=sensors_schema(cur),
+                                    description_placeholders={"suggested": fc.suggestion_text(
+                                        {k: v for k, v in sug.items() if k in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)})})
 
     async def async_step_advanced(self, user_input=None):
         if user_input is not None:
@@ -166,7 +169,10 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                 self._data.pop(key, None)
             self._data.update(fc.advanced_from_input(user_input))
             return await self.async_step_init()
-        return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema(self._data))
+        cur, sug = fc.with_suggestions(self.hass, self._data)
+        return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema(cur),
+                                    description_placeholders={"suggested": fc.suggestion_text(
+                                        {k: v for k, v in sug.items() if k not in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)})})
 
     # ------------------------------------------------------------ control / outlook
     async def async_step_control(self, user_input=None):

@@ -329,3 +329,25 @@ def device_from_input(dev, user_input, current=None):
             "ev": ("plan", "entity"), "price_model": "actual"}[dev]
     main = (main,) if isinstance(main, str) else main
     return out if any(out.get(m) for m in main) else None
+
+
+# ------------------------------------------------------------------ suggestions from companion integrations
+def with_suggestions(hass, current):
+    """(current merged with suggestions for the empty fields, {key: suggestion}). Suggestions come from
+    HAEO / HAFO / price / PV / person entities (companions.suggest); a filled field is never touched.
+    The form shows them pre-filled: keep, change or clear them before submitting."""
+    current = dict(current or {})
+    try:
+        from .companions import suggest
+        sug = suggest(hass.states.async_all()) if hass is not None else {}
+    except Exception:
+        sug = {}
+    sug = {k: v for k, v in sug.items() if current.get(k) in (None, "", [])}
+    return {**current, **sug}, sug
+
+
+def suggestion_text(sug):
+    """Placeholder text listing what was pre-filled from companion integrations."""
+    if not sug:
+        return "-"
+    return "; ".join(f"{k}: {', '.join(v) if isinstance(v, list) else v}" for k, v in sug.items())

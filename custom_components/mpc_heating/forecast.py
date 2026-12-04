@@ -106,7 +106,8 @@ def make_forecast_inputs(grid, t_out_series, price_series, solar_series,
     return {"T_o": np.asarray(t_out_series, float)[:n] if len(t_out_series) >= n else np.full(n, float(t_out_series[0] if len(t_out_series) else 10.0)),
             "T_att": np.asarray(t_out_series, float)[:n] + 5.0 if len(t_out_series) >= n else np.full(n, 15.0),
             "S": np.asarray(solar_series, float)[:n] if len(solar_series) >= n else np.full(n, float(solar_series[0] if len(solar_series) else 0.0)),
-            "I": np.full(n, float(internal)),
+            "I": (np.asarray(internal, float)[:n] if np.ndim(internal) and len(internal) >= n
+                  else np.full(n, float(np.asarray(internal, float).ravel()[0]) if np.ndim(internal) else float(internal))),
             "Qv": np.full(n, float(ventilation)),
             "Iz": np.zeros((n, mc.NZ)),
             "price": np.asarray(price_series, float)[:n] if len(price_series) >= n else np.full(n, 0.30)}
