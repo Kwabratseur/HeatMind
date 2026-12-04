@@ -88,6 +88,7 @@ def build_house(data):
             zone.update({k: room[k] for k in ROOM_PRIORS if k in room})
             zones.append(zone)
         else:
+            room["sensor"] = r.get("sensor")        # the engine's past ring reads rooms[*].sensor
             uncontrolled.append({"id": rid, "name": room["name"], "sensor": r.get("sensor"),
                                  "floor": room["floor"]})
         rooms.append(room)
