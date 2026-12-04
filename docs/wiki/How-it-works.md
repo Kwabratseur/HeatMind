@@ -3,6 +3,10 @@
 This page explains the whole system: the thermal model, the 15-minute cycle, how the model is
 fitted and validated, what the optimiser minimises, and the safety layers around it.
 
+![Measure, learn, plan, act](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/how-it-works.png)
+
+![The learned RC network with live heat flows](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/rc-network-flow.gif)
+
 ## The quarter cycle
 
 Every 15 minutes the coordinator cycle (`engine.py`) runs:

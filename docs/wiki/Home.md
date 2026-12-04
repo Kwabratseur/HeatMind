@@ -1,5 +1,7 @@
 # HeatMind — Home Heating MPC
 
+![HeatMind](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/hero.png)
+
 Model-predictive heating control for **Home Assistant**, distributed as a HACS integration
 (`custom_components/mpc_heating`, repo `Kwabratseur/HeatMind`, branch `release`). It optimises
 per-room setpoints against weather and energy-price forecasts, learns the thermal behaviour of
