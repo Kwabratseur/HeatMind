@@ -106,3 +106,14 @@ if __name__ == "__main__":
         fn()
         print(f"  ok {name}")
     print("test_hacs_plan: alle tests geslaagd")
+
+
+def test_shadow_plan_runs_on_a_cold_snap_horizon():
+    # cold snap: 72 h horizon and a raised terminal value (ctx term_scale) must still optimise
+    n = 72 * mc.STEPS_PER_H
+    ctx = plan.build_ctx(n, [21.0, 20.5], price=0.25)
+    ctx["term_scale"] = 2.0
+    out = plan.run_shadow_plan(HOUSE, 2.9, 1.0, [20.5, 19.8], [21.0, 20.5], 5.0, 10.0, price=0.25,
+                               horizon_h=72, ctx=ctx)
+    assert out["n"] == 72 * mc.STEPS_PER_H and out["plan"].get("optimised") is True
+    assert np.all(np.isfinite(out["plan"]["res"]["T"]))

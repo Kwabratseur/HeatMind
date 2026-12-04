@@ -963,16 +963,21 @@ class ShadowEngine:
         sps = self._presence_adjust(sps, cfg)
         sps = self._controls_adjust(sps, cfg)
         try:
-            n = int(PLAN_H * plan_mod.STEPS_PER_H)
+            plan_h, term_scale = self._snap_horizon(cfg)
+            n = int(plan_h * plan_mod.STEPS_PER_H)
             inp, grid = self._forecast_inputs(n)
             sup_base = self._supply_baseline(n, grid)
             ctx, cr = self._plan_ctx(cfg, grid, sps, inp, price)
+            if ctx is not None:
+                ctx["term_scale"] = term_scale
+            init = self._shift_decisions() if getattr(self, "_plan_h", PLAN_H) == plan_h else None
+            self._plan_h = plan_h
             out = plan_mod.run_shadow_plan(self.house, self.floor_envelope, self.calibration,
                                            temps, sps, t_out, t_out + 5.0, price=price,
-                                           horizon_h=PLAN_H, est=self._est, p=self._p,
+                                           horizon_h=plan_h, est=self._est, p=self._p,
                                            plant=self._plant, inp=inp, grid=grid, sup_base=sup_base,
                                            d_slow=self._persistent_disturbance(names),
-                                           init=self._shift_decisions(),
+                                           init=init,
                                            supply_control=bool(cfg.get("supply_setpoint")),
                                            ctx=ctx, weights=(cr or {}).get("w"))
             self._criteria = cr
@@ -1160,6 +1165,25 @@ class ShadowEngine:
                 out[i] = float(np.clip(0.8 * np.mean(pts), -400.0, 400.0))
                 enough = True
         return out if enough else None
+
+    def _snap_horizon(self, cfg):
+        """Plan horizon (h) and terminal-value scale from the cold-snap lookahead (AppDaemon parity).
+
+        When the 7-day outlook sees a cold snap (p10 drops snap_delta_k below now within 24-120 h),
+        the plan looks further ahead (snap_horizon_h, max 96 h) and values heat left in the house at
+        the end of the horizon higher (1 + snap_boost x strength, max 3), so it pre-heats in cheap
+        hours before the cold arrives. Otherwise: PLAN_H and 1.0.
+        """
+        snap = ((getattr(self, "_act", None) or {}).get("outlook") or {}).get("cold_snap") or {}
+        try:
+            strength = float(snap.get("strength") or 0.0)
+        except (TypeError, ValueError):
+            strength = 0.0
+        if strength <= 0:
+            return PLAN_H, 1.0
+        h = max(PLAN_H, min(int(_numv(cfg.get("snap_horizon_h")) or 72), 96))
+        boost = _numv(cfg.get("snap_boost"))
+        return h, float(min(3.0, 1.0 + (1.5 if boost is None else boost) * strength))
 
     def _shift_decisions(self, now=None):
         """Warm start: the previous plan's 2 h block decisions; on a 2 h boundary they move one block
