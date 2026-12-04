@@ -2,6 +2,10 @@
 
 [Home](Home.md)
 
+**See it**
+- [Screenshots](Screenshots.md)
+- [Results from a real house](Results.md)
+
 **Getting started**
 - [Installation](Installation.md)
 - [User guide](User-guide.md)

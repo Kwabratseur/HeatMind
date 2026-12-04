@@ -22,6 +22,7 @@ sunny or mild, and not when it is expensive.
 
 ![Cost of a typical winter day: gas boiler €15.87, heat pump €9.75, heat pump with HeatMind €8.33](docs/images/results.png)
 
+[More: the three-page zoom from gas boiler to heat pump to MPC](docs/wiki/Results.md) · 
 <sub>One house in the Netherlands, measured in Home Assistant and compared per heating degree day. The MPC
 period is still short (about 10 days), so treat these as early figures; your house will differ.</sub>
 
