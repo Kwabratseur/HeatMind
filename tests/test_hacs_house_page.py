@@ -46,3 +46,24 @@ def test_render_smoke():
             "hf": {"walls": 500, "vent": 100, "storage": 10, "gain_heating": 600}}
     svg = hrv2.doorsnede(huis, inst, snap)
     assert "<svg" in svg and "–" in svg       # unknown DHW tank: a dash, not 40°
+
+
+def test_first_available_fallback():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mpcpkg.house2", os.path.join(os.path.dirname(hrv2.__file__), "..", "house.py"))
+    house = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(house)
+
+    class S:
+        def __init__(self, s): self.state = s
+    house.set_snapshot({"sensor.a": S("unavailable"), "sensor.b": S("7.1")})
+    assert house.first_available(["sensor.a", "sensor.b"]) == "sensor.b"
+    house.set_snapshot({})
+    assert house.first_available(["sensor.a", "sensor.b"]) == "sensor.a"
+
+    class E:
+        data = {"t_out_fallback": ["sensor.a", "sensor.b"], "presence": ["person.x", "person.y"]}
+        options = {}
+    house.set_snapshot({"sensor.a": S("unknown"), "sensor.b": S("3")})
+    cfg = house.effective_config(E())
+    assert cfg["t_out_fallback"] == "sensor.b" and cfg["presence"] == ["person.x", "person.y"]

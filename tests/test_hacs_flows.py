@@ -23,7 +23,7 @@ def __getattr__(name):
     if name.endswith("Config") or name.endswith("Dict"):
         return _Dict
     if name.endswith("Type") or name.endswith("Mode"):
-        return types.SimpleNamespace(TEXT="text", BOX="box", SLIDER="slider", NUMBER="number", DROPDOWN="dropdown")
+        return types.SimpleNamespace(TEXT="text", BOX="box", SLIDER="slider", NUMBER="number", DROPDOWN="dropdown", LIST="list")
     return _Any
 import types
 '''

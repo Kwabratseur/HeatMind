@@ -113,7 +113,7 @@ function sankeyLive() {                      // rebuild bronnen/takken from the 
   const E = SANKEY_D.ent || {}, H = getHass(); if (!H) return;
   const num = e => { const s = H.states[e], n = s && parseFloat(s.state); return (n === null || isNaN(n)) ? null : n; };
   const v = {}; let ok = true;
-  [['gh', 'Heat pump'], ['ge', 'Internal electricity'], ['gs', 'Sun through windows'], ['gp', 'Persons'],
+  [['gh', 'Heating (radiators)'], ['ge', 'Internal electricity'], ['gs', 'Sun through windows'], ['gp', 'Persons'],
    ['win', 'Windows & doors'], ['vent', 'Ventilation'], ['roof', 'Roof'], ['floor', 'Floor / crawl space'],
    ['inf', 'Infiltration'], ['rw', 'Roof windows'], ['wal', 'Walls'], ['sto', 'storage'], ['dhw', 'Hot water']]
     .forEach(([k, n]) => { v[k] = num(E[n]); if (v[k] === null) ok = false; });
@@ -125,7 +125,7 @@ function sankeyLive() {                      // rebuild bronnen/takken from the 
   const coolW = coolS && parseFloat((coolS.attributes || {}).cool_w);
   const coolOn = coolW !== null && !isNaN(coolW) && coolW >= 50;
   if (coolOn) sto -= coolW;
-  const bronnen = [['Heat pump', v.gh, '#FF8A3D'], ['Internal electricity', v.ge, '#7FB0C4'],
+  const bronnen = [['Heating (radiators)', v.gh, '#FF8A3D'], ['Internal electricity', v.ge, '#7FB0C4'],
                    ['Sun through windows', v.gs, '#F7C948'], ['Persons', v.gp, '#C9A0DC']];
   if (sto < 0) bronnen.push(['Thermal mass (discharge)', -sto, '#8A97A3']);
   const takken = [['Windows & doors', v.win, '#E0705F'], ['Ventilation', v.vent, '#5FA8C7'],
@@ -133,7 +133,7 @@ function sankeyLive() {                      // rebuild bronnen/takken from the 
                   ['Infiltration', v.inf, '#7F95A8'], ['Roof windows', v.rw, '#E09A6F'], ['Walls', v.wal, '#B08898']];
   if (coolOn) takken.push(['Cooling (floor water)', coolW, '#4FB3D9']);
   if (sto > 0) takken.push(['Thermal mass (stored)', sto, '#8A97A3']);
-  SANKEY_D.bronnen = bronnen.filter(b => b[1] > 0.5 || b[0] === 'Heat pump');
+  SANKEY_D.bronnen = bronnen.filter(b => b[1] > 0.5 || b[0] === 'Heating (radiators)');
   SANKEY_D.takken = takken.filter(t => t[1] > 0.5);
   SANKEY_D.tapwater = v.dhw; SANKEY_D.balans = { opslag: sto };
   if (window.sankeyGetekend) tekenSankey();
@@ -412,6 +412,10 @@ function tekenSankey() {
     svg.setAttribute('viewBox', '0 0 1600 ' + Math.round(totH));
     el('text', {x: 40, y: 46, 'font-size': 13.5, fill: '#66727D'}).textContent =
       `Thermal sankey ${D.tijd} \u00b7 categories as in heat_flows.py \u00b7 thermal mass is the balance residual (${Math.round(D.balans.opslag)} W ${D.balans.opslag < 0 ? 'discharging' : 'storing'})`;
+    if (D.cv && D.cv.hp_out !== null && D.cv.hp_out !== undefined && D.cv.buffer !== null && D.cv.buffer !== undefined)
+      el('text', {x: 40, y: 66, 'font-size': 13.5, fill: '#9DB0BF'}).textContent =
+        `Heat pump ${Math.round(D.cv.hp_out)} W \u00b7 radiators ${Math.round(D.cv.hp_out - D.cv.buffer)} W \u00b7 ` +
+        (D.cv.buffer >= 0 ? `into the CV water / buffer ${Math.round(D.cv.buffer)} W` : `from the CV water / buffer ${Math.round(-D.cv.buffer)} W`);
   } else {
     // ---------------- vertical (mobile): rijen links, linten door een eigen baan rechts ----------------
     // Balken en labels staan links; elk lint loopt van de balkkop door de corridor

@@ -49,7 +49,8 @@
         "data": {
           "floor_envelope": "Vloerschil naar kruipruimte/grond (W/K)",
           "calibration": "Calibratie-prior (1.0 = geen correctie)",
-          "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)"
+          "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)",
+          "roof": "Dak"
         }
       },
       "sensors": {
@@ -65,7 +66,7 @@
         "title": "Geavanceerd (optioneel)",
         "description": "Extra entiteiten voor de hogere niveaus: interne warmtepompdata, aanvoersturing, tapwater, weers-/PV-verwachting, accu, masterthermostaat. Laat leeg wat je niet hebt; later ook in te vullen via Opties.",
         "data": {
-          "t_out_fallback": "Buitentemperatuur (reserve)",
+          "t_out_fallback": "Reserve-buitentemperatuur (meerdere: de eerste die werkt wordt gebruikt)",
           "weather": "Weer-entiteit (uurlijkse verwachting)",
           "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
           "hp_outlet": "Aanvoertemperatuursensor",
@@ -79,8 +80,8 @@
           "battery_soc": "Accu-SoC-sensor",
           "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
           "battery_capacity_kwh": "Accucapaciteit (kWh)",
-          "price_fallback": "Prijssensor (reserve)",
-          "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",
+          "price_fallback": "Reserve-prijssensoren (meerdere: de eerste die werkt wordt gebruikt)",
+          "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
           "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
           "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
           "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
@@ -108,7 +109,7 @@
           "weather_sun": {
             "name": "Weer & zon",
             "data": {
-              "t_out_fallback": "Buitentemperatuur (reserve)",
+              "t_out_fallback": "Reserve-buitentemperatuur (meerdere: de eerste die werkt wordt gebruikt)",
               "weather": "Weer-entiteit (uurlijkse verwachting)",
               "solcast_now": "PV-voorspellingssensor (bijv. solcast)",
               "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
@@ -119,7 +120,7 @@
           "energy": {
             "name": "Energie & warmtewinst",
             "data": {
-              "price_fallback": "Prijssensor (reserve)",
+              "price_fallback": "Reserve-prijssensoren (meerdere: de eerste die werkt wordt gebruikt)",
               "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
               "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
               "battery_soc": "Accu-SoC-sensor",
@@ -130,7 +131,7 @@
             "name": "Aanwezigheid & hoofdthermostaat",
             "data": {
               "master": "Masterthermostaat",
-              "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",
+              "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
               "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
               "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
               "presence_away_hours": "Duur weg (uren)",
@@ -272,7 +273,8 @@
         "data": {
           "floor_envelope": "Vloerschil naar kruipruimte/grond (W/K)",
           "calibration": "Calibratie-prior (1.0 = geen correctie)",
-          "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)"
+          "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)",
+          "roof": "Dak"
         }
       },
       "sensors": {
@@ -301,7 +303,7 @@
         "title": "Geavanceerd (optioneel)",
         "description": "Extra entiteiten voor de hogere niveaus: interne warmtepompdata, aanvoersturing, tapwater, weers-/PV-verwachting, accu, masterthermostaat. Laat leeg wat je niet hebt; later ook in te vullen via Opties.",
         "data": {
-          "t_out_fallback": "Buitentemperatuur (reserve)",
+          "t_out_fallback": "Reserve-buitentemperatuur (meerdere: de eerste die werkt wordt gebruikt)",
           "weather": "Weer-entiteit (uurlijkse verwachting)",
           "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
           "hp_outlet": "Aanvoertemperatuursensor",
@@ -315,8 +317,8 @@
           "battery_soc": "Accu-SoC-sensor",
           "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
           "battery_capacity_kwh": "Accucapaciteit (kWh)",
-          "price_fallback": "Prijssensor (reserve)",
-          "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",
+          "price_fallback": "Reserve-prijssensoren (meerdere: de eerste die werkt wordt gebruikt)",
+          "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
           "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
           "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
           "presence_away_hours": "Duur weg (uren)",
@@ -344,7 +346,7 @@
           "weather_sun": {
             "name": "Weer & zon",
             "data": {
-              "t_out_fallback": "Buitentemperatuur (reserve)",
+              "t_out_fallback": "Reserve-buitentemperatuur (meerdere: de eerste die werkt wordt gebruikt)",
               "weather": "Weer-entiteit (uurlijkse verwachting)",
               "solcast_now": "PV-voorspellingssensor (bijv. solcast)",
               "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
@@ -355,7 +357,7 @@
           "energy": {
             "name": "Energie & warmtewinst",
             "data": {
-              "price_fallback": "Prijssensor (reserve)",
+              "price_fallback": "Reserve-prijssensoren (meerdere: de eerste die werkt wordt gebruikt)",
               "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
               "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
               "battery_soc": "Accu-SoC-sensor",
@@ -366,7 +368,7 @@
             "name": "Aanwezigheid & hoofdthermostaat",
             "data": {
               "master": "Masterthermostaat",
-              "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",
+              "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
               "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
               "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
               "presence_away_hours": "Duur weg (uren)",
@@ -531,6 +533,14 @@
       "sensor_required": "Een niet-geregelde kamer heeft een temperatuursensor nodig.",
       "climate_no_temperature": "Deze climate-entiteit meldt geen temperatuur; kies een temperatuursensor.",
       "invalid_json": "Geen geldig JSON-object."
+    }
+  },
+  "selector": {
+    "roof": {
+      "options": {
+        "pitched": "Schuin (zadeldak)",
+        "flat": "Plat"
+      }
     }
   }
 }

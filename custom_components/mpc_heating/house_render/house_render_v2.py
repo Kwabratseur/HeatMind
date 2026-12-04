@@ -775,7 +775,7 @@ def sankey_data(snap):
     hf = snap.get("hf", {})
     opslag = hf.get("storage", 0)
     bronnen = [
-        ("Heat pump", hf.get("gain_heating", 0), "#FF8A3D"),
+        ("Heating (radiators)", hf.get("gain_heating", 0), "#FF8A3D"),
         ("Internal electricity", hf.get("gain_electric", 0), "#7FB0C4"),
         ("Sun through windows", hf.get("gain_solar", 0), "#F7C948"),
         ("Persons", hf.get("gain_people", 0), "#C9A0DC"),
@@ -794,10 +794,10 @@ def sankey_data(snap):
         ("Roof windows", hf.get("roofwin", 0), "#E09A6F"),
     ]
     takken = [t for t in takken if (t[1] or 0) > 0.5]
-    bronnen = [b for b in bronnen if (b[1] or 0) > 0.5 or b[0] in ("Heat pump", "Sun through windows")]
+    bronnen = [b for b in bronnen if (b[1] or 0) > 0.5 or b[0] in ("Heating (radiators)", "Sun through windows")]
     if opslag > 0:
         takken.append(("Thermal mass (stored)", opslag, "#8A97A3"))
-    ent = {"Heat pump": "sensor.hf_gain_heating", "Internal electricity": "sensor.hf_gain_electric",
+    ent = {"Heating (radiators)": "sensor.hf_gain_heating", "Internal electricity": "sensor.hf_gain_electric",
            "Sun through windows": "sensor.hf_gain_solar", "Persons": "sensor.hf_gain_people",
            "Windows & doors": "sensor.hf_windows", "Ventilation": "sensor.hf_ventilation",
            "Roof": "sensor.hf_roof", "Floor / crawl space": "sensor.hf_floor",
@@ -806,6 +806,7 @@ def sankey_data(snap):
            "gains": "sensor.hf_total_gains", "losses": "sensor.hf_total_losses",
            "storage": "sensor.hf_storage"}
     ent = {k: v for k, v in ent.items() if _real(v)}
-    return {"bronnen": bronnen, "takken": takken, "tapwater": hf.get("dhw", 0),
+    cv = {"hp_out": hf.get("hp_out"), "buffer": hf.get("cv_buffer")}
+    return {"cv": cv, "bronnen": bronnen, "takken": takken, "tapwater": hf.get("dhw", 0),
             "balans": {"gains": hf.get("gains", 0), "verliezen": hf.get("losses", 0), "opslag": opslag},
             "tijd": snap.get("tijd", ""), "ent": ent}

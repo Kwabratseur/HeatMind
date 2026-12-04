@@ -2,101 +2,189 @@
 
 <img src="logo.png" alt="HeatMind" width="120">
 
+**Model-predictive heating control for Home Assistant.** HeatMind learns how your house heats up
+and cools down, looks ahead at the weather and the energy price, and plans the thermostat
+setpoints of every room so the house is warm when you need it — while heating when it is cheap,
+sunny or mild, and not when it is expensive.
 
-**Mo**del-**Pre**dictive **Cont**rol for heating, for **Home Assistant**: a suite of AppDaemon apps that
-optimizes per-room setpoints against weather and energy-price forecasts, learns the thermal
-behaviour of your house from measurements, and renders a fully generated, interactive house
-overview (architectural cross-section + thermal Sankey diagram).
+- **Learns your house:** every night it fits a thermal model of your rooms (walls, roof, floor,
+  radiators, sun, internal heat) from your Home Assistant history. No U-values or floor plans needed.
+- **Plans ahead:** every 15 minutes it plans the next 24 h per room against the price and weather
+  forecast, and a 7-day outlook for cold snaps and expensive days.
+- **Acts only when it trusts itself:** it starts in *shadow mode* (it plans but writes nothing),
+  tracks its own prediction error, and only takes over when you switch it on.
+- **Shows its work:** a generated picture of your house with live heat flows, a heat-balance
+  Sankey, plans, prices and model quality, in the companion dashboard.
 
-The controller runs as a shadow alongside your existing thermostat: it fits a thermal zone
-model from recorder history, tracks its own prediction error, plans setpoints per zone on a
-quarter-hour price/weather horizon, and only acts when it trusts itself. Everything it does is
-inspectable in dashboards served straight from `/local/house/`.
+> Licensed under **MIT**. AI assistance in development is disclosed in [AI_USAGE.md](AI_USAGE.md).
+> Issues and questions: <https://github.com/Kwabratseur/HeatMind/issues>
 
-> **Status (2026-12-03, v1.5.x):** the native HACS integration on branch `release` is now the
-> **primary line**: full config-flow setup (rooms → house → sensors → advanced → extras),
-> active control with health level 0–4, presence-aware comfort (auto `person.*`, "I'm away"
-> timer, adjustable away drop, learned presence prediction), services incl.
-> `mpc_heating.import_appdaemon_config` (one-click migration from an existing `apps.yaml`).
-> The AppDaemon apps in the repo root are the **legacy line**, kept for reference; with the
-> marker `switch.mpc_heating_active` on, they stop writing `mpc.json`/`live.json` and go to
-> shadow mode automatically.
->
-> **Companion repository:** the UI lives in
-> [**Kwabratseur/heatmind-dashboard**](https://github.com/Kwabratseur/heatmind-dashboard) —
-> install it too via HACS (category Frontend). Its cards (`custom:heatmind-*`) and the
-> `custom:heatmind-page` full-page card (MPC page + generated house picture) read everything
-> from this integration's sensors; since v1.4 the pages are embedded in the single
-> `heatmind-dashboard.js` (srcdoc), so no separate `www/` copy is needed.
->
-> Licensed under **MIT** (see `LICENSE`). AI assistance in development is disclosed in
-> [AI_USAGE.md](AI_USAGE.md) (EU AI Act Art. 50 style). `PUBLIC_FLIP.md` documents what was
-> neutralized before publishing. Please report issues:
-> <https://github.com/Kwabratseur/HeatMind/issues>
+---
 
-## Install via HACS (custom integration)
+## 1. What you need
+
+**Required**
+
+| What | Why | Typical source |
+|---|---|---|
+| A `climate` entity per heated room | HeatMind writes the room setpoint here; the room temperature comes from it too | tado, Netatmo, Z-Wave/Zigbee TRVs, Shelly TRV, `generic_thermostat` |
+| An outdoor temperature sensor | Heat loss is driven by inside − outside | your own sensor, a weather station, or a weather integration's temperature |
+| Home Assistant recorder history (a few days) | The nightly fit learns the house from it | the default recorder; keep ≥ 7 days for the best fit |
+
+**Strongly recommended** (each one makes the plans better)
+
+| What | Why | Typical source |
+|---|---|---|
+| Energy price sensor (with today/tomorrow prices) | Shift heating to cheap hours | **EnergyZero**, **Nord Pool**, Tibber, Frank Energie, ENTSO-e |
+| Weather entity with an hourly forecast | Plan for the coming cold/mild hours | **Open-Meteo**, Met.no, KNMI, Buienradar |
+| Heat-pump electrical power sensor | Learns the COP and the real cost of heat | a smart plug/kWh meter on the heat pump, or the heat pump's own integration |
+| Supply (flow) temperature sensor | Separates "the house is cold" from "the water is cold"; needed for radiator capacity and buffer accounting | heat-pump integration (e.g. Tuya Local, ESPHome, Modbus), or a pipe sensor |
+| PV forecast | Solar heat through the windows and cheap own power | **Solcast**, Forecast.Solar |
+
+**Optional** (add what you have)
+
+- Writable supply setpoint (`number`) — lets HeatMind lower or raise the flow temperature.
+- Compressor frequency, DHW (tap water) signal — keeps tap-water runs out of the room model.
+- Ventilation airflow (m³/h) and CO₂/humidity sensors — ventilation losses, fan control.
+- Internal gains: power sensors of appliances that heat the house (computers, servers, cooking).
+  Several can be added; they are summed and capped.
+- Presence: one or more `person` / `device_tracker` / `binary_sensor` entities — lower the setpoints
+  when nobody is home. Without any, HeatMind uses all `person.*` automatically.
+- Blinds (`cover`), ventilation unit (`fan`), DHW boiler setpoint, EV charger, home battery.
+
+**Useful companions**
+
+- **EnergyZero / Nord Pool** — hourly prices for today and tomorrow, ready to use as the price sensor.
+- **HAFO** ([hass-energy/hafo](https://github.com/hass-energy/hafo)) — forecasts your power sensors
+  from their own history. Handy to see what your appliances will add as internal heat and power;
+  HeatMind itself uses the live internal-gains sensors.
+- **Solcast** — PV forecast with p10/p90 per day; the 7-day outlook uses the day sensors.
+- **Open-Meteo** — free hourly weather forecast without an API key.
+- **Powercalc** — estimated power sensors for appliances without a meter (internal gains).
+
+---
+
+## 2. Install
 
 [![Open your Home Assistant instance and add this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Kwabratseur&repository=HeatMind&category=integration)
 
-Click the button above on the device where your Home Assistant runs — it opens HACS in your
-instance and pre-fills this repository. Or add it manually:
+1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category
+   **Integration** → Add. (Or click the button above.)
+2. Install **HeatMind — MoPreCont** and restart Home Assistant.
+3. Install the dashboard too: HACS → Custom repositories →
+   `https://github.com/Kwabratseur/heatmind-dashboard`, category **Dashboard** → Install.
+4. Settings → Devices & services → **Add integration** → **HeatMind (MoPreCont)**.
 
-1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category **Integration** → Add.
-   (Public repo: no GitHub token needed.)
-2. **HeatMind — MoPreCont (Home Heating MPC)** → **Install** → restart Home Assistant.
-3. Settings → Devices & services → **Add integration** → **HeatMind (MoPreCont)** → run the wizard
-   (name → rooms → house level → sensors → advanced → extras). The house picture and all
-   entities follow from this config flow.
-4. Migrating from AppDaemon? Put your live `apps.yaml` at `/config/apps_mpc.yaml` and call the
-   service **`mpc_heating.import_appdaemon_config`** (path `apps_mpc.yaml`) — the options are
-   filled in automatically and a cycle runs immediately. Health level 4 is reachable this way.
-5. The marker `switch.mpc_heating_active` starts **off**: the AppDaemon MPC (if installed)
-   stays in control. Turn it **on** to hand control to the integration — the AppDaemon app then
-   goes to shadow mode automatically (`hacs_marker` in `apps.yaml`).
-6. Install the companion UI: HACS → **heatmind-dashboard** (Frontend) → Install. Add
-   `custom:heatmind-page` (`page: mpc` / `page: house`) to a dashboard; the pages are embedded
-   in the JS bundle, so no `www/` copy is needed.
+Manual install: copy `custom_components/mpc_heating/` to `/config/custom_components/` and restart.
 
-Manual install (same thing the button does): copy `custom_components/mpc_heating/` to
-`/config/custom_components/mpc_heating/` and restart Home Assistant.
+---
 
-## What is in the box
+## 3. Set it up (the config flow)
 
-| File / folder | Role |
+The wizard asks for the minimum; everything else is in **Configure** (the options menu) and can be
+changed any time. Every step comes back to the menu; nothing is stored until **Save**.
+
+### Rooms
+Add every room that matters for heat, also the ones without a thermostat:
+
+- **Controlled room** — has a `climate` entity. HeatMind plans and writes its setpoint.
+- **Uncontrolled room** — only a temperature sensor (bathroom, hall, attic office). It is part of
+  the model (heat flows through it) but HeatMind does not write anything there.
+- **Floor** and **neighbours** — which rooms share a wall or floor. This is how heat moves between
+  rooms in the model. Neighbours are always two-way; you only need to tick them once.
+- **Starting values** (collapsed) — rough guesses for envelope, sun, internal gains and radiator
+  size. The nightly fit replaces them; the defaults are fine.
+
+Tip: if a thermostat reports no temperature of its own, add a separate room sensor.
+
+### House
+- **Floor / crawl-space envelope** and **calibration** — starting values; leave the defaults.
+- **Attic sensors** — the temperature above the top floor (roof losses).
+- **Roof** — pitched or flat (for the house picture).
+
+### Sensors
+Outdoor temperature, heat-pump power and the energy price (see the tables above).
+
+### Extra entities (sections)
+- **Heat pump** — capacity, supply temperature, compressor, writable supply setpoint, DHW signal,
+  wake entity.
+- **Weather & sun** — fallback outdoor sensors (several allowed; the first that works is used),
+  weather forecast, PV forecast and Solcast day sensors, measured solar gain, ventilation airflow.
+- **Energy & gains** — fallback price sensors (several allowed), internal-gain sensors, battery.
+- **Presence & master thermostat** — presence entities (several allowed: anyone home = home), an
+  override switch, the away drop, and a master thermostat if your heat pump follows one room.
+
+### Control settings
+Fine-tuning with sensible defaults: master-thermostat offset, the "gate" that keeps the heat pump
+off when the house is warm or the sun is strong, export price, nightly fit time. Only changed
+values are stored.
+
+### Devices
+Blinds, ventilation unit, cooling, DHW boiler, EV and the price model each have their own form.
+Leave the main entity empty to switch a device off. **Raw JSON** holds anything without a field.
+
+---
+
+## 4. Going live
+
+1. **Shadow first.** `switch.mpc_heating_active` starts **off**: HeatMind plans every 15 minutes
+   but writes nothing. Watch the dashboard for a day or two.
+2. **Check the health level** (`sensor.mpc_heating_status`, 0–4): it tells you which inputs are
+   missing and what that costs.
+3. **Wait for a nightly fit** (default 03:20). The model page shows its prediction error per room
+   (RMSE 1 h / 6 h); below ~0.5 K is good.
+4. **Turn the marker on.** From then on HeatMind writes the setpoints. Turn it off and it stops
+   writing; the thermostats keep the last setpoint until you or your own schedule change it.
+
+---
+
+## 5. Things worth knowing
+
+**Buffers and "the heat pump doesn't start".** Many heat pumps and boilers with a buffer (an inline
+vessel or just a lot of CV water) heat the water first and then only circulate it: when the water
+is still warm enough the compressor stays off and only the pump runs. So a heat request does not
+guarantee the heat pump runs — it depends on the stored water temperature and the *heating* supply
+setpoint (not the DHW setpoint). HeatMind therefore counts room heat from the radiator side
+(radiator capacity × (water − room temperature) for the rooms that call for heat), and shows what
+the heat pump puts into or takes out of the CV water separately. A supply temperature sensor
+makes this work; without one the heat-pump output is used as an approximation.
+
+**Thermostats keep control of safety.** HeatMind changes setpoints (and, if configured, the supply
+setpoint); frost protection, valve logic and the heat pump's own limits stay with your devices.
+
+**After a restart** it waits until the thermostats report again before planning, so it never plans
+on default values.
+
+---
+
+## 6. Dashboard
+
+The companion [heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard) adds:
+
+- `custom:heatmind-page` with `page: mpc` — plans, prices, preferences, model quality, learning;
+  with `page: house` — the generated house picture with live heat flows and the Sankey.
+- Small cards (`custom:heatmind-*`) for your own dashboards.
+
+The interface follows your Home Assistant language (English or Dutch); there is an NL/EN switch.
+
+---
+
+## 7. Migrating from the AppDaemon version
+
+Put your `apps.yaml` at `/config/apps_mpc.yaml` and call `mpc_heating.import_appdaemon_config`.
+The options are filled in and a cycle runs immediately.
+
+---
+
+## 8. Documentation and development
+
+- [Installation](docs/wiki/Installation.md), [User guide](docs/wiki/User-guide.md),
+  [How it works](docs/wiki/How-it-works.md), [Troubleshooting](docs/wiki/Troubleshooting.md)
+- [Module reference](docs/wiki/Module-reference.md), [Roadmap](docs/ROADMAP.md),
+  [Releasing](docs/RELEASING.md)
+
+| Folder | Role |
 |---|---|
-| `custom_components/mpc_heating/` | The integration: config flow, 15-min MPC cycle (`engine.py`, `plan.py`), nightly fit (`fitdata.py`, `fitpipe.py`), learning modes (`learn.py`, `appliances.py`), 7-day outlook (`ensemble.py`), health (`health.py`), heat flows (`heatflows.py`), actuators |
-| `custom_components/mpc_heating/core/` | The thermal model (`mpc_core.py`: state space, Kalman estimator, optimiser) and its helpers |
-| `docs/` | Wiki sources, roadmap, release notes process |
-| `tests/` | Offline tests (`python3 tests/test_*.py`, also run in CI) |
-
-The dashboard pages, the house drawing and the Lovelace card live in
-[Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard) and install via HACS.
-
-The AppDaemon apps that HeatMind started as are retired and removed from the tree (still in the
-git history). Their configuration can be imported once with `mpc_heating.import_appdaemon_config`.
-## Documentation
-
-Full documentation lives in **[`docs/wiki/`](docs/wiki/Home.md)** (mirrored on the
-[GitHub wiki](https://github.com/Kwabratseur/HeatMind/wiki)):
-
-- [Installation](docs/wiki/Installation.md) — step by step, with capability levels
-- [User guide](docs/wiki/User-guide.md) — the deep manual: every tab, daily use, learning mode
-- [How it works](docs/wiki/How-it-works.md) — the model, the cycle, the optimiser, trust and safety
-- [Module reference](docs/wiki/Module-reference.md) — what every file does, and its key parts
-- [Configuration reference](docs/wiki/Configuration-reference.md) — every `apps.yaml` key with its default
-- [House description](docs/wiki/House-description.md), [House render](docs/wiki/House-render.md), [Troubleshooting](docs/wiki/Troubleshooting.md)
-- [Roadmap](docs/ROADMAP.md) — must-haves before sharing, then HACS (AppDaemon app) and a full custom-integration path
-- [HACS transition plan](docs/HACS.md) — branch `vibe/hacs-transition-b12d9f`: coexistence with a parallel HACS integration via `switch.mpc_heating_active`, config-flow wizard skeleton in `custom_components/mpc_heating/`
-
-## Tests
-
-```
-for t in tests/test_*.py; do python3 "$t" || break; done   # full suite (needs numpy + PyYAML)
-```
-
-The tests need `numpy` and `PyYAML` (`pip install numpy pyyaml`). GitHub Actions runs the full suite on every push.
-
-## Repository layout note
-
-`docs/index.html` (1.1 MB, rebuilt with `python3 docs/build_docs.py`) and
-`docs/handleiding/` (user guide with screenshots) are excluded from git; see `.gitignore`.
+| `custom_components/mpc_heating/` | The integration: config flow, 15-min cycle (`engine.py`, `plan.py`), nightly fit (`fitdata.py`, `fitpipe.py`), learning, 7-day outlook, health, heat flows, actuators |
+| `custom_components/mpc_heating/core/` | The thermal model: state space, Kalman estimator, optimiser |
+| `tests/` | Offline tests, run in CI (`python3 -m pytest`; needs `numpy`) |
