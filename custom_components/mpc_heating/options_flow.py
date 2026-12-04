@@ -80,11 +80,12 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         self._data = {**entry.data, **entry.options}
         self._rooms: list[dict] = [dict(r) for r in self._data.get(CONF_ROOMS, [])]
         self._editing = None
+        self._scan = None
 
     # ------------------------------------------------------------ menu
     async def async_step_init(self, user_input=None):
         return self.async_show_menu(step_id="init", menu_options=[
-            "rooms_menu", "house", "sensors", "advanced", "control", "outlook", "devices", "save"])
+            "rooms_menu", "house", "sensors", "advanced", "control", "outlook", "devices", "companions", "save"])
 
     async def async_step_save(self, user_input=None):
         data = dict(self._data)
@@ -93,7 +94,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
 
     # ------------------------------------------------------------ rooms
     async def async_step_rooms_menu(self, user_input=None):
-        menu = ["add_room"]
+        menu = ["add_room", "scan_house"]
         if self._rooms:
             menu += ["edit_room", "remove_room"]
         menu.append("init")
@@ -269,3 +270,77 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                 self._data.pop("extras", None)
             return await self.async_step_devices()
         return self.async_show_form(step_id="extras", data_schema=self._extras_schema())
+
+    # ------------------------------------------------------------ scan the house (areas & floors)
+    async def async_step_scan_house(self, user_input=None):
+        """Scan HA floors/areas/entities and offer the rooms that are not configured yet."""
+        from . import discovery as disc
+        if user_input is not None:
+            pick = set(user_input.get("add") or [])
+            for r in self._scan or []:
+                if r["name"] in pick:
+                    room = {k: v for k, v in r.items() if k not in ("area", "note")}
+                    self._rooms.append(room)
+            self._scan = None
+            return await self.async_step_rooms_menu()
+        try:
+            desc = await disc.async_scan(self.hass, {**self._data, CONF_ROOMS: self._rooms})
+        except Exception as err:          # template engine / registry problem: say so, do not crash
+            self._scan = []
+            return self.async_show_form(step_id="scan_house", data_schema=vol.Schema({}),
+                                        errors={"base": "scan_failed"},
+                                        description_placeholders={"found": "-", "notes": repr(err)[:200]})
+        self._scan = disc.rooms_from_scan(desc, self._rooms)
+        lines = []
+        for r in self._scan:
+            what = r.get("climate") or r.get("sensor") or "-"
+            lines.append(f"- {r['name']} (floor {r['floor']}, {'controlled' if r['controlled'] else 'uncontrolled'}, "
+                         f"{what})" + (f" — {r['note']}" if r.get("note") else ""))
+        notes = "\n".join(f"- {n}" for n in (desc.get("opmerkingen") or []))
+        options = [selector.SelectOptionDict(value=r["name"], label=r["name"]) for r in self._scan]
+        schema = vol.Schema({vol.Optional("add", default=[r["name"] for r in self._scan]):
+                             selector.SelectSelector(selector.SelectSelectorConfig(options=options, multiple=True))}) \
+            if options else vol.Schema({})
+        return self.async_show_form(step_id="scan_house", data_schema=schema, description_placeholders={
+            "found": "\n".join(lines) or "-", "notes": notes or "-"})
+
+    # ------------------------------------------------------------ suggestions from HAEO / HAFO
+    async def async_step_companions(self, user_input=None):
+        """Review what HAEO / HAFO / price / PV integrations can fill in: measured appliance sensors
+        (the fit) whose HAFO forecasts drive the plan, HAEO's marginal price, fallbacks, presence."""
+        from . import companions as cp
+        keys = ("internal_gains", "price", "price_fallback", "presence", "weather", "solcast_days")
+        if user_input is not None:
+            for k in keys:
+                v = user_input.get(k)
+                if v in (None, "", []):
+                    self._data.pop(k, None)
+                else:
+                    self._data[k] = v
+            return await self.async_step_init()
+        states = self.hass.states.async_all()
+        pairs = cp.hafo_pairs(states, self._data.get(CONF_HP_POWER))
+        sug = cp.suggest(states)
+        cur = {k: self._data.get(k) for k in keys}
+        merged = {k: (cur[k] if cur[k] not in (None, "", []) else sug.get(k)) for k in keys}
+        ig = list(dict.fromkeys(fc._as_list(cur["internal_gains"]) +
+                                [p["source"] for p in pairs if p["kind"] == "appliance"]))
+        merged["internal_gains"] = ig or merged["internal_gains"]
+        lines = [f"- {p['name']}: {p['source']} (measured) → {p['forecast']} (HAFO)"
+                 + ("" if p["kind"] == "appliance" else f" — not internal heat ({p['kind'].replace('_', ' ')})")
+                 for p in pairs]
+
+        def sv(k):
+            v = merged.get(k)
+            return {"suggested_value": v} if v not in (None, "", []) else None
+        schema = vol.Schema({
+            vol.Optional("internal_gains", description=sv("internal_gains")): fc.entity_selector("sensor", multiple=True),
+            vol.Optional("price", description=sv("price")): fc.entity_selector(["sensor", "number"]),
+            vol.Optional("price_fallback", description=sv("price_fallback")): fc.entity_selector(["sensor", "number"], multiple=True),
+            vol.Optional("presence", description=sv("presence")): fc.entity_selector(["person", "device_tracker", "binary_sensor"], multiple=True),
+            vol.Optional("weather", description=sv("weather")): fc.entity_selector("weather"),
+            vol.Optional("solcast_days", description=sv("solcast_days")): fc.entity_selector("sensor", multiple=True),
+        })
+        return self.async_show_form(step_id="companions", data_schema=schema, description_placeholders={
+            "pairs": "\n".join(lines) or "-",
+            "price": sug.get("price") or "-"})

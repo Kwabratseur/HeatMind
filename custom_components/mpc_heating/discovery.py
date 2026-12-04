@@ -299,3 +299,47 @@ def dump(desc):
     """YAML text with the explanatory header."""
     import yaml
     return HEADER + "\n" + yaml.safe_dump(desc, allow_unicode=True, sort_keys=False, width=120)
+
+
+async def async_scan(hass, cfg):
+    """Render the registry template and propose a house description (no storage). Used by the
+    discover_house service and the options flow's "Scan house" step."""
+    import json
+    from homeassistant.helpers.template import Template
+    from .house import build_house
+    raw = await Template(REGISTRY_TEMPLATE, hass).async_render()
+    registry = json.loads(raw) if isinstance(raw, str) else raw
+    climate_T = {}
+    for a in registry:
+        for e in a.get("entities") or []:
+            if e[0].startswith("climate."):
+                st = hass.states.get(e[0])
+                climate_T[e[0]] = st.attributes.get("current_temperature") if st else None
+    zones = build_house(cfg).get("zones", [])
+    attic = (cfg.get("house") or {}).get("attic") or []
+    return propose(registry, zones, attic, cfg.get("t_out"), climate_T)
+
+
+def rooms_from_scan(desc, existing_rooms):
+    """Scan rooms that are not in the config yet, in config-flow room format:
+    [{"name", "floor", "controlled", "climate"?, "sensor"?, "neighbours": [], "area", "note"?}].
+    A room counts as known when its name (slug) or its climate entity is already configured."""
+    known_names = {slug(r.get("name")) for r in existing_rooms or []}
+    known_climate = {r.get("climate") for r in existing_rooms or [] if r.get("climate")}
+    levels = {f["id"]: f.get("niveau", 0) for f in desc.get("verdiepingen") or []}
+    out = []
+    for k in desc.get("kamers") or []:
+        if slug(k.get("naam")) in known_names or (k.get("climate") and k.get("climate") in known_climate):
+            continue
+        lvl = levels.get(k.get("verdieping"), 0)
+        room = {"name": k.get("naam"), "floor": max(0, min(6, int(lvl if lvl is not None else 0))),
+                "controlled": k.get("rol") == "controlled", "neighbours": [], "area": k.get("area")}
+        if k.get("climate"):
+            room["climate"] = k["climate"]
+        if k.get("temperatuur"):
+            room["sensor"] = k["temperatuur"]
+        note = "; ".join(x for x in (k.get("controleer"), k.get("let_op")) if x)
+        if note:
+            room["note"] = note
+        out.append(room)
+    return out

@@ -58,3 +58,42 @@ def test_suggest_from_haeo_hafo():
     # without HAEO: market price and HAFO forecasts
     sug = cp.suggest([S("sensor.energyzero_today_energy_current_hour_price"), S("sensor.tv_power_forecast")])
     assert sug["price"].startswith("sensor.energyzero") and sug["internal_gains"] == ["sensor.tv_power_forecast"]
+
+
+def test_hafo_pairs_and_pairing():
+    hp = S("sensor.hp_forecast", "1", source_entity="sensor.tuya_heat_pump_machine_power", forecast=[{"time": 0, "value": 1}])
+    tv = S("sensor.tv_power_forecast", "1", source_entity="sensor.tv_power", unit_of_measurement="W",
+           forecast=[{"time": 0.0, "value": 10.0}, {"time": 900.0, "value": 90.0}])
+    ev = S("sensor.ev_fc", "0", source_entity="sensor.192_168_1_205_unit_255_active_power_total", forecast=[{"time": 0, "value": 0}])
+    meter = S("sensor.meter_rest_power_forecast", "1", source_entity="sensor.meter_rest_power", forecast=[{"time": 0, "value": 1}])
+    pairs = cp.hafo_pairs([hp, tv, ev, meter])
+    kinds = {p["source"]: p["kind"] for p in pairs}
+    assert kinds == {"sensor.tv_power": "appliance", "sensor.tuya_heat_pump_machine_power": "heat_pump",
+                     "sensor.192_168_1_205_unit_255_active_power_total": "ev", "sensor.meter_rest_power": "total"}
+    assert pairs[0]["source"] == "sensor.tv_power"
+    assert cp.suggest([hp, tv, ev, meter])["internal_gains"] == ["sensor.tv_power"]
+    # measured sensor without a forecast of its own follows its HAFO forecast in the plan
+    states = {"sensor.tv_power": S("sensor.tv_power", "20", unit_of_measurement="W"), "sensor.tv_power_forecast": tv}
+    s = cp.internal_series(states.get, ["sensor.tv_power"], np.array([0.0, 900.0]), 20,
+                           pairs=cp.forecast_map([tv]))
+    assert list(s) == [10.0, 90.0]
+
+
+def test_rooms_from_scan():
+    import importlib.util
+    import types
+    base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "custom_components", "mpc_heating")
+    spec = importlib.util.spec_from_file_location("disc_t", os.path.join(base, "discovery.py"))
+    disc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(disc)
+    desc = {"verdiepingen": [{"id": "first", "niveau": 1}],
+            "kamers": [{"naam": "Bedroom", "verdieping": "first", "rol": "controlled", "climate": "climate.bed",
+                        "temperatuur": "sensor.bed_t", "area": "bed"},
+                       {"naam": "Hall", "verdieping": "first", "rol": "uncontrolled", "temperatuur": "sensor.hall",
+                        "area": "hall", "controleer": "vul buren in"},
+                       {"naam": "Kitchen", "verdieping": "first", "rol": "controlled", "climate": "climate.k", "area": "k"}]}
+    rooms = disc.rooms_from_scan(desc, [{"name": "Keuken", "climate": "climate.k"}])
+    assert [r["name"] for r in rooms] == ["Bedroom", "Hall"]
+    assert rooms[0] == {"name": "Bedroom", "floor": 1, "controlled": True, "neighbours": [], "area": "bed",
+                        "climate": "climate.bed", "sensor": "sensor.bed_t"}
+    assert rooms[1]["controlled"] is False and rooms[1]["note"] == "vul buren in"

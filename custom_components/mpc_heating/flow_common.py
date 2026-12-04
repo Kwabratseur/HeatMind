@@ -351,3 +351,9 @@ def suggestion_text(sug):
     if not sug:
         return "-"
     return "; ".join(f"{k}: {', '.join(v) if isinstance(v, list) else v}" for k, v in sug.items())
+
+
+def _as_list(v):
+    if not v:
+        return []
+    return [v] if isinstance(v, str) else [x for x in v if x]
