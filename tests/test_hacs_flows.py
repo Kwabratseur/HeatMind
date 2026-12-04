@@ -1,0 +1,210 @@
+"""Config/options flow forms: room validation, sections, control and device forms, and a full
+options-menu round trip. Uses a permissive homeassistant stub (any selector class accepts any args).
+
+Run:  python3 -m pytest tests/test_hacs_flows.py
+"""
+import asyncio
+import importlib
+import os
+import sys
+import tempfile
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+SELECTOR = '''
+class _Any:
+    def __init__(self, *a, **k): self.a, self.k = a, k
+    def __call__(self, v): return v
+class _Dict(dict):
+    def __init__(self, *a, **k): super().__init__(*a, **k)
+def __getattr__(name):
+    if name.endswith("Config") or name.endswith("Dict"):
+        return _Dict
+    if name.endswith("Type") or name.endswith("Mode"):
+        return types.SimpleNamespace(TEXT="text", BOX="box", SLIDER="slider", NUMBER="number", DROPDOWN="dropdown")
+    return _Any
+import types
+'''
+FLOW = '''
+class _Flow:
+    def __init_subclass__(cls, **kw): super().__init_subclass__(); cls.handler = kw.get("domain")
+    def async_show_menu(self, step_id, menu_options, description_placeholders=None):
+        return {"type": "menu", "step_id": step_id, "menu_options": menu_options}
+    def async_show_form(self, step_id, data_schema=None, errors=None, description_placeholders=None):
+        return {"type": "form", "step_id": step_id, "data_schema": data_schema, "errors": errors or {}}
+    def async_create_entry(self, title, data):
+        return {"type": "create_entry", "data": data}
+    def async_abort(self, reason): return {"type": "abort", "reason": reason}
+    async def async_set_unique_id(self, *a, **k): return None
+    def _abort_if_unique_id_configured(self): return None
+class ConfigEntry:
+    def __init__(self, data=None, options=None): self.data, self.options = data or {}, options or {}
+class ConfigFlow(_Flow): pass
+class OptionsFlow(_Flow): pass
+'''
+STUBS = {
+    "homeassistant/__init__.py": "",
+    "homeassistant/core.py": "def callback(f): return f\nclass HomeAssistant: pass\n",
+    "homeassistant/config_entries.py": FLOW,
+    "homeassistant/data_entry_flow.py": "class section:\n    def __init__(self, schema, opts=None): self.schema, self.opts = schema, opts\n",
+    "homeassistant/helpers/__init__.py": "",
+    "homeassistant/helpers/selector.py": SELECTOR,
+}
+
+
+VOL = '''
+class _Marker(str):
+    def __new__(cls, key, default=None, description=None):
+        o = super().__new__(cls, key); o.default, o.description = default, description; return o
+class Optional(_Marker): pass
+class Required(_Marker): pass
+class Schema:
+    def __init__(self, schema): self.schema = schema
+'''
+
+
+def _load():
+    tmp = tempfile.mkdtemp()
+    try:
+        import voluptuous  # noqa: F401
+    except ImportError:                       # CI has it; a bare sandbox may not
+        STUBS["voluptuous/__init__.py"] = VOL
+    for rel, content in STUBS.items():
+        p = os.path.join(tmp, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, "w").write(content)
+    saved = {k: v for k, v in sys.modules.items() if k.startswith(("homeassistant", "custom_components", "voluptuous"))}
+    for k in saved:
+        del sys.modules[k]
+    sys.path[:0] = [tmp, ROOT]
+    # import the flow modules without running the package __init__ (needs the full HA)
+    pkg = types.ModuleType("custom_components.mpc_heating")
+    pkg.__path__ = [os.path.join(ROOT, "custom_components", "mpc_heating")]
+    cc = types.ModuleType("custom_components")
+    cc.__path__ = [os.path.join(ROOT, "custom_components")]
+    sys.modules["custom_components"], sys.modules["custom_components.mpc_heating"] = cc, pkg
+    try:
+        fc = importlib.import_module("custom_components.mpc_heating.flow_common")
+        of = importlib.import_module("custom_components.mpc_heating.options_flow")
+        cf = importlib.import_module("custom_components.mpc_heating.config_flow")
+        ce = importlib.import_module("homeassistant.config_entries")
+    finally:
+        sys.path.remove(tmp)
+        sys.path.remove(ROOT)
+        for k in [k for k in sys.modules if k.startswith(("homeassistant", "custom_components", "voluptuous"))]:
+            del sys.modules[k]
+        sys.modules.update(saved)
+    return fc, of, cf, ce
+
+
+fc, of, cf, ce = _load()
+
+
+class _St:
+    def __init__(self, attrs): self.attributes = attrs
+
+
+class _Hass:
+    def __init__(self, states=None):
+        self.states = types.SimpleNamespace(get=lambda e: (states or {}).get(e))
+
+
+def run(c):
+    return asyncio.run(c)
+
+
+def test_validate_room():
+    rooms = [{"name": "Woonkamer", "climate": "climate.wk", "controlled": True}]
+    assert fc.validate_room(None, {"name": ""}, rooms)["name"] == "name_required"
+    assert fc.validate_room(None, {"name": "woonkamer", "controlled": False, "sensor": "sensor.x"}, rooms)["name"] == "name_taken"
+    assert fc.validate_room(None, {"name": "Woonkamer", "climate": "climate.wk", "controlled": True}, rooms,
+                            editing="Woonkamer") == {}
+    assert fc.validate_room(None, {"name": "Hal", "controlled": True}, rooms)["climate"] == "climate_required"
+    assert fc.validate_room(None, {"name": "Hal", "controlled": False}, rooms)["sensor"] == "sensor_required"
+    h = _Hass({"climate.k": _St({})})
+    assert fc.validate_room(h, {"name": "K", "climate": "climate.k", "controlled": True}, rooms)["sensor"] == "climate_no_temperature"
+
+
+def test_symmetric_neighbours():
+    rooms = fc.symmetric_neighbours([{"name": "A", "neighbours": ["B"]}, {"name": "B"}])
+    assert rooms[1]["neighbours"] == ["A"]
+
+
+def test_sections_flatten_roundtrip():
+    out = fc.advanced_from_input({"heat_pump": {"hp_outlet": "sensor.out"}, "energy": {"internal_gains": "sensor.g"},
+                                  "presence": {"presence_predict": True}})
+    assert out["hp_outlet"] == "sensor.out" and out["internal_gains"] == ["sensor.g"]
+    assert fc.advanced_schema({"hp_outlet": "sensor.out"}) is not None
+
+
+def test_control_stores_only_changes():
+    out = fc.control_from_input({"master_offset": 0.8, "gate_sun_w": 2000, "master_max_writes": 40,
+                                 "fit_time": "03:20:00"})
+    assert out == {"gate_sun_w": 2000.0, "master_max_writes": 40}
+    assert fc.control_from_input({"fit_time": "04:00:00"}) == {"fit_time": "04:00"}
+
+
+def test_device_forms():
+    assert fc.device_from_input("fan", {}) is None
+    cur = {"entity": "fan.wtw", "custom_key": 1}
+    block = fc.device_from_input("fan", {"entity": "fan.wtw", "volume": 300, "co2_guard_ppm": 1200}, cur)
+    assert block["volume"] == 300.0 and "co2_guard_ppm" not in block and block["custom_key"] == 1
+    for dev in fc.DEVICES:
+        fc.device_schema(dev, {}, [{"name": "Woonkamer"}])
+
+
+def test_options_menu_roundtrip():
+    entry = ce.ConfigEntry({"rooms": [{"name": "Woonkamer", "climate": "climate.wk", "controlled": True}],
+                            "extras": {"fan": {"entity": "fan.wtw"}}})
+    f = of.MPCOptionsFlow(entry)
+    f.hass = _Hass()
+    assert run(f.async_step_init())["type"] == "menu"
+    assert "edit_room" in run(f.async_step_rooms_menu())["menu_options"]
+    # add a room, then rename the first one
+    assert run(f.async_step_add_room())["step_id"] == "room"
+    r = run(f.async_step_room({"name": "Keuken", "controlled": False, "sensor": "sensor.k",
+                               "neighbours": ["Woonkamer"]}))
+    assert r["step_id"] == "rooms_menu"
+    run(f.async_step_edit_room({"room": "Woonkamer"}))
+    r = run(f.async_step_room({"name": "Living", "climate": "climate.wk", "controlled": True}))
+    assert r["step_id"] == "rooms_menu"
+    # duplicate name is refused
+    run(f.async_step_add_room())
+    assert run(f.async_step_room({"name": "living", "controlled": False, "sensor": "s.x"}))["errors"]["name"] == "name_taken"
+    # control + device
+    assert run(f.async_step_control({"gate_sun_w": 2500}))["step_id"] == "init"
+    assert run(f.async_step_dev_fan({}))["step_id"] == "devices"          # empty: fan removed
+    run(f.async_step_dev_boiler({"entity": "number.boiler", "min": 45}))
+    res = run(f.async_step_save())
+    d = res["data"]
+    names = {r["name"] for r in d["rooms"]}
+    assert names == {"Living", "Keuken"}
+    keuken = next(r for r in d["rooms"] if r["name"] == "Keuken")
+    living = next(r for r in d["rooms"] if r["name"] == "Living")
+    assert keuken["neighbours"] == ["Living"] and "Keuken" in living["neighbours"]
+    assert d["gate_sun_w"] == 2500.0
+    assert "fan" not in d["extras"] and d["extras"]["boiler"] == {"entity": "number.boiler"}
+
+
+def test_extras_json_validation():
+    f = of.MPCOptionsFlow(ce.ConfigEntry({}))
+    assert run(f.async_step_extras({"extras": "[1,2]"}))["errors"] == {"extras": "invalid_json"}
+    assert run(f.async_step_extras({"extras": '{"ev": {"plan": "sensor.p"}}'}))["step_id"] == "devices"
+
+
+def test_config_flow_wizard():
+    f = cf.MPCConfigFlow()
+    f.hass = _Hass()
+    run(f.async_step_user({"name": "Huis"}))
+    run(f.async_step_add_room())
+    run(f.async_step_room({"name": "A", "controlled": False, "sensor": "sensor.a", "neighbours": []}))
+    run(f.async_step_room({"name": "B", "climate": "climate.b", "controlled": True, "neighbours": ["A"]}))
+    assert run(f.async_step_room({"name": "b", "controlled": False, "sensor": "s"}))["errors"]["name"] == "name_taken"
+    run(f.async_step_finish_rooms())
+    run(f.async_step_house({"floor_envelope": 4, "calibration": 1}))
+    run(f.async_step_sensors({"t_out": "sensor.t", "price": None}))
+    d = run(f.async_step_advanced({"heat_pump": {"hp_outlet": "sensor.o"}}))["data"]
+    assert d["name"] == "Huis" and d["t_out"] == "sensor.t" and "price" not in d and d["hp_outlet"] == "sensor.o"
+    assert next(r for r in d["rooms"] if r["name"] == "A")["neighbours"] == ["B"]

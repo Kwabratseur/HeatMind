@@ -30,6 +30,17 @@
           "internal": "Interne winst-aandeel (0-1)",
           "emitter": "Emissiecapaciteit (W/K)",
           "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)"
+        },
+        "sections": {
+          "starting_values": {
+            "name": "Startwaarden (later geleerd)",
+            "data": {
+              "envelope": "Schilverlies (W/K naar buiten)",
+              "solar": "Zonnewinst-aandeel (0-1)",
+              "internal": "Interne winst-aandeel (0-1)",
+              "emitter": "Emissiecapaciteit (W/K)"
+            }
+          }
         }
       },
       "house": {
@@ -79,10 +90,64 @@
           "presence_predict": "Presence-predictie volgen",
           "wake_entity": "Wake-entity (warmtepomp)",
           "wake_in_shadow": "Ook wakker in shadow-modus"
+        },
+        "sections": {
+          "heat_pump": {
+            "name": "Warmtepomp",
+            "data": {
+              "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
+              "hp_outlet": "Aanvoertemperatuursensor",
+              "hp_compressor": "Compressorfrequentiesensor",
+              "supply_setpoint": "Schrijfbare aanvoer-setpoint (number)",
+              "supply_baseline": "Weersafhankelijke baseline-sensor",
+              "dhw": "Tapwater-signaal",
+              "wake_entity": "Wake-entity (warmtepomp)",
+              "wake_in_shadow": "Ook wakker in shadow-modus"
+            }
+          },
+          "weather_sun": {
+            "name": "Weer & zon",
+            "data": {
+              "t_out_fallback": "Buitentemperatuur (reserve)",
+              "weather": "Weer-entiteit (uurlijkse verwachting)",
+              "solcast_now": "PV-voorspellingssensor (bijv. solcast)",
+              "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
+              "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
+              "ventilation": "Ventilatiedebiet-sensor (m³/u)"
+            }
+          },
+          "energy": {
+            "name": "Energie & warmtewinst",
+            "data": {
+              "price_fallback": "Prijssensor (reserve)",
+              "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
+              "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
+              "battery_soc": "Accu-SoC-sensor",
+              "battery_capacity_kwh": "Accucapaciteit (kWh)"
+            }
+          },
+          "presence": {
+            "name": "Aanwezigheid & hoofdthermostaat",
+            "data": {
+              "master": "Masterthermostaat",
+              "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",
+              "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
+              "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
+              "presence_away_hours": "Duur weg (uren)",
+              "presence_predict": "Presence-predictie volgen"
+            }
+          }
         }
       }
     },
-    "error": {},
+    "error": {
+      "name_required": "Een naam is verplicht.",
+      "name_taken": "Er is al een kamer met deze naam.",
+      "climate_required": "Een geregelde kamer heeft een climate-entiteit nodig.",
+      "sensor_required": "Een niet-geregelde kamer heeft een temperatuursensor nodig.",
+      "climate_no_temperature": "Deze climate-entiteit meldt geen temperatuur; kies een temperatuursensor.",
+      "invalid_json": "Geen geldig JSON-object."
+    },
     "abort": {
       "already_configured": "Er bestaat al een integratie met deze naam."
     }
@@ -104,7 +169,10 @@
       "name": "Leermodus starten",
       "description": "Varieer een aantal dagen bewust de setpoints, de aanvoer en de master thermostaat (binnen de comfortband) zodat de fit het huis en de warmtepomp beter leert. Werkt alleen als MPC stuurt.",
       "fields": {
-        "days": {"name": "Dagen", "description": "Duur van de leermodus (0,5 tot 14 dagen)."}
+        "days": {
+          "name": "Dagen",
+          "description": "Duur van de leermodus (0,5 tot 14 dagen)."
+        }
       }
     },
     "learn_off": {
@@ -156,13 +224,12 @@
     "step": {
       "rooms_menu": {
         "title": "Kamers",
-        "description": "Bewerk de kamers van je huis (de huistekening wordt hieruit gegenereerd).",
+        "description": "Huidige kamers: {rooms}",
         "menu_options": {
-          "add_room": "Kamer toevoegen / bewerken",
+          "add_room": "Kamer toevoegen",
+          "edit_room": "Kamer bewerken",
           "remove_room": "Kamer verwijderen",
-          "finish_rooms": "Klaar met kamers, doorgaan",
-          "extras": "Actuatoren (ventilator/jaloezieën/koeling/boiler/EV)",
-          "advanced": "Geavanceerde sensoren/entiteiten"
+          "init": "← Terug"
         }
       },
       "room": {
@@ -179,6 +246,17 @@
           "internal": "Interne winst-aandeel (0-1)",
           "emitter": "Emissiecapaciteit (W/K)",
           "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)"
+        },
+        "sections": {
+          "starting_values": {
+            "name": "Startwaarden (later geleerd)",
+            "data": {
+              "envelope": "Schilverlies (W/K naar buiten)",
+              "solar": "Zonnewinst-aandeel (0-1)",
+              "internal": "Interne winst-aandeel (0-1)",
+              "emitter": "Emissiecapaciteit (W/K)"
+            }
+          }
         }
       },
       "remove_room": {
@@ -248,6 +326,53 @@
           "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
           "ventilation": "Ventilatiedebiet-sensor (m³/u)",
           "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)"
+        },
+        "sections": {
+          "heat_pump": {
+            "name": "Warmtepomp",
+            "data": {
+              "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
+              "hp_outlet": "Aanvoertemperatuursensor",
+              "hp_compressor": "Compressorfrequentiesensor",
+              "supply_setpoint": "Schrijfbare aanvoer-setpoint (number)",
+              "supply_baseline": "Weersafhankelijke baseline-sensor",
+              "dhw": "Tapwater-signaal",
+              "wake_entity": "Wake-entity (warmtepomp)",
+              "wake_in_shadow": "Ook wakker in shadow-modus"
+            }
+          },
+          "weather_sun": {
+            "name": "Weer & zon",
+            "data": {
+              "t_out_fallback": "Buitentemperatuur (reserve)",
+              "weather": "Weer-entiteit (uurlijkse verwachting)",
+              "solcast_now": "PV-voorspellingssensor (bijv. solcast)",
+              "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
+              "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
+              "ventilation": "Ventilatiedebiet-sensor (m³/u)"
+            }
+          },
+          "energy": {
+            "name": "Energie & warmtewinst",
+            "data": {
+              "price_fallback": "Prijssensor (reserve)",
+              "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
+              "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
+              "battery_soc": "Accu-SoC-sensor",
+              "battery_capacity_kwh": "Accucapaciteit (kWh)"
+            }
+          },
+          "presence": {
+            "name": "Aanwezigheid & hoofdthermostaat",
+            "data": {
+              "master": "Masterthermostaat",
+              "presence": "Presence-entiteit (person/binary_sensor/device_tracker; leeg = uit, alleen handmatig)",
+              "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
+              "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
+              "presence_away_hours": "Duur weg (uren)",
+              "presence_predict": "Presence-predictie volgen"
+            }
+          }
         }
       },
       "outlook": {
@@ -270,7 +395,142 @@
           "snap_boost": "Koudegolf: extra eindgewicht",
           "snap_horizon_h": "Koudegolf: planhorizon (u)"
         }
+      },
+      "init": {
+        "title": "HeatMind instellingen",
+        "description": "Kies een onderdeel; wijzigingen blijven bewaard tot je Opslaan kiest.",
+        "menu_options": {
+          "rooms_menu": "Kamers",
+          "house": "Huis",
+          "sensors": "Sensoren",
+          "advanced": "Extra entiteiten",
+          "control": "Regeling",
+          "outlook": "7-daagse vooruitblik",
+          "devices": "Apparaten",
+          "save": "Opslaan"
+        }
+      },
+      "edit_room": {
+        "title": "Kamer bewerken",
+        "description": "Welke kamer?",
+        "data": {
+          "room": "Kamer"
+        }
+      },
+      "devices": {
+        "title": "Apparaten",
+        "description": "Elk apparaat heeft een eigen formulier; laat de hoofdentiteit leeg om het uit te zetten.",
+        "menu_options": {
+          "init": "← Terug",
+          "dev_fan": "Ventilatie",
+          "dev_blinds": "Screens",
+          "dev_cooling": "Koeling",
+          "dev_boiler": "Boiler (tapwater)",
+          "dev_ev": "Elektrische auto",
+          "dev_price_model": "Prijsmodel",
+          "extras": "Ruwe JSON (alle instellingen)"
+        }
+      },
+      "control": {
+        "title": "Regeling",
+        "description": "Lege velden gebruiken de standaard.",
+        "data": {
+          "master_offset": "Offset hoofdthermostaat (K)",
+          "master_max_writes": "Max. schrijfacties hoofdthermostaat per dag",
+          "gate_warm_k": "Gate: warm-marge (K)",
+          "gate_hot_k": "Gate: heet-marge (K)",
+          "gate_cold_k": "Gate: koud-marge (K)",
+          "gate_sun_w": "Gate: zondrempel (W)",
+          "heat_nominal_w": "Nominaal warmtevermogen (W)",
+          "h_reference": "Referentie-H (W/K)",
+          "export_price": "Terugleverprijs (€/kWh)",
+          "dhw_threshold": "Tapwater-detectiedrempel (K/h)",
+          "dhw_outlet_k": "Tapwater aanvoer-sprong (K)",
+          "fit_time": "Tijdstip nachtelijke fit"
+        }
+      },
+      "dev_fan": {
+        "title": "Ventilatie",
+        "data": {
+          "entity": "Ventilator-entiteit",
+          "toggle": "Aan/uit-helper",
+          "co2": "CO₂-sensor",
+          "co2_guard": "CO₂-bewakingssensoren",
+          "demand": "Ventilatievraag-sensor",
+          "rh_guard": "Vochtbewakingssensor",
+          "co2_guard_ppm": "CO₂-grens (ppm)",
+          "rh_guard_delta": "Vochtstijging-grens (%)",
+          "volume": "Geventileerd volume (m³)",
+          "infiltration": "Infiltratie (m³/h)"
+        }
+      },
+      "dev_blinds": {
+        "title": "Screens",
+        "data": {
+          "entity": "Screen-entiteit",
+          "toggle": "Aan/uit-helper",
+          "zone": "Kamer",
+          "shade_tout": "Zonwering boven buitentemperatuur (°C)",
+          "min_move_minutes": "Min. minuten tussen bewegingen",
+          "night_closed": "'s Nachts dicht"
+        }
+      },
+      "dev_cooling": {
+        "title": "Koeling",
+        "data": {
+          "climate": "Warmtepomp climate-entiteit",
+          "work_mode": "Werkmodus-select",
+          "setpoint": "Koel-aanvoersetpoint",
+          "t_indoor": "Binnentemperatuur-sensor",
+          "rh_indoor": "Binnenvochtigheid-sensor",
+          "fans": "Ventilo-schakelaar of sensor",
+          "sub_dew_helper": "Onder-dauwpunt-helper",
+          "work_heat": "Werkmodus: verwarmen",
+          "work_cool": "Werkmodus: koelen",
+          "work_off": "Werkmodus: uit",
+          "supply_min": "Min. koelaanvoer (°C)",
+          "supply_max": "Max. koelaanvoer (°C)"
+        }
+      },
+      "dev_boiler": {
+        "title": "Boiler (tapwater)",
+        "data": {
+          "entity": "Boiler-setpoint-entiteit",
+          "tank": "Tanktemperatuur-sensor",
+          "toggle": "Aan/uit-helper",
+          "min": "Minimum setpoint (°C)",
+          "max": "Maximum setpoint (°C)",
+          "comfort_floor_c": "Comfortondergrens (°C)",
+          "very_cheap": "Zeer goedkope prijs (€/kWh)",
+          "window_h": "Planningsvenster (h)"
+        }
+      },
+      "dev_ev": {
+        "title": "Elektrische auto",
+        "data": {
+          "plan": "Laadplan-sensor",
+          "entity": "Laadvermogen-sensor of schakelaar",
+          "soc": "Laadtoestand-sensor"
+        }
+      },
+      "dev_price_model": {
+        "title": "Prijsmodel",
+        "data": {
+          "actual": "Actuele-prijs-sensor",
+          "wind": "Windverwachting-sensor",
+          "train_days": "Trainingsdagen",
+          "ridge": "Ridge (regularisatie)",
+          "flat_tail_h": "Vlakke staart (h)"
+        }
       }
+    },
+    "error": {
+      "name_required": "Een naam is verplicht.",
+      "name_taken": "Er is al een kamer met deze naam.",
+      "climate_required": "Een geregelde kamer heeft een climate-entiteit nodig.",
+      "sensor_required": "Een niet-geregelde kamer heeft een temperatuursensor nodig.",
+      "climate_no_temperature": "Deze climate-entiteit meldt geen temperatuur; kies een temperatuursensor.",
+      "invalid_json": "Geen geldig JSON-object."
     }
   }
 }

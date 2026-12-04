@@ -1,0 +1,331 @@
+"""Shared pieces of the config flow and the options flow.
+
+- entity pickers: Home Assistant's own entity selector, filtered by domain (and device class where it
+  is unambiguous), so the lists show friendly names, are searchable and only offer what fits;
+- the room form, pre-filled when a room is edited, with every other room offered as neighbour;
+- the extended entities in collapsible sections (heat pump, weather & sun, energy, presence);
+- the "control" settings that had no form (master thermostat, gate veto, fit, tap-water detection);
+- small forms per device (fan, blinds, cooling, boiler, EV, price model) instead of one JSON block;
+- validation helpers that check what can be checked when saving.
+
+Everything here builds voluptuous schemas and converts the submitted values; the flows own the
+navigation.
+"""
+import voluptuous as vol
+
+from homeassistant.helpers import selector
+
+try:
+    from homeassistant.data_entry_flow import section
+except ImportError:  # HA without sections: plain nested schema keys are flattened the same way
+    section = None
+
+from .const import (ADVANCED_DOMAINS, CONF_BATTERY_CAPACITY_KWH, CONF_BATTERY_SOC, CONF_DHW, CONF_HP_CAPACITY_KW,
+                    CONF_HP_COMPRESSOR, CONF_HP_OUTLET, CONF_INTERNAL_GAINS, CONF_INTERNAL_GAINS_MAX, CONF_MASTER,
+                    CONF_PRESENCE, CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K, CONF_PRESENCE_OVERRIDE,
+                    CONF_PRESENCE_PREDICT, CONF_PRICE_FALLBACK, CONF_SOLAR_GAIN, CONF_SOLCAST_DAYS,
+                    CONF_SOLCAST_NOW, CONF_SUPPLY_BASELINE, CONF_SUPPLY_SETPOINT, CONF_T_OUT_FALLBACK,
+                    CONF_VENTILATION, CONF_WAKE_ENTITY, CONF_WAKE_IN_SHADOW, CONF_WEATHER, ROOM_CLIMATE,
+                    ROOM_CONTROLLED, ROOM_EMITTER, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL, ROOM_NAME,
+                    ROOM_NEIGHBOURS, ROOM_SENSOR, ROOM_SOLAR)
+from .house import slug
+
+MAX_FLOOR = 3
+
+# device classes that make the pickers short and unambiguous (domain sensor)
+DEVICE_CLASS = {
+    CONF_HP_OUTLET: "temperature", CONF_SUPPLY_BASELINE: "temperature", CONF_T_OUT_FALLBACK: "temperature",
+    CONF_SOLAR_GAIN: "power", CONF_INTERNAL_GAINS: "power", CONF_BATTERY_SOC: "battery",
+}
+
+
+def entity_selector(domains, multiple=False, device_class=None):
+    """HA entity picker for one or more domains (optionally one device class)."""
+    domains = list(domains) if not isinstance(domains, str) else [domains]
+    cfg = {"domain": domains, "multiple": multiple}
+    if device_class:
+        cfg["device_class"] = device_class
+    return selector.EntitySelector(selector.EntitySelectorConfig(**cfg))
+
+
+def number_box(minimum=0.0, maximum=100000.0, step="any", unit=None):
+    cfg = {"min": minimum, "max": maximum, "step": step, "mode": selector.NumberSelectorMode.BOX}
+    if unit:
+        cfg["unit_of_measurement"] = unit
+    return selector.NumberSelector(selector.NumberSelectorConfig(**cfg))
+
+
+def _opt(key, current, default=None):
+    v = current.get(key, default) if current else default
+    return vol.Optional(key, description={"suggested_value": v} if v is not None else None)
+
+
+# ------------------------------------------------------------------ rooms
+def room_schema(rooms, current=None):
+    """Room form. ``current`` pre-fills an edit; neighbours offer every other room."""
+    cur = current or {}
+    others = [r[ROOM_NAME] for r in rooms if slug(r.get(ROOM_NAME)) != slug(cur.get(ROOM_NAME))]
+    starting = {
+        vol.Required(ROOM_ENVELOPE, default=float(cur.get(ROOM_ENVELOPE, 8.0))): number_box(0, 2000, "any", "W/K"),
+        vol.Required(ROOM_SOLAR, default=float(cur.get(ROOM_SOLAR, 0.1))): number_box(0, 1, 0.01),
+        vol.Required(ROOM_INTERNAL, default=float(cur.get(ROOM_INTERNAL, 0.1))): number_box(0, 1, 0.01),
+        vol.Required(ROOM_EMITTER, default=float(cur.get(ROOM_EMITTER, 40.0))): number_box(0, 5000, "any", "W/K"),
+    }
+    schema = {
+        vol.Required(ROOM_NAME, default=cur.get(ROOM_NAME, "")): str,
+        vol.Required(ROOM_FLOOR, default=str(cur.get(ROOM_FLOOR, 0))): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=str(i), label=str(i))
+                                                   for i in range(MAX_FLOOR + 1)])),
+        vol.Required(ROOM_CONTROLLED, default=bool(cur.get(ROOM_CONTROLLED, True))): selector.BooleanSelector(),
+        _opt(ROOM_CLIMATE, cur): entity_selector("climate"),
+        _opt(ROOM_SENSOR, cur): entity_selector("sensor", device_class="temperature"),
+        vol.Optional(ROOM_NEIGHBOURS, default=[n for n in cur.get(ROOM_NEIGHBOURS, []) if n in others]):
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=n, label=n) for n in others], multiple=True)),
+    }
+    if section is not None:
+        schema[vol.Required("starting_values")] = section(vol.Schema(starting), {"collapsed": True})
+    else:
+        schema.update(starting)
+    return vol.Schema(schema)
+
+
+def room_from_input(user_input):
+    room = flatten(user_input)
+    room[ROOM_FLOOR] = int(room.get(ROOM_FLOOR) or 0)
+    room[ROOM_CONTROLLED] = bool(room.get(ROOM_CONTROLLED, True))
+    for k in (ROOM_ENVELOPE, ROOM_SOLAR, ROOM_INTERNAL, ROOM_EMITTER):
+        if room.get(k) is not None:
+            room[k] = float(room[k])
+    room[ROOM_NEIGHBOURS] = list(room.get(ROOM_NEIGHBOURS) or [])
+    for k in (ROOM_CLIMATE, ROOM_SENSOR):
+        if not room.get(k):
+            room.pop(k, None)
+    room[ROOM_NAME] = str(room.get(ROOM_NAME, "")).strip()
+    return room
+
+
+def validate_room(hass, room, rooms, editing=None):
+    """{field: error key} for a room before it is stored."""
+    errors = {}
+    name = room.get(ROOM_NAME)
+    if not name:
+        errors[ROOM_NAME] = "name_required"
+    elif any(slug(r.get(ROOM_NAME)) == slug(name) for r in rooms) and slug(name) != slug(editing or ""):
+        errors[ROOM_NAME] = "name_taken"
+    if room.get(ROOM_CONTROLLED) and not room.get(ROOM_CLIMATE):
+        errors[ROOM_CLIMATE] = "climate_required"
+    if not room.get(ROOM_CONTROLLED) and not room.get(ROOM_SENSOR):
+        errors[ROOM_SENSOR] = "sensor_required"
+    clim = room.get(ROOM_CLIMATE)
+    st = hass.states.get(clim) if clim and hass is not None else None
+    if clim and st is not None and st.attributes.get("current_temperature") is None and not room.get(ROOM_SENSOR):
+        errors[ROOM_SENSOR] = "climate_no_temperature"
+    return errors
+
+
+def symmetric_neighbours(rooms):
+    """A neighbour relation counts both ways: add the missing back-references."""
+    by = {r[ROOM_NAME]: r for r in rooms}
+    for r in rooms:
+        for n in r.get(ROOM_NEIGHBOURS) or []:
+            o = by.get(n)
+            if o is not None and r[ROOM_NAME] not in (o.get(ROOM_NEIGHBOURS) or []):
+                o.setdefault(ROOM_NEIGHBOURS, []).append(r[ROOM_NAME])
+    return rooms
+
+
+# ------------------------------------------------------------------ extended entities, in sections
+SECTIONS = {
+    "heat_pump": [CONF_HP_CAPACITY_KW, CONF_HP_OUTLET, CONF_HP_COMPRESSOR, CONF_SUPPLY_SETPOINT,
+                  CONF_SUPPLY_BASELINE, CONF_DHW, CONF_WAKE_ENTITY, CONF_WAKE_IN_SHADOW],
+    "weather_sun": [CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_SOLCAST_NOW, CONF_SOLCAST_DAYS, CONF_SOLAR_GAIN,
+                    CONF_VENTILATION],
+    "energy": [CONF_PRICE_FALLBACK, CONF_INTERNAL_GAINS, CONF_INTERNAL_GAINS_MAX, CONF_BATTERY_SOC,
+               CONF_BATTERY_CAPACITY_KWH],
+    "presence": [CONF_MASTER, CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, CONF_PRESENCE_AWAY_K,
+                 CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_PREDICT],
+}
+MULTI = {CONF_INTERNAL_GAINS, CONF_SOLCAST_DAYS}
+NUMBERS = {CONF_INTERNAL_GAINS_MAX: ("W", 0, 50000), CONF_BATTERY_CAPACITY_KWH: ("kWh", 0, 200),
+           CONF_PRESENCE_AWAY_K: ("K", 0, 10), CONF_PRESENCE_AWAY_HOURS: ("h", 0, 72)}
+BOOLS = {CONF_PRESENCE_PREDICT: True, CONF_WAKE_IN_SHADOW: False}
+
+
+def _field(key, current):
+    if key in NUMBERS:
+        unit, lo, hi = NUMBERS[key]
+        return _opt(key, current), number_box(lo, hi, "any", unit)
+    if key in BOOLS:
+        v = current.get(key, BOOLS[key])
+        return vol.Optional(key, default=bool(v)), selector.BooleanSelector()
+    v = current.get(key)
+    if key in MULTI and isinstance(v, str):
+        v = [v]
+    k = vol.Optional(key, description={"suggested_value": v} if v else None)
+    return k, entity_selector(ADVANCED_DOMAINS[key], multiple=key in MULTI, device_class=DEVICE_CLASS.get(key))
+
+
+def advanced_schema(current):
+    """The extended entities grouped in collapsible sections."""
+    current = current or {}
+    schema = {}
+    for name, keys in SECTIONS.items():
+        inner = dict(_field(k, current) for k in keys)
+        if section is not None:
+            filled = any(current.get(k) not in (None, "", []) for k in keys if k not in BOOLS)
+            schema[vol.Required(name)] = section(vol.Schema(inner), {"collapsed": not filled})
+        else:
+            schema.update(inner)
+    return vol.Schema(schema)
+
+
+def advanced_from_input(user_input):
+    """Submitted extended entities -> {key: value} (empty fields left out)."""
+    flat = flatten(user_input)
+    out = {}
+    for keys in SECTIONS.values():
+        for k in keys:
+            v = flat.get(k)
+            if k in MULTI:
+                v = [e for e in ([v] if isinstance(v, str) else (v or [])) if e]
+            if v in (None, "", []):
+                continue
+            out[k] = float(v) if k in NUMBERS else bool(v) if k in BOOLS else v
+    return out
+
+
+def flatten(user_input):
+    """Section values ({"heat_pump": {...}}) -> one flat dict."""
+    flat = {}
+    for k, v in (user_input or {}).items():
+        if isinstance(v, dict) and k in (*SECTIONS, "starting_values", *DEVICE_SECTIONS):
+            flat.update(v)
+        else:
+            flat[k] = v
+    return flat
+
+
+# ------------------------------------------------------------------ control settings (no form before)
+CONTROL = {
+    # key: (default, unit, min, max)
+    "master_offset": (0.8, "K", 0, 5),
+    "master_max_writes": (30, None, 1, 500),
+    "gate_warm_k": (0.5, "K", 0, 5),
+    "gate_hot_k": (0.5, "K", 0, 5),
+    "gate_cold_k": (0.5, "K", 0, 5),
+    "gate_sun_w": (1500.0, "W", 0, 20000),
+    "heat_nominal_w": (6000.0, "W", 0, 50000),
+    "h_reference": (None, "W/K", 0, 2000),
+    "export_price": (0.05, "€/kWh", -1, 2),
+    "dhw_threshold": (5.0, "K/h", 0, 50),
+    "dhw_outlet_k": (8.0, "K", 0, 30),
+}
+
+
+def control_schema(current):
+    current = current or {}
+    schema = {}
+    for k, (default, unit, lo, hi) in CONTROL.items():
+        v = current.get(k, default)
+        schema[vol.Optional(k, description={"suggested_value": v} if v is not None else None)] = \
+            number_box(lo, hi, "any", unit)
+    ft = current.get("fit_time") or "03:20:00"
+    schema[vol.Optional("fit_time", description={"suggested_value": ft})] = selector.TimeSelector()
+    return vol.Schema(schema)
+
+
+def control_from_input(user_input):
+    """Only values that differ from the default are stored, so a later default change applies."""
+    out = {}
+    for k, (default, _u, _lo, _hi) in CONTROL.items():
+        v = (user_input or {}).get(k)
+        if v is None or v == "":
+            continue
+        v = float(v)
+        if default is None or abs(v - float(default)) > 1e-9:
+            out[k] = int(v) if k == "master_max_writes" else v
+    ft = (user_input or {}).get("fit_time")
+    if ft and str(ft)[:5] != "03:20":
+        out["fit_time"] = str(ft)[:5]
+    return out
+
+
+# ------------------------------------------------------------------ devices (fan, blinds, cooling, boiler, EV, price)
+DEVICE_SECTIONS = ("guards", "tuning")
+DEVICES = {
+    "fan": {
+        "entity": ("fan",), "toggle": ("input_boolean", "switch"), "co2": ("sensor",),
+        "co2_guard": ("sensor", "multi"), "demand": ("sensor",), "rh_guard": ("sensor",),
+        "co2_guard_ppm": (1200, "ppm"), "rh_guard_delta": (10.0, "%"), "volume": (268.0, "m³"),
+        "infiltration": (45.0, "m³/h"),
+    },
+    "blinds": {
+        "entity": ("cover",), "toggle": ("input_boolean", "switch"), "zone": ("room",),
+        "shade_tout": (15.0, "°C"), "min_move_minutes": (60, "min"), "night_closed": (True,),
+    },
+    "cooling": {
+        "climate": ("climate",), "work_mode": ("select",), "setpoint": ("number",),
+        "t_indoor": ("sensor",), "rh_indoor": ("sensor",), "fans": ("switch", "sensor"),
+        "sub_dew_helper": ("input_boolean", "switch"),
+        "work_heat": ("text", "Hot Water + Heating"), "work_cool": ("text", "Hot Water + Cooling"),
+        "work_off": ("text", "Hot Water"), "supply_min": (12.0, "°C"), "supply_max": (20.0, "°C"),
+    },
+    "boiler": {
+        "entity": ("number", "water_heater"), "tank": ("sensor",), "toggle": ("input_boolean", "switch"),
+        "min": (45.0, "°C"), "max": (60.0, "°C"), "comfort_floor_c": (50.0, "°C"),
+        "very_cheap": (0.05, "€/kWh"), "window_h": (24, "h"),
+    },
+    "ev": {"plan": ("sensor",), "entity": ("sensor", "switch"), "soc": ("sensor",)},
+    "price_model": {"actual": ("sensor",), "wind": ("sensor",), "train_days": (21, "d"), "ridge": (2.0, None),
+                    "flat_tail_h": (6, "h")},
+}
+
+
+def device_schema(dev, current, rooms=()):
+    current = current or {}
+    schema = {}
+    for k, spec in DEVICES[dev].items():
+        v = current.get(k)
+        if spec[0] == "room":
+            opts = [selector.SelectOptionDict(value=slug(r[ROOM_NAME]), label=r[ROOM_NAME]) for r in rooms]
+            schema[vol.Optional(k, description={"suggested_value": v} if v else None)] = \
+                selector.SelectSelector(selector.SelectSelectorConfig(options=opts))
+        elif spec[0] == "text":
+            schema[vol.Optional(k, description={"suggested_value": v or spec[1]})] = selector.TextSelector()
+        elif isinstance(spec[0], bool):
+            schema[vol.Optional(k, default=bool(spec[0] if v is None else v))] = selector.BooleanSelector()
+        elif isinstance(spec[0], (int, float)):
+            schema[vol.Optional(k, description={"suggested_value": spec[0] if v is None else v})] = \
+                number_box(-100000, 100000, "any", spec[1])
+        else:
+            multi = "multi" in spec
+            doms = [d for d in spec if d != "multi"]
+            if multi and isinstance(v, str):
+                v = [v]
+            schema[vol.Optional(k, description={"suggested_value": v} if v else None)] = \
+                entity_selector(doms, multiple=multi)
+    return vol.Schema(schema)
+
+
+def device_from_input(dev, user_input, current=None):
+    """Form values merged over the current block (keys without a field are kept); None when the
+    block has no entity left (the device is switched off)."""
+    out = dict(current or {})
+    for k, spec in DEVICES[dev].items():
+        v = (user_input or {}).get(k)
+        if v in (None, "", []):
+            out.pop(k, None)
+            continue
+        if isinstance(spec[0], bool):
+            out[k] = bool(v)
+        elif isinstance(spec[0], (int, float)) and not isinstance(spec[0], bool):
+            out[k] = float(v)
+            if float(v) == float(spec[0]):
+                out.pop(k)                 # default: not stored
+        else:
+            out[k] = v
+    main = {"fan": "entity", "blinds": "entity", "cooling": ("climate", "work_mode"), "boiler": "entity",
+            "ev": ("plan", "entity"), "price_model": "actual"}[dev]
+    main = (main,) if isinstance(main, str) else main
+    return out if any(out.get(m) for m in main) else None
