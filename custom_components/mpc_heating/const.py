@@ -3,6 +3,9 @@ from datetime import timedelta
 
 DOMAIN = "mpc_heating"
 DEFAULT_NAME = "HeatMind"   # config-entry default name; domain stays mpc_heating (switch.mpc_heating_active is the AppDaemon hacs_marker)
+# data format the dashboard reads (status attributes + mpc.json). Bump on a breaking change in
+# their shape; heatmind-dashboard knows which range it understands and warns outside it.
+API_VERSION = 2
 SOURCE_LABEL = "mpc_heating (HACS)"   # bron-label op sensoren + mpc.json/live.json, zodat HACS- vs AppDaemon-status te onderscheiden is
 
 SCAN_INTERVAL = timedelta(minutes=15)   # full MPC cycle (later phase; the skeleton only snapshots)
