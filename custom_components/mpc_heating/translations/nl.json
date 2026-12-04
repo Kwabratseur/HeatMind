@@ -161,6 +161,7 @@
           "add_room": "Kamer toevoegen / bewerken",
           "remove_room": "Kamer verwijderen",
           "finish_rooms": "Klaar met kamers, doorgaan",
+          "cooling": "Koelen (zomer)",
           "extras": "Actuatoren (ventilator/jaloezieën/koeling/boiler/EV)",
           "advanced": "Geavanceerde sensoren/entiteiten"
         }
@@ -204,6 +205,18 @@
           "t_out": "Buitentemperatuursensor",
           "hp_power": "Vermogenssensor warmtepomp",
           "price": "Energieprijssensor"
+        }
+      },
+      "cooling": {
+        "title": "Koelen (zomer)",
+        "description": "Zomerkoeling via de warmtepomp, opgeslagen als extras.cooling (zelfde sleutels als het cooling-blok in AppDaemon apps.yaml). Vereist een climate-entiteit (of een work-mode select); de aanvoer-setpoint blijft boven het dauwpunt binnenshuis. Schrijft alleen terwijl switch.mpc_heating_active aan staat.",
+        "data": {
+          "cooling_enabled": "Koelen inschakelen",
+          "cooling_climate": "Warmtepomp climate-entiteit (heat/cool/off)",
+          "cooling_setpoint": "Koel-setpoint aanvoer (number)",
+          "cooling_t_indoor": "Binnentemperatuur (sensor)",
+          "cooling_rh_indoor": "Binnenluchtvochtigheid (sensor)",
+          "cooling_work_mode": "Work-mode select (optioneel, alternatief voor climate)"
         }
       },
       "extras": {

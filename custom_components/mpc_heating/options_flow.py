@@ -98,6 +98,8 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         self._advanced: dict = {k: data[k] for k in (*ADVANCED_ENTITIES, *ADVANCED_MULTI, *ADVANCED_NUMBERS, *ADVANCED_BOOLS)
                                 if data.get(k) is not None}
         self._outlook: dict = {k: data[k] for k in (*OUTLOOK_NUMBERS, *OUTLOOK_BOOLS) if data.get(k) is not None}
+        self._extras: dict = {k: (dict(v) if isinstance(v, dict) else v) for k, v in (data.get("extras") or {}).items()}
+        self._cooling: dict = dict(self._extras.get("cooling") or {})
 
     async def async_step_init(self, user_input=None):
         return await self.async_step_rooms_menu()
@@ -107,6 +109,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         menu = ["add_room", "remove_room"] if self._rooms else ["add_room"]
         menu.append("finish_rooms")
         menu.append("advanced")
+        menu.append("cooling")
         menu.append("extras")
         return self.async_show_menu(step_id="rooms_menu", menu_options=menu)
 
@@ -148,8 +151,32 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                     self._outlook.pop(key, None)
                 else:
                     self._outlook[key] = bool(v)
-            return await self.async_step_extras()
+            return await self.async_step_cooling()
         return self.async_show_form(step_id="outlook", data_schema=_outlook_schema(self._outlook))
+
+    async def async_step_cooling(self, user_input=None):
+        """Menu option cooling -> dedicated form for the extras.cooling block (was JSON-only)."""
+        if user_input is not None:
+            cooling: dict = {}
+            if user_input.get("cooling_enabled", True):
+                for form_key, cfg_key in (("cooling_climate", "climate"), ("cooling_setpoint", "setpoint"),
+                                          ("cooling_t_indoor", "t_indoor"), ("cooling_rh_indoor", "rh_indoor"),
+                                          ("cooling_work_mode", "work_mode")):
+                    v = user_input.get(form_key)
+                    if v:
+                        cooling[cfg_key] = v
+            self._cooling = cooling
+            return await self.async_step_extras()
+        cur = self._cooling
+        schema = vol.Schema({
+            vol.Required("cooling_enabled", default=bool(cur)): selector.BooleanSelector(),
+            vol.Optional("cooling_climate", description={"suggested_value": cur.get("climate")}): _single_selector(self.hass, "climate"),
+            vol.Optional("cooling_setpoint", description={"suggested_value": cur.get("setpoint")}): _single_selector(self.hass, "number"),
+            vol.Optional("cooling_t_indoor", description={"suggested_value": cur.get("t_indoor")}): _single_selector(self.hass, "sensor"),
+            vol.Optional("cooling_rh_indoor", description={"suggested_value": cur.get("rh_indoor")}): _single_selector(self.hass, "sensor"),
+            vol.Optional("cooling_work_mode", description={"suggested_value": cur.get("work_mode")}): _single_selector(self.hass, "select"),
+        })
+        return self.async_show_form(step_id="cooling", data_schema=schema)
 
     async def async_step_room(self, user_input=None):
         if user_input is not None:
@@ -264,6 +291,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                 else:
                     data.pop(key, None)
             raw = (user_input.get("extras") or "").strip()
+            extras = dict(self._extras)
             if raw:
                 try:
                     parsed = json.loads(raw)
@@ -273,7 +301,13 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                 if not isinstance(parsed, dict):
                     return self.async_show_form(step_id="extras", data_schema=self._extras_schema(),
                                                 errors={"extras": "invalid_json"})
-                data["extras"] = parsed
+                extras = parsed
+            if self._cooling:
+                extras["cooling"] = self._cooling
+            else:
+                extras.pop("cooling", None)
+            if extras:
+                data["extras"] = extras
             else:
                 data.pop("extras", None)
             return self.async_create_entry(title="", data=data)

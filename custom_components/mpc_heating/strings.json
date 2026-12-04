@@ -161,6 +161,7 @@
           "add_room": "Add / edit a room",
           "remove_room": "Remove a room",
           "finish_rooms": "Done with rooms, continue",
+          "cooling": "Cooling (summer)",
           "extras": "Actuators (fan/blinds/cooling/boiler/EV)",
           "advanced": "Advanced sensors/entities"
         }
@@ -204,6 +205,18 @@
           "t_out": "Outdoor temperature sensor",
           "hp_power": "Heat-pump power sensor",
           "price": "Energy price sensor"
+        }
+      },
+      "cooling": {
+        "title": "Cooling (summer)",
+        "description": "Summer cooling via the heat pump, stored as extras.cooling (same keys as the AppDaemon apps.yaml cooling block). Needs a climate entity (or work-mode select); the supply setpoint is kept above the indoor dew point. Writes only happen while switch.mpc_heating_active is on.",
+        "data": {
+          "cooling_enabled": "Enable cooling",
+          "cooling_climate": "Heat-pump climate entity (heat/cool/off)",
+          "cooling_setpoint": "Cooling supply setpoint (number)",
+          "cooling_t_indoor": "Indoor temperature (sensor)",
+          "cooling_rh_indoor": "Indoor humidity (sensor)",
+          "cooling_work_mode": "Work-mode select (optional alternative to climate)"
         }
       },
       "extras": {
