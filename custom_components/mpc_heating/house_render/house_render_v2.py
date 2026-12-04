@@ -292,6 +292,11 @@ def doorsnede(huis, inst, snap):
     VENT = inst.get("ventilatie", "gebalanceerd")
     WP_POS = inst.get("warmtepomp", "tuin")
     WP_AAN = bool(snap.get("wp", {}).get("p"))
+    # the heat pump only charges the buffer / DHW tank; the house is fed from the manifold by the
+    # circulation pump. So the distribution runs while water flows (flow entity), or, without one,
+    # while any radiator asks for heat — independent of whether the heat pump itself runs.
+    _flow = snap.get("cv_flow")
+    DIST_AAN = bool(_flow) if _flow is not None else any(bool(v) for v in (snap.get("rad") or {}).values())
     # warmtepomp binnenshuis (alleen als hij daar ook echt staat)
     if WP_POS == "zolder":
         zx = X0 + 46
@@ -342,10 +347,10 @@ def doorsnede(huis, inst, snap):
     el.append(tekst(mx + 48, zy + 96, "manifold", 13, MUTE))
     # korte aanvoer/retour tussen vat en verdeler
     if vat_x:
-        el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{vat_x:.0f} {zy + 46:.0f} L{mx:.0f} {zy + 46:.0f}" fill="none" '
-                  f'stroke="{WARM if WP_AAN else "#4A5761"}" stroke-width="3" marker-end="url(#pijl)"/>')
-        el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{mx + 12:.0f} {zy + 62:.0f} L{vat_x:.0f} {zy + 62:.0f}" fill="none" '
-                  f'stroke="{WATER if WP_AAN else "#46586B"}" stroke-width="3" marker-end="url(#pijl)"/>')
+        el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{vat_x:.0f} {zy + 46:.0f} L{mx:.0f} {zy + 46:.0f}" fill="none" '
+                  f'stroke="{WARM if DIST_AAN else "#4A5761"}" stroke-width="3" marker-end="url(#pijl)"/>')
+        el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{mx + 12:.0f} {zy + 62:.0f} L{vat_x:.0f} {zy + 62:.0f}" fill="none" '
+                  f'stroke="{WATER if DIST_AAN else "#46586B"}" stroke-width="3" marker-end="url(#pijl)"/>')
     if WP_POS == "zolder":
         el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{zx + 168} {zy + 50:.0f} L{tx:.0f} {zy + 50:.0f}" fill="none" '
                   f'stroke="{GREEN if WP_AAN else "#4A5761"}" stroke-width="3" marker-end="url(#pijl)"/>')
@@ -458,12 +463,12 @@ def doorsnede(huis, inst, snap):
     # stijgleidingen tussen verdeler en de laagste verdieping (door de vloer)
     vloer_y = zolder_top + ZOLDER_H - 2
     laag_top = banden[0][1]
-    el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{mx + 20:.0f} {zy + 60:.0f} L{mx + 20:.0f} {vloer_y:.0f} '
+    el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{mx + 20:.0f} {zy + 60:.0f} L{mx + 20:.0f} {vloer_y:.0f} '
               f'L{x_rijs_a:.0f} {vloer_y:.0f} L{x_rijs_a:.0f} {laag_top + 14:.0f}" fill="none" '
-              f'stroke="{WARM if WP_AAN else "#4A5761"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}"/>')
-    el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{x_rijs_r:.0f} {laag_top + 26:.0f} L{x_rijs_r:.0f} {vloer_y + 12:.0f} '
+              f'stroke="{WARM if DIST_AAN else "#4A5761"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if DIST_AAN else 0.55}"/>')
+    el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{x_rijs_r:.0f} {laag_top + 26:.0f} L{x_rijs_r:.0f} {vloer_y + 12:.0f} '
               f'L{mx + 72:.0f} {vloer_y + 12:.0f} L{mx + 72:.0f} {zy + 60:.0f}" fill="none" '
-              f'stroke="{WATER if WP_AAN else "#46586B"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}" '
+              f'stroke="{WATER if DIST_AAN else "#46586B"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if DIST_AAN else 0.55}" '
               f'marker-end="url(#pijl)"/>')
 
     # warmtestromen tussen buren (prior x dT, native hf.flows als die er zijn): álle paren tekenen

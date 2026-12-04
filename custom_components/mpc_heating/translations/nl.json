@@ -90,7 +90,8 @@
           "presence_away_hours": "Duur weg (uren)",
           "presence_predict": "Presence-predictie volgen",
           "wake_entity": "Wake-entity (warmtepomp)",
-          "wake_in_shadow": "Ook wakker in shadow-modus"
+          "wake_in_shadow": "Ook wakker in shadow-modus",
+          "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)"
         },
         "sections": {
           "heat_pump": {
@@ -103,7 +104,8 @@
               "supply_baseline": "Weersafhankelijke baseline-sensor",
               "dhw": "Tapwater-signaal",
               "wake_entity": "Wake-entity (warmtepomp)",
-              "wake_in_shadow": "Ook wakker in shadow-modus"
+              "wake_in_shadow": "Ook wakker in shadow-modus",
+              "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)"
             }
           },
           "weather_sun": {
@@ -327,7 +329,8 @@
           "wake_in_shadow": "Ook wakker in shadow-modus",
           "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
           "ventilation": "Ventilatiedebiet-sensor (m³/u)",
-          "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)"
+          "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
+          "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)"
         },
         "sections": {
           "heat_pump": {
@@ -340,7 +343,8 @@
               "supply_baseline": "Weersafhankelijke baseline-sensor",
               "dhw": "Tapwater-signaal",
               "wake_entity": "Wake-entity (warmtepomp)",
-              "wake_in_shadow": "Ook wakker in shadow-modus"
+              "wake_in_shadow": "Ook wakker in shadow-modus",
+              "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)"
             }
           },
           "weather_sun": {

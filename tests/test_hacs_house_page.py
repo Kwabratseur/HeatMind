@@ -99,3 +99,21 @@ def test_many_floors_stay_on_canvas():
     ys = [float(v) for v in _re.findall(r' y="(-?[\d.]+)"', svg)]
     assert min(ys) > -1, min(ys)
     assert len(hrv2.ZOOMS) == 3 + 6
+
+
+def test_distribution_pipes_follow_flow_not_heat_pump():
+    rooms = [{"name": "Kitchen", "floor": 0, "controlled": True, "climate": "climate.k"}]
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mpcpkg.house4", os.path.join(os.path.dirname(hrv2.__file__), "..", "house.py"))
+    house = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(house)
+    huis = house.to_house_yaml({"rooms": rooms, "t_out": "sensor.t"})
+    inst = {"dak": "punt", "warmtepomp": "tuin", "boilervat": True, "buffer": True, "ventilatie": "mechanisch"}
+    base = {"T": {"kitchen": 19, "buiten": 5}, "hf": {}}
+    # heat pump off, radiator asks for heat: the distribution runs (from the buffer)
+    on = hrv2.doorsnede(huis, inst, {**base, "wp": {"p": 0}, "rad": {"kitchen": True}})
+    off = hrv2.doorsnede(huis, inst, {**base, "wp": {"p": 0}, "rad": {"kitchen": False}})
+    assert on.count('class="pipe aan"') > off.count('class="pipe aan"') > -1
+    # a configured flow entity wins
+    noflow = hrv2.doorsnede(huis, inst, {**base, "wp": {"p": 0}, "rad": {"kitchen": True}, "cv_flow": False})
+    assert noflow.count('class="pipe aan"') < on.count('class="pipe aan"')

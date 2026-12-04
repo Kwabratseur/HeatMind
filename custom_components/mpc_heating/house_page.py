@@ -35,6 +35,22 @@ def _climate_heating(hass, ent, states=None):
     return act == "heating"
 
 
+def cv_flowing(hass, cfg, states=None):
+    """True/False when a CV-flow entity is configured (on/off, or a flow rate > 0), else None."""
+    ent = cfg.get("cv_flow")
+    if not ent:
+        return None
+    st = (states.get(ent) if states is not None else hass.states.get(ent))
+    if st is None or st.state in ("unavailable", "unknown", ""):
+        return None
+    if st.state in ("on", "off"):
+        return st.state == "on"
+    try:
+        return float(st.state) > 0
+    except (TypeError, ValueError):
+        return None
+
+
 def tank_entity(cfg):
     """DHW tank sensor: the boiler device block, else the configured DHW sensor."""
     ex = cfg.get("extras") if isinstance(cfg.get("extras"), dict) else {}
@@ -103,6 +119,7 @@ def build_snapshot(hass, cfg, data, states=None):
         "vent": _num(hass, cfg.get("ventilation"), states) or 0,
         "zon": {"W": _num(hass, cfg.get("solcast_now"), states) or 0},
         "hf": live.get("hf") or {},
+        "cv_flow": cv_flowing(hass, cfg, states),
         "delta_t": None,
         "model_x": None,
     }
