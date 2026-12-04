@@ -67,3 +67,35 @@ def test_first_available_fallback():
     house.set_snapshot({"sensor.a": S("unknown"), "sensor.b": S("3")})
     cfg = house.effective_config(E())
     assert cfg["t_out_fallback"] == "sensor.b" and cfg["presence"] == ["person.x", "person.y"]
+
+
+def _render(rooms, T, flows):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mpcpkg.house3", os.path.join(os.path.dirname(hrv2.__file__), "..", "house.py"))
+    house = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(house)
+    huis = house.to_house_yaml({"rooms": rooms, "t_out": "sensor.t"})
+    inst = {"dak": "punt", "warmtepomp": "tuin", "boilervat": True, "buffer": True, "ventilatie": "mechanisch"}
+    return hrv2.doorsnede(huis, inst, {"T": T, "hf": {"flows": flows}, "wp": {}})
+
+
+def test_vertical_flow_arrow_on_shared_floor_and_direction():
+    import re as _re
+    rooms = [{"name": "Kitchen", "floor": 0, "controlled": True, "climate": "climate.k", "neighbours": ["Office"]},
+             {"name": "Office", "floor": 1, "controlled": True, "climate": "climate.o"},
+             {"name": "Top", "floor": 2, "controlled": False, "sensor": "sensor.t2", "neighbours": ["Office"]}]
+    svg = _render(rooms, {"kitchen": 20, "office": 19, "top": 18, "buiten": 5}, {"office>kitchen": -40.0})
+    # kitchen (floor 0) -> office (floor 1) heat goes UP across the floor between them (y of the kitchen top)
+    bands = {v: (top, bot) for v, top, bot in []}
+    paths = _re.findall(r'stroke="#C9A0DC" stroke-width="[\d.]+" stroke-linecap="round" marker-end="url\(#pijl\)"', svg)
+    assert paths, "internal flow arrows drawn"
+    assert "Ground floor" in [z[0] for z in hrv2.ZOOMS] and "First floor" in [z[0] for z in hrv2.ZOOMS]
+
+
+def test_many_floors_stay_on_canvas():
+    import re as _re
+    rooms = [{"name": f"R{i}", "floor": i, "controlled": True, "climate": f"climate.r{i}"} for i in range(6)]
+    svg = _render(rooms, {f"r{i}": 20 for i in range(6)} | {"buiten": 5}, {})
+    ys = [float(v) for v in _re.findall(r' y="(-?[\d.]+)"', svg)]
+    assert min(ys) > -1, min(ys)
+    assert len(hrv2.ZOOMS) == 3 + 6

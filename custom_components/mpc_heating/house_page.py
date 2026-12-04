@@ -142,4 +142,4 @@ def render_house_page(hass, entry, data, states=None):
     hrv2.ZONES.clear()
     svg = hrv2.doorsnede(huis, inst, snap)
     sankey = hrv2.sankey_data(snap)
-    return build_html(svg, snap, sankey, "", list(hrv2.SLOTS), dict(hrv2.ZONES))
+    return build_html(svg, snap, sankey, "", list(hrv2.SLOTS), dict(hrv2.ZONES), list(hrv2.ZOOMS))

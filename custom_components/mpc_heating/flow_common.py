@@ -30,7 +30,7 @@ from .const import (ADVANCED_DOMAINS, CONF_BATTERY_CAPACITY_KWH, CONF_BATTERY_SO
                     ROOM_NEIGHBOURS, ROOM_SENSOR, ROOM_SOLAR)
 from .house import slug
 
-MAX_FLOOR = 3
+MAX_FLOOR = 6
 
 # device classes that make the pickers short and unambiguous (domain sensor)
 DEVICE_CLASS = {
