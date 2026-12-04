@@ -28,6 +28,10 @@ H = 3600.0
 
 OUTLOOK_DEFAULTS = {
     "snap_delta_k": 4.0, "snap_window_h": [24, 120], "snap_boost": 1.5, "snap_horizon_h": 72,
+    # other outlook events that change the 36 h plan (see events())
+    "heatwave_t": 27.0, "heatwave_span_k": 4.0, "heatwave_window_h": [12, 120], "heatwave_precool_k": 1.0,
+    "stress_rel": 0.25, "stress_window_h": [36, 120], "stress_boost": 1.0,
+    "mild_delta_k": 4.0, "mild_window_h": [24, 72], "mild_cut": 0.5,
     "ev_max_w": 7400.0, "ev_daily_kwh": 0.0, "ev_heat_penalty": 0.02,
     "battery_max_w": 5000.0, "battery_reserve": 0.10,
     "essential_load_w": 300.0, "survival_temp": 17.0,
@@ -66,6 +70,93 @@ def cold_snap(cur_t_out, p10, cfg):
         return {"strength": 0.0, "min_p10": round(mn, 1), "at_h": w0 + j, "now": round(float(cur_t_out), 1)}
     return {"strength": round(min(1.0, (drop - delta) / delta), 2), "min_p10": round(mn, 1),
             "at_h": w0 + j, "drop_k": round(drop, 1), "now": round(float(cur_t_out), 1)}
+
+
+def _seg(arr, w):
+    w0, w1 = int(w[0]), min(int(w[1]), len(arr))
+    if w1 <= w0:
+        return np.asarray([], float)
+    return np.asarray([np.nan if v is None else float(v) for v in arr[w0:w1]], float)
+
+
+def heatwave(p50, cfg):
+    """Heatwave ahead: the median hourly outdoor temperature reaches heatwave_t within the window.
+
+    strength 0-1 grows over heatwave_span_k above the threshold. The engine extends the plan
+    (blinds/fans see it coming), stops valuing stored heat, and lowers the cooling trigger by
+    heatwave_precool_k x strength so the house is cooled earlier (pre-cooling).
+    """
+    seg = _seg(p50, ocfg(cfg, "heatwave_window_h"))
+    if not seg.size or not np.isfinite(seg).any():
+        return {"strength": 0.0}
+    j = int(np.nanargmax(seg))
+    mx = float(seg[j])
+    t = float(ocfg(cfg, "heatwave_t"))
+    at = int(ocfg(cfg, "heatwave_window_h")[0]) + j
+    if mx < t:
+        return {"strength": 0.0, "max_p50": round(mx, 1), "at_h": at}
+    return {"strength": round(min(1.0, (mx - t + 1.0) / float(ocfg(cfg, "heatwave_span_k"))), 2),
+            "max_p50": round(mx, 1), "at_h": at}
+
+
+def price_stress(price_h, cfg, near_h=36):
+    """Expensive stretch ahead ('Dunkelflaute'): the mean price in the window (beyond the plan)
+    is stress_rel or more above the mean of the coming near_h hours. Prices beyond the day-ahead
+    market come from the fitted wind/sun price model. strength 0-1 at twice stress_rel.
+    """
+    near = _seg(price_h, (0, near_h))
+    far = _seg(price_h, ocfg(cfg, "stress_window_h"))
+    if not near.size or not far.size or not np.isfinite(near).any() or not np.isfinite(far).any():
+        return {"strength": 0.0}
+    a, b = float(np.nanmean(near)), float(np.nanmean(far))
+    if a <= 0:
+        return {"strength": 0.0}
+    r = b / a
+    rel = float(ocfg(cfg, "stress_rel"))
+    out = {"near": round(a, 3), "far": round(b, 3), "ratio": round(r, 2)}
+    if r < 1.0 + rel:
+        return dict(out, strength=0.0)
+    return dict(out, strength=round(min(1.0, (r - 1.0) / (2.0 * rel)), 2))
+
+
+def mild_ahead(p50, cfg):
+    """Mild spell ahead: the median outdoor temperature in the window is mild_delta_k or more above
+    the coming 24 h. Heat stored now is then worth less (the house would coast anyway), so the plan
+    values heat left at the end of the horizon less (down to 1 - mild_cut).
+    """
+    near = _seg(p50, (0, 24))
+    far = _seg(p50, ocfg(cfg, "mild_window_h"))
+    if not near.size or not far.size or not np.isfinite(near).any() or not np.isfinite(far).any():
+        return {"strength": 0.0}
+    d = float(np.nanmean(far)) - float(np.nanmean(near))
+    delta = float(ocfg(cfg, "mild_delta_k"))
+    out = {"rise_k": round(d, 1)}
+    if d < delta:
+        return dict(out, strength=0.0)
+    return dict(out, strength=round(min(1.0, (d - delta) / delta + 0.5), 2))
+
+
+def plan_effect(ev, cfg, base_h=36):
+    """Plan horizon (h), terminal-value scale and pre-cool offset (K) from the outlook events.
+
+    cold snap and expensive stretch: look further ahead and value stored heat more (pre-heat);
+    mild spell: value stored heat less (coast); heatwave: look further ahead, no value for stored
+    heat, cool earlier. Horizon max 96 h, scale clipped to 0..3.
+    """
+    def st(k):
+        try:
+            return float(((ev or {}).get(k) or {}).get("strength") or 0.0)
+        except (TypeError, ValueError):
+            return 0.0
+    cs, ps, md, hw = st("cold_snap"), st("price_stress"), st("mild"), st("heatwave")
+    h = base_h
+    if max(cs, ps, hw) > 0:
+        h = max(base_h, min(int(float(ocfg(cfg, "snap_horizon_h"))), 96))
+    scale = (1.0 + float(ocfg(cfg, "snap_boost")) * cs) * (1.0 + float(ocfg(cfg, "stress_boost")) * ps)
+    if cs <= 0 and ps <= 0:
+        scale *= 1.0 - float(ocfg(cfg, "mild_cut")) * md
+    scale *= 1.0 - hw
+    return h, float(min(3.0, max(0.0, scale))), round(float(ocfg(cfg, "heatwave_precool_k")) * hw, 2)
 
 
 def ev_windows(price_h, p90_h, ev_h, t0, cfg):
