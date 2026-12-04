@@ -475,6 +475,16 @@ class ShadowEngine:
         climate reports hvac_action 'heating' (no hvac_action: while the water is warmer than the room)."""
         if t_water is None:
             return None
+        flow_ent = (self.cfg or {}).get("cv_flow")
+        if flow_ent:                      # configured CV flow: no water moving = no radiator heat
+            fv = get(flow_ent)
+            if fv in ("off",):
+                return 0.0
+            try:
+                if fv not in (None, "on") and float(fv) <= 0:
+                    return 0.0
+            except (TypeError, ValueError):
+                pass
         ua = list((self._plant or {}).get("UA") or [])
         tw = float(t_water) - 2.5
         total = 0.0

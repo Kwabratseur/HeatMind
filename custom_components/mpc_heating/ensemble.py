@@ -415,6 +415,15 @@ def run(mc, ctx, members=40, seed=None, attr_members=6):
     bat = battery_plan(price_h, np.maximum(Lq50, 0), pv_h, cfg, ctx.get("battery_soc"))
     island = island_rows(mc, sysd, p, plant, ctx["x0"], d0, grid, T_o, np.repeat(toq[0], SPH),
                          np.repeat(sq[0], SPH), I, Qv, att_off, cfg, ctx.get("battery_soc"))
+    # expected COP per hour: the central run's water temperature against the outdoor band
+    # (a colder hour, p10, gives the lower COP); shown next to the electric power on the 7-day view
+    cop_out = None
+    try:
+        tw_h = hr(np.asarray(central["Tw"], float))
+        cop_out = {"p10": _r1(mc.cop(plant, tw_h, toq[0]), 2), "p50": _r1(mc.cop(plant, tw_h, toq[1]), 2),
+                   "p90": _r1(mc.cop(plant, tw_h, toq[2]), 2), "heating": [bool(v > 50) for v in hr(central["P"])]}
+    except Exception:
+        cop_out = None
     hdates = [datetime.fromtimestamp(grid[0] + 3600 * h).date() for h in range(H)]
     huniq = sorted(set(hdates))
     hmask = {d: np.array([x == d for x in hdates]) for d in huniq}
@@ -438,6 +447,7 @@ def run(mc, ctx, members=40, seed=None, attr_members=6):
             "P": {"p10": _r1(np.maximum(q10, 0), 0), "p50": _r1(q50, 0), "p90": _r1(q90, 0),
                   "central": _r1(hr(central["P"]) + hr(dhw_P), 0)},
             "load": load_out,
+            "cop": cop_out,
             "T_o": {"p10": _r1(toq[0]), "p50": _r1(toq[1]), "p90": _r1(toq[2]), "no_forecast_h": int(no_fc.sum() // SPH)},
             "pv": {"p10": _r1(sq[0], 0), "p50": _r1(sq[1], 0), "p90": _r1(sq[2], 0), "no_solcast_h": int(no_sun.sum() // SPH)},
             "zones": [{"id": z["id"], "name": z["name"], "p10": _r1(tq[0][:, i]), "p50": _r1(tq[1][:, i]),

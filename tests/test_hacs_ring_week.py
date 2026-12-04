@@ -260,6 +260,9 @@ def test_seven_day_ensemble_outlook():
     assert 7 <= len(O["daily"]) <= 8 and {"p10", "p50", "p90", "cost", "heat_p50", "lead"} <= set(O["daily"][0])
     assert O["zones"][0]["name"] == "Living room" and len(O["zones"][0]["p10"]) == 168
     assert O["plan_h"] == 36
+    c = O["cop"]                                                  # expected COP per hour (7-day view)
+    assert c is not None and len(c["p50"]) == O["n"] and len(c["heating"]) == O["n"]
+    assert all(1.3 <= v <= 8 for v in c["p50"]) and all(a <= b + 1e-9 for a, b in zip(c["p10"], c["p90"]))
     assert isinstance(O["autonomy"], dict) and "coast_curve" in O["autonomy"]
     assert len(O["island"]) == 7 and "coast_h_p50" in O["island"][0]
     assert set(O["sources"]["week_kwh_sd"]) == {"T_o", "zon", "internal", "model"}

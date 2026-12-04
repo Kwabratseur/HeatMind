@@ -90,7 +90,8 @@
           "presence_away_hours": "Away duration (h)",
           "presence_predict": "Follow presence prediction",
           "wake_entity": "Wake entity (heat pump)",
-          "wake_in_shadow": "Wake also in shadow"
+          "wake_in_shadow": "Wake also in shadow",
+          "cv_flow": "CV water flow (pump on/off or flow rate; optional)"
         },
         "sections": {
           "heat_pump": {
@@ -103,7 +104,8 @@
               "supply_baseline": "Weather-dependent baseline sensor",
               "dhw": "Tap-water signal",
               "wake_entity": "Wake entity (heat pump)",
-              "wake_in_shadow": "Wake also in shadow"
+              "wake_in_shadow": "Wake also in shadow",
+              "cv_flow": "CV water flow (pump on/off or flow rate; optional)"
             }
           },
           "weather_sun": {
@@ -328,7 +330,8 @@
           "wake_in_shadow": "Wake also in shadow",
           "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
           "ventilation": "Ventilation airflow sensor (m³/h)",
-          "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)"
+          "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
+          "cv_flow": "CV water flow (pump on/off or flow rate; optional)"
         },
         "sections": {
           "heat_pump": {
@@ -341,7 +344,8 @@
               "supply_baseline": "Weather-dependent baseline sensor",
               "dhw": "Tap-water signal",
               "wake_entity": "Wake entity (heat pump)",
-              "wake_in_shadow": "Wake also in shadow"
+              "wake_in_shadow": "Wake also in shadow",
+              "cv_flow": "CV water flow (pump on/off or flow rate; optional)"
             }
           },
           "weather_sun": {
