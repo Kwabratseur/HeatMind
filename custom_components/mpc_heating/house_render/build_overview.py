@@ -85,11 +85,7 @@ nav .scheiding{width:1px;height:18px;background:var(--rand);margin:0 4px}
 <nav>
   <span class="scheiding"></span>
   <button id="knop-sankey" aria-pressed="false">Sankey</button>
-  <button class="zoom" data-vb="0 0 1600 1500" aria-pressed="true">Overview</button>
-  <button class="zoom" data-vb="14 58 356 340" aria-pressed="false">Info</button>
-  <button class="zoom" data-vb="300 340 1060 330" aria-pressed="false">Attic</button>
-  <button class="zoom" data-vb="300 540 1060 510" aria-pressed="false">Upper floor</button>
-  <button class="zoom" data-vb="300 800 1060 500" aria-pressed="false">Ground floor</button>
+%%ZOOMS%%
 </nav>
 <div id="zone"><div id="secwrap">%%SVG%%</div><div id="coolstrip" class="leeg"><span class="naam">MPC &middot; cooling &amp; appliances</span></div><div id="sankop">Heat balance &middot; Sankey</div><div id="sankeywrap"></div></div>
 <div id="tip"></div>
@@ -521,8 +517,15 @@ tekenSankey();   // de sankey staat altijd onder de doorsnede
 """
 
 
-def build_html(svg, snap, sankey, ha_url="", slots=None, zones=None):
+_DEFAULT_ZOOMS = [("Overview", "0 0 1600 1500"), ("Info", "14 58 356 340"), ("Attic", "300 340 1060 330"),
+                  ("Upper floor", "300 540 1060 510"), ("Ground floor", "300 800 1060 500")]
+
+
+def build_html(svg, snap, sankey, ha_url="", slots=None, zones=None, zooms=None):
+    btns = "\n  ".join(f'<button class="zoom" data-vb="{vb}" aria-pressed="{"true" if i == 0 else "false"}">{lab}</button>'
+                       for i, (lab, vb) in enumerate(zooms or _DEFAULT_ZOOMS))
     html = (HTML_TEMPLATE
+            .replace("%%ZOOMS%%", btns)
             .replace("%%TIJD%%", snap.get("tijd", ""))
             .replace("%%PRIJS%%", f"{snap.get('prijs', 0):.3f}")
             .replace("%%BUITEN%%", f"{snap.get('T', {}).get('buiten', 0):.1f}")

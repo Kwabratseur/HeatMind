@@ -15,6 +15,7 @@ Onzekerheid: muurpijlen zijn de enige geschatte tak (UA-prior x gemeten dT);
 verliestakken zijn gemeten (hf_*). De sankey normaliseert de takken op de
 gemeten balans en toont de ruwe waarden in de tooltip.
 """
+import re
 from .house_render import lijst, ordenen
 
 # ------------------------------------------------------------------ palet & hulpjes
@@ -27,6 +28,7 @@ INTERN = "#C9A0DC"   # paars: interne warmtestroom tussen kamers (teken in de pi
 # live-slots: elk label dat in Home Assistant live meebeweegt registreert zich hier
 SLOTS = []   # {"e": entity, "a": attribute?, "p": prefix?, "s": suffix?, "u": unit?, "d": decimalen?, "k": factor?, "m": multi?}
 ZONES = {}   # {zone: {"t": temperatuur-entity, "rad": klep-entity}}
+ZOOMS = []   # [(label, "x y w h")]: the zoom buttons for this house (one per floor)
 EXISTING = set()   # entity ids that exist in HA; empty = unknown (no filtering)
 
 
@@ -222,13 +224,24 @@ def doorsnede(huis, inst, snap):
     X0, X1 = 330, 1265
     BAND, ZOLDER_H = 252, 168
     dakhoogte = 285 if DAK == "punt" else 52
-    bodem = 1299
-    H = 1500
+    # three floors fit the default canvas; every extra floor makes it one band taller (from the bottom
+    # up the house grows, so everything is shifted down instead of running off the top)
+    extra = max(0, len(verdiepingen) - 3) * BAND
+    bodem = 1299 + extra
+    H = 1500 + extra
     banden, y = [], bodem
     for v in verdiepingen:
         banden.append((v, y - BAND, y))
         y -= BAND
     zolder_top = y - ZOLDER_H
+    ZOOMS.clear()
+    ZOOMS.append(("Overview", f"0 0 1600 {H}"))
+    ZOOMS.append(("Info", "14 58 356 340"))
+    ZOOMS.append(("Attic", f"300 {zolder_top - 40:.0f} 1060 {ZOLDER_H + 120:.0f}"))
+    _names = {0: "Ground floor", 1: "First floor", 2: "Second floor", 3: "Third floor"}
+    for v, top, bot in reversed(banden):
+        lvl = int(v.get("niveau") or 0)
+        ZOOMS.append((_names.get(lvl, f"Floor {lvl}"), f"300 {top - 60:.0f} 1060 {BAND + 120:.0f}"))
     if DAK == "punt":
         dak_top = zolder_top - dakhoogte
     else:
@@ -483,17 +496,26 @@ def doorsnede(huis, inst, snap):
                 if q is None:
                     q = 3.0 * min(x2a - x1a, 120) * (t1 - t2)
                 kleur = INTERN
-                el.append(pijl_hor(xm - 26 if q > 0 else xm + 26, xm + 26 if q > 0 else xm - 26,
-                                   (y1a + y2a) / 2, kleur, _lw(q)))
+                # q > 0: heat from z1 to z2. The arrow points away from z1, whichever side z1 is on.
+                d = 1 if x1a < x1b else -1
+                if q < 0:
+                    d = -d
+                el.append(pijl_hor(xm - 26 * d, xm + 26 * d, (y1a + y2a) / 2, kleur, _lw(q)))
                 el.append(pill(xm, (y1a + y2a) / 2 - 20, f"{q:+.0f} W", kleur,
                                entity=fent, live={"e": fent, "u": " W"}))
             else:
-                ym = min(y1a, y1b)
-                xm = ((x1a + x2a) / 2 + (x1b + x2b) / 2) / 2
+                # rooms on different floors: the arrow crosses the floor they share (the top of the
+                # lower room), over the part of the width where both rooms overlap
+                ym = max(y1a, y1b)
+                lo, hi = max(x1a, x1b), min(x2a, x2b)
+                xm = (lo + hi) / 2 if hi > lo else ((x1a + x2a) / 2 + (x1b + x2b) / 2) / 2
                 if q is None:
                     q = 45.0 * (t1 - t2)
                 kleur = INTERN
-                el.append(pijl_vert(xm, ym + 28 if q > 0 else ym - 28, ym - 28 if q > 0 else ym + 28, kleur, _lw(q)))
+                d = 1 if y1a < y1b else -1          # +1: z1 is the upper room (heat goes down)
+                if q < 0:
+                    d = -d
+                el.append(pijl_vert(xm, ym - 28 * d, ym + 28 * d, kleur, _lw(q)))
                 el.append(pill(xm + 42, ym + 2, f"{q:+.0f} W", kleur,
                                entity=fent, live={"e": fent, "u": " W"}))
 
@@ -535,10 +557,14 @@ def doorsnede(huis, inst, snap):
     else:
         el.append(tekst(fx, zy + 92, 'decentral ventilation', 13, LUCHT))
     KEU_A = inst.get("keukenafzuig", "centraal")
-    afzuigers = [kid for kid in pos if zonevan(kid) in ("kitchen", "bath")
-                 and not (zonevan(kid) == "kitchen" and KEU_A == "buiten")]
+    def _wet(kid):        # wet rooms get the extract grilles (kitchen, bathroom, toilet, laundry)
+        nm = f'{kid} {pos[kid][4].get("naam", "")}'.lower()
+        return re.search(r"kitchen|keuken|bath|bad|douche|shower|toilet|\bwc\b|laundry|was", nm) is not None
+    afzuigers = [kid for kid in pos if _wet(kid)
+                 and not (re.search(r"kitchen|keuken", f'{kid} {pos[kid][4].get("naam", "")}'.lower())
+                          and KEU_A == "buiten")]
     aanvoerders = [kid for kid in pos if VENT == "gebalanceerd"
-                   and pos[kid][4].get("rol") == "controlled" and zonevan(kid) not in ("kitchen", "bath")]
+                   and pos[kid][4].get("rol") == "controlled" and not _wet(kid)]
     x_schacht = X1 - 28
     x_schacht2 = fx - 90
     for kids, kleur, richting in ((afzuigers, LUCHT, "afzuig"), (aanvoerders, VERS, "aanvoer")):
@@ -550,13 +576,13 @@ def doorsnede(huis, inst, snap):
                 x1c, y1c, x2c, y2c, kc = pos[kid]
                 cxc = (x1c + x2c) / 2
                 # rooster in het plafond van de kamer
-                el.append(f'<rect x="{cxc - 16:.0f}" y="{top + 16}" width="32" height="8" rx="3" fill="none" '
+                el.append(f'<rect x="{cxc - 16:.0f}" y="{top + 36}" width="32" height="8" rx="3" fill="none" '
                           f'stroke="{kleur}" stroke-width="1.8"/>')
                 if richting == "afzuig":
-                    el.append(f'<path class="lucht" d="M{cxc:.0f} {top + 26} L{sx_k:.0f} {top + 26}" fill="none" '
+                    el.append(f'<path class="lucht" d="M{cxc:.0f} {top + 40} L{sx_k:.0f} {top + 40}" fill="none" '
                               f'stroke="{kleur}" stroke-width="2.5" marker-end="url(#pijl)"/>')
                 else:
-                    el.append(f'<path class="lucht" d="M{sx_k:.0f} {top + 26} L{cxc:.0f} {top + 26} L{cxc:.0f} {top + 24}" '
+                    el.append(f'<path class="lucht" d="M{sx_k:.0f} {top + 40} L{cxc:.0f} {top + 40} L{cxc:.0f} {top + 38}" '
                               f'fill="none" stroke="{kleur}" stroke-width="2.5" marker-end="url(#pijl)"/>')
         # schacht van de laagste betrokken verdieping naar de unit
         banden_kids = [(top, bot) for v, top, bot in banden
@@ -564,12 +590,12 @@ def doorsnede(huis, inst, snap):
         if banden_kids:
             top_l = min(t for t, _ in banden_kids)
             if richting == "afzuig":
-                el.append(f'<path class="lucht" d="M{sx_k:.0f} {top_l + 26:.0f} L{sx_k:.0f} {fcy:.0f} '
+                el.append(f'<path class="lucht" d="M{sx_k:.0f} {top_l + 40:.0f} L{sx_k:.0f} {fcy:.0f} '
                           f'L{fx + 20:.0f} {fcy:.0f}" fill="none" stroke="{kleur}" stroke-width="2.5" '
                           f'marker-end="url(#pijl)"/>')
             else:
                 el.append(f'<path class="lucht" d="M{fx - 20:.0f} {fcy:.0f} L{sx_k:.0f} {fcy:.0f} '
-                          f'L{sx_k:.0f} {top_l + 26:.0f}" fill="none" stroke="{kleur}" stroke-width="2.5" '
+                          f'L{sx_k:.0f} {top_l + 40:.0f}" fill="none" stroke="{kleur}" stroke-width="2.5" '
                           f'marker-end="url(#pijl)"/>')
     # keukenafzuigkap: eigen kanaal door de gevel naar buiten
     if KEU_A == "buiten":
