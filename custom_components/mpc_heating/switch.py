@@ -12,7 +12,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
 from .const import DOMAIN, ENT_BOILER, ENT_LEER_AUTO, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
-from .house import build_house, effective_config
+from moprecont.house import build_house, effective_config
 
 
 async def async_setup_entry(

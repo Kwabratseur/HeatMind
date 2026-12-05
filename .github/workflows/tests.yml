@@ -11,7 +11,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: dependencies
-        run: pip install numpy pyyaml pyflakes
+        run: |
+          pip install numpy pyyaml pyflakes
+          # the MPC engine: the version pinned in manifest.json
+          pip install "$(python3 -c "import json;print(json.load(open('custom_components/mpc_heating/manifest.json'))['requirements'][0])")"
       - name: all offline tests
         run: |
           for t in tests/test_*.py; do
@@ -21,6 +24,6 @@ jobs:
       - name: pyflakes undefined-name guard (a missing import, e.g. `callback` in
         # config_flow, only fails at runtime on the HA host as 'Invalid handler specified')
         run: |
-          out=$(python3 -m pyflakes custom_components/mpc_heating/*.py custom_components/mpc_heating/core/*.py || true)
+          out=$(python3 -m pyflakes custom_components/mpc_heating/*.py || true)
           echo "$out"
           if echo "$out" | grep -q "undefined name"; then exit 1; fi

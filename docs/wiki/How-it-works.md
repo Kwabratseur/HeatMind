@@ -85,7 +85,7 @@ DHW fraction, used in three places: measurement/fit (heat pump power counts only
 space heating), prediction (`dhw_availability` reserves the usual boiler runs, so MPC knows when it
 cannot heat and pre-heats around it), and resident status text.
 
-## Fitting and validation (nightly, engine + vendored core)
+## Fitting and validation (nightly, engine + moprecont core)
 
 The building model is fitted on the 24 h free-run error with measured heat as input
 (Levenberg–Marquardt with priors and ±3σ bounds, anchored to the measured heat-loss coefficient).

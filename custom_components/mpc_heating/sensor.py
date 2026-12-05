@@ -13,7 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .entity import device_info
 from .const import DOMAIN, MARKER_SWITCH_NAME, SOURCE_LABEL, API_VERSION
-from .house import build_house, effective_config
+from moprecont.house import build_house, effective_config
 
 
 async def async_setup_entry(
@@ -134,9 +134,9 @@ class MPCHfDataQuality(CoordinatorEntity, SensorEntity):
 
     @property
     def native_value(self):
-        from . import heatflows as hf_mod
+        from moprecont import heatflows as hf_mod
         eng = self.coordinator.engine
-        from .core import mpc_core as mc
+        from moprecont.core import mpc_core as mc
         worst, attrs = hf_mod.data_quality(getattr(eng, "_temp_sources", None) or {}, eng._p, mc,
                                            eng.house.get("rooms", []))
         self._attr_extra_state_attributes = attrs
@@ -156,7 +156,7 @@ class _MPCApplianceBase(CoordinatorEntity, SensorEntity):
         self._attr_device_info = device_info(entry)
 
     def _payload(self):
-        from . import appliances as appl_mod
+        from moprecont import appliances as appl_mod
         eng = self.coordinator.engine
         st = eng._act.get("appl") or {}
         get = lambda e: (lambda x: x.state if x is not None else None)(self.coordinator.hass.states.get(e))

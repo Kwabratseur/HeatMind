@@ -6,7 +6,7 @@ www/house/house_gen.html; de heatmind-dashboard page-kaart laadt die dynamisch.
 """
 import time
 
-from .house import build_house, to_house_yaml
+from moprecont.house import build_house, to_house_yaml
 from .house_render import house_render_v2 as hrv2
 from .house_render.build_overview import build_html
 

@@ -133,10 +133,7 @@ def build_week(rows_by_entity, cfg, house, end, days=8):
     # (boiler-temperature rise / outlet above the supply setpoint first, the binary signal as fallback:
     # the heat pump's own "producing hot water" flag is often unavailable or late)
     if "P" in out:
-        try:
-            from . import fitdata as _fd
-        except ImportError:  # offline tests
-            import fitdata as _fd  # type: ignore
+        from moprecont import fitdata as _fd
         frac = _fd.dhw_series(out, cfg, len(grid))
         out["dhw_frac"] = frac
         out["dhw_P"] = np.nan_to_num(out["P"]) * frac

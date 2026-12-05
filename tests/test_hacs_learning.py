@@ -14,9 +14,9 @@ sys.path.insert(0, HERE)
 from test_hacs_ring_week import _import  # noqa: E402
 
 engine = _import("engine")
-learn = sys.modules["custom_components.mpc_heating.learn"]
-plan = sys.modules["custom_components.mpc_heating.plan"]
-house_mod = sys.modules["custom_components.mpc_heating.house"]
+learn = __import__("importlib").import_module("moprecont.learn")
+plan = __import__("importlib").import_module("moprecont.plan")
+house_mod = __import__("importlib").import_module("moprecont.house")
 mc = plan.mc
 
 CFG = {"rooms": [{"name": "Woonkamer", "floor": 0, "controlled": True, "climate": "climate.wk"},

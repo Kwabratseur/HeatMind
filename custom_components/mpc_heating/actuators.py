@@ -21,7 +21,7 @@ try:
 except ImportError:      # offline test stubs without Context
     Context = None
 
-from . import control
+from moprecont import control
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)

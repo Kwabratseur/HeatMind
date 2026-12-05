@@ -15,10 +15,12 @@ sys.path.insert(0, os.path.join(PKG, "core"))
 
 import numpy as np
 
-import mpc_core as mc
+from moprecont.core import mpc_core as mc  # noqa: E402
 
 
 def _load(name):
+    if name in ("blinds", "control", "live", "criteria", "network", "fan", "heatflows", "forecast", "dhw", "plan", "ring", "cooling", "fitpipe", "price", "fitdata", "learn", "appliances", "outlook", "ev", "ensemble", "pareto", "cycles", "health", "trust", "house"):   # moved to the moprecont library
+        return __import__("importlib").import_module("moprecont." + name)
     spec = importlib.util.spec_from_file_location(name, os.path.join(PKG, name + ".py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -29,10 +31,15 @@ hist = _load("history")
 fc = _load("forecast")
 plan = _load("plan")
 
-mc.configure({"zones": [
-    {"id": "living", "name": "Woonkamer", "floor": 0, "controlled": True, "climate": "climate.living"},
-    {"id": "kitchen", "name": "Keuken", "floor": 0, "controlled": True, "climate": "climate.kitchen"},
-], "floor_envelope": 3.0, "calibration": 1.0, "attic": False})
+def _configure():
+    # mpc_core is one shared module (moprecont): configure this test house again before using it
+    mc.configure({"zones": [
+        {"id": "living", "name": "Woonkamer", "floor": 0, "controlled": True, "climate": "climate.living"},
+        {"id": "kitchen", "name": "Keuken", "floor": 0, "controlled": True, "climate": "climate.kitchen"},
+    ], "floor_envelope": 3.0, "calibration": 1.0, "attic": False})
+
+
+_configure()
 
 
 def test_series_from_rows_gap_handling():
@@ -132,6 +139,7 @@ def test_make_forecast_inputs_shapes():
 
 
 def test_plan_with_forecast_inputs_runs():
+    _configure()
     house = {"rooms": [
         {"id": "living", "name": "Woonkamer", "floor": 0, "controlled": True, "climate": "climate.living",
          "envelope": 14.8, "solar": 0.3, "internal": 0.3, "emitter": 80.0, "neighbours": ["kitchen"]},

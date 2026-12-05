@@ -1,7 +1,7 @@
 # HACS integration (`custom_components/mpc_heating`)
 
 The HACS integration is the **only** supported way to run HeatMind (branch `release`, current
-release v1.16.2). It is fully config-flow driven and wraps the pure-numpy MPC core vendored in
+release v1.16.2). It is fully config-flow driven and wraps the pure-numpy MPC engine from the [moprecont](https://pypi.org/project/moprecont/) library (formerly vendored in
 `custom_components/mpc_heating/core/`. The legacy AppDaemon apps at the repo root are retired
 (2026-12-03) and no longer write anything. Companion UI:
 [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard).

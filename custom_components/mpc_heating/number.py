@@ -11,7 +11,7 @@ from .entity import device_info
 from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_LEER_BUDGET, ENT_LEER_SCHAAL, ENT_NACHT_MIN,
                     ENT_OFFSET, ENT_W_AIR, ENT_W_CALM, ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN, ZONE_PREF_PREFIX,
                     CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K)
-from .house import build_house, effective_config
+from moprecont.house import build_house, effective_config
 
 
 class _MPCNumber(RestoreEntity, NumberEntity):

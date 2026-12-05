@@ -56,8 +56,8 @@ def _import(name):
 
 
 engine = _import("engine")
-house = sys.modules["custom_components.mpc_heating.house"]
-ring_mod = sys.modules["custom_components.mpc_heating.ring"]
+house = __import__("importlib").import_module("moprecont.house")
+ring_mod = __import__("importlib").import_module("moprecont.ring")
 actuators = _import("actuators")
 
 
