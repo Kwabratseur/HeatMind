@@ -209,13 +209,6 @@ def test_engine_applies_accept_and_reject_and_restores():
     assert "plant" in eng.store.saved
 
 
-if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_"):
-            fn()
-            print("ok", name)
-
-
 def test_health_writes_week_learning_and_overrides():
     now = 1_796_000_400.0
     ev = [{"t": now - 3600 * i, "text": "handmatige wijziging kitchen: 20 °C"} for i in range(7)]
@@ -267,3 +260,11 @@ def test_no_window_sensor_uses_pv_as_sun_input():
     w2["solcast"] = w2["S"] * 3
     d2 = fitdata.build(w2, CFG, house, mc, plant)
     assert not d2.get("S_proxy")                        # a real window sensor is used as before
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)
+
+
