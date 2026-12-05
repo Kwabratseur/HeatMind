@@ -13,9 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 HOUSE_PY = os.path.join(ROOT, "custom_components", "mpc_heating", "house.py")
 
-spec = importlib.util.spec_from_file_location("mpc_heating_house", HOUSE_PY)
-house = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(house)
+from moprecont import house  # noqa: E402  (moved to the moprecont library)
 
 DATA = {
     "name": "Home Heating MPC",

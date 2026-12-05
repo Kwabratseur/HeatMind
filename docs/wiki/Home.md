@@ -49,7 +49,7 @@ for everything the integration exposes.
 Home Assistant provides measurements, history and your goals; the engine computes; results go back
 as setpoints and `mpc_heating.*` entities, and to the dashboard as `mpc.json` / `live.json`.
 
-`custom_components/mpc_heating/` wraps the pure-numpy core (`core/mpc_core.py`: model, fit,
+`custom_components/mpc_heating/` wraps the pure-numpy engine from the [moprecont](https://github.com/Kwabratseur/moprecont) library (`moprecont.core.mpc_core`: model, fit,
 optimiser) in a native `DataUpdateCoordinator` with config flow, options flow, services and the
 marker switch. Long jobs (fit, outlook, profile comparison) run in background threads so a cycle
 stays seconds. The flowcharts in `docs/flowcharts/` depict this same core.

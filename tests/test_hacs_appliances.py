@@ -12,9 +12,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PKG = os.path.join(os.path.dirname(HERE), "custom_components", "mpc_heating")
-spec = importlib.util.spec_from_file_location("mpc_heating_appliances", os.path.join(PKG, "appliances.py"))
-ap = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ap)
+from moprecont import appliances as ap  # noqa: E402
 
 N = 7 * 288
 GRID = 1_796_000_400.0 - 300 * np.arange(N)[::-1]

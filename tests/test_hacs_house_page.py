@@ -33,9 +33,7 @@ def test_render_smoke():
     pkg = types.ModuleType("mpcpkg")
     pkg.__path__ = [os.path.join(os.path.dirname(hrv2.__file__), "..")]
     sys.modules.setdefault("mpcpkg", pkg)
-    spec = importlib.util.spec_from_file_location("mpcpkg.house", os.path.join(pkg.__path__[0], "house.py"))
-    house = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(house)
+    from moprecont import house  # moved to the moprecont library
     cfg = {"rooms": [{"name": "Living", "floor": 0, "controlled": True, "climate": "climate.l", "neighbours": ["Bed"]},
                      {"name": "Bed", "floor": 1, "controlled": True, "climate": "climate.b"}], "t_out": "sensor.t"}
     huis = house.to_house_yaml(cfg)
@@ -50,9 +48,7 @@ def test_render_smoke():
 
 def test_first_available_fallback():
     import importlib.util
-    spec = importlib.util.spec_from_file_location("mpcpkg.house2", os.path.join(os.path.dirname(hrv2.__file__), "..", "house.py"))
-    house = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(house)
+    from moprecont import house  # moved to the moprecont library
 
     class S:
         def __init__(self, s): self.state = s
@@ -71,9 +67,7 @@ def test_first_available_fallback():
 
 def _render(rooms, T, flows):
     import importlib.util
-    spec = importlib.util.spec_from_file_location("mpcpkg.house3", os.path.join(os.path.dirname(hrv2.__file__), "..", "house.py"))
-    house = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(house)
+    from moprecont import house  # moved to the moprecont library
     huis = house.to_house_yaml({"rooms": rooms, "t_out": "sensor.t"})
     inst = {"dak": "punt", "warmtepomp": "tuin", "boilervat": True, "buffer": True, "ventilatie": "mechanisch"}
     return hrv2.doorsnede(huis, inst, {"T": T, "hf": {"flows": flows}, "wp": {}})
@@ -104,9 +98,7 @@ def test_many_floors_stay_on_canvas():
 def test_distribution_pipes_follow_flow_not_heat_pump():
     rooms = [{"name": "Kitchen", "floor": 0, "controlled": True, "climate": "climate.k"}]
     import importlib.util
-    spec = importlib.util.spec_from_file_location("mpcpkg.house4", os.path.join(os.path.dirname(hrv2.__file__), "..", "house.py"))
-    house = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(house)
+    from moprecont import house  # moved to the moprecont library
     huis = house.to_house_yaml({"rooms": rooms, "t_out": "sensor.t"})
     inst = {"dak": "punt", "warmtepomp": "tuin", "boilervat": True, "buffer": True, "ventilatie": "mechanisch"}
     base = {"T": {"kitchen": 19, "buiten": 5}, "hf": {}}

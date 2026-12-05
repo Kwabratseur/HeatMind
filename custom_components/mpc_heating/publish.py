@@ -347,7 +347,7 @@ def network_payload(layout, measured, params=None, live=None, ring_series=None):
             edges.append({"a": r["name"], "b": str(n), "G": None, "kind": "neighbour", "flow": None})
     if params is not None:
         try:
-            from .core import mpc_core as mc
+            from moprecont.core import mpc_core as mc
             edges = []
             for a, b, G, kind in mc.network_edges(params):
                 na = params["rooms"][a]["name"] if isinstance(a, int) and a < len(params.get("rooms", [])) else a

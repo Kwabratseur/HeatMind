@@ -14,7 +14,7 @@ rules:
   config-flow: done
   dependency-transparency:
     status: done
-    comment: no external requirements; the MPC core is vendored (core/), numpy comes with HA
+    comment: one requirement, moprecont (the MPC engine, on PyPI, numpy only), pinned in manifest.json
   docs-actions: done                     # wiki Actions
   docs-high-level-description: done      # README
   docs-installation-instructions: done   # README §1-2, wiki Installation

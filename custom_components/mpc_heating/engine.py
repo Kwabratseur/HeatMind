@@ -14,31 +14,31 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from . import appliances as appl_mod
-from . import blinds as blinds_mod
-from . import control
-from . import cooling as cool_mod
-from . import criteria as crit_mod
-from . import dhw as dhw_mod
-from . import ev as ev_mod
-from . import fan as fan_mod
-from . import forecast as fc
-from . import health as health_mod
+from moprecont import appliances as appl_mod
+from moprecont import blinds as blinds_mod
+from moprecont import control
+from moprecont import cooling as cool_mod
+from moprecont import criteria as crit_mod
+from moprecont import dhw as dhw_mod
+from moprecont import ev as ev_mod
+from moprecont import fan as fan_mod
+from moprecont import forecast as fc
+from moprecont import health as health_mod
 from . import history as hist
-from . import learn as learn_mod
-from . import live as live_mod
-from . import outlook as outlook_mod
-from . import pareto as pareto_mod
-from . import plan as plan_mod
-from . import price as price_mod
-from . import trust as trust_mod
+from moprecont import learn as learn_mod
+from moprecont import live as live_mod
+from moprecont import outlook as outlook_mod
+from moprecont import pareto as pareto_mod
+from moprecont import plan as plan_mod
+from moprecont import price as price_mod
+from moprecont import trust as trust_mod
 from .const import DOMAIN
-from .house import StatesView, build_house, effective_config, entity_list
-from . import ensemble as ens_mod
-from . import fitdata as fitdata_mod
-from . import fitpipe as fitpipe_mod
-from . import network as net_mod
-from . import ring as ring_mod
+from moprecont.house import StatesView, build_house, effective_config, entity_list
+from moprecont import ensemble as ens_mod
+from moprecont import fitdata as fitdata_mod
+from moprecont import fitpipe as fitpipe_mod
+from moprecont import network as net_mod
+from moprecont import ring as ring_mod
 from . import week as week_mod
 
 _LOGGER = logging.getLogger(__name__)
@@ -159,12 +159,12 @@ class ShadowEngine:
         """Load fitted params + trust track from storage (once per setup)."""
         d = await self.store.async_load()
         if d and d.get("params"):
-            from .core import mpc_core as mc
+            from moprecont.core import mpc_core as mc
             self._p = mc.params_from_json(d["params"])
             self._est = None          # rebuild the estimator on the fitted params
             self.last_fit = d.get("fit")
         if d and d.get("plant"):
-            from .core import mpc_core as mc
+            from moprecont.core import mpc_core as mc
             plant = fitpipe_mod.plant_from_json(d["plant"], mc.DEFAULT_PLANT, mc.NC)
             if plant is not None:
                 self._plant = plant
@@ -360,7 +360,7 @@ class ShadowEngine:
         await self.async_refresh_week(force=True)
 
     async def _save(self, extra=None):
-        from .core import mpc_core as mc
+        from moprecont.core import mpc_core as mc
         d = {"track": self._track, "act": self._act, "plant": fitpipe_mod.plant_to_json(self._plant)}
         if self._p is not None:
             d["params"] = mc.params_to_json(self._p)
@@ -384,7 +384,7 @@ class ShadowEngine:
     def _room_temps(self, get=None):
         """{room id: (T, source, extra error K)} along each room's fallback chain (heatflows.zone_temp):
         primary thermostat/sensor, extra sensors in tiers, then the wall-box model."""
-        from . import heatflows as hf_mod
+        from moprecont import heatflows as hf_mod
         get = get or self._get
         cfg = self.cfg
         srcs = cfg.get("temp_sources") or (cfg.get("extras") or {}).get("temp_sources") or {}
@@ -402,7 +402,7 @@ class ShadowEngine:
 
     def live_heatflows(self, hass):
         """Heat balance now on the fitted model (heatflows.compute), from live HA states."""
-        from . import heatflows as hf_mod
+        from moprecont import heatflows as hf_mod
         mc = plan_mod.mc
         if self._p is None:
             return None
@@ -505,7 +505,7 @@ class ShadowEngine:
 
     def fit_wall_models(self):
         """Refit the wall-box models (T_room = a + b·T_box + c·T_out) on the week dataset."""
-        from . import heatflows as hf_mod
+        from moprecont import heatflows as hf_mod
         wk = self._week or {}
         srcs = self.cfg.get("temp_sources") or (self.cfg.get("extras") or {}).get("temp_sources") or {}
         fits = self._track.setdefault("wall_fit", {})
@@ -885,7 +885,7 @@ class ShadowEngine:
 
     async def async_compute_cycles(self, force=False):
         """Compressor cycles per day over the last week (cycles.py), at most every 6 h."""
-        from . import cycles as cyc_mod
+        from moprecont import cycles as cyc_mod
         cfg = effective_config(self.entry)
         ent = cfg.get("hp_compressor")
         now = time.time()

@@ -48,9 +48,9 @@ def _import(name):
 
 
 engine = _import("engine")
-ring = sys.modules["custom_components.mpc_heating.ring"]
+ring = __import__("importlib").import_module("moprecont.ring")
 week = sys.modules["custom_components.mpc_heating.week"]
-ens = sys.modules["custom_components.mpc_heating.ensemble"]
+ens = __import__("importlib").import_module("moprecont.ensemble")
 publish = importlib.import_module("custom_components.mpc_heating.publish")
 
 NOW = 1_796_000_400          # a 15-min boundary
@@ -290,7 +290,7 @@ def test_health_has_the_ported_checks():
 
 def test_outdoor_long_fills_days_from_the_daily_forecast():
     import datetime as dt
-    fcm = importlib.import_module("custom_components.mpc_heating.forecast")
+    fcm = importlib.import_module("moprecont.forecast")
     t0 = float(dt.datetime(2026, 12, 3, 22, 0).timestamp())
     grid = np.arange(t0, t0 + 7 * 86400, 900.0)
     hourly = [{"datetime": dt.datetime.fromtimestamp(t0 + h * 3600).isoformat(), "temperature": 7.0} for h in range(48)]
@@ -308,7 +308,7 @@ def test_outdoor_long_fills_days_from_the_daily_forecast():
 
 
 def test_health_goals_prefix_and_outlook_messages():
-    hm = importlib.import_module("custom_components.mpc_heating.health")
+    hm = importlib.import_module("moprecont.health")
     zones = [{"id": "bedroom", "name": "bedroom"}]
     states = {"number.mpc_heating_voorkeur_bedroom": "20.5", "select.p": "Eigen"}
     get = lambda e, attribute=None: states.get(e)
@@ -401,7 +401,7 @@ def test_statistics_rows_conversion():
 
 
 def test_health_flags_stale_rooms_and_scores_price_timing():
-    from custom_components.mpc_heating import health as H
+    from moprecont import health as H
     now = NOW
     ring_ = {"a|T": [[now - 60, 20.0]], "b|T": [[now - 7200, 19.0]],
              "P": [[now - 86400 + i * 900, (2000.0 if i % 96 < 24 else 0.0)] for i in range(96)],

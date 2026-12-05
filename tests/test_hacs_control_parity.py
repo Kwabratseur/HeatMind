@@ -12,9 +12,9 @@ sys.path.insert(0, HERE)
 from test_hacs_ring_week import _import  # noqa: E402
 
 engine = _import("engine")
-cyc = __import__("importlib").import_module("custom_components.mpc_heating.cycles")
-plan = sys.modules["custom_components.mpc_heating.plan"]
-house_mod = sys.modules["custom_components.mpc_heating.house"]
+cyc = __import__("importlib").import_module("moprecont.cycles")
+plan = __import__("importlib").import_module("moprecont.plan")
+house_mod = __import__("importlib").import_module("moprecont.house")
 mc = plan.mc
 CFG = {"rooms": [{"name": "Woonkamer", "floor": 0, "controlled": True, "climate": "climate.wk"},
                  {"name": "Slaapkamer", "floor": 1, "controlled": True, "climate": "climate.sk"}]}
@@ -93,9 +93,9 @@ if __name__ == "__main__":
             print("ok", name)
 
 
-crit = __import__("importlib").import_module("custom_components.mpc_heating.criteria")
-fan_mod = __import__("importlib").import_module("custom_components.mpc_heating.fan")
-bl_mod = __import__("importlib").import_module("custom_components.mpc_heating.blinds")
+crit = __import__("importlib").import_module("moprecont.criteria")
+fan_mod = __import__("importlib").import_module("moprecont.fan")
+bl_mod = __import__("importlib").import_module("moprecont.blinds")
 
 
 def test_criteria_profiles_eigen_and_night():
@@ -139,7 +139,7 @@ def test_profile_changes_the_plan_and_fan_blinds_are_planned():
     assert res["Comfort"]["terms"] != res["Zuinig"]["terms"]
 
 
-hf = __import__("importlib").import_module("custom_components.mpc_heating.heatflows")
+hf = __import__("importlib").import_module("moprecont.heatflows")
 
 
 def test_zone_temp_fallback_chain_and_wall_fit():
@@ -170,7 +170,7 @@ def test_heatflows_on_the_model_balance():
     assert worst == "wall model" and attrs["degraded_zones"] == ["b"]
 
 
-cool = __import__("importlib").import_module("custom_components.mpc_heating.cooling")
+cool = __import__("importlib").import_module("moprecont.cooling")
 
 
 def test_cooling_hand_modes_notes_and_fans():

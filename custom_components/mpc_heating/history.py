@@ -9,13 +9,7 @@ import time
 
 import numpy as np
 
-try:
-    from .core import mpc_core as mc
-except ImportError:  # offline tests
-    import os
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "core"))
-    import mpc_core as mc
+from moprecont.core import mpc_core as mc
 
 DT = mc.DT
 MAX_AGE_S = 2 * 3600          # a sample older than this no longer counts for a grid point

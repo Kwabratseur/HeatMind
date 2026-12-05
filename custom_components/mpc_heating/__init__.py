@@ -22,7 +22,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LIVE_INTERVAL
 from .coordinator import MPCCoordinator
-from .house import ad_to_options, build_house, effective_config, is_setpoint_change
+from moprecont.house import ad_to_options, build_house, effective_config, is_setpoint_change
 
 try:  # removed from homeassistant.helpers.event in HA 2026.x
     from homeassistant.helpers.event import async_track_time as _track_time
@@ -140,7 +140,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 with open(path) as fh:
                     return json.load(fh)
             st = await hass.async_add_executor_job(_read)
-            from .core import mpc_core as mc
+            from moprecont.core import mpc_core as mc
             if st.get("fit") and st.get("params"):
                 coordinator.engine._p = mc.params_from_json(st["params"])
                 coordinator.engine._est = None

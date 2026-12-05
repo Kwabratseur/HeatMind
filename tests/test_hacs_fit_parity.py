@@ -14,11 +14,11 @@ sys.path.insert(0, HERE)
 from test_hacs_ring_week import _import  # noqa: E402
 
 engine = _import("engine")
-fitdata = sys.modules["custom_components.mpc_heating.fitdata"]
-fitpipe = sys.modules["custom_components.mpc_heating.fitpipe"]
-plan = sys.modules["custom_components.mpc_heating.plan"]
-house_mod = sys.modules["custom_components.mpc_heating.house"]
-health = sys.modules["custom_components.mpc_heating.health"]
+fitdata = __import__("importlib").import_module("moprecont.fitdata")
+fitpipe = __import__("importlib").import_module("moprecont.fitpipe")
+plan = __import__("importlib").import_module("moprecont.plan")
+house_mod = __import__("importlib").import_module("moprecont.house")
+health = __import__("importlib").import_module("moprecont.health")
 mc = plan.mc
 
 CFG = {"t_out": "sensor.t_out", "hp_capacity_kw": "sensor.hp_kw", "hp_power": "sensor.hp_w",
@@ -229,7 +229,7 @@ def test_health_writes_week_learning_and_overrides():
 
 
 def test_tank_profile_and_forecast_reload_cycle():
-    dhw = sys.modules.get("custom_components.mpc_heating.dhw") or __import__("importlib").import_module("custom_components.mpc_heating.dhw")
+    dhw = sys.modules.get("moprecont.dhw") or __import__("importlib").import_module("moprecont.dhw")
     n = 8 * 96
     g = 1_796_000_400.0 - 900 * np.arange(n)[::-1]
     T = np.empty(n); frac = np.zeros(n); t = 50.0; load = False

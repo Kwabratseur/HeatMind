@@ -15,6 +15,8 @@ PKG = os.path.join(ROOT, "custom_components", "mpc_heating")
 
 
 def _load(name):
+    if name in ("blinds", "control", "live", "criteria", "network", "fan", "heatflows", "forecast", "dhw", "plan", "ring", "cooling", "fitpipe", "price", "fitdata", "learn", "appliances", "outlook", "ev", "ensemble", "pareto", "cycles", "health", "trust", "house"):   # moved to the moprecont library
+        return __import__("importlib").import_module("moprecont." + name)
     spec = importlib.util.spec_from_file_location(f"mpc_heating_{name}", os.path.join(PKG, name + ".py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

@@ -1,13 +1,19 @@
 {
   "domain": "mpc_heating",
   "name": "HeatMind (MoPreCont)",
-  "codeowners": ["@Kwabratseur"],
+  "codeowners": [
+    "@Kwabratseur"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/Kwabratseur/HeatMind",
   "integration_type": "hub",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/Kwabratseur/HeatMind/issues",
-  "loggers": ["mpc_heating"],
-  "requirements": [],
+  "loggers": [
+    "mpc_heating"
+  ],
+  "requirements": [
+    "moprecont==0.1.0"
+  ],
   "version": "1.24.0"
 }

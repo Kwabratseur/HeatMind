@@ -19,7 +19,7 @@ from . import flow_common as fc
 from .const import (ADVANCED_BOOLS, ADVANCED_ENTITIES, ADVANCED_MULTI, ADVANCED_NUMBERS, CONF_ATTIC,
                     CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER, CONF_PRICE, CONF_ROOMS,
                     CONF_T_OUT, OUTLOOK_BOOLS, OUTLOOK_NUMBERS, ROOM_NAME)
-from .house import slug
+from moprecont.house import slug
 
 # kept for imports elsewhere (config_flow, tests)
 clean_multi = None

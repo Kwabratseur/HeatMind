@@ -17,7 +17,7 @@ from . import publish as pub
 from .actuators import async_apply_plan
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
 from .engine import ShadowEngine
-from .house import build_house, effective_config, entities_ready, set_snapshot
+from moprecont.house import build_house, effective_config, entities_ready, set_snapshot
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -168,7 +168,7 @@ class MPCCoordinator(DataUpdateCoordinator):
             self.engine.append_ring(extra=extra)
         except Exception as err:
             _LOGGER.debug("append_ring mislukt: %r", err)
-        from . import cycles as _cyc
+        from moprecont import cycles as _cyc
         _cyc.count_mode(self.engine._act.setdefault("mode_days", {}), bool((data.get("wrote") or {}).get("wrote")),
                         time.time())
         data["cycles"] = self.engine._act.get("cycles")

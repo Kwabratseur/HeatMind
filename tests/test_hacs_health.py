@@ -10,10 +10,7 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-spec = importlib.util.spec_from_file_location(
-    "mpc_heating_health", os.path.join(ROOT, "custom_components", "mpc_heating", "health.py"))
-h = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(h)
+from moprecont import health as h  # noqa: E402
 
 ZONES = [{"id": "living", "name": "Woonkamer", "climate": "climate.living"},
          {"id": "kitchen", "name": "Keuken", "climate": "climate.kitchen"}]
