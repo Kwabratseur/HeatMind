@@ -317,7 +317,7 @@ class MPCHeatPumpForecast(CoordinatorEntity, SensorEntity):
         self._attr_device_info = device_info(entry)
 
     def _fc(self):
-        from .companions import hp_forecast
+        from moprecont.companions import hp_forecast
         plan = (self.coordinator.data or {}).get("plan") or {}
         return hp_forecast(plan.get("series"))
 

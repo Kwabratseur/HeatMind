@@ -49,7 +49,7 @@ def _import(name):
 
 engine = _import("engine")
 ring = __import__("importlib").import_module("moprecont.ring")
-week = sys.modules["custom_components.mpc_heating.week"]
+week = __import__("importlib").import_module("moprecont.week")
 ens = __import__("importlib").import_module("moprecont.ensemble")
 publish = importlib.import_module("custom_components.mpc_heating.publish")
 

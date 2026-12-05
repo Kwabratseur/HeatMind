@@ -308,7 +308,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
     async def async_step_companions(self, user_input=None):
         """Review what HAEO / HAFO / price / PV integrations can fill in: measured appliance sensors
         (the fit) whose HAFO forecasts drive the plan, HAEO's marginal price, fallbacks, presence."""
-        from . import companions as cp
+        from moprecont import companions as cp
         keys = ("internal_gains", "price", "price_fallback", "presence", "weather", "solcast_days")
         if user_input is not None:
             for k in keys:

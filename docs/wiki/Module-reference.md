@@ -4,6 +4,8 @@
 > ensemble, price, fit pipeline, heat flows, cooling, learning, trust, health, house) lives in the
 > [moprecont](https://github.com/Kwabratseur/moprecont) library (`pip install moprecont`); the integration
 > pins it in `manifest.json`. The module descriptions below still apply, under `moprecont.<name>`.
+> Since v1.26 the cycle itself is `moprecont.engine.EngineCore`; `engine.py` here is the Home Assistant
+> host (`ShadowEngine`): config entry, storage, recorder history, weather service calls.
 
 What every integration module does. All configuration keys are in the
 [Configuration reference](Configuration-reference.md).

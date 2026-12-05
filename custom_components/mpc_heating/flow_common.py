@@ -338,7 +338,7 @@ def with_suggestions(hass, current):
     The form shows them pre-filled: keep, change or clear them before submitting."""
     current = dict(current or {})
     try:
-        from .companions import suggest
+        from moprecont.companions import suggest
         sug = suggest(hass.states.async_all()) if hass is not None else {}
     except Exception:
         sug = {}

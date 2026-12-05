@@ -193,7 +193,9 @@ def test_run_cycle_with_extras():
     assert set(("fan", "blinds", "cooling", "boiler", "ev")) <= set(ex), list(ex)
     assert ex["fan"]["level"] in (20.0, 50.0, 100.0), ex["fan"]
     assert ex["fan"]["current"] == 35.0
-    assert ex["blinds"]["position"] is not None, ex["blinds"]
+    # blinds: a position, or explicitly left where they are (the plan's blinds model now runs here
+    # too: FakeHass used to lack .config, which silently disabled the fan/blinds models)
+    assert ex["blinds"]["position"] is not None or ex["blinds"].get("fixed"), ex["blinds"]
     assert ex["cooling"]["active"] is False, ex["cooling"]   # december: geen zomer
     assert ex["boiler"]["sp"] is not None and 45.0 <= ex["boiler"]["sp"] <= 60.0, ex["boiler"]
     assert ex["boiler"]["tank"] == 52.0
