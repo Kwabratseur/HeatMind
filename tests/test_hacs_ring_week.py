@@ -422,15 +422,6 @@ def test_cold_snap_extends_horizon_and_terminal_value():
     eng._act = {"outlook": {"cold_snap": {"strength": 1.0}}}
     assert eng._snap_horizon({"snap_horizon_h": 200, "snap_boost": 5}) == (96, 3.0)
 
-if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_"):
-            fn()
-            print("ok", name)
-
-
-
-
 def test_repairs_only_for_lasting_critical_problems():
     from custom_components.mpc_heating import repairs as R
     ok = [{"role": "Buitentemperatuur", "entity": "sensor.t", "status": "ok"},
@@ -446,3 +437,13 @@ def test_repairs_only_for_lasting_critical_problems():
         assert "cycle_failing" not in t.decide(ok, "boom", now=i)
     assert "cycle_failing" in t.decide(ok, "boom", now=9)
     assert t.decide(ok, None, now=10) == {}
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)
+
+
+
+
