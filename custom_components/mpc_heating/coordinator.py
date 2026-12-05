@@ -149,6 +149,14 @@ class MPCCoordinator(DataUpdateCoordinator):
             self.hass, self.entry, self.engine.house.get("zones", []), data["plan"],
             effective_config(self.entry), act=self.engine._act)
         self.engine._last_wrote = data["wrote"]
+        try:   # repairs: only lasting critical problems (see repairs.py)
+            if not hasattr(self, "_repairs"):
+                from .repairs import RepairTracker
+                self._repairs = RepairTracker(self.hass, self.entry.entry_id)
+            pl = data.get("plan") or {}
+            self._repairs.update(((pl.get("health") or {}).get("entities")) or [], pl.get("error"))
+        except Exception as err:
+            _LOGGER.debug("repairs update failed: %r", err)
         try:
             # 48 u 'past'-ring: metingen + afgeleide waarden van deze cyclus (plan, normaal, toegepast)
             wrote = data.get("wrote") or {}

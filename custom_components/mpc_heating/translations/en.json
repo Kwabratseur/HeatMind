@@ -568,5 +568,15 @@
         "flat": "Flat"
       }
     }
+  },
+  "issues": {
+    "entity_unavailable": {
+      "title": "HeatMind: a critical sensor is unavailable",
+      "description": "These entities have been missing or unavailable for over an hour: {entities}. Without the outdoor temperature or a room thermostat HeatMind cannot plan or control that room. Check the device or integration, or pick another entity in HeatMind's options. This repair disappears by itself once the entities are back."
+    },
+    "cycle_failing": {
+      "title": "HeatMind: planning keeps failing",
+      "description": "The planning cycle has failed for an hour in a row: {error}. HeatMind keeps the last plan. Check the HeatMind log (logger mpc_heating) and open an issue with the diagnostics file if it persists. This repair disappears by itself after a successful cycle."
+    }
   }
 }

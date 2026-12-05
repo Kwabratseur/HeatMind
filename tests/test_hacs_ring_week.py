@@ -429,3 +429,20 @@ if __name__ == "__main__":
             print("ok", name)
 
 
+
+
+def test_repairs_only_for_lasting_critical_problems():
+    from custom_components.mpc_heating import repairs as R
+    ok = [{"role": "Buitentemperatuur", "entity": "sensor.t", "status": "ok"},
+          {"role": "Interne winst", "entity": "sensor.tv", "status": "unavailable"},      # optional: never a repair
+          {"role": "Zoldertemperatuur", "entity": None, "status": "niet ingesteld"}]
+    t = R.RepairTracker(None, "e")
+    assert t.decide(ok, None, now=0) == {} and t.decide(ok, None, now=99999) == {}
+    bad = ok + [{"role": "Thermostaat bedroom", "entity": "climate.bedroom", "status": "unavailable"}]
+    assert t.decide(bad, None, now=1000) == {}                       # not yet an hour
+    assert "entity_unavailable" in t.decide(bad, None, now=1000 + R.HOLD_S)
+    assert t.decide(ok, None, now=1000 + R.HOLD_S + 1) == {}         # back: cleared
+    for i in range(R.FAIL_CYCLES - 1):
+        assert "cycle_failing" not in t.decide(ok, "boom", now=i)
+    assert "cycle_failing" in t.decide(ok, "boom", now=9)
+    assert t.decide(ok, None, now=10) == {}

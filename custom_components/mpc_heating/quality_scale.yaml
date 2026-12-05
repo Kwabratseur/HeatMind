@@ -1,0 +1,112 @@
+# Home Assistant integration quality scale: status of every rule for HeatMind (mpc_heating).
+# https://developers.home-assistant.io/docs/core/integration-quality-scale/rules
+# HeatMind is a custom (HACS) integration; this file is the honest self-assessment and the to-do
+# list towards the scale. done | todo | exempt (with a comment).
+rules:
+  # ---------------------------------------------------------------- Bronze
+  action-setup: done                     # services registered in async_setup (__init__.py)
+  appropriate-polling: done              # one coordinator cycle per 15 min, live tick 60 s
+  brands: done                           # custom_components/mpc_heating/brand/ (HACS brand icons)
+  common-modules: done                   # coordinator.py, entity.py
+  config-flow-test-coverage:
+    status: todo
+    comment: tests/test_hacs_flows.py covers the steps, not yet every abort/error path
+  config-flow: done
+  dependency-transparency:
+    status: done
+    comment: no external requirements; the MPC core is vendored (core/), numpy comes with HA
+  docs-actions: done                     # wiki Actions
+  docs-high-level-description: done      # README
+  docs-installation-instructions: done   # README §1-2, wiki Installation
+  docs-removal-instructions: done        # wiki Removal
+  docs-triggers:
+    status: exempt
+    comment: the integration provides no device triggers
+  docs-conditions:
+    status: exempt
+    comment: the integration provides no conditions
+  entity-event-setup: todo               # audit listener setup in async_added_to_hass
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data:
+    status: todo
+    comment: coordinator is stored in hass.data[DOMAIN]; move to entry.runtime_data
+  test-before-configure:
+    status: todo
+    comment: the flow checks entities exist, not that they report sensible values
+  test-before-setup:
+    status: todo
+    comment: setup waits for entities (startup grace) instead of raising ConfigEntryNotReady
+  unique-config-entry: done
+
+  # ---------------------------------------------------------------- Silver
+  action-exceptions:
+    status: todo
+    comment: services log failures; should raise ServiceValidationError / HomeAssistantError
+  config-entry-unloading: done           # async_unload_entry
+  docs-configuration-parameters: done    # wiki Configuration reference
+  docs-installation-parameters: done     # README §3, wiki House description
+  entity-unavailable:
+    status: todo
+    comment: entities keep the last plan when inputs are gone; health card reports it
+  integration-owner: done                # codeowners in manifest.json
+  log-when-unavailable: done             # critical inputs logged once + repair issue after 1 h
+  parallel-updates:
+    status: todo
+    comment: set PARALLEL_UPDATES in the entity platforms
+  reauthentication-flow:
+    status: exempt
+    comment: no authentication (local, calculated integration)
+  test-coverage:
+    status: todo
+    comment: 200+ tests on the engine; HA glue (platforms, coordinator) less covered
+
+  # ---------------------------------------------------------------- Gold
+  devices: done                          # one HeatMind device per entry
+  diagnostics: done                      # diagnostics.py
+  discovery-update-info:
+    status: exempt
+    comment: not discoverable (no network device)
+  discovery:
+    status: exempt
+    comment: not discoverable; the house scan proposes rooms instead
+  docs-data-update: done                 # wiki How it works (15-min cycle, nightly fit)
+  docs-examples: done                    # wiki Examples
+  docs-known-limitations: done           # wiki Known limitations
+  docs-supported-devices: done           # wiki Supported devices
+  docs-supported-functions: done         # wiki Configuration reference, User guide
+  docs-troubleshooting: done             # wiki Troubleshooting
+  docs-use-cases: done                   # wiki Use cases
+  dynamic-devices:
+    status: exempt
+    comment: one device per entry; rooms are configuration, not devices
+  entity-category:
+    status: todo
+    comment: diagnostic sensors (heat-flow data quality, losses) should be EntityCategory.DIAGNOSTIC
+  entity-device-class: todo              # check power/temperature sensors carry a device class
+  entity-disabled-by-default:
+    status: todo
+    comment: per-edge heat-flow sensors could be disabled by default
+  entity-translations:
+    status: todo
+    comment: entity names are Dutch strings, not translation_key based
+  exception-translations: todo
+  icon-translations:
+    status: todo
+    comment: icons.json exists for services; entity icons are set in code
+  reconfiguration-flow:
+    status: todo
+    comment: everything is in the options flow; no async_step_reconfigure
+  repair-issues: done                    # repairs.py: critical entity unavailable 1 h, planning failing 1 h
+  stale-devices:
+    status: exempt
+    comment: single device per entry
+
+  # ---------------------------------------------------------------- Platinum
+  async-dependency:
+    status: exempt
+    comment: no external library; heavy maths runs in an executor job
+  inject-websession:
+    status: exempt
+    comment: no HTTP client
+  strict-typing: todo
