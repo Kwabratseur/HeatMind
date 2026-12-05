@@ -1,5 +1,10 @@
 # Module reference — `custom_components/mpc_heating/`
 
+> Since v1.25 the MPC engine (the `core/` model and every module without Home Assistant code: plan, outlook,
+> ensemble, price, fit pipeline, heat flows, cooling, learning, trust, health, house) lives in the
+> [moprecont](https://github.com/Kwabratseur/moprecont) library (`pip install moprecont`); the integration
+> pins it in `manifest.json`. The module descriptions below still apply, under `moprecont.<name>`.
+
 What every integration module does. All configuration keys are in the
 [Configuration reference](Configuration-reference.md).
 
