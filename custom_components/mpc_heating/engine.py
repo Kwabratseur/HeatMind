@@ -51,7 +51,13 @@ class ShadowEngine(EngineCore):
 
     # ------------------------------------------------------------------ host hooks
     def _effective_cfg(self):
-        return effective_config(self.entry)
+        cfg = effective_config(self.entry)
+        # label values from the control settings feed the performance bullets (elements dict, AppDaemon shape)
+        if not cfg.get("elements"):
+            el = {k: cfg.get(k) for k in ("wall_rc", "roof_rc", "floor_rc", "window_u") if cfg.get(k)}
+            if el:
+                cfg = {**cfg, "elements": el}
+        return cfg
 
     def _live_states(self):
         return self.hass.states
