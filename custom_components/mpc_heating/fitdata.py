@@ -243,6 +243,14 @@ def build(week, cfg, house, mc, plant):
     d["sp"] = np.column_stack([hold(d["sp"][:, z]) for z in range(sp.shape[1])])
     d["valve"] = np.nan_to_num(d["valve"], nan=0.0)
     d["Qhp"] = np.nan_to_num(d["Qhp"], nan=0.0)
+    # no measured window-gain sensor (solar_gain): use the PV signal itself as the sun input, so the
+    # per-room factors g learn "window gain per PV watt". With S = 0 the fit could not see the sun at
+    # all (g stayed at the equal prior) and the sun-per-PV ratio fell to its floor (0.05).
+    if not np.isfinite(d["S"]).any() and d["solcast"] is not None:
+        sc = np.asarray(d["solcast"], float)
+        if len(sc) == len(d["S"]) and np.isfinite(sc).any():
+            d["S"] = sc.copy()
+            d["S_proxy"] = True
     d["S"] = np.nan_to_num(interp(d["S"]), nan=0.0)
     med_I = float(np.nanmedian(d["I"])) if np.isfinite(d["I"]).any() else 400.0
     d["I"] = np.where(np.isnan(d["I"]), med_I, d["I"])

@@ -753,13 +753,13 @@ class ShadowEngine:
                 bands = self._pv_bands(cfg, grid)
                 if bands is not None:
                     self._pv_raw = np.nan_to_num(np.asarray(bands[0], float))
-                    if (self._plant or {}).get("sol_ratio_h"):
+                    if (self._plant or {}).get("sol_ratio_h") or not cfg.get("solar_gain"):
                         solar_series = self._pv_raw
             except Exception:
                 pass
         # PV watts -> window gains with the fitted sun-per-PV ratio (per hour of the day), the basis
         # the building model was fitted on (solar_gain); 1.0 until the first fit measured it
-        solar_series = plan_mod.mc.solar_gain_forecast(self._plant, grid, solar_series)
+        solar_series = plan_mod.mc.solar_gain_forecast(self._sun_plant(cfg), grid, solar_series)
         # internal gains: the sum of the configured sensors (one entity or a list)
         internal = sum((_num(self._st(e)) or 0.0) for e in entity_list(cfg.get("internal_gains")))
         internal = fitdata_mod.cap_internal(internal, fitdata_mod.internal_max(cfg))
@@ -1165,6 +1165,15 @@ class ShadowEngine:
                 out[i] = float(np.clip(0.8 * np.mean(pts), -400.0, 400.0))
                 enough = True
         return out if enough else None
+
+    def _sun_plant(self, cfg):
+        """The plant for sun forecasts: without a window-gain sensor (solar_gain) the model was fitted
+        on the PV signal itself, so PV watts go in 1:1 (a stored sun-per-PV ratio from older fits,
+        pinned at its 0.05 floor by an all-zero sensor, would hide the sun from the plan)."""
+        pl = self._plant or {}
+        if cfg.get("solar_gain"):
+            return pl
+        return dict(pl, sol_ratio=1.0, sol_ratio_h=None)
 
     def _snap_horizon(self, cfg):
         """Plan horizon (h) and terminal-value scale from the outlook events (outlook.plan_effect):
@@ -1825,7 +1834,7 @@ class ShadowEngine:
                "price_known": None if band is None else band[3],
                "pv50": None if pv is None else pv[0], "pv10": None if pv is None else pv[1],
                "pv90": None if pv is None else pv[2],
-               "dhw_P": dhw_P, "ev": ev, "sysd": (self._est.Ad, self._est.Bd), "p": self._p, "plant": self._plant,
+               "dhw_P": dhw_P, "ev": ev, "sysd": (self._est.Ad, self._est.Bd), "p": self._p, "plant": self._sun_plant(cfg),
                "x0": np.asarray(self._est.T, float), "d0": np.asarray(self._est.d, float), "Pdd": Pd, "sd_b": sd_b,
                "zones": [{"id": z["id"], "name": z["name"]} for z in self.house.get("zones", [])],
                "cfg": ocfg, "cal": (st.get("outlook_cal") or {}).get("factor") or {},

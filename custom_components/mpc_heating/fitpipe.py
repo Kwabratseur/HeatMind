@@ -100,7 +100,11 @@ def run(mc, data, p_old, plant_old, caps, cfg, state, reason="nacht", now=None):
         th, th_n = mc.thermostat_offsets(train)
         plant["th_offset"] = [round(v, 2) if v is not None else mc.THERMOSTAT_OFFSET for v in th]
         pinfo["th_offset_n"] = th_n
-        if data.get("solcast") is not None:
+        if data.get("S_proxy"):
+            # sun input is the PV signal itself: ratio 1 by construction, the rooms' g carry the scale
+            plant["sol_ratio"], plant["sol_ratio_h"] = 1.0, None
+            pinfo["sol_ratio"] = {"skipped": "geen raamwinstsensor: zon via het PV-signaal, per kamer geleerd (g)"}
+        elif data.get("solcast") is not None:
             sfit = mc.fit_solar_ratio(data["grid"], data["S"], data["solcast"])
             if sfit:
                 plant["sol_ratio"], plant["sol_ratio_h"] = sfit["ratio"], sfit["hourly"]

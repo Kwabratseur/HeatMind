@@ -254,3 +254,16 @@ def test_tank_profile_and_forecast_reload_cycle():
     pred = dhw.tank_forecast(np.arange(96) * 900.0 + g[-1], 48.0, np.full(96, 50.0), prof)
     assert len(pred) == 96 and min(pred) > 40 and max(pred) <= 50.0
     assert any(b > a for a, b in zip(pred, pred[1:]))          # it reloads
+
+
+def test_no_window_sensor_uses_pv_as_sun_input():
+    # regression: without solar_gain the fit saw S = 0, so g stayed at the equal prior (1/NZ per
+    # room) and the sun-per-PV ratio was pinned at 0.05, hiding the sun from the plan
+    w, house, p, plant = _synthetic_week()
+    w["solcast"] = w.pop("S")
+    d = fitdata.build(w, CFG, house, mc, plant)
+    assert d.get("S_proxy") and np.allclose(d["S"], np.nan_to_num(w["solcast"]))
+    w2, *_ = _synthetic_week()
+    w2["solcast"] = w2["S"] * 3
+    d2 = fitdata.build(w2, CFG, house, mc, plant)
+    assert not d2.get("S_proxy")                        # a real window sensor is used as before
