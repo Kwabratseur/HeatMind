@@ -568,5 +568,15 @@
         "flat": "Plat"
       }
     }
+  },
+  "issues": {
+    "entity_unavailable": {
+      "title": "HeatMind: een essentiële sensor is niet beschikbaar",
+      "description": "Deze entiteiten ontbreken of zijn al meer dan een uur niet beschikbaar: {entities}. Zonder buitentemperatuur of kamerthermostaat kan HeatMind niet plannen of die kamer niet regelen. Controleer het apparaat of de integratie, of kies een andere entiteit in de opties van HeatMind. Deze melding verdwijnt vanzelf zodra de entiteiten terug zijn."
+    },
+    "cycle_failing": {
+      "title": "HeatMind: plannen mislukt steeds",
+      "description": "De plancyclus mislukt al een uur achter elkaar: {error}. HeatMind houdt het laatste plan aan. Kijk in het HeatMind-logboek (logger mpc_heating) en open een issue met het diagnosebestand als het blijft. Deze melding verdwijnt vanzelf na een geslaagde cyclus."
+    }
   }
 }
