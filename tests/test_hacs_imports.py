@@ -50,7 +50,7 @@ def test_decorators_are_imported():
 
 
 def test_all_modules_parse():
-    for sub in ("", "core"):
+    for sub in ("", "house_render"):   # the engine (core/) lives in moprecont
         d = os.path.join(PKG, sub) if sub else PKG
         for fn in sorted(os.listdir(d)):
             if fn.endswith(".py"):
