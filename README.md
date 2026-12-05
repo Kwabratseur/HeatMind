@@ -225,6 +225,10 @@ The options are filled in and a cycle runs immediately.
 
 ## 8. Documentation and development
 
+- [Actions (services)](docs/wiki/Actions.md), [Automation examples](docs/wiki/Examples.md),
+  [Use cases](docs/wiki/Use-cases.md), [Supported devices](docs/wiki/Supported-devices.md),
+  [Known limitations](docs/wiki/Known-limitations.md), [Removing HeatMind](docs/wiki/Removal.md)
+
 - [Installation](docs/wiki/Installation.md), [User guide](docs/wiki/User-guide.md),
   [How it works](docs/wiki/How-it-works.md), [Troubleshooting](docs/wiki/Troubleshooting.md)
 - [Module reference](docs/wiki/Module-reference.md), [Roadmap](docs/ROADMAP.md),

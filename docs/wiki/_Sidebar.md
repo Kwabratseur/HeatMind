@@ -9,7 +9,10 @@
 **Getting started**
 - [Installation](Installation.md)
 - [User guide](User-guide.md)
+- [Use cases](Use-cases.md)
+- [Automation examples](Examples.md)
 - [Troubleshooting](Troubleshooting.md)
+- [Removing HeatMind](Removal.md)
 
 **How it works**
 - [How it works](How-it-works.md)
@@ -17,6 +20,9 @@
 - [Module reference](Module-reference.md)
 
 **Reference**
+- [Actions (services)](Actions.md)
+- [Supported devices](Supported-devices.md)
+- [Known limitations](Known-limitations.md)
 - [Configuration reference](Configuration-reference.md)
 - [House & rooms (config flow)](House-description.md)
 
