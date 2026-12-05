@@ -1,0 +1,84 @@
+# Releases after every merged pull request into release, so nobody has to run tools/release.sh.
+#   version: the PR's own bump if it raised the version, else the last tag + 1 (patch);
+#   labels: "release:minor" / "release:major" choose the step, "no-release" skips.
+# Steps: bump manifest version bump, commit to release, tag vX.Y.Z, GitHub release with mpc_verwarming.zip.
+name: autorelease
+on:
+  pull_request:
+    types: [closed]
+    branches: [release]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: merged pull request number (empty = release what is on release now)
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: autorelease
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Decide the version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+        run: |
+          labels=""
+          [ -n "$PR" ] && labels=$(gh pr view "$PR" --json labels --jq '[.labels[].name] | join(",")')
+          echo "labels: $labels"
+          case ",$labels," in *,no-release,*) echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0;; esac
+          cur=$(python3 -c "import json;print(json.load(open('custom_components/mpc_heating/manifest.json'))['version'])")
+          last=$(git tag -l 'v*' --sort=-v:refname | head -1 | sed 's/^v//'); last=${last:-0.0.0}
+          step=patch
+          case ",$labels," in *,release:major,*) step=major;; *,release:minor,*) step=minor;; esac
+          next=$(python3 - "$cur" "$last" "$step" <<'PY'
+          import sys
+          cur, last, step = sys.argv[1:]
+          t = lambda v: tuple(int(x) for x in v.split(".")[:3])
+          if t(cur) > t(last):
+              print(cur)                       # the PR bumped it itself
+          else:
+              a, b, c = t(last)
+              print({"major": f"{a+1}.0.0", "minor": f"{a}.{b+1}.0"}.get(step, f"{a}.{b}.{c+1}"))
+          PY
+          )
+          echo "current $cur, last tag $last -> $next"
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+      - name: Bump, commit, tag
+        if: steps.v.outputs.skip != 'true'
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$V\"/" custom_components/mpc_heating/manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then git commit -qam "release v$V (manifest version bump)"; git push origin release; fi
+          git tag -a "v$V" -m "HeatMind v$V" && git push origin "v$V"
+      - name: Build mpc_verwarming.zip
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          mkdir -p dist/mpc
+          git archive HEAD -- . ':(exclude).github' | tar -x -C dist/mpc
+          (cd dist && zip -qr mpc_verwarming.zip mpc)
+      - name: GitHub release
+        if: steps.v.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: gh release create "v$V" dist/mpc_verwarming.zip --title "v$V" --generate-notes

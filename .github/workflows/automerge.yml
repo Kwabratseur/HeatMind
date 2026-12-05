@@ -1,0 +1,48 @@
+# Merges a pull request by itself once it is out of draft, carries the label "automerge" and the
+# tests pass; then starts autorelease.yml for it. Remove the label (or keep the PR a draft) to
+# review and merge it yourself. Pull requests from forks are never merged automatically.
+name: automerge
+on:
+  pull_request:
+    types: [labeled, ready_for_review, synchronize, opened, reopened]
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge when ready and green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: release
+          PR_FROM_EVENT: ${{ github.event.pull_request.number }}
+          SHA_FROM_RUN: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr="$PR_FROM_EVENT"
+          if [ -z "$pr" ] && [ -n "$SHA_FROM_RUN" ]; then
+            pr=$(gh api "repos/$REPO/commits/$SHA_FROM_RUN/pulls" --jq '.[0].number // empty')
+          fi
+          [ -n "$pr" ] || { echo "no pull request"; exit 0; }
+          info=$(gh pr view "$pr" -R "$REPO" --json isDraft,labels,state,headRefOid,headRepositoryOwner,baseRefName)
+          echo "$info"
+          [ "$(echo "$info" | jq -r .state)" = "OPEN" ] || exit 0
+          [ "$(echo "$info" | jq -r .baseRefName)" = "$BASE" ] || { echo "not into $BASE"; exit 0; }
+          [ "$(echo "$info" | jq -r .isDraft)" = "false" ] || { echo "draft"; exit 0; }
+          echo "$info" | jq -e '.labels[].name | select(. == "automerge")' >/dev/null || { echo "no automerge label"; exit 0; }
+          [ "$(echo "$info" | jq -r .headRepositoryOwner.login)" = "${REPO%%/*}" ] || { echo "fork"; exit 0; }
+          sha=$(echo "$info" | jq -r .headRefOid)
+          runs=$(gh api "repos/$REPO/actions/runs?head_sha=$sha&per_page=50" --jq '[.workflow_runs[] | select(.name=="tests")]')
+          [ "$(echo "$runs" | jq length)" -gt 0 ] || { echo "tests not run yet"; exit 0; }
+          echo "$runs" | jq -e 'all(.status=="completed" and .conclusion=="success")' >/dev/null || { echo "tests not green (yet)"; exit 0; }
+          gh pr merge "$pr" -R "$REPO" --squash --delete-branch
+          # merges made with the built-in token do not trigger other workflows: start the release here
+          gh workflow run autorelease.yml -R "$REPO" --ref "$BASE" -f pr="$pr"
