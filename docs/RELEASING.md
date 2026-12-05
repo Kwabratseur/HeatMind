@@ -48,3 +48,13 @@ elkaar en releasen in stap:
   `heatmind-dashboard.js` niet (bron-badge + iframe-cache-buster; v1.6.0 vergat dit, v1.6.1 fixt het).
 - HA: `update.install` met expliciete `version` werkt vóór HACS' poll; daarna **altijd
   `homeassistant.restart`**.
+
+## Automatic merge and release (since v1.25)
+
+- A pull request with the label **`automerge`** merges itself once it is out of draft and the
+  `tests` workflow is green (`.github/workflows/automerge.yml`). Forks are never merged automatically.
+- Every merged pull request into `release` is released by `.github/workflows/autorelease.yml`:
+  the version is the PR's own manifest bump if it raised it, otherwise the last tag + 1 (patch).
+  Labels: `release:minor`, `release:major` choose the step; `no-release` skips the release.
+  The workflow bumps `manifest.json`, commits to `release`, tags `vX.Y.Z`, builds
+  `mpc_verwarming.zip` and creates the GitHub release. `tools/release.sh` still works for manual releases.
