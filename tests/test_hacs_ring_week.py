@@ -422,6 +422,14 @@ def test_cold_snap_extends_horizon_and_terminal_value():
     eng._act = {"outlook": {"cold_snap": {"strength": 1.0}}}
     assert eng._snap_horizon({"snap_horizon_h": 200, "snap_boost": 5}) == (96, 3.0)
 
+def test_water_leak_repair_raises_and_clears():
+    from custom_components.mpc_heating import repairs as R
+    t = R.RepairTracker(None, "e")
+    leak = [{"id": "water", "status": "fail", "detail": "40 L in 2 h without a pause"}]
+    assert "water_leak" in t.decide([], None, now=0, checks=leak)
+    assert t.decide([], None, now=60, checks=[{"id": "water", "status": "ok"}]) == {}
+
+
 def test_repairs_only_for_lasting_critical_problems():
     from custom_components.mpc_heating import repairs as R
     ok = [{"role": "Buitentemperatuur", "entity": "sensor.t", "status": "ok"},

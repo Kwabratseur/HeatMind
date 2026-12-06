@@ -91,7 +91,11 @@
           "presence_predict": "Presence-predictie volgen",
           "wake_entity": "Wake-entity (warmtepomp)",
           "wake_in_shadow": "Ook wakker in shadow-modus",
-          "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)"
+          "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)",
+          "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
+          "dhw_tank": "Temperatuursensor boilervat",
+          "water_tank_l": "Inhoud boilervat (L)",
+          "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
         },
         "sections": {
           "heat_pump": {
@@ -105,7 +109,11 @@
               "dhw": "Tapwater-signaal",
               "wake_entity": "Wake-entity (warmtepomp)",
               "wake_in_shadow": "Ook wakker in shadow-modus",
-              "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)"
+              "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)",
+              "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
+              "dhw_tank": "Temperatuursensor boilervat",
+              "water_tank_l": "Inhoud boilervat (L)",
+              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
             }
           },
           "weather_sun": {
@@ -127,6 +135,15 @@
               "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
               "battery_soc": "Accu-SoC-sensor",
               "battery_capacity_kwh": "Accucapaciteit (kWh)"
+            }
+          },
+          "water": {
+            "name": "Watermeter & boilervat",
+            "data": {
+              "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
+              "dhw_tank": "Temperatuursensor boilervat",
+              "water_tank_l": "Inhoud boilervat (L)",
+              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
             }
           },
           "presence": {
@@ -331,7 +348,11 @@
           "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
           "ventilation": "Ventilatiedebiet-sensor (m³/u)",
           "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
-          "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)"
+          "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)",
+          "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
+          "dhw_tank": "Temperatuursensor boilervat",
+          "water_tank_l": "Inhoud boilervat (L)",
+          "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
         },
         "sections": {
           "heat_pump": {
@@ -345,7 +366,11 @@
               "dhw": "Tapwater-signaal",
               "wake_entity": "Wake-entity (warmtepomp)",
               "wake_in_shadow": "Ook wakker in shadow-modus",
-              "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)"
+              "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)",
+              "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
+              "dhw_tank": "Temperatuursensor boilervat",
+              "water_tank_l": "Inhoud boilervat (L)",
+              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
             }
           },
           "weather_sun": {
@@ -367,6 +392,15 @@
               "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
               "battery_soc": "Accu-SoC-sensor",
               "battery_capacity_kwh": "Accucapaciteit (kWh)"
+            }
+          },
+          "water": {
+            "name": "Watermeter & boilervat",
+            "data": {
+              "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
+              "dhw_tank": "Temperatuursensor boilervat",
+              "water_tank_l": "Inhoud boilervat (L)",
+              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
             }
           },
           "presence": {
@@ -582,6 +616,10 @@
     "cycle_failing": {
       "title": "HeatMind: plannen mislukt steeds",
       "description": "De plancyclus mislukt al een uur achter elkaar: {error}. HeatMind houdt het laatste plan aan. Kijk in het HeatMind-logboek (logger mpc_heating) en open een issue met het diagnosebestand als het blijft. Deze melding verdwijnt vanzelf na een geslaagde cyclus."
+    },
+    "water_leak": {
+      "title": "HeatMind: mogelijk waterlek",
+      "description": "De watermeter ziet een mogelijk lek: {detail}. Controleer kranen, de toiletspoeling en leidingen; sluit de hoofdkraan als je het niet vindt. Deze melding verdwijnt vanzelf zodra het water stopt."
     }
   }
 }

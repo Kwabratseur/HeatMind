@@ -91,7 +91,11 @@
           "presence_predict": "Follow presence prediction",
           "wake_entity": "Wake entity (heat pump)",
           "wake_in_shadow": "Wake also in shadow",
-          "cv_flow": "CV water flow (pump on/off or flow rate; optional)"
+          "cv_flow": "CV water flow (pump on/off or flow rate; optional)",
+          "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
+          "dhw_tank": "Hot-water tank temperature sensor",
+          "water_tank_l": "Hot-water tank volume (L)",
+          "water_cold_c": "Inlet water temperature (°C, default 10)"
         },
         "sections": {
           "heat_pump": {
@@ -105,7 +109,11 @@
               "dhw": "Tap-water signal",
               "wake_entity": "Wake entity (heat pump)",
               "wake_in_shadow": "Wake also in shadow",
-              "cv_flow": "CV water flow (pump on/off or flow rate; optional)"
+              "cv_flow": "CV water flow (pump on/off or flow rate; optional)",
+              "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
+              "dhw_tank": "Hot-water tank temperature sensor",
+              "water_tank_l": "Hot-water tank volume (L)",
+              "water_cold_c": "Inlet water temperature (°C, default 10)"
             }
           },
           "weather_sun": {
@@ -127,6 +135,15 @@
               "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
               "battery_soc": "Battery SoC sensor",
               "battery_capacity_kwh": "Battery capacity (kWh)"
+            }
+          },
+          "water": {
+            "name": "Water meter & hot-water tank",
+            "data": {
+              "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
+              "dhw_tank": "Hot-water tank temperature sensor",
+              "water_tank_l": "Hot-water tank volume (L)",
+              "water_cold_c": "Inlet water temperature (°C, default 10)"
             }
           },
           "presence": {
@@ -331,7 +348,11 @@
           "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
           "ventilation": "Ventilation airflow sensor (m³/h)",
           "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
-          "cv_flow": "CV water flow (pump on/off or flow rate; optional)"
+          "cv_flow": "CV water flow (pump on/off or flow rate; optional)",
+          "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
+          "dhw_tank": "Hot-water tank temperature sensor",
+          "water_tank_l": "Hot-water tank volume (L)",
+          "water_cold_c": "Inlet water temperature (°C, default 10)"
         },
         "sections": {
           "heat_pump": {
@@ -345,7 +366,11 @@
               "dhw": "Tap-water signal",
               "wake_entity": "Wake entity (heat pump)",
               "wake_in_shadow": "Wake also in shadow",
-              "cv_flow": "CV water flow (pump on/off or flow rate; optional)"
+              "cv_flow": "CV water flow (pump on/off or flow rate; optional)",
+              "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
+              "dhw_tank": "Hot-water tank temperature sensor",
+              "water_tank_l": "Hot-water tank volume (L)",
+              "water_cold_c": "Inlet water temperature (°C, default 10)"
             }
           },
           "weather_sun": {
@@ -367,6 +392,15 @@
               "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
               "battery_soc": "Battery SoC sensor",
               "battery_capacity_kwh": "Battery capacity (kWh)"
+            }
+          },
+          "water": {
+            "name": "Water meter & hot-water tank",
+            "data": {
+              "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
+              "dhw_tank": "Hot-water tank temperature sensor",
+              "water_tank_l": "Hot-water tank volume (L)",
+              "water_cold_c": "Inlet water temperature (°C, default 10)"
             }
           },
           "presence": {
@@ -577,6 +611,10 @@
     "cycle_failing": {
       "title": "HeatMind: planning keeps failing",
       "description": "The planning cycle has failed for an hour in a row: {error}. HeatMind keeps the last plan. Check the HeatMind log (logger mpc_heating) and open an issue with the diagnostics file if it persists. This repair disappears by itself after a successful cycle."
+    },
+    "water_leak": {
+      "title": "HeatMind: possible water leak",
+      "description": "The water meter sees a possible leak: {detail}. Check taps, the toilet cistern and the pipes; close the main valve if you cannot find it. This repair disappears by itself once the flow stops."
     }
   }
 }
