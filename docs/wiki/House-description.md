@@ -20,6 +20,13 @@ Per room in the wizard's rooms step:
 temperature from neighbours/outside/sun/internal gains and uses that in the fit, but never steers
 them.
 
+- **Radiator without thermostat** (`passive`) — an uncontrolled room whose radiator follows the
+  heating water (bathroom on plain CV circulation). Its emitter capacity becomes a passive
+  radiator: heat whenever the water flows, in the plan, the fit and the filter; fitted at night.
+- **No sensor** — an uncontrolled room may have no temperature sensor (hall, corridor). It needs at
+  least one neighbour; the filter estimates it from them and the fit judges its walls, coupling and
+  radiator through them. It never triggers the stale-rooms check.
+
 ## House step
 
 Floor envelope (W/K to the ground/crawl space), calibration factor for the stated U·A, and an

@@ -38,8 +38,12 @@ checks (`sensor.mpc_heating_status` attributes); a missing critical entity shows
 | Master thermostat (release guard) | `master` | — | no |
 | Home battery | `battery_soc` + `battery_capacity_kwh` (`0` = no battery; island hours stay empty until capacity is set) | — | no |
 | EV charger / plan / SoC | via extras `ev` | — | no |
+| Water meter | `water_meter` (+ `water_tank_l`, `water_cold_c`) | — | no |
+| Hot-water tank temperature | `dhw_tank` | — | no |
 
-Zones: `id`, `name`, `climate`, optional temperature sensor, `floor`. These are starting values
+Zones: `id`, `name`, `climate`, optional temperature sensor, `floor`. Uncontrolled rooms:
+`sensor` (optional: without one the room is estimated from its neighbours) and `passive`
+(radiator without thermostat, uses the room's emitter capacity). These are starting values
 for the fit, not fixed truths — the fit improves them from measurements.
 
 ## Extras JSON
@@ -84,7 +88,12 @@ presence (`switch.mpc_heating_presence_override`, `number.mpc_heating_away_k`,
 
 ## Engine behaviour keys (options, not per-entity)
 
-`outlook_members` (ensemble size, default 40), plus the profile weights above. The learning modes
+`outlook_members` (ensemble size, default 40), plus the profile weights above.
+Control settings with a form field: `master_offset`, `master_max_writes`, `gate_warm_k`,
+`gate_hot_k`, `gate_cold_k`, `gate_sun_w`, `heat_nominal_w`, `h_reference`, `floor_area` (m²),
+`wall_rc`, `roof_rc`, `floor_rc` (m²K/W), `window_u` (W/m²K), `export_price`, `dhw_threshold`,
+`dhw_outlet_k`, `fit_time`. The last five label values feed the performance indicators on the
+Parameters tab. The learning modes
 are driven by the entities listed above and the `learn_on`/`learn_off` services (a session runs
 0.5–14 days at full amplitude; auto-learning runs continuously within its daily budget).
 Settings without a form field go in the extras JSON (`price_model`, `temp_sources`, `weights`,

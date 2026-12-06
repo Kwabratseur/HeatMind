@@ -4,7 +4,25 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
-## Unreleased
+## v1.25 (5 – 6 Dec 2026)
+Engine: the [moprecont](https://pypi.org/project/moprecont/) library (0.2 → 0.7).
+- Passive radiators (uncontrolled room, *Radiator without thermostat*) and rooms without a sensor,
+  estimated from their neighbours (#66, moprecont 0.7)
+- The Kalman filter gets the known heat inputs again (radiators, sun, internal gains, ventilation);
+  since the HACS port it stepped with none, so the per-room disturbance absorbed them and the plan
+  counted them twice in its first hours (moprecont 0.7)
+- Learning: clipped internal-gain readings down-weighted in the fit, thermostat probes and the master
+  sweep in auto mode at night, price-aware amplitude, targeted excitation from the fit's uncertainty,
+  a slow daily channel for the thermal mass, a 7-day learning log, a boost when almost nothing gets
+  applied, learned/learning status per part; learning leaves zones on the safety net alone
+  (#65, moprecont 0.4 – 0.6.1)
+- Water meter: draws, hot-water share, leak detection with a repair, measured hot-water COP (#64)
+- Floor area and label values in the control settings: the standards-based performance indicators
+  are back (#63)
+- Engine moved to the moprecont library; HeatMind is the Home Assistant host (#61, #62)
+- Diagnostics download, repairs only for lasting problems, quality-scale documentation
+
+## Earlier unreleased
 - Rooms without a thermostat are logged every cycle (they only came from the 6-hourly backfill) (#49)
 - Health: **stale rooms** check (no temperature for > 30 min) and **price timing** check
   (price paid per kWh vs the average, 24 h and 48 h)

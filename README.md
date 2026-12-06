@@ -114,6 +114,14 @@ Add every room that matters for heat, also the ones without a thermostat:
 - **Controlled room** — has a `climate` entity. HeatMind plans and writes its setpoint.
 - **Uncontrolled room** — only a temperature sensor (bathroom, hall, attic office). It is part of
   the model (heat flows through it) but HeatMind does not write anything there.
+- **Radiator without thermostat** — tick it on an uncontrolled room whose radiator simply follows
+  the heating water (plain CV circulation, no valve). Its heat is then counted whenever the water
+  flows: in the plan (a higher supply also heats that room, and costs that), in the fit (it takes its
+  share of the measured heat instead of inflating the other radiators) and in the filter. The
+  radiator size is learned at night; a rough starting value is enough.
+- **Room without a sensor** — an uncontrolled room may have no temperature sensor at all (a hall,
+  a corridor). Give it at least one neighbour: the model estimates its temperature from them, and
+  fits its walls and radiator through how the neighbours behave.
 - **Floor** and **neighbours** — which rooms share a wall or floor. This is how heat moves between
   rooms in the model. Neighbours are always two-way; you only need to tick them once.
 - **Starting values** (collapsed) — rough guesses for envelope, sun, internal gains and radiator
@@ -137,11 +145,17 @@ Outdoor temperature, heat-pump power and the energy price (see the tables above)
 - **Energy & gains** — fallback price sensors (several allowed), internal-gain sensors, battery.
 - **Presence & master thermostat** — presence entities (several allowed: anyone home = home), an
   override switch, the away drop, and a master thermostat if your heat pump follows one room.
+- **Water meter & hot-water tank** — a whole-house water meter (m³/L total or L/min flow), the tank
+  temperature sensor, tank volume and inlet temperature. See *Water meter* below.
 
 ### Control settings
 Fine-tuning with sensible defaults: master-thermostat offset, the "gate" that keeps the heat pump
 off when the house is warm or the sun is strong, export price, nightly fit time. Only changed
 values are stored.
+
+**Floor area and label values** (wall Rc, roof Rc, floor Rc, window U) are optional here too. With
+them the Parameters tab shows the standards-based indicators again: heat loss per m² floor, and per
+building element the label value next to what the fitted model says it really does.
 
 ### Devices
 Blinds, ventilation unit, cooling, DHW boiler, EV and the price model each have their own form.
@@ -172,6 +186,21 @@ setpoint (not the DHW setpoint). HeatMind therefore counts room heat from the ra
 (radiator capacity × (water − room temperature) for the rooms that call for heat), and shows what
 the heat pump puts into or takes out of the CV water separately. A supply temperature sensor
 makes this work; without one the heat-pump output is used as an approximation.
+
+**Learning.** Normal operation repeats the same setpoints every day, which hides what the model
+needs to know. Auto-learning (on by default) adds small, comfort-checked variations within a daily
+budget: bigger in cheap hours, smaller in expensive ones, thermostat probes and the master sweep
+only at night, and a slow daily variation for the heavy thermal mass. After each nightly fit it
+knows per part of the model how certain it is, and spends the budget where it is still uncertain,
+so learning gets cheaper as the model settles. The Learning tab shows it all on one timeline:
+planned and applied variations per room, what the comfort check let through, and each fit.
+
+**Water meter (optional).** One meter on the cold-water inlet sees every litre, the hot water too
+(the tank refills from it). HeatMind matches each draw with the drop in tank temperature to tell
+hot from cold, which gives the energy to reheat the tank and so a measured hot-water COP, and keeps
+the space-heating figures clean. It also watches for leaks — water running without a pause for
+2 hours, or flow in the quietest night hour on 3 nights running — and raises a repair when it sees
+one.
 
 **Thermostats keep control of safety.** HeatMind changes setpoints (and, if configured, the supply
 setpoint); frost protection, valve logic and the heat pump's own limits stay with your devices.

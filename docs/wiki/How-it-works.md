@@ -66,13 +66,18 @@ share per room, `kI` internal-gain factor, `b` constant extra heat per room.
 T_water = c0 + c1·supply_setpoint + c2·T_o        (heating curve as realised, fitted, c2 ≤ 0)
 Q_max   = UA_z · max(0, T_water − T_z)             (emitter capacity per zone, fitted in closed loop)
 thermostat: heat to hold T_z at setpoint − offset, clipped to [0, Q_max]   (offset learned per zone)
+passive:    Q_p = UA_p · max(0, T_water − T_z) while the heating water flows   (uncontrolled rooms with
+            "radiator without thermostat"; UA_p fitted in closed loop like UA)
 P_el    = (Σ Q + buffer/pipe loss) / COP + P_standby,   COP = η·(T_w + 273.15)/(T_w − T_o + lift)
 ```
 
 ### State estimation
 
 A Kalman filter estimates temperatures, mass, and per zone a heat disturbance `d` (W), so
-predictions are offset-free. In the forecast 80 % of the 24 h mean of `d` persists; only the
+predictions are offset-free. Each step it is told the heat it can know about — radiator heat per
+calling zone (UA · (T_water − T_z)), passive radiators while the water flows, sun, internal gains and
+ventilation — so `d` only holds what the model really misses. A room without a sensor is estimated
+from its neighbours; its `d` stays 0 (it cannot be observed). In the forecast 80 % of the 24 h mean of `d` persists; only the
 deviation from it decays (τ = 6 h).
 
 ### Tap water (boiler first)
@@ -120,12 +125,42 @@ a port of the AppDaemon learning module):
   amplitude (`number.mpc_heating_leermodus_schaal`, default 0.25×), continuously while MPC steers,
   until the daily budget (`number.mpc_heating_leermodus_budget`, default € 0.15) is spent.
 
+What changes the amplitude:
+
+- **price** — auto-learning scales each step by the rank of its price in the horizon (1.6× the
+  cheapest, 0.2× the dearest, 1.6× at a negative price);
+- **uncertainty** — after each fit, posterior ÷ prior spread per parameter group (1 = the data told
+  nothing). Each channel gets a weight from the groups it informs: supply ← mass and heat path,
+  setpoints ← room capacities and couplings, slow ← mass and envelope; a learned channel keeps 15 %;
+- **slow channel** — −0.3/0/+0.3 K per zone, one level per day, for the heavy mass (time constants of
+  days) that 2–4 h blocks hardly reach;
+- **night** — thermostat probes and the master sweep run in auto mode too, between 01:00 and 06:00;
+- **boost** — ×1.5 when 2 days were logged but the applied setpoint variation stayed under 0.03 K;
+- zones with a manual override, without a reading, or put back on normal by the safety net are left
+  alone.
+
+Every quarter is logged for 7 days (planned and applied variation, result, cost); the Learning tab
+draws it as one timeline with the fits.
+
+The fit down-weights (×0.3) the quarters where the internal-gains sensor was above its cap and the
+2 h after: the true input is unknown there.
+
 Every variation is simulated first: if it would cost comfort (more than 0.5 K·h below the band over
 36 h, or 0.25 K·h "too warm") it is halved, then reduced to setpoints only, then skipped. The extra
 electricity is counted and shown as the price of learning. The learned results (master release curve
 x90, per-zone thermostat offsets, solar ratio, fan curve) are shown on the Health tab and in
 `mpc.json` (`learning`).
 ![Learning mode](../flowcharts/07_leermodus.svg)
+
+## Water meter (optional, `water.py`)
+
+A whole-house meter on the cold inlet, cumulative (m³, L) or flow (L/min, m³/h), detected from the
+unit. Consecutive quarters with flow form a draw; the tank drop within 15 min of it gives the hot
+litres: `V_hot ≈ V_tank · ΔT_tank / (T_tank − T_cold)`, capped at the draw. Hot litres × ρc × (T_tank −
+T_cold) plus the tank's standing loss is the heat to put back; divided by the heat pump's electricity
+while it loads the tank this is the measured hot-water COP (kept only between 0.8 and 6). Leaks:
+flow in every quarter for 2 h (continuous) or a non-zero quietest night hour (02–05) on 3 nights
+(drip). A leak gives an event, a notification and the repair `water_leak`.
 
 ## The optimiser
 

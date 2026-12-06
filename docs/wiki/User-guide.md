@@ -120,6 +120,14 @@ forces one. For parameter separation there are two modes (details in
 - **learning session** — *Start leermodus* on the Health tab (`mpc_heating.learn_on`, 1/3/7 days):
   full-amplitude excitation, refit at the end.
 
+The **Learning tab** shows both on one **learning timeline**: past 7 days and the planned hours,
+one row each for price, supply, every room, master offset and thermostat probe. Blue = below the
+plan, orange = above, brighter = larger; hatched = planned. The bottom row shows whether the comfort
+check let the variation through (green), halved it (yellow) or skipped it (red); each nightly fit is
+a vertical line (green accepted, red rejected; hover for the validation error). Next to it: **what
+the model already knows** (learned / learning / unknown per part and per thermostat) and the
+**applied variation** (quarters, size and cost per day and week, price factor, channel weights).
+
 **Appliance learning** (*Huisscan* / the learning tab): finds which appliance actually warms which
 room (and which fan level cools it), shows proposals, and applies them only after you accept them
 (`mpc_corr` events; results in `sensor.mpc_appliance_links`).
