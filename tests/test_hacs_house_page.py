@@ -81,7 +81,7 @@ def test_vertical_flow_arrow_on_shared_floor_and_direction():
     svg = _render(rooms, {"kitchen": 20, "office": 19, "top": 18, "buiten": 5}, {"office>kitchen": -40.0})
     # kitchen (floor 0) -> office (floor 1) heat goes UP across the floor between them (y of the kitchen top)
     bands = {v: (top, bot) for v, top, bot in []}
-    paths = _re.findall(r'stroke="#C9A0DC" stroke-width="[\d.]+" stroke-linecap="round" marker-end="url\(#pijl\)"', svg)
+    paths = _re.findall(r'stroke="#C9A0DC" stroke-width="[\d.]+" stroke-dasharray="0 999" marker-end="url\(#pijl\)"', svg)
     assert paths, "internal flow arrows drawn"
     assert "Ground floor" in [z[0] for z in hrv2.ZOOMS] and "First floor" in [z[0] for z in hrv2.ZOOMS]
 

@@ -97,8 +97,8 @@ def radiator(x, y, aan=False, kid=None, ent=None):
             f'<rect x="{x + 22:.0f}" y="{y - 22:.0f}" width="6" height="7" rx="2" fill="{kleur}"/>')
 
 
-def thermostaat(x, y, sp=None):
-    """Wall thermostat: rounded unit with a dial arc and the setpoint above it."""
+def thermostaat(x, y, sp=None, label=True):
+    """Wall thermostat: rounded unit with a dial arc (and, in the legend, the setpoint above it)."""
     s = f"{sp:.1f}" if isinstance(sp, (int, float)) else "–"
     return (f'<rect x="{x - 15:.0f}" y="{y - 15:.0f}" width="30" height="30" rx="8" fill="{BG}" '
             f'stroke="{SETC}" stroke-width="2"/>'
@@ -106,7 +106,61 @@ def thermostaat(x, y, sp=None):
             f'stroke="{SETC}" stroke-width="2.2" stroke-linecap="round"/>'
             f'<line x1="{x:.0f}" y1="{y:.0f}" x2="{x + 5:.1f}" y2="{y - 5:.1f}" stroke="{SETC}" '
             f'stroke-width="2" stroke-linecap="round"/>'
-            + tekst(x, y - 24, s, 13, SETC, weight="600"))
+            + (tekst(x, y - 24, s, 13, SETC, weight="600") if label else ""))
+
+
+def cilinder(x, y, w, h, kleur, temp=None, coil=False, lvl_max=60.0):
+    """Insulated storage cylinder: shell, domed ends, stratified fill up to the temperature,
+    an optional heat-exchanger coil (DHW tank)."""
+    r = w / 2
+    out = [f'<rect x="{x - 5:.0f}" y="{y - 5:.0f}" width="{w + 10:.0f}" height="{h + 10:.0f}" rx="{r + 5:.0f}" '
+           f'fill="#1A2027" stroke="#2F3944" stroke-width="2"/>',                  # insulation jacket
+           f'<rect x="{x:.0f}" y="{y:.0f}" width="{w:.0f}" height="{h:.0f}" rx="{r:.0f}" fill="{BG}" '
+           f'stroke="{kleur}" stroke-width="2.5"/>']
+    if isinstance(temp, (int, float)):
+        f = max(0.15, min(1.0, temp / lvl_max))
+        hh = (h - 8) * f
+        out.append(f'<rect x="{x + 4:.0f}" y="{y + 4 + (h - 8 - hh):.0f}" width="{w - 8:.0f}" height="{hh:.0f}" '
+                   f'rx="{r - 4:.0f}" fill="url(#heetwater)" opacity=".85"/>')
+    if coil:
+        cy0 = y + h * 0.58
+        d = " ".join(f"{'M' if i == 0 else 'L'}{x + 9 + (w - 18) * (i % 2):.0f} {cy0 + i * 7:.0f}" for i in range(6))
+        out.append(f'<path d="{d}" fill="none" stroke="{SETC}" stroke-width="2" stroke-linejoin="round" opacity=".8"/>')
+    for py in (y + 16, y + h - 16):                                             # ports
+        out.append(f'<rect x="{x + w:.0f}" y="{py - 3:.0f}" width="9" height="6" rx="2" fill="{kleur}"/>')
+    return "".join(out)
+
+
+def ventilator(cx, cy, kleur, r=26):
+    """Fan wheel: housing ring + three curved blades that spin together."""
+    out = [f'<circle cx="{cx}" cy="{cy}" r="{r + 4}" fill="{BG}" stroke="{kleur}" stroke-width="2.5"/>',
+           '<g class="wiek">']
+    for a in (0, 120, 240):
+        out.append(f'<path d="M{cx} {cy} C{cx + r * .23:.1f} {cy - r * .54:.1f} {cx + r * .85:.1f} {cy - r * .77:.1f} '
+                   f'{cx + r:.1f} {cy - r * .31:.1f} C{cx + r * .7:.1f} {cy - r * .15:.1f} {cx + r * .31:.1f} {cy} {cx} {cy}Z" '
+                   f'fill="{kleur}" opacity=".8" transform="rotate({a} {cx} {cy})"/>')
+    out.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none"/></g>'
+               f'<circle cx="{cx}" cy="{cy}" r="4.5" fill="{BG}" stroke="{kleur}" stroke-width="2"/>')
+    return "".join(out)
+
+
+def pomp(cx, cy, kleur):
+    """Circulation pump symbol (circle with a triangle in the flow direction)."""
+    return (f'<circle cx="{cx}" cy="{cy}" r="9" fill="{BG}" stroke="{kleur}" stroke-width="2"/>'
+            f'<path d="M{cx - 4} {cy - 5} L{cx + 6} {cy} L{cx - 4} {cy + 5} Z" fill="{kleur}"/>')
+
+
+def auto(x, y, kleur):
+    """Side view of a car, bottom-left corner at (x, y)."""
+    return (f'<path d="M{x} {y - 14} L{x + 4} {y - 26} Q{x + 8} {y - 30} {x + 16} {y - 30} L{x + 30} {y - 30} '
+            f'L{x + 44} {y - 44} Q{x + 48} {y - 47} {x + 56} {y - 47} L{x + 92} {y - 47} Q{x + 100} {y - 47} {x + 106} {y - 41} '
+            f'L{x + 120} {y - 28} L{x + 134} {y - 25} Q{x + 140} {y - 23} {x + 140} {y - 16} L{x + 140} {y - 10} '
+            f'Q{x + 140} {y - 6} {x + 136} {y - 6} L{x + 4} {y - 6} Q{x} {y - 6} {x} {y - 10} Z" '
+            f'fill="#1A2027" stroke="{kleur}" stroke-width="2.5" stroke-linejoin="round"/>'
+            f'<path d="M{x + 36} {y - 30} L{x + 48} {y - 42} L{x + 72} {y - 42} L{x + 72} {y - 30} Z '
+            f'M{x + 77} {y - 30} L{x + 77} {y - 42} L{x + 98} {y - 42} L{x + 110} {y - 30} Z" fill="{kleur}" opacity=".25"/>'
+            + "".join(f'<circle cx="{x + cx}" cy="{y - 6}" r="11" fill="{BG}" stroke="{kleur}" stroke-width="2.5"/>'
+                      f'<circle cx="{x + cx}" cy="{y - 6}" r="4" fill="{kleur}"/>' for cx in (30, 112)))
 
 
 def radiator_passief(x, y, aan=False):
@@ -118,6 +172,38 @@ def radiator_passief(x, y, aan=False):
     return (glow + f'<rect x="{x - 26:.0f}" y="{y - 16:.0f}" width="52" height="32" rx="3" fill="{BG}" '
             f'stroke="{kleur}" stroke-width="2" stroke-dasharray="5 3"/>' + fins
             + tekst(x, y - 22, "no valve", 10, MUTE))
+
+
+def pijl_intern(x1, y1, x2, y2, q):
+    """Heat flow between two rooms: dotted purple arc, round dots, arrow at the receiving room."""
+    lw = max(1.8, min(4.5, 1.8 + abs(float(q)) / 120.0))
+    mx_, my_ = (x1 + x2) / 2 - (y2 - y1) * 0.25, (y1 + y2) / 2 - (x2 - x1) * 0.25
+    d = f'M{x1:.0f} {y1:.0f} Q{mx_:.0f} {my_:.0f} {x2:.0f} {y2:.0f}'
+    return (f'<path d="{d}" fill="none" stroke="#14181D" stroke-width="{lw + 3:.1f}" stroke-linecap="round" opacity=".6"/>'
+            f'<path d="{d}" fill="none" stroke="{INTERN}" stroke-width="{lw:.1f}" stroke-linecap="round" '
+            f'stroke-dasharray="0.1 {lw * 2.4:.1f}" class="intern"/>'
+            f'<path d="{d}" fill="none" stroke="{INTERN}" stroke-width="{lw:.1f}" stroke-dasharray="0 999" '
+            f'marker-end="url(#pijl)"/>')
+
+
+def pijl_uit(x1, y1, x2, y2, q, cls="verlies"):
+    """Heat loss to the outside: solid thick arrow through the wall with two heat waves at its tail."""
+    lw = _lw(q) + 1.0
+    hor = abs(x2 - x1) > abs(y2 - y1)
+    waves = ""
+    for k in (0, 1):
+        if hor:
+            wx = x1 + (x2 - x1) * (0.15 + 0.2 * k)
+            waves += (f'<path d="M{wx:.0f} {y1 - 14:.0f} q4 4 0 8 q-4 4 0 8" fill="none" stroke="{LOSS}" '
+                      f'stroke-width="1.6" opacity=".7"/>')
+        else:
+            wy = y1 + (y2 - y1) * (0.15 + 0.2 * k)
+            waves += (f'<path d="M{x1 - 14:.0f} {wy:.0f} q4 -4 8 0 q4 4 8 0" fill="none" stroke="{LOSS}" '
+                      f'stroke-width="1.6" opacity=".7"/>')
+    return (f'<path d="M{x1:.0f} {y1:.0f} L{x2:.0f} {y2:.0f}" fill="none" stroke="#14181D" stroke-width="{lw + 4:.1f}" '
+            f'stroke-linecap="round" opacity=".7"/>'
+            f'<path class="{cls}" d="M{x1:.0f} {y1:.0f} L{x2:.0f} {y2:.0f}" fill="none" stroke="{LOSS}" '
+            f'stroke-width="{lw:.1f}" stroke-linecap="round" marker-end="url(#pijl)"/>' + waves)
 
 
 def pijl_hor(x1, x2, y, kleur, lw=2.5, cls=""):
@@ -278,7 +364,8 @@ def doorsnede(huis, inst, snap):
                     extra=_slot({"p": "⚡ ", "e": ent("prijs"), "s": " €/kWh", "d": 3})))
 
     # grond & bodem
-    el.append(f'<rect x="0" y="{bodem}" width="1600" height="16" fill="{SLAB}"/>')
+    el.append(f'<rect x="0" y="{bodem}" width="1600" height="16" fill="{SLAB}"/>'
+              f'<rect x="{X0}" y="{bodem}" width="{X1 - X0}" height="16" fill="url(#beton)"/>')
     for i in range(0, 1600, 26):
         el.append(f'<line x1="{i}" y1="{bodem + 16}" x2="{i - 18}" y2="{bodem + 52}" stroke="#2A323C" stroke-width="3"/>')
     el.append(f'<line x1="0" y1="{bodem + 52}" x2="1600" y2="{bodem + 52}" stroke="#2A323C" stroke-width="2"/>')
@@ -303,8 +390,15 @@ def doorsnede(huis, inst, snap):
               f'fill="none" stroke="{WALL}" stroke-width="{2 * D}"/>')
     el.append(f'<rect x="{X0}" y="{zolder_top}" width="{X1 - X0}" height="{bodem - zolder_top}" '
               f'fill="none" stroke="{LIJN}" stroke-width="1.6" opacity=".9"/>')
-    for v, top, bot in banden:
-        el.append(f'<rect x="{X0}" y="{top - 11:.0f}" width="{X1 - X0}" height="18" fill="{SLAB}"/>')
+    for i, (v, top, bot) in enumerate(banden):
+        # every floor is a concrete mass in the model (the heavy node of that floor)
+        el.append(f'<rect x="{X0}" y="{top - 13:.0f}" width="{X1 - X0}" height="22" fill="#56636E"/>'
+                  f'<rect x="{X0}" y="{top - 13:.0f}" width="{X1 - X0}" height="22" fill="url(#beton)"/>')
+    # the heavy node of floor i is the slab it stands on: the ground slab for the ground floor,
+    # the slab at the top of the floor below for the others
+    _nm = {0: "ground floor", 1: "1st floor", 2: "2nd floor", 3: "3rd floor"}
+    MASSLAB = [(X0 + 40, bodem - 1 if i == 0 else banden[i - 1][1] - 13,
+                _nm.get(int(v.get("niveau") or i), f"floor {i}")) for i, (v, top, bot) in enumerate(banden)]
 
     # zolderinstallatie (alléén wat er volgens installatie.yaml echt staat)
     zy = zolder_top + 24
@@ -332,38 +426,36 @@ def doorsnede(huis, inst, snap):
     # boilervat (tapwater)
     tx = X0 + 230
     if inst.get("boilervat", True):
-        el.append(f'<rect x="{tx}" y="{zy - 6}" width="56" height="118" rx="24" fill="{BG}" stroke="{LOSS}" stroke-width="2.5"/>')
         tank = snap.get("wp", {}).get("tank")
-        if isinstance(tank, (int, float)):
-            lvl = max(0.12, min(1.0, tank / 60))
-            el.append(f'<rect x="{tx + 5}" y="{zy - 1 + (108 - 108 * lvl):.0f}" width="46" height="{108 * lvl:.0f}" rx="20" '
-                      f'fill="url(#heetwater)" opacity=".85"/>')
-        el.append(tekst(tx + 28, zy + 62, f'{tank:.0f}°' if isinstance(tank, (int, float)) else "–", 13, LIJN,
+        el.append(cilinder(tx, zy - 6, 56, 118, LOSS, tank, coil=True))
+        el.append(tekst(tx + 28, zy + 36, f'{tank:.0f}°' if isinstance(tank, (int, float)) else "–", 14, LIJN,
                         weight="600", extra=_slot({"e": ent("tank"), "s": "°"})))
-        el.append(tekst(tx + 28, zy + 132, "DHW tank", 13, MUTE))
+        el.append(tekst(tx - 12, zy + 60, "hot water", 12, MUTE, "end"))
     # buffervat (verwarmingsbuffer)
     vat_x = None
     if inst.get("buffer", False):
         tx2 = tx + 140
-        el.append(f'<rect x="{tx2}" y="{zy - 6}" width="56" height="118" rx="24" fill="{BG}" stroke="{WARM}" stroke-width="2.5"/>')
         buf = snap.get("wp", {}).get("buffer")
         buf_e = ent("buffer") or ent("aanvoer")
         if not isinstance(buf, (int, float)):
             buf = snap.get("wp", {}).get("outlet")
-        if isinstance(buf, (int, float)):
-            lvl = max(0.12, min(1.0, buf / 60))
-            el.append(f'<rect x="{tx2 + 5}" y="{zy - 1 + (108 - 108 * lvl):.0f}" width="46" height="{108 * lvl:.0f}" rx="20" '
-                      f'fill="url(#heetwater)" opacity=".6"/>')
-        el.append(tekst(tx2 + 28, zy + 62, f'{buf:.0f}°' if isinstance(buf, (int, float)) else "–", 13, LIJN,
+        el.append(cilinder(tx2, zy - 6, 56, 118, WARM, buf))
+        el.append(tekst(tx2 + 28, zy + 36, f'{buf:.0f}°' if isinstance(buf, (int, float)) else "–", 14, LIJN,
                         weight="600", extra=_slot({"e": buf_e, "s": "°"})))
-        el.append(tekst(tx2 + 28, zy + 132, "buffer tank", 13, MUTE))
+        el.append(tekst(tx2 - 12, zy + 60, "buffer", 12, MUTE, "end"))
         vat_x = tx2 + 56
     elif inst.get("boilervat", True):
         vat_x = tx + 56
     # verdeler
     mx = (vat_x + 84) if vat_x else X0 + 380
-    el.append(f'<rect x="{mx}" y="{zy + 34}" width="96" height="26" rx="5" fill="{BG}" stroke="{WARM}" stroke-width="2"/>')
-    el.append(tekst(mx + 48, zy + 96, "manifold", 13, MUTE))
+    n_out = max(2, min(6, sum(1 for k in kamers if k.get("rol") == "controlled")))
+    for hy, kl in ((zy + 40, WARM if DIST_AAN else "#6B5A4E"), (zy + 58, WATER if DIST_AAN else "#46586B")):
+        el.append(f'<rect x="{mx}" y="{hy - 6}" width="96" height="12" rx="6" fill="{BG}" stroke="{kl}" stroke-width="2.2"/>')
+        for i in range(n_out):
+            sx_ = mx + 12 + i * (72 / max(n_out - 1, 1))
+            el.append(f'<line x1="{sx_:.0f}" y1="{hy + 6}" x2="{sx_:.0f}" y2="{hy + 13}" stroke="{kl}" stroke-width="2.2"/>')
+    el.append(pomp(mx - 18, zy + 46, WARM if DIST_AAN else "#6B5A4E"))
+    el.append(tekst(mx + 48, zy + 94, "manifold + pump", 12.5, MUTE))
     # korte aanvoer/retour tussen vat en verdeler
     if vat_x:
         el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{vat_x:.0f} {zy + 46:.0f} L{mx:.0f} {zy + 46:.0f}" fill="none" '
@@ -422,7 +514,7 @@ def doorsnede(huis, inst, snap):
             el.append(pill(cx, y1 + 152, f"CO₂ {CO2[zone]:.0f} ppm", "#C9A0DC", entity=k.get("co2"),
                            live={"e": k.get("co2"), "p": "CO₂ ", "u": " ppm"}))
         if controlled:
-            el.append(thermostaat(x1 + (x2 - x1) * 0.28, y2 - 40, SP.get(zone)))
+            el.append(thermostaat(x1 + (x2 - x1) * 0.28, y2 - 40, SP.get(zone), label=False))
             el.append(radiator(x2 - 52, y2 - 26, bool(RAD.get(zone)), kid, ent=k.get("klep")))
         else:
             if k.get("temperatuur"):
@@ -431,11 +523,13 @@ def doorsnede(huis, inst, snap):
                 el.append(radiator_passief(x2 - 52, y2 - 30, DIST_AAN))
         # gemeten verliespijl door de gevel
         q = HFL.get(zone)
-        if isinstance(q, (int, float)) and q > 20:
+        aan_gevel = x1 <= X0 + D + 3 or x2 >= X1 - D - 3          # only a room on the facade loses sideways
+        if isinstance(q, (int, float)) and q > 20 and aan_gevel:
             links = x1 < (X0 + X1) / 2
             ax = x1 - 2 if links else x2 + 2
             bx = x1 - 58 if links else x2 + 58
-            el.append(pijl_hor(bx if links else ax, ax if links else bx, y1 + (y2 - y1) * 0.45, LOSS, _lw(q), "verlies"))
+            yy = y1 + (y2 - y1) * 0.45
+            el.append(pijl_uit(ax, yy, bx, yy, q))
             el.append(pill((ax + bx) / 2, y1 + (y2 - y1) * 0.45 - 18, f'{q:.0f} W', LOSS))
         # kozijn op de gevel die de kamer raakt
         if x1 <= X0 + D + 3:
@@ -528,8 +622,8 @@ def doorsnede(huis, inst, snap):
                 d = 1 if x1a < x1b else -1
                 if q < 0:
                     d = -d
-                el.append(pijl_hor(xm - 26 * d, xm + 26 * d, (y1a + y2a) / 2, kleur, _lw(q)))
-                el.append(pill(xm, (y1a + y2a) / 2 - 20, f"{q:+.0f} W", kleur,
+                el.append(pijl_intern(xm - 28 * d, (y1a + y2a) / 2, xm + 28 * d, (y1a + y2a) / 2, q))
+                el.append(pill(xm, (y1a + y2a) / 2 - 22, f"⇄ {abs(q):.0f} W", kleur,
                                entity=fent, live={"e": fent, "u": " W"}))
             else:
                 # rooms on different floors: the arrow crosses the floor they share (the top of the
@@ -543,15 +637,15 @@ def doorsnede(huis, inst, snap):
                 d = 1 if y1a < y1b else -1          # +1: z1 is the upper room (heat goes down)
                 if q < 0:
                     d = -d
-                el.append(pijl_vert(xm, ym - 28 * d, ym + 28 * d, kleur, _lw(q)))
-                el.append(pill(xm + 42, ym + 2, f"{q:+.0f} W", kleur,
+                el.append(pijl_intern(xm, ym - 30 * d, xm, ym + 30 * d, q))
+                el.append(pill(xm + 48, ym + 2, f"⇅ {abs(q):.0f} W", kleur,
                                entity=fent, live={"e": fent, "u": " W"}))
 
     # per-kamer warmteverlies naar buiten (ambient): pijl omhoog uit de kamer
     t_buiten = T.get("buiten")
     for kid, (x1a, y1a, x2a, y2a, _k) in pos.items():
         z = zonevan(kid)
-        if isinstance(HFL.get(z), (int, float)) and HFL.get(z) > 20:
+        if isinstance(HFL.get(z), (int, float)) and HFL.get(z) > 20 and (x1a <= X0 + D + 3 or x2a >= X1 - D - 3):
             continue                     # already shown as the facade arrow: one loss per room
         fl = HFL.get(kid) or HFL.get(z)
         if fl is None:
@@ -561,8 +655,10 @@ def doorsnede(huis, inst, snap):
                 fl = env * (t - t_buiten)
         if not isinstance(fl, (int, float)) or abs(fl) < 1:
             continue
+        if y1a > banden[-1][1] + 12:
+            continue                     # only the top floor loses upwards (to the attic / roof)
         xm = (x1a + x2a) / 2
-        el.append(pijl_vert(xm, y1a - 6, y1a - 48, LOSS, lw=_lw(fl), cls="verlies"))
+        el.append(pijl_uit(xm, y1a + 4, xm, y1a - 44, fl))
         el.append(pill(xm + 30, y1a - 34, f"{fl:+.0f} W", LOSS))
 
     # ventilatie volgens installatie.yaml: rechte kanalen in de stijl van de
@@ -571,9 +667,9 @@ def doorsnede(huis, inst, snap):
     LUCHT, VERS = AIR, "#9BB4E0"
     fx = X1 - 150
     fcy = zy + 44
-    el.append(f'<circle cx="{fx}" cy="{fcy}" r="20" fill="{BG}" stroke="{LUCHT}" stroke-width="2.5"/>')
-    el.append(f'<path d="M{fx - 28} {fcy} A28 28 0 0 1 {fx + 28} {fcy} A14 14 0 0 0 {fx - 28} {fcy}" '
-              f'fill="{LUCHT}" opacity=".85" class="wiek"/>')
+    el.append(f'<rect x="{fx - 44}" y="{fcy - 30}" width="88" height="60" rx="10" fill="#1A2027" '
+              f'stroke="{LUCHT}" stroke-width="2.5"/>')
+    el.append(ventilator(fx, fcy, LUCHT, 20))
     if VENT == "gebalanceerd":
         el.append(tekst(fx, zy + 92, f'balanced ventilation {snap.get("vent", 0):.0f} m³/h', 13, LUCHT,
                         extra=_slot({"p": "balanced ventilation ", "e": ent("vent"), "u": " m³/h"})))
@@ -721,19 +817,17 @@ def doorsnede(huis, inst, snap):
                        entity=ent("tank")))
 
     # EV + laadpaal links
-    evx, evy = X0 - 320, bodem
-    el.append(f'<rect x="{evx + 96}" y="{evy - 116}" width="17" height="116" rx="4" fill="{BG}" stroke="{BLUE}" stroke-width="3"/>')
-    el.append(f'<circle cx="{evx + 104}" cy="{evy - 70}" r="9" fill="none" stroke="{BLUE}" stroke-width="2.5"/>')
-    el.append(f'<path d="M{evx + 99} {evy - 70} L{evx + 103} {evy - 70} M{evx + 101} {evy - 74} L{evx + 101} {evy - 64} '
-              f'M{evx + 101} {evy - 70} L{evx + 106} {evy - 76} M{evx + 101} {evy - 70} L{evx + 106} {evy - 64}" '
-              f'stroke="{BLUE}" stroke-width="2" fill="none"/>')
-    el.append(f'<path class="kabel" d="M{evx + 96} {evy - 40} q-30 0 -30 -28 l0 -14" fill="none" '
-              f'stroke="{BLUE}" stroke-width="3.5" stroke-dasharray="9 7"/>')
-    el.append(f'<rect x="{evx}" y="{evy - 82}" width="66" height="22" rx="11" fill="none" stroke="{BLUE}" stroke-width="2.5"/>'
-              f'<circle cx="{evx + 18}" cy="{evy - 71}" r="6" fill="none" stroke="{BLUE}" stroke-width="2"/>'
-              f'<circle cx="{evx + 48}" cy="{evy - 71}" r="6" fill="none" stroke="{BLUE}" stroke-width="2"/>')
-    el.append(pill(evx + 33, evy - 18, f'EV {snap.get("ev", 0) / 1000:.1f} kW', BLUE, entity=ent("ev"),
-                   live={"e": ent("ev"), "k": 0.001, "p": "EV ", "u": " kW", "d": 1}))
+    if inst.get("ev", True):
+        evx, evy = X0 - 300, bodem
+        el.append(auto(evx, evy, BLUE))
+        px = evx + 170                                # charge post with a bolt
+        el.append(f'<rect x="{px}" y="{evy - 104}" width="22" height="104" rx="5" fill="#1A2027" stroke="{BLUE}" stroke-width="2.5"/>'
+                  f'<path d="M{px + 13} {evy - 92} L{px + 6} {evy - 78} L{px + 12} {evy - 78} L{px + 8} {evy - 66} '
+                  f'L{px + 17} {evy - 82} L{px + 11} {evy - 82} Z" fill="{BLUE}"/>')
+        el.append(f'<path class="kabel" d="M{px} {evy - 56} C{px - 18} {evy - 56} {px - 26} {evy - 40} {evx + 128} {evy - 30}" '
+                  f'fill="none" stroke="{BLUE}" stroke-width="3" stroke-dasharray="9 7"/>')
+        el.append(pill(evx + 70, evy - 66, f'EV {snap.get("ev", 0) / 1000:.1f} kW', BLUE, entity=ent("ev"),
+                       live={"e": ent("ev"), "k": 0.001, "p": "EV ", "u": " kW", "d": 1}))
 
     # schuur met PV (en accu wanneer aanwezig)
     if inst.get("pv") == "bijgebouw":
@@ -767,19 +861,24 @@ def doorsnede(huis, inst, snap):
     # zolder als bufferzone-label
     el.append(tekst(X0 + 24, zolder_top + 22, "attic / plant", 13, MUTE, "start"))
 
+    # floor-mass labels on top of the slabs (the model has one heavy node per floor)
+    for mx_, my_, nr in MASSLAB:
+        el.append(f'<rect x="{mx_ - 6}" y="{my_ + 3}" width="150" height="16" rx="8" fill="#14181D" opacity=".75"/>')
+        el.append(tekst(mx_ + 69, my_ + 15, f"thermal mass · {nr}", 10.5, "#C5D0D9"))
+
     # legenda
     ly = H - 96
     el.append(f'<line x1="24" y1="{ly - 22}" x2="1576" y2="{ly - 22}" stroke="#2A323C" stroke-width="2"/>')
     el.append(radiator(60, ly, False))
     el.append(tekst(104, ly + 5, "radiator (glow = heat demand)", 14, MUTE, "start"))
-    el.append(thermostaat(360, ly, 21.5))
-    el.append(tekst(388, ly + 5, "thermostat + setpoint", 14, MUTE, "start"))
-    el.append(f'<circle cx="580" cy="{ly - 4}" r="6" fill="{MUTE}"/>')
-    el.append(tekst(600, ly + 5, "sensor, no control", 14, MUTE, "start"))
-    el.append(pijl_hor(760, 816, ly - 4, LOSS))
-    el.append(tekst(828, ly + 5, "heat loss (model)", 14, MUTE, "start"))
-    el.append(pijl_hor(980, 1036, ly - 4, INTERN))
-    el.append(tekst(1048, ly + 5, "flow between rooms", 14, MUTE, "start"))
+    el.append(thermostaat(360, ly, 21.5, label=False))
+    el.append(tekst(388, ly + 5, "thermostat", 14, MUTE, "start"))
+    el.append(f'<circle cx="590" cy="{ly - 4}" r="6" fill="{MUTE}"/>')
+    el.append(tekst(606, ly + 5, "sensor only", 14, MUTE, "start"))
+    el.append(pijl_uit(760, ly - 4, 816, ly - 4, 200, cls=""))
+    el.append(tekst(828, ly + 5, "heat loss to outside", 14, MUTE, "start"))
+    el.append(pijl_intern(1000, ly - 4, 1056, ly - 4, 100))
+    el.append(tekst(1068, ly + 5, "⇄ flow between rooms", 14, MUTE, "start"))
     el.append(radiator_passief(1260, ly, False).replace("no valve", ""))
     el.append(tekst(1300, ly + 5, "radiator without valve · dashed room = no thermostat", 14, MUTE, "start"))
     el.append(f'<path class="pipe aan" d="M24 {ly + 34} L80 {ly + 34}" fill="none" stroke="{WARM}" stroke-width="3" stroke-dasharray="10 7"/>')
@@ -789,24 +888,38 @@ def doorsnede(huis, inst, snap):
     el.append(pijl_hor(900, 956, ly + 30, LUCHT))
     el.append(tekst(970, ly + 39, "supply via infiltration", 14, MUTE, "start"))
     el.append(f'<path class="lucht" d="M24 {ly + 68} L80 {ly + 68}" fill="none" stroke="{LUCHT}" stroke-width="3"/>')
-    el.append(tekst(92, ly + 73, "extract duct (to the unit)", 14, MUTE, "start"))
+    el.append(tekst(92, ly + 73, "air duct (extract, to the unit)", 14, MUTE, "start"))
     el.append(f'<path class="lucht" d="M460 {ly + 68} L516 {ly + 68}" fill="none" stroke="{VERS}" stroke-width="3"/>')
     el.append(tekst(528, ly + 73, "fresh air (balanced ventilation only)", 14, MUTE, "start"))
     el.append(tekst(950, ly + 73, "pill = click for details in Home Assistant", 14, MUTE, "start"))
 
     el.extend(infoblok(huis, inst, snap))
 
+    duct = []
+    for e in el:
+        if e.startswith('<path class="lucht"'):
+            m = re.search(r' d="([^"]+)"', e)
+            k = re.search(r' stroke="([^"]+)"', e)
+            if m and k:
+                duct.append(f'<path class="kanaal" d="{m.group(1)}" fill="none" stroke="{k.group(1)}" '
+                            f'stroke-width="11" opacity=".16"/>')
+        duct.append(e)
+    el = duct
     body = "\n".join(el)
     defs = (f'<defs><marker id="pijl" viewBox="0 0 12 12" refX="8" refY="6" markerWidth="4.5" markerHeight="4.5" '
             f'orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M1 1.5 L10 6 L1 10.5 Q3.5 6 1 1.5 z" '
             f'fill="context-stroke"/></marker>'
             f'<radialGradient id="gloed"><stop offset="0" stop-color="{WARM}" stop-opacity=".55"/>'
             f'<stop offset="1" stop-color="{WARM}" stop-opacity="0"/></radialGradient>'
+            f'<pattern id="beton" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+            f'<line x1="0" y1="0" x2="0" y2="10" stroke="#7A8894" stroke-width="1.6"/></pattern>'
             f'<linearGradient id="heetwater" x1="0" y1="0" x2="0" y2="1">'
             f'<stop offset="0" stop-color="{LOSS}"/><stop offset="1" stop-color="{WATER}"/></linearGradient>'
             '<style>.pipe.aan,.kabel,.lucht,.verlies{animation:stroom 1.05s linear infinite}'
             '@keyframes stroom{to{stroke-dashoffset:-17}}'
-            '.lucht{stroke-dasharray:5 9}'
+            '.lucht{stroke-dasharray:3 7;stroke-linecap:round}'
+            '.kanaal{stroke-linecap:round;stroke-linejoin:round}'
+            '.intern{animation:stroom 1.6s linear infinite}'
             '.verlies{stroke-dasharray:12 9}'
             '.glow{animation:puls 2.4s ease-in-out infinite}'
             '@keyframes puls{0%,100%{opacity:.9}50%{opacity:.45}}'
