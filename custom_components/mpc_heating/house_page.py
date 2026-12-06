@@ -137,12 +137,19 @@ def render_house_page(hass, entry, data, states=None):
     for k in huis.get("kamers", []):
         if k.get("rol") == "controlled" and not k.get("klep") and k.get("climate"):
             k["klep"] = k["climate"]   # radiator-glow volgt de climate (state 'heat' = aan)
+    passive = {r.get("name") for r in cfg.get("rooms") or [] if r.get("passive") and not r.get("controlled", True)}
+    for k in huis.get("kamers", []):
+        k["passief"] = k.get("naam") in passive          # radiator without thermostat
     inst = dict(DEFAULT_INSTALLATIE)
     for ent_key, cfg_key in _ENT_MAP.items():
         if cfg.get(cfg_key):
             inst[ent_key] = cfg[cfg_key]
     roof = ((cfg.get("house") or {}).get("roof") or (cfg.get("extras") or {}).get("roof") or "pitched")
     inst["dak"] = "plat" if roof == "flat" else "punt"
+    for inst_key, cfg_key in (("rc_muren", "wall_rc"), ("rc_dak", "roof_rc"), ("rc_vloer", "floor_rc"),
+                              ("u_ramen", "window_u")):
+        if cfg.get(cfg_key):
+            inst[inst_key] = float(cfg[cfg_key])             # label values from the control settings
     if tank_entity(cfg):
         inst["ent_tank"] = tank_entity(cfg)
     if buffer_entity(cfg):

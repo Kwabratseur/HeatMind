@@ -81,7 +81,7 @@ def test_vertical_flow_arrow_on_shared_floor_and_direction():
     svg = _render(rooms, {"kitchen": 20, "office": 19, "top": 18, "buiten": 5}, {"office>kitchen": -40.0})
     # kitchen (floor 0) -> office (floor 1) heat goes UP across the floor between them (y of the kitchen top)
     bands = {v: (top, bot) for v, top, bot in []}
-    paths = _re.findall(r'stroke="#C9A0DC" stroke-width="[\d.]+" stroke-linecap="round" marker-end="url\(#pijl\)"', svg)
+    paths = _re.findall(r'stroke="#C9A0DC" stroke-width="[\d.]+" stroke-dasharray="0 999" marker-end="url\(#pijl\)"', svg)
     assert paths, "internal flow arrows drawn"
     assert "Ground floor" in [z[0] for z in hrv2.ZOOMS] and "First floor" in [z[0] for z in hrv2.ZOOMS]
 
@@ -109,3 +109,25 @@ def test_distribution_pipes_follow_flow_not_heat_pump():
     # a configured flow entity wins
     noflow = hrv2.doorsnede(huis, inst, {**base, "wp": {"p": 0}, "rad": {"kitchen": True}, "cv_flow": False})
     assert noflow.count('class="pipe aan"') < on.count('class="pipe aan"')
+
+
+def test_info_panel_only_real_entities_and_passive_radiator():
+    from moprecont import house
+    cfg = {"rooms": [{"name": "Living", "floor": 0, "controlled": True, "climate": "climate.l", "neighbours": ["Hal"]},
+                     {"name": "Hal", "floor": 0, "controlled": False, "passive": True, "emitter": 20,
+                      "neighbours": ["Living"]}], "t_out": "sensor.t"}
+    huis = house.to_house_yaml(cfg)
+    for k in huis["kamers"]:
+        k["passief"] = k["naam"] == "Hal"
+    inst = {"dak": "punt", "warmtebron": "warmtepomp", "warmtepomp": "tuin", "boilervat": True, "buffer": False,
+            "ventilatie": "mechanisch", "pv": "geen", "batterij": "geen", "ev": False, "rc_muren": 6.3}
+    snap = {"T": {"living": 20.1, "buiten": 5}, "sp": {"living": 21}, "rad": {"living": True},
+            "hf": {"gains": 900, "losses": 1700, "storage": -400, "walls": 700}, "vent": 120}
+    hrv2.EXISTING.clear()
+    hrv2.EXISTING.update({"climate.l", "sensor.t", hrv2.STATUS_ENT})
+    svg = hrv2.doorsnede(huis, inst, snap)
+    hrv2.EXISTING.clear()
+    assert "sensor.hf_" not in svg                       # no AppDaemon-era entities anywhere
+    assert f'data-entity="{hrv2.STATUS_ENT}"' in svg      # balance rows open HeatMind's status
+    assert "no valve" in svg and "no sensor · estimated" in svg
+    assert "Rc 6.3" in svg and "house.yaml" not in svg
