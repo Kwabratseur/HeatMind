@@ -331,7 +331,7 @@ def test_calibration_learns_the_band_factor():
     g = np.arange(dt.datetime(2026, 12, 2).timestamp(), dt.datetime(2026, 12, 10).timestamp(), 900.0)
     wk = {"grid": g, "P": np.full(len(g), 500.0), "dhw": np.zeros(len(g))}      # 12 kWh per day measured
     for k in range(2, 9):
-        st.setdefault("outlook_log", {})[f"2026-12-0{k}"] = {"1": [9.0, 10.0, 11.0]}   # forecast 10 +- 0.78 sd
+        st.setdefault("outlook_log", {})[f"2026-12-0{k}"] = {"1": [9.0, 10.0, 11.0, ens.LOG_V]}   # forecast 10 +- 0.78 sd
     cal = ens.update_cal(st, wk, today)
     assert cal["n"]["1"] == 7 and cal["factor"]["1"] == 2.56      # errors of 2 kWh = 2.56 sd -> band x2.56
     assert cal["bias"]["1"] == 2.0
