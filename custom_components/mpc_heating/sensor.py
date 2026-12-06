@@ -55,6 +55,12 @@ def _slim_plan(plan):
     plan.pop("health", None)     # staat al los als 'health'-attribuut
     plan.pop("outlook", None)    # idem
     plan.pop("network", None)    # mpc.json has it; too large for an attribute
+    lr = plan.get("learning")
+    if isinstance(lr, dict):     # the learning log / planned variation are timeline data for mpc.json
+        lr = {k: v for k, v in lr.items() if k not in ("log", "learn_hist")}
+        if isinstance(lr.get("info"), dict):
+            lr["info"] = {k: v for k, v in lr["info"].items() if k != "planned"}
+        plan["learning"] = lr
     return plan
 
 
