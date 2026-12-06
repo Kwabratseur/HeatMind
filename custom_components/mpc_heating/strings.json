@@ -29,7 +29,8 @@
           "solar": "Solar gain share (0-1)",
           "internal": "Internal gain share (0-1)",
           "emitter": "Emitter capacity (W/K)",
-          "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)"
+          "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
+          "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)"
         },
         "sections": {
           "starting_values": {
@@ -166,7 +167,8 @@
       "climate_required": "A controlled room needs a climate entity.",
       "sensor_required": "A room that is not controlled needs a temperature sensor.",
       "climate_no_temperature": "This climate entity reports no temperature; pick a temperature sensor.",
-      "invalid_json": "Not a valid JSON object."
+      "invalid_json": "Not a valid JSON object.",
+      "neighbours_required_unmeasured": "A room without a temperature sensor is estimated from its neighbours: pick at least one neighbour (or add a sensor)."
     },
     "abort": {
       "already_configured": "An integration with this name already exists."
@@ -266,7 +268,8 @@
           "solar": "Solar gain share (0-1)",
           "internal": "Internal gain share (0-1)",
           "emitter": "Emitter capacity (W/K)",
-          "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)"
+          "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
+          "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)"
         },
         "sections": {
           "starting_values": {
@@ -592,7 +595,8 @@
       "sensor_required": "A room that is not controlled needs a temperature sensor.",
       "climate_no_temperature": "This climate entity reports no temperature; pick a temperature sensor.",
       "invalid_json": "Not a valid JSON object.",
-      "scan_failed": "The scan failed (template engine or registry); see the notes."
+      "scan_failed": "The scan failed (template engine or registry); see the notes.",
+      "neighbours_required_unmeasured": "A room without a temperature sensor is estimated from its neighbours: pick at least one neighbour (or add a sensor)."
     }
   },
   "selector": {
