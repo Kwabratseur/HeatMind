@@ -154,7 +154,8 @@ class MPCCoordinator(DataUpdateCoordinator):
                 from .repairs import RepairTracker
                 self._repairs = RepairTracker(self.hass, self.entry.entry_id)
             pl = data.get("plan") or {}
-            self._repairs.update(((pl.get("health") or {}).get("entities")) or [], pl.get("error"))
+            self._repairs.update(((pl.get("health") or {}).get("entities")) or [], pl.get("error"),
+                                checks=((pl.get("health") or {}).get("checks")) or [])
         except Exception as err:
             _LOGGER.debug("repairs update failed: %r", err)
         try:

@@ -2,7 +2,8 @@
 
 Only for lasting, actionable problems, never for the informational health checks:
 - a critical entity (outdoor temperature, a room thermostat) missing or unavailable for an hour;
-- the planning cycle failing an hour in a row.
+- the planning cycle failing an hour in a row;
+- a possible water leak (whole-house water meter: continuous flow, or flow every night).
 Each issue is removed automatically as soon as the problem is gone. Everything else stays in the
 health card, so a well-configured installation shows no repairs.
 """
@@ -48,7 +49,7 @@ class RepairTracker:
         self._fails = 0
         self._open = set()
 
-    def decide(self, entities, plan_error, now=None):
+    def decide(self, entities, plan_error, now=None, checks=None):
         """Pure part: which issues should be open now. Returns {issue_id: placeholders}."""
         now = time.time() if now is None else now
         want = {}
@@ -63,10 +64,14 @@ class RepairTracker:
         self._fails = self._fails + 1 if plan_error else 0
         if self._fails >= FAIL_CYCLES:
             want["cycle_failing"] = {"error": str(plan_error)[:200]}
+        # a leak is raised at once: the water meter check already waits 2 h / 3 nights
+        leak = [c for c in checks or [] if c.get("id") == "water" and c.get("status") == "fail"]
+        if leak:
+            want["water_leak"] = {"detail": str(leak[0].get("detail") or "")[:200]}
         return want
 
-    def update(self, entities, plan_error, now=None):
-        want = self.decide(entities, plan_error, now)
+    def update(self, entities, plan_error, now=None, checks=None):
+        want = self.decide(entities, plan_error, now, checks)
         try:
             from homeassistant.helpers import issue_registry as ir
         except ImportError:   # offline tests
@@ -77,7 +82,7 @@ class RepairTracker:
             _LOGGER.info("mpc_heating: %s resolved", key)
         for key, ph in want.items():
             ir.async_create_issue(self.hass, DOMAIN, f"{key}_{self.entry_id}", is_fixable=False,
-                                  severity=ir.IssueSeverity.ERROR if key == "cycle_failing" else ir.IssueSeverity.WARNING,
+                                  severity=ir.IssueSeverity.ERROR if key in ("cycle_failing", "water_leak") else ir.IssueSeverity.WARNING,
                                   translation_key=key, translation_placeholders=ph,
                                   learn_more_url="https://github.com/Kwabratseur/HeatMind/wiki/Troubleshooting")
         for key in self._open - set(want):
