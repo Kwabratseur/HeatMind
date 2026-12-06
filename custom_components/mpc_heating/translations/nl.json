@@ -29,7 +29,8 @@
           "solar": "Zonnewinst-aandeel (0-1)",
           "internal": "Interne winst-aandeel (0-1)",
           "emitter": "Emissiecapaciteit (W/K)",
-          "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)"
+          "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)",
+          "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)"
         },
         "sections": {
           "starting_values": {
@@ -166,7 +167,8 @@
       "climate_required": "Een geregelde kamer heeft een climate-entiteit nodig.",
       "sensor_required": "Een niet-geregelde kamer heeft een temperatuursensor nodig.",
       "climate_no_temperature": "Deze climate-entiteit meldt geen temperatuur; kies een temperatuursensor.",
-      "invalid_json": "Geen geldig JSON-object."
+      "invalid_json": "Geen geldig JSON-object.",
+      "neighbours_required_unmeasured": "Een kamer zonder temperatuursensor wordt geschat uit zijn buren: kies minstens één buur (of voeg een sensor toe)."
     },
     "abort": {
       "already_configured": "Er bestaat al een integratie met deze naam."
@@ -266,7 +268,8 @@
           "solar": "Zonnewinst-aandeel (0-1)",
           "internal": "Interne winst-aandeel (0-1)",
           "emitter": "Emissiecapaciteit (W/K)",
-          "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)"
+          "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)",
+          "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)"
         },
         "sections": {
           "starting_values": {
@@ -597,7 +600,8 @@
       "sensor_required": "Een niet-geregelde kamer heeft een temperatuursensor nodig.",
       "climate_no_temperature": "Deze climate-entiteit meldt geen temperatuur; kies een temperatuursensor.",
       "invalid_json": "Geen geldig JSON-object.",
-      "scan_failed": "De scan is mislukt (template-engine of register); zie de opmerkingen."
+      "scan_failed": "De scan is mislukt (template-engine of register); zie de opmerkingen.",
+      "neighbours_required_unmeasured": "Een kamer zonder temperatuursensor wordt geschat uit zijn buren: kies minstens één buur (of voeg een sensor toe)."
     }
   },
   "selector": {

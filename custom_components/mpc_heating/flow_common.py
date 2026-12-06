@@ -61,6 +61,7 @@ def _opt(key, current, default=None):
 
 
 # ------------------------------------------------------------------ rooms
+ROOM_PASSIVE = "passive"     # uncontrolled room whose radiator follows the heating water (no thermostat)
 def room_schema(rooms, current=None):
     """Room form. ``current`` pre-fills an edit; neighbours offer every other room."""
     cur = current or {}
@@ -79,6 +80,7 @@ def room_schema(rooms, current=None):
         vol.Required(ROOM_CONTROLLED, default=bool(cur.get(ROOM_CONTROLLED, True))): selector.BooleanSelector(),
         _opt(ROOM_CLIMATE, cur): entity_selector("climate"),
         _opt(ROOM_SENSOR, cur): entity_selector("sensor", device_class="temperature"),
+        vol.Optional(ROOM_PASSIVE, default=bool(cur.get(ROOM_PASSIVE, False))): selector.BooleanSelector(),
         vol.Optional(ROOM_NEIGHBOURS, default=[n for n in cur.get(ROOM_NEIGHBOURS, []) if n in others]):
             selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=n, label=n) for n in others], multiple=True)),
@@ -94,6 +96,7 @@ def room_from_input(user_input):
     room = flatten(user_input)
     room[ROOM_FLOOR] = int(room.get(ROOM_FLOOR) or 0)
     room[ROOM_CONTROLLED] = bool(room.get(ROOM_CONTROLLED, True))
+    room[ROOM_PASSIVE] = bool(room.get(ROOM_PASSIVE)) and not room[ROOM_CONTROLLED]
     for k in (ROOM_ENVELOPE, ROOM_SOLAR, ROOM_INTERNAL, ROOM_EMITTER):
         if room.get(k) is not None:
             room[k] = float(room[k])
@@ -115,8 +118,9 @@ def validate_room(hass, room, rooms, editing=None):
         errors[ROOM_NAME] = "name_taken"
     if room.get(ROOM_CONTROLLED) and not room.get(ROOM_CLIMATE):
         errors[ROOM_CLIMATE] = "climate_required"
-    if not room.get(ROOM_CONTROLLED) and not room.get(ROOM_SENSOR):
-        errors[ROOM_SENSOR] = "sensor_required"
+    if not room.get(ROOM_CONTROLLED) and not room.get(ROOM_SENSOR) and not room.get(ROOM_NEIGHBOURS):
+        # a room without a sensor is estimated from its neighbours: it needs at least one
+        errors[ROOM_NEIGHBOURS] = "neighbours_required_unmeasured"
     clim = room.get(ROOM_CLIMATE)
     st = hass.states.get(clim) if clim and hass is not None else None
     if clim and st is not None and st.attributes.get("current_temperature") is None and not room.get(ROOM_SENSOR):

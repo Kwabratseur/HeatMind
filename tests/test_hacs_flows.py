@@ -122,7 +122,12 @@ def test_validate_room():
     assert fc.validate_room(None, {"name": "Woonkamer", "climate": "climate.wk", "controlled": True}, rooms,
                             editing="Woonkamer") == {}
     assert fc.validate_room(None, {"name": "Hal", "controlled": True}, rooms)["climate"] == "climate_required"
-    assert fc.validate_room(None, {"name": "Hal", "controlled": False}, rooms)["sensor"] == "sensor_required"
+    # no sensor: allowed as an unmeasured room, but it needs a neighbour to be estimated from
+    assert fc.validate_room(None, {"name": "Hal", "controlled": False}, rooms)["neighbours"] == "neighbours_required_unmeasured"
+    assert fc.validate_room(None, {"name": "Hal", "controlled": False, "neighbours": ["Woonkamer"]}, rooms) == {}
+    r = fc.room_from_input({"name": "Hal", "controlled": False, "passive": True, "neighbours": ["Woonkamer"]})
+    assert r["passive"] is True
+    assert fc.room_from_input({"name": "K", "controlled": True, "passive": True})["passive"] is False
     h = _Hass({"climate.k": _St({})})
     assert fc.validate_room(h, {"name": "K", "climate": "climate.k", "controlled": True}, rooms)["sensor"] == "climate_no_temperature"
 
