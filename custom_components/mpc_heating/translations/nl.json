@@ -32,7 +32,7 @@
           "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)",
           "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)",
           "shower": "De douche zit in deze kamer (warm water verwarmt de kamer)",
-          "humidity": "Vochtsensor (bevestigt een douchebeurt)"
+          "humidity": "Vochtsensor (bij voorkeur absoluut, g/m³; bevestigt een douchebeurt)"
         },
         "sections": {
           "starting_values": {
@@ -273,7 +273,7 @@
           "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)",
           "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)",
           "shower": "De douche zit in deze kamer (warm water verwarmt de kamer)",
-          "humidity": "Vochtsensor (bevestigt een douchebeurt)"
+          "humidity": "Vochtsensor (bij voorkeur absoluut, g/m³; bevestigt een douchebeurt)"
         },
         "sections": {
           "starting_values": {
