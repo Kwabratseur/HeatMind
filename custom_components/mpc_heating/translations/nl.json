@@ -30,7 +30,9 @@
           "internal": "Interne winst-aandeel (0-1)",
           "emitter": "Emissiecapaciteit (W/K)",
           "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)",
-          "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)"
+          "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)",
+          "shower": "De douche zit in deze kamer (warm water verwarmt de kamer)",
+          "humidity": "Vochtsensor (bevestigt een douchebeurt)"
         },
         "sections": {
           "starting_values": {
@@ -269,7 +271,9 @@
           "internal": "Interne winst-aandeel (0-1)",
           "emitter": "Emissiecapaciteit (W/K)",
           "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)",
-          "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)"
+          "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)",
+          "shower": "De douche zit in deze kamer (warm water verwarmt de kamer)",
+          "humidity": "Vochtsensor (bevestigt een douchebeurt)"
         },
         "sections": {
           "starting_values": {

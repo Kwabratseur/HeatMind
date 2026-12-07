@@ -30,7 +30,9 @@
           "internal": "Internal gain share (0-1)",
           "emitter": "Emitter capacity (W/K)",
           "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
-          "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)"
+          "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
+          "shower": "The shower is in this room (hot water drawn warms it)",
+          "humidity": "Humidity sensor (confirms a shower)"
         },
         "sections": {
           "starting_values": {
@@ -269,7 +271,9 @@
           "internal": "Internal gain share (0-1)",
           "emitter": "Emitter capacity (W/K)",
           "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
-          "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)"
+          "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
+          "shower": "The shower is in this room (hot water drawn warms it)",
+          "humidity": "Humidity sensor (confirms a shower)"
         },
         "sections": {
           "starting_values": {

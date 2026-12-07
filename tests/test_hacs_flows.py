@@ -128,6 +128,9 @@ def test_validate_room():
     r = fc.room_from_input({"name": "Hal", "controlled": False, "passive": True, "neighbours": ["Woonkamer"]})
     assert r["passive"] is True
     assert fc.room_from_input({"name": "K", "controlled": True, "passive": True})["passive"] is False
+    r = fc.room_from_input({"name": "Bad", "controlled": False, "sensor": "sensor.b", "shower": True,
+                            "humidity": "sensor.b_rh"})
+    assert r["shower"] is True and r.get("humidity") == "sensor.b_rh"
     h = _Hass({"climate.k": _St({})})
     assert fc.validate_room(h, {"name": "K", "climate": "climate.k", "controlled": True}, rooms)["sensor"] == "climate_no_temperature"
 
