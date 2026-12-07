@@ -151,5 +151,8 @@ def test_plant_room_moves_the_equipment_into_that_room():
     assert "attic / plant" not in svg and "heat pump (garden)" not in svg
     svg2 = hrv2.doorsnede(huis, dict(base, warmtebron="warmtepomp", warmtepomp="tuin", buitendeel=True, plant_room=pid), snap)
     assert "heat pump (garden)" in svg2 and '<g class="plant"' in svg2
+    # the attic is the roof space: no strip, a lower roof, so the picture is shorter
+    h = lambda sv: float(sv.split('viewBox="0 0 1600 ', 1)[1].split('"', 1)[0])
+    assert h(svg2) < h(hrv2.doorsnede(huis, dict(base, warmtebron="warmtepomp", warmtepomp="tuin"), snap)) - 150
     svg3 = hrv2.doorsnede(huis, dict(base, warmtebron="warmtepomp", warmtepomp="tuin"), snap)
     assert "attic / plant" in svg3 and '<g class="plant"' not in svg3

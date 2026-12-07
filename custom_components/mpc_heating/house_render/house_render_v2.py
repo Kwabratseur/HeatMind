@@ -329,11 +329,19 @@ def doorsnede(huis, inst, snap):
     X0, X1 = 330, 1265
     BAND, ZOLDER_H = 252, 168
     dakhoogte = 285 if DAK == "punt" else 52
+    # with the plant in a room the attic is just the space under the pitched roof: no separate strip,
+    # the top floor's ceiling is the attic floor, the fan sits central under the ridge and the roof is lower
+    ROOF_ATTIC = DAK == "punt" and bool(inst.get("plant_room")) and \
+        inst.get("plant_room") in {k.get("id") for k in kamers}
+    saved = 0
+    if ROOF_ATTIC:
+        saved = ZOLDER_H + (dakhoogte - 230)
+        ZOLDER_H, dakhoogte = 0, 230
     # three floors fit the default canvas; every extra floor makes it one band taller (from the bottom
     # up the house grows, so everything is shifted down instead of running off the top)
     extra = max(0, len(verdiepingen) - 3) * BAND
-    bodem = 1299 + extra
-    H = 1500 + extra
+    bodem = 1299 + extra - saved
+    H = 1500 + extra - saved
     banden, y = [], bodem
     for v in verdiepingen:
         banden.append((v, y - BAND, y))
@@ -342,7 +350,10 @@ def doorsnede(huis, inst, snap):
     ZOOMS.clear()
     ZOOMS.append(("Overview", f"0 0 1600 {H}"))
     ZOOMS.append(("Info", "6 74 292 456"))
-    ZOOMS.append(("Attic", f"300 {zolder_top - 40:.0f} 1060 {ZOLDER_H + 120:.0f}"))
+    if ROOF_ATTIC:
+        ZOOMS.append(("Attic", f"300 {zolder_top - dakhoogte - 40:.0f} 1060 {dakhoogte + 100:.0f}"))
+    else:
+        ZOOMS.append(("Attic", f"300 {zolder_top - 40:.0f} 1060 {ZOLDER_H + 120:.0f}"))
     _names = {0: "Ground floor", 1: "First floor", 2: "Second floor", 3: "Third floor"}
     for v, top, bot in reversed(banden):
         lvl = int(v.get("niveau") or 0)
@@ -709,18 +720,24 @@ def doorsnede(huis, inst, snap):
     LUCHT, VERS = AIR, "#9BB4E0"
     fx = X1 - 150
     fcy = zy + 44
+    duct_y = fcy
+    if ROOF_ATTIC:                       # central under the ridge; ducts run just above the attic floor
+        fx, fcy = (X0 + X1) / 2, zolder_top - 74
+        duct_y = zolder_top - 22
+    ty0 = (fcy + 2) if ROOF_ATTIC else (zy + 92)       # labels left of the unit under the roof
+    tx0, tanc = (fx - 60, "end") if ROOF_ATTIC else (fx, "middle")
     el.append(f'<rect x="{fx - 44}" y="{fcy - 30}" width="88" height="60" rx="10" fill="#1A2027" '
               f'stroke="{LUCHT}" stroke-width="2.5"/>')
     el.append(ventilator(fx, fcy, LUCHT, 20))
     if VENT == "gebalanceerd":
-        el.append(tekst(fx, zy + 92, f'balanced ventilation {snap.get("vent", 0):.0f} m³/h', 13, LUCHT,
+        el.append(tekst(tx0, ty0, f'balanced ventilation {snap.get("vent", 0):.0f} m³/h', 13, LUCHT, tanc,
                         extra=_slot({"p": "balanced ventilation ", "e": ent("vent"), "u": " m³/h"})))
     elif VENT == "mechanisch":
-        el.append(tekst(fx, zy + 92, f'extract ventilation {snap.get("vent", 0):.0f} m³/h', 13, LUCHT,
+        el.append(tekst(tx0, ty0, f'extract ventilation {snap.get("vent", 0):.0f} m³/h', 13, LUCHT, tanc,
                         extra=_slot({"p": "extract ventilation ", "e": ent("vent"), "u": " m³/h"})))
-        el.append(tekst(fx, zy + 110, 'supply via infiltration', 12, MUTE))
+        el.append(tekst(tx0, ty0 + 18, 'supply via infiltration', 12, MUTE, tanc))
     else:
-        el.append(tekst(fx, zy + 92, 'decentral ventilation', 13, LUCHT))
+        el.append(tekst(tx0, ty0, 'decentral ventilation', 13, LUCHT, tanc))
     KEU_A = inst.get("keukenafzuig", "centraal")
     def _wet(kid):        # wet rooms get the extract grilles (kitchen, bathroom, toilet, laundry)
         nm = f'{kid} {pos[kid][4].get("naam", "")}'.lower()
@@ -755,11 +772,12 @@ def doorsnede(huis, inst, snap):
         if banden_kids:
             top_l = min(t for t, _ in banden_kids)
             if richting == "afzuig":
-                el.append(f'<path class="lucht" d="M{sx_k:.0f} {top_l + 40:.0f} L{sx_k:.0f} {fcy:.0f} '
-                          f'L{fx + 20:.0f} {fcy:.0f}" fill="none" stroke="{kleur}" stroke-width="2.5" '
-                          f'marker-end="url(#pijl)"/>')
+                el.append(f'<path class="lucht" d="M{sx_k:.0f} {top_l + 40:.0f} L{sx_k:.0f} {duct_y:.0f} '
+                          f'L{fx + 20:.0f} {duct_y:.0f}{f" L{fx + 20:.0f} {fcy + 30:.0f}" if ROOF_ATTIC else ""}" '
+                          f'fill="none" stroke="{kleur}" stroke-width="2.5" marker-end="url(#pijl)"/>')
             else:
-                el.append(f'<path class="lucht" d="M{fx - 20:.0f} {fcy:.0f} L{sx_k:.0f} {fcy:.0f} '
+                el.append(f'<path class="lucht" d="M{fx - 20:.0f} {fcy + 30 if ROOF_ATTIC else fcy:.0f} '
+                          f'L{fx - 20:.0f} {duct_y:.0f} L{sx_k:.0f} {duct_y:.0f} '
                           f'L{sx_k:.0f} {top_l + 40:.0f}" fill="none" stroke="{kleur}" stroke-width="2.5" '
                           f'marker-end="url(#pijl)"/>')
     # keukenafzuigkap: eigen kanaal door de gevel naar buiten
@@ -800,7 +818,9 @@ def doorsnede(huis, inst, snap):
               f'fill="none" stroke="{LUCHT}" stroke-width="3"/>')
     el.append(f'<path class="lucht" d="M{kapx} {fcy - 22:.0f} L{kapx} {yr + 28:.0f}" fill="none" '
               f'stroke="{LUCHT}" stroke-width="3" marker-end="url(#pijl)"/>')
-    el.append(pill(kapx - 100, yr + 40, f'ventilation {snap.get("hf", {}).get("vent", 0):.0f} W', LUCHT,
+    el.append(pill(kapx, yr - 30, f'ventilation {snap.get("hf", {}).get("vent", 0):.0f} W', LUCHT,
+                   entity=ent("vent")) if ROOF_ATTIC else
+              pill(kapx - 100, yr + 40, f'ventilation {snap.get("hf", {}).get("vent", 0):.0f} W', LUCHT,
                    entity=ent("vent")))
     # inlaat via infiltratie (alleen bij afzuigventilatie): pijlen door de gevel
     if VENT == "mechanisch":
@@ -912,7 +932,10 @@ def doorsnede(huis, inst, snap):
                     extra=_slot({"e": ent("zon"), "u": " W"})))
 
     # zolder als bufferzone-label
-    el.append(tekst(X0 + 24, zolder_top + 22, "attic" if PLANT_ROOM else "attic / plant", 13, MUTE, "start"))
+    if ROOF_ATTIC:
+        el.append(tekst(X0 + 150, zolder_top - 24, "attic", 13, MUTE, "start"))
+    else:
+        el.append(tekst(X0 + 24, zolder_top + 22, "attic" if PLANT_ROOM else "attic / plant", 13, MUTE, "start"))
 
     # floor-mass labels on top of the slabs (the model has one heavy node per floor)
     for mx_, my_, nr in MASSLAB:
