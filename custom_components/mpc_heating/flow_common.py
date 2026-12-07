@@ -62,6 +62,8 @@ def _opt(key, current, default=None):
 
 # ------------------------------------------------------------------ rooms
 ROOM_PASSIVE = "passive"     # uncontrolled room whose radiator follows the heating water (no thermostat)
+ROOM_SHOWER = "shower"       # the shower is in this room: hot water drawn warms it
+ROOM_HUMIDITY = "humidity"   # humidity sensor of the room (confirms a shower)
 def room_schema(rooms, current=None):
     """Room form. ``current`` pre-fills an edit; neighbours offer every other room."""
     cur = current or {}
@@ -81,6 +83,8 @@ def room_schema(rooms, current=None):
         _opt(ROOM_CLIMATE, cur): entity_selector("climate"),
         _opt(ROOM_SENSOR, cur): entity_selector("sensor", device_class="temperature"),
         vol.Optional(ROOM_PASSIVE, default=bool(cur.get(ROOM_PASSIVE, False))): selector.BooleanSelector(),
+        vol.Optional(ROOM_SHOWER, default=bool(cur.get(ROOM_SHOWER, False))): selector.BooleanSelector(),
+        _opt(ROOM_HUMIDITY, cur): entity_selector("sensor", device_class="humidity"),
         vol.Optional(ROOM_NEIGHBOURS, default=[n for n in cur.get(ROOM_NEIGHBOURS, []) if n in others]):
             selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=n, label=n) for n in others], multiple=True)),
@@ -97,6 +101,7 @@ def room_from_input(user_input):
     room[ROOM_FLOOR] = int(room.get(ROOM_FLOOR) or 0)
     room[ROOM_CONTROLLED] = bool(room.get(ROOM_CONTROLLED, True))
     room[ROOM_PASSIVE] = bool(room.get(ROOM_PASSIVE)) and not room[ROOM_CONTROLLED]
+    room[ROOM_SHOWER] = bool(room.get(ROOM_SHOWER))
     for k in (ROOM_ENVELOPE, ROOM_SOLAR, ROOM_INTERNAL, ROOM_EMITTER):
         if room.get(k) is not None:
             room[k] = float(room[k])
