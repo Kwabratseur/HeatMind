@@ -131,3 +131,25 @@ def test_info_panel_only_real_entities_and_passive_radiator():
     assert f'data-entity="{hrv2.STATUS_ENT}"' in svg      # balance rows open HeatMind's status
     assert "no valve" in svg and "no sensor · estimated" in svg
     assert "Rc 6.3" in svg and "house.yaml" not in svg
+
+
+def test_plant_room_moves_the_equipment_into_that_room():
+    """With a plant room the tank, buffer and manifold are drawn (scaled) inside that room, the attic
+    label drops "plant", and without an outdoor unit no garden heat pump is drawn."""
+    from moprecont import house
+    cfg = {"rooms": [{"name": "Living", "floor": 0, "controlled": True, "climate": "climate.l", "neighbours": ["Bed"]},
+                     {"name": "Bed", "floor": 1, "controlled": True, "climate": "climate.b", "neighbours": ["Corridor"]},
+                     {"name": "Corridor", "floor": 1, "controlled": False}], "t_out": "sensor.t"}
+    huis = house.to_house_yaml(cfg)
+    pid = next(k["id"] for k in huis["kamers"] if k["naam"] == "Corridor")
+    snap = {"T": {"living": 20.1, "bed": 19.0, "buiten": 7}, "sp": {"living": 21}, "rad": {"living": True},
+            "hf_loss": {}, "wp": {"p": 2000, "hz": 50, "tank": 50, "outlet": 35},
+            "hf": {"walls": 500, "vent": 100, "storage": 10, "gain_heating": 600}}
+    base = {"dak": "punt", "boilervat": True, "buffer": True, "ventilatie": "mechanisch", "pv": "geen", "ev": False}
+    svg = hrv2.doorsnede(huis, dict(base, warmtebron="cv", warmtepomp="zolder", buitendeel=False, plant_room=pid), snap)
+    assert '<g class="plant" transform=' in svg and "gas boiler" in svg
+    assert "attic / plant" not in svg and "heat pump (garden)" not in svg
+    svg2 = hrv2.doorsnede(huis, dict(base, warmtebron="warmtepomp", warmtepomp="tuin", buitendeel=True, plant_room=pid), snap)
+    assert "heat pump (garden)" in svg2 and '<g class="plant"' in svg2
+    svg3 = hrv2.doorsnede(huis, dict(base, warmtebron="warmtepomp", warmtepomp="tuin"), snap)
+    assert "attic / plant" in svg3 and '<g class="plant"' not in svg3

@@ -53,7 +53,10 @@
           "floor_envelope": "Vloerschil naar kruipruimte/grond (W/K)",
           "calibration": "Calibratie-prior (1.0 = geen correctie)",
           "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)",
-          "roof": "Dak"
+          "roof": "Dak",
+          "heat_source": "Warmtebron",
+          "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
+          "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)"
         }
       },
       "sensors": {
@@ -301,7 +304,10 @@
           "floor_envelope": "Vloerschil naar kruipruimte/grond (W/K)",
           "calibration": "Calibratie-prior (1.0 = geen correctie)",
           "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)",
-          "roof": "Dak"
+          "roof": "Dak",
+          "heat_source": "Warmtebron",
+          "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
+          "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)"
         }
       },
       "sensors": {
@@ -613,6 +619,16 @@
       "options": {
         "pitched": "Schuin (zadeldak)",
         "flat": "Plat"
+      }
+    },
+    "heat_source": {
+      "options": {
+        "monoblock": "Warmtepomp, monoblock",
+        "split": "Warmtepomp, split",
+        "gas_boiler": "Cv-ketel (gas)",
+        "electric_boiler": "Elektrische ketel",
+        "district": "Stadsverwarming",
+        "ventilation_hp": "Ventilatiewarmtepomp"
       }
     }
   },

@@ -49,8 +49,20 @@ def outlook_schema(current: dict) -> vol.Schema:
     return vol.Schema(schema)
 
 
-def house_schema(house: dict) -> vol.Schema:
+HEAT_SOURCES = ["monoblock", "split", "gas_boiler", "electric_boiler", "district", "ventilation_hp"]
+OUTDOOR_CAPABLE = ("monoblock", "split")   # only these have a part that can stand outside
+
+
+def house_schema(house: dict, rooms=()) -> vol.Schema:
     attic = house.get(CONF_ATTIC) or []
+    names = [r.get(ROOM_NAME) for r in rooms or [] if r.get(ROOM_NAME)]
+    plant = {}
+    if names:
+        cur = house.get("plant_room")
+        plant[vol.Optional("plant_room", description={"suggested_value": cur} if cur in names else None)] = \
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=n, label=n) for n in names],
+                mode=selector.SelectSelectorMode.DROPDOWN))
     return vol.Schema({
         vol.Required(CONF_FLOOR_ENVELOPE, default=float(house.get(CONF_FLOOR_ENVELOPE, 3.0))): fc.number_box(0, 2000, "any", "W/K"),
         vol.Required(CONF_CALIBRATION, default=float(house.get(CONF_CALIBRATION, 1.0))): fc.number_box(0.1, 10, "any"),
@@ -59,6 +71,11 @@ def house_schema(house: dict) -> vol.Schema:
         vol.Required("roof", default=house.get("roof", "pitched")): selector.SelectSelector(
             selector.SelectSelectorConfig(options=["pitched", "flat"], translation_key="roof",
                                           mode=selector.SelectSelectorMode.LIST)),
+        vol.Required("heat_source", default=house.get("heat_source", "monoblock")): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=HEAT_SOURCES, translation_key="heat_source",
+                                          mode=selector.SelectSelectorMode.DROPDOWN)),
+        **plant,
+        vol.Required("outdoor_unit", default=bool(house.get("outdoor_unit", True))): selector.BooleanSelector(),
     })
 
 
@@ -70,6 +87,19 @@ def sensors_schema(cur: dict) -> vol.Schema:
         opt(CONF_HP_POWER): fc.entity_selector("sensor", device_class="power"),
         opt(CONF_PRICE): fc.entity_selector("sensor"),
     })
+
+
+def house_from_input(user_input: dict) -> dict:
+    """The house step's answers as the stored house dict."""
+    src = user_input.get("heat_source") or "monoblock"
+    return {CONF_FLOOR_ENVELOPE: float(user_input.get(CONF_FLOOR_ENVELOPE) or 3.0),
+            CONF_CALIBRATION: float(user_input.get(CONF_CALIBRATION) or 1.0),
+            CONF_ATTIC: list(user_input.get(CONF_ATTIC) or []),
+            "roof": user_input.get("roof") or "pitched",
+            "heat_source": src,
+            "plant_room": user_input.get("plant_room") or None,
+            # only a monoblock or split can have its unit outside
+            "outdoor_unit": bool(user_input.get("outdoor_unit")) and src in OUTDOOR_CAPABLE}
 
 
 class MPCOptionsFlow(config_entries.OptionsFlow):
@@ -144,12 +174,11 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
     # ------------------------------------------------------------ house / sensors / extended entities
     async def async_step_house(self, user_input=None):
         if user_input is not None:
-            self._data[CONF_HOUSE] = {CONF_FLOOR_ENVELOPE: float(user_input.get(CONF_FLOOR_ENVELOPE) or 3.0),
-                                      CONF_CALIBRATION: float(user_input.get(CONF_CALIBRATION) or 1.0),
-                                      CONF_ATTIC: list(user_input.get(CONF_ATTIC) or []),
-                                      "roof": user_input.get("roof") or "pitched"}
+            self._data[CONF_HOUSE] = house_from_input(user_input)
+            self._data["plant_room"] = self._data[CONF_HOUSE]["plant_room"]   # read by the model (moprecont)
             return await self.async_step_init()
-        return self.async_show_form(step_id="house", data_schema=house_schema(self._data.get(CONF_HOUSE) or {}))
+        return self.async_show_form(step_id="house", data_schema=house_schema(self._data.get(CONF_HOUSE) or {},
+                                                                              self._rooms))
 
     async def async_step_sensors(self, user_input=None):
         if user_input is not None:

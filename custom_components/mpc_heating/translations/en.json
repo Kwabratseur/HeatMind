@@ -53,7 +53,10 @@
           "floor_envelope": "Floor envelope to crawl space/ground (W/K)",
           "calibration": "Calibration prior (1.0 = no correction)",
           "attic": "Attic temperature sensors (empty = roof sees outdoor air)",
-          "roof": "Roof"
+          "roof": "Roof",
+          "heat_source": "Heat source",
+          "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
+          "outdoor_unit": "Outdoor unit outside (monoblock / split only)"
         }
       },
       "sensors": {
@@ -301,7 +304,10 @@
           "floor_envelope": "Floor envelope to crawl space/ground (W/K)",
           "calibration": "Calibration prior (1.0 = no correction)",
           "attic": "Attic temperature sensors (empty = roof sees outdoor air)",
-          "roof": "Roof"
+          "roof": "Roof",
+          "heat_source": "Heat source",
+          "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
+          "outdoor_unit": "Outdoor unit outside (monoblock / split only)"
         }
       },
       "sensors": {
@@ -613,6 +619,16 @@
       "options": {
         "pitched": "Pitched",
         "flat": "Flat"
+      }
+    },
+    "heat_source": {
+      "options": {
+        "monoblock": "Heat pump, monoblock",
+        "split": "Heat pump, split",
+        "gas_boiler": "Gas boiler",
+        "electric_boiler": "Electric boiler",
+        "district": "District heating",
+        "ventilation_hp": "Ventilation heat pump"
       }
     }
   },
