@@ -114,6 +114,9 @@ async def async_fetch_fit_data(hass, cfg, house, days=8):
 from moprecont.series import _stat_rows  # noqa: E402,F401
 
 
+ATTR_DOMAINS = ("fan", "cover")
+
+
 async def async_fetch_week_rows(hass, entity_ids, start, end):
     """Rows for the 8-day week dataset without loading raw high-frequency sensor states.
 
@@ -148,9 +151,17 @@ async def async_fetch_week_rows(hass, entity_ids, start, end):
             need_states.extend(sensors)
         if need_states:
             from homeassistant.components.recorder.history import get_significant_states
-            res = get_significant_states(hass, s_dt, e_dt, entity_ids=need_states,
-                                         include_start_time_state=True,
-                                         significant_changes_only=True, no_attributes=False)
+            # fan % and cover position live in attributes; for those domains HA's "significant
+            # changes" are state changes only (on/off, open/closed), so every speed or position
+            # step would be dropped. They change rarely, so fetch all their rows.
+            attr_dom = [e for e in need_states if e.split(".", 1)[0] in ATTR_DOMAINS]
+            rest = [e for e in need_states if e not in attr_dom]
+            res = {}
+            for ents, sig in ((rest, True), (attr_dom, False)):
+                if ents:
+                    res.update(get_significant_states(hass, s_dt, e_dt, entity_ids=ents,
+                                                      include_start_time_state=True,
+                                                      significant_changes_only=sig, no_attributes=False))
             for eid in need_states:
                 out[eid] = [(st.last_updated.timestamp(), st.state, dict(st.attributes))
                             for st in (res.get(eid) or [])]
