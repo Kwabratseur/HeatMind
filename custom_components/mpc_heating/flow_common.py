@@ -84,7 +84,7 @@ def room_schema(rooms, current=None):
         _opt(ROOM_SENSOR, cur): entity_selector("sensor", device_class="temperature"),
         vol.Optional(ROOM_PASSIVE, default=bool(cur.get(ROOM_PASSIVE, False))): selector.BooleanSelector(),
         vol.Optional(ROOM_SHOWER, default=bool(cur.get(ROOM_SHOWER, False))): selector.BooleanSelector(),
-        _opt(ROOM_HUMIDITY, cur): entity_selector("sensor", device_class="humidity"),
+        _opt(ROOM_HUMIDITY, cur): entity_selector("sensor"),   # absolute (g/m³) humidity has no device class
         vol.Optional(ROOM_NEIGHBOURS, default=[n for n in cur.get(ROOM_NEIGHBOURS, []) if n in others]):
             selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=n, label=n) for n in others], multiple=True)),

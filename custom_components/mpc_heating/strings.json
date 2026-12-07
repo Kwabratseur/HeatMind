@@ -32,7 +32,7 @@
           "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
           "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
           "shower": "The shower is in this room (hot water drawn warms it)",
-          "humidity": "Humidity sensor (confirms a shower)"
+          "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)"
         },
         "sections": {
           "starting_values": {
@@ -273,7 +273,7 @@
           "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
           "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
           "shower": "The shower is in this room (hot water drawn warms it)",
-          "humidity": "Humidity sensor (confirms a shower)"
+          "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)"
         },
         "sections": {
           "starting_values": {
