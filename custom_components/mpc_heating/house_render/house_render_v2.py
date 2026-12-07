@@ -400,6 +400,24 @@ def doorsnede(huis, inst, snap):
     MASSLAB = [(X0 + 40, bodem - 1 if i == 0 else banden[i - 1][1] - 13,
                 _nm.get(int(v.get("niveau") or i), f"floor {i}")) for i, (v, top, bot) in enumerate(banden)]
 
+    # kamers per band
+    pos = {}
+    for v, top, bot in banden:
+        ks = [k for k in kamers if k.get("verdieping") == v["id"]]
+        volgorde = ordenen(ks, buren)
+        ks = sorted(ks, key=lambda k: volgorde.index(k["id"]))
+        # the plant room holds the equipment: give it at least a fair share of the floor's width
+        breedtes = [max(70.0, float(k.get("oppervlak_m2") or 42)) for k in ks]
+        if inst.get("plant_room") in [k["id"] for k in ks] and len(ks) > 1:
+            i_p = [k["id"] for k in ks].index(inst["plant_room"])
+            breedtes[i_p] = max(breedtes[i_p], 0.8 * sum(b for j, b in enumerate(breedtes) if j != i_p) / (len(ks) - 1))
+        som = sum(breedtes)
+        x = X0 + D
+        for k, b in zip(ks, breedtes):
+            w = (X1 - X0 - 2 * D) * b / som
+            pos[k["id"]] = (x, top + 8, x + w, bot - 2, k)
+            x += w
+
     # zolderinstallatie (alléén wat er volgens installatie.yaml echt staat)
     zy = zolder_top + 24
     VENT = inst.get("ventilatie", "gebalanceerd")
@@ -410,6 +428,14 @@ def doorsnede(huis, inst, snap):
     # while any radiator asks for heat — independent of whether the heat pump itself runs.
     _flow = snap.get("cv_flow")
     DIST_AAN = bool(_flow) if _flow is not None else any(bool(v) for v in (snap.get("rad") or {}).values())
+    # the plant (indoor unit, tanks, manifold) is drawn in the attic strip; with a plant room it is
+    # moved and scaled into that room afterwards (one <g transform>), and the pipes follow it
+    PLANT_ROOM = inst.get("plant_room") if inst.get("plant_room") in pos else None
+    BRON = inst.get("warmtebron", "warmtepomp")
+    BINNEN_LABEL = {"warmtepomp": "heat pump", "split": "heat pump (indoor)", "cv": "gas boiler",
+                    "elektrisch": "electric boiler", "stadsverwarming": "district heating",
+                    "ventilatie_wp": "ventilation heat pump"}.get(BRON, "heat pump")
+    _plant_i0 = len(el)
     # warmtepomp binnenshuis (alleen als hij daar ook echt staat)
     if WP_POS == "zolder":
         zx = X0 + 46
@@ -418,7 +444,7 @@ def doorsnede(huis, inst, snap):
         for a in range(0, 360, 120):
             el.append(f'<path d="M{zx + 40} {zy + 43} L{zx + 40 + 18 * _cos(a):.1f} {zy + 43 + 18 * _sin(a):.1f}" '
                       f'stroke="{GREEN}" stroke-width="2" fill="none" transform="rotate({a} {zx + 40} {zy + 43})"/>')
-        el.append(tekst(zx + 84, zy + 34, "heat pump", 13, GREEN, "start", "600"))
+        el.append(tekst(zx + 84, zy + 34, BINNEN_LABEL, 13, GREEN, "start", "600"))
         el.append(tekst(zx + 84, zy + 52, f'{snap.get("wp", {}).get("p", 0):.0f} W · {snap.get("wp", {}).get("hz", 0):.0f} Hz', 13, MUTE, "start",
                         extra=_slot({"m": [(ent("wp"), 0, " W"), (ent("hz"), 0, " Hz")]})))
         el.append(tekst(zx + 84, zy + 70, f'flow {snap.get("wp", {}).get("outlet", 0):.0f} °C', 13, MUTE, "start",
@@ -430,7 +456,10 @@ def doorsnede(huis, inst, snap):
         el.append(cilinder(tx, zy - 6, 56, 118, LOSS, tank, coil=True))
         el.append(tekst(tx + 28, zy + 36, f'{tank:.0f}°' if isinstance(tank, (int, float)) else "–", 14, LIJN,
                         weight="600", extra=_slot({"e": ent("tank"), "s": "°"})))
-        el.append(tekst(tx - 12, zy + 60, "hot water", 12, MUTE, "end"))
+        if WP_POS == "zolder":           # the indoor unit sits left of the tank: label underneath
+            el.append(tekst(tx + 28, zy + 128, "hot water", 12, MUTE))
+        else:
+            el.append(tekst(tx - 12, zy + 60, "hot water", 12, MUTE, "end"))
     # buffervat (verwarmingsbuffer)
     vat_x = None
     if inst.get("buffer", False):
@@ -465,22 +494,22 @@ def doorsnede(huis, inst, snap):
     if WP_POS == "zolder":
         el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{zx + 168} {zy + 50:.0f} L{tx:.0f} {zy + 50:.0f}" fill="none" '
                   f'stroke="{GREEN if WP_AAN else "#4A5761"}" stroke-width="3" marker-end="url(#pijl)"/>')
-
-    # kamers per band
-    pos = {}
-    for v, top, bot in banden:
-        ks = [k for k in kamers if k.get("verdieping") == v["id"]]
-        volgorde = ordenen(ks, buren)
-        ks = sorted(ks, key=lambda k: volgorde.index(k["id"]))
-        breedtes = [max(70.0, float(k.get("oppervlak_m2") or 42)) for k in ks]
-        som = sum(breedtes)
-        x = X0 + D
-        for k, b in zip(ks, breedtes):
-            w = (X1 - X0 - 2 * D) * b / som
-            pos[k["id"]] = (x, top + 8, x + w, bot - 2, k)
-            x += w
-
-
+    # plant room: scale the block (attic coordinates) into the chosen room, keep a mapper for the pipes
+    PM = lambda x, y: (x, y)
+    if PLANT_ROOM:
+        bx0 = (X0 + 40) if WP_POS == "zolder" else (tx - 92)
+        bx1, by0, by1 = mx + 110, zy - 14, zy + (132 if WP_POS == "zolder" else 104)
+        rx1, ry1, rx2, ry2, _k = pos[PLANT_ROOM]
+        ax0, ay0, ax1, ay1 = rx1 + 8, ry1 + 34, rx2 - 8, ry2 - 8       # under the room name
+        sc = min((ax1 - ax0) / (bx1 - bx0), (ay1 - ay0) / (by1 - by0), 1.0)
+        ox = ax0 + ((ax1 - ax0) - sc * (bx1 - bx0)) / 2 - sc * bx0
+        oy = ay1 - sc * (by1 - by0) - sc * by0
+        PM = lambda x, y, _s=sc, _ox=ox, _oy=oy: (_ox + _s * x, _oy + _s * y)
+        grp = el[_plant_i0:]
+        del el[_plant_i0:]
+        PLANT_SVG = f'<g class="plant" transform="translate({ox:.1f} {oy:.1f}) scale({sc:.3f})">' + "".join(grp) + "</g>"
+    else:
+        PLANT_SVG = None
 
     for kid, (x1, y1, x2, y2, k) in pos.items():
         zone = kid
@@ -578,15 +607,28 @@ def doorsnede(huis, inst, snap):
             el.append(f'<path class="{"pipe aan" if aan else "pipe"}" d="M{rx + 14:.0f} {y2 - 8:.0f} L{rx + 14:.0f} {ret_y:.0f}" '
                       f'fill="none" stroke="{kr1}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if aan else 0.55}"/>')
     # stijgleidingen tussen verdeler en de laagste verdieping (door de vloer)
-    vloer_y = zolder_top + ZOLDER_H - 2
     laag_top = banden[0][1]
-    el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{mx + 20:.0f} {zy + 60:.0f} L{mx + 20:.0f} {vloer_y:.0f} '
-              f'L{x_rijs_a:.0f} {vloer_y:.0f} L{x_rijs_a:.0f} {laag_top + 14:.0f}" fill="none" '
-              f'stroke="{WARM if DIST_AAN else "#4A5761"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if DIST_AAN else 0.55}"/>')
-    el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{x_rijs_r:.0f} {laag_top + 26:.0f} L{x_rijs_r:.0f} {vloer_y + 12:.0f} '
-              f'L{mx + 72:.0f} {vloer_y + 12:.0f} L{mx + 72:.0f} {zy + 60:.0f}" fill="none" '
-              f'stroke="{WATER if DIST_AAN else "#46586B"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if DIST_AAN else 0.55}" '
-              f'marker-end="url(#pijl)"/>')
+    if PLANT_ROOM:
+        (ma_x, ma_y), (mr_x, mr_y) = PM(mx + 20, zy + 60), PM(mx + 72, zy + 60)
+        cy_a, cy_r = pos[PLANT_ROOM][1] + 4, pos[PLANT_ROOM][1] + 16      # along the plant room's ceiling
+        hoog_top = banden[-1][1]
+        el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{ma_x:.0f} {ma_y:.0f} L{ma_x:.0f} {cy_a:.0f} '
+                  f'L{x_rijs_a:.0f} {cy_a:.0f} M{x_rijs_a:.0f} {hoog_top + 14:.0f} L{x_rijs_a:.0f} {laag_top + 14:.0f}" fill="none" '
+                  f'stroke="{WARM if DIST_AAN else "#4A5761"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if DIST_AAN else 0.55}"/>')
+        el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{x_rijs_r:.0f} {laag_top + 26:.0f} L{x_rijs_r:.0f} {hoog_top + 26:.0f} '
+                  f'M{x_rijs_r:.0f} {cy_r:.0f} L{mr_x:.0f} {cy_r:.0f} L{mr_x:.0f} {mr_y:.0f}" fill="none" '
+                  f'stroke="{WATER if DIST_AAN else "#46586B"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if DIST_AAN else 0.55}" '
+                  f'marker-end="url(#pijl)"/>')
+        el.append(PLANT_SVG)                      # on top of the room fill
+    else:
+        vloer_y = zolder_top + ZOLDER_H - 2
+        el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{mx + 20:.0f} {zy + 60:.0f} L{mx + 20:.0f} {vloer_y:.0f} '
+                  f'L{x_rijs_a:.0f} {vloer_y:.0f} L{x_rijs_a:.0f} {laag_top + 14:.0f}" fill="none" '
+                  f'stroke="{WARM if DIST_AAN else "#4A5761"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if DIST_AAN else 0.55}"/>')
+        el.append(f'<path class="pipe{" aan" if DIST_AAN else ""}" d="M{x_rijs_r:.0f} {laag_top + 26:.0f} L{x_rijs_r:.0f} {vloer_y + 12:.0f} '
+                  f'L{mx + 72:.0f} {vloer_y + 12:.0f} L{mx + 72:.0f} {zy + 60:.0f}" fill="none" '
+                  f'stroke="{WATER if DIST_AAN else "#46586B"}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if DIST_AAN else 0.55}" '
+                  f'marker-end="url(#pijl)"/>')
 
     # warmtestromen tussen buren (prior x dT, native hf.flows als die er zijn): álle paren tekenen
     HFL2 = snap.get("hf", {}).get("flows") or {}
@@ -772,7 +814,7 @@ def doorsnede(huis, inst, snap):
             el.append(pill(gx1 - 30, yg - 22, "supply (infiltration)", LUCHT))
 
     # warmtepomp in de tuin (of op zolder: dan staat het blok daarboven)
-    if inst.get("warmtebron") in ("warmtepomp", "hybride", None) and WP_POS != "zolder":
+    if inst.get("buitendeel", inst.get("warmtebron") in ("warmtepomp", "hybride", None) and WP_POS != "zolder"):
         bx, by = X1 + 96, bodem
         el.append(f'<rect x="{bx}" y="{by - 150}" width="90" height="140" rx="10" fill="{BG}" stroke="{GREEN}" stroke-width="3"/>')
         fcx, fcy0 = bx + 45, by - 85
@@ -797,16 +839,27 @@ def doorsnede(huis, inst, snap):
         lx_a, lx_r = X1 + 56, X1 + 68
         ka = WARM if WP_AAN else "#4A5761"
         kr = WATER if WP_AAN else "#46586B"
-        el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{bx + 30:.0f} {by - 10:.0f} L{bx + 30:.0f} {gy:.0f} '
-                  f'L{lx_a:.0f} {gy:.0f} L{lx_a:.0f} {zy + 124:.0f} L{vat_c - 10:.0f} {zy + 124:.0f} '
-                  f'L{vat_c - 10:.0f} {zy + 114:.0f}" fill="none" stroke="{ka}" stroke-width="3" '
-                  f'stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}" marker-end="url(#pijl)"/>')
-        el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{vat_c + 10:.0f} {zy + 114:.0f} L{vat_c + 10:.0f} {zy + 136:.0f} '
-                  f'L{lx_r:.0f} {zy + 136:.0f} L{lx_r:.0f} {gy:.0f} L{bx + 50:.0f} {gy:.0f} L{bx + 50:.0f} {by - 10:.0f}" '
-                  f'fill="none" stroke="{kr}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}" '
-                  f'marker-end="url(#pijl)"/>')
+        if PLANT_ROOM:
+            (va_x, va_y), (vr_x, vr_y) = PM(vat_c - 10, zy + 114), PM(vat_c + 10, zy + 114)
+            ya, yr_ = va_y + 6, vr_y + 14
+            el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{bx + 30:.0f} {by - 10:.0f} L{bx + 30:.0f} {gy:.0f} '
+                      f'L{lx_a:.0f} {gy:.0f} L{lx_a:.0f} {ya:.0f} L{va_x:.0f} {ya:.0f} L{va_x:.0f} {va_y:.0f}" fill="none" '
+                      f'stroke="{ka}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}" marker-end="url(#pijl)"/>')
+            el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{vr_x:.0f} {vr_y:.0f} L{vr_x:.0f} {yr_:.0f} L{lx_r:.0f} {yr_:.0f} '
+                      f'L{lx_r:.0f} {gy:.0f} L{bx + 50:.0f} {gy:.0f} L{bx + 50:.0f} {by - 10:.0f}" fill="none" '
+                      f'stroke="{kr}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}" marker-end="url(#pijl)"/>')
+        else:
+            el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{bx + 30:.0f} {by - 10:.0f} L{bx + 30:.0f} {gy:.0f} '
+                      f'L{lx_a:.0f} {gy:.0f} L{lx_a:.0f} {zy + 124:.0f} L{vat_c - 10:.0f} {zy + 124:.0f} '
+                      f'L{vat_c - 10:.0f} {zy + 114:.0f}" fill="none" stroke="{ka}" stroke-width="3" '
+                      f'stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}" marker-end="url(#pijl)"/>')
+            el.append(f'<path class="pipe{" aan" if WP_AAN else ""}" d="M{vat_c + 10:.0f} {zy + 114:.0f} L{vat_c + 10:.0f} {zy + 136:.0f} '
+                      f'L{lx_r:.0f} {zy + 136:.0f} L{lx_r:.0f} {gy:.0f} L{bx + 50:.0f} {gy:.0f} L{bx + 50:.0f} {by - 10:.0f}" '
+                      f'fill="none" stroke="{kr}" stroke-width="3" stroke-dasharray="10 7" opacity="{0.95 if WP_AAN else 0.55}" '
+                      f'marker-end="url(#pijl)"/>')
+
     # tapwater: eigen circuit omhoog vanuit het boilervat
-    if inst.get("boilervat", True) and snap.get("hf", {}).get("dhw", 0) > 100:
+    if inst.get("boilervat", True) and snap.get("hf", {}).get("dhw", 0) > 100 and not PLANT_ROOM:
         if DAK == "punt":
             el.append(pijl_vert(tx + 28, zy - 10, zolder_top - 22, WATER, 3.5))
             el.append(pill(tx + 28, zolder_top - 34, f'hot water {snap["hf"]["dhw"]:.0f} W', WATER,
@@ -859,7 +912,7 @@ def doorsnede(huis, inst, snap):
                     extra=_slot({"e": ent("zon"), "u": " W"})))
 
     # zolder als bufferzone-label
-    el.append(tekst(X0 + 24, zolder_top + 22, "attic / plant", 13, MUTE, "start"))
+    el.append(tekst(X0 + 24, zolder_top + 22, "attic" if PLANT_ROOM else "attic / plant", 13, MUTE, "start"))
 
     # floor-mass labels on top of the slabs (the model has one heavy node per floor)
     for mx_, my_, nr in MASSLAB:

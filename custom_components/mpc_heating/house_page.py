@@ -146,6 +146,18 @@ def render_house_page(hass, entry, data, states=None):
             inst[ent_key] = cfg[cfg_key]
     roof = ((cfg.get("house") or {}).get("roof") or (cfg.get("extras") or {}).get("roof") or "pitched")
     inst["dak"] = "plat" if roof == "flat" else "punt"
+    hcfg = cfg.get("house") or {}
+    src = hcfg.get("heat_source") or "monoblock"
+    outdoor = bool(hcfg.get("outdoor_unit", True)) and src in ("monoblock", "split")
+    inst["warmtebron"] = {"monoblock": "warmtepomp", "split": "split", "gas_boiler": "cv",
+                          "electric_boiler": "elektrisch", "district": "stadsverwarming",
+                          "ventilation_hp": "ventilatie_wp"}.get(src, "warmtepomp")
+    inst["buitendeel"] = outdoor
+    # an indoor box unless a monoblock stands outside on its own
+    inst["warmtepomp"] = "tuin" if (src == "monoblock" and outdoor) else "zolder"
+    plant_room = hcfg.get("plant_room") or cfg.get("plant_room")
+    if plant_room:
+        inst["plant_room"] = next((k["id"] for k in huis.get("kamers", []) if k.get("naam") == plant_room), None)
     for inst_key, cfg_key in (("rc_muren", "wall_rc"), ("rc_dak", "roof_rc"), ("rc_vloer", "floor_rc"),
                               ("u_ramen", "window_u")):
         if cfg.get(cfg_key):

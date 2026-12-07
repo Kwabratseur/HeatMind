@@ -29,7 +29,7 @@ from homeassistant.core import callback
 from .const import (CONF_ATTIC, CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_ROOMS, DEFAULT_NAME,
                     DOMAIN)
 from . import flow_common as fc
-from .options_flow import MPCOptionsFlow, house_schema, sensors_schema
+from .options_flow import MPCOptionsFlow, house_from_input, house_schema, sensors_schema
 
 
 
@@ -100,12 +100,9 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_house(self, user_input=None):
         if user_input is not None:
-            self._house = {CONF_FLOOR_ENVELOPE: float(user_input.get(CONF_FLOOR_ENVELOPE) or 3.0),
-                           CONF_CALIBRATION: float(user_input.get(CONF_CALIBRATION) or 1.0),
-                           CONF_ATTIC: list(user_input.get(CONF_ATTIC) or []),
-                           "roof": user_input.get("roof") or "pitched"}
+            self._house = house_from_input(user_input)
             return await self.async_step_sensors()
-        return self.async_show_form(step_id="house", data_schema=house_schema({}))
+        return self.async_show_form(step_id="house", data_schema=house_schema({}, self._rooms))
 
     async def async_step_sensors(self, user_input=None):
         if user_input is not None:
@@ -119,7 +116,7 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_advanced(self, user_input=None):
         if user_input is not None:
             data = {"name": self._name, CONF_ROOMS: fc.symmetric_neighbours(self._rooms),
-                    CONF_HOUSE: self._house, **self._sensors, **fc.advanced_from_input(user_input)}
+                    CONF_HOUSE: self._house, "plant_room": self._house.get("plant_room"), **self._sensors, **fc.advanced_from_input(user_input)}
             return self.async_create_entry(title=self._name, data=data)
         cur, sug = fc.with_suggestions(self.hass, {})
         return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema(cur),
