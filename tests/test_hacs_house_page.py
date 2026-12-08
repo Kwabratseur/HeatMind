@@ -156,3 +156,14 @@ def test_plant_room_moves_the_equipment_into_that_room():
     assert h(svg2) < h(hrv2.doorsnede(huis, dict(base, warmtebron="warmtepomp", warmtepomp="tuin"), snap)) - 150
     svg3 = hrv2.doorsnede(huis, dict(base, warmtebron="warmtepomp", warmtepomp="tuin"), snap)
     assert "attic / plant" in svg3 and '<g class="plant"' not in svg3
+
+
+def test_unknown_values_do_not_break_the_house_picture():
+    """Right after setup sensors can be without state: None values must fall back, not crash the render."""
+    from moprecont import house
+    huis = house.to_house_yaml({"rooms": [{"name": "Living", "floor": 0, "controlled": True, "climate": "climate.l"}],
+                                "t_out": "sensor.loft"})
+    snap = {"T": {"living": None, "buiten": None}, "sp": {"living": None},
+            "wp": {"p": None, "hz": None, "tank": None, "outlet": None}, "hf": {"walls": None}}
+    svg = hrv2.doorsnede(huis, {"dak": "punt", "warmtebron": "warmtepomp", "warmtepomp": "tuin"}, snap)
+    assert "<svg" in svg
