@@ -1,0 +1,21 @@
+name: nightly
+# Slow runs that do not need to gate every pull request: the whole cycle across both daylight-saving
+# changes and a shower window over midnight (tests/test_harness_time_travel.py, ~3-4 min).
+# GitHub mails the repository owner when a scheduled run fails.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+jobs:
+  time-travel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: dependencies
+        run: |
+          pip install numpy pyyaml
+          pip install "$(python3 -c "import json;print(json.load(open('custom_components/mpc_heating/manifest.json'))['requirements'][0])")"
+      - run: python3 tests/test_harness_time_travel.py

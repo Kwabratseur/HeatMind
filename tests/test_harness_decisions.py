@@ -173,6 +173,20 @@ def test_nobody_home_lowers_the_setpoints():
                                                                                    away.plan["setpoints"])
 
 
+def test_the_away_slider_is_what_counts():
+    """The Goals-page number 'lower when away' decides the drop (it used to be ignored: the engine
+    only read the config entry option)."""
+    def away(k_entity):
+        p = houses.profile("L4+")
+        p.cfg.update(presence="person.bewoner", presence_away_k=2.0, presence_predict=False)
+        p.states["person.bewoner"] = "not_home"
+        if k_entity is not None:
+            p.states["number.mpc_heating_away_k"] = (str(k_entity), {"min": 0, "max": 10, "step": 0.5})
+        return run(p).plan["presence"]["drop_applied_k"]
+    assert away(None) == 2.0
+    assert away(4.0) == 4.0 and away(0.0) == 0.0
+
+
 def test_a_manual_change_is_left_alone():
     p = houses.profile("L4+")
     eng, hass = pipeline.make_engine(p, marker_on=True, fitted=True, outlook=False)
