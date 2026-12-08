@@ -22,7 +22,7 @@ except ImportError:      # offline test stubs without Context
     Context = None
 
 from moprecont import control
-from .const import DOMAIN
+from .const import DOMAIN, ENT_BOILER
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +49,29 @@ def _num(state):
         return float(state.state)
     except (TypeError, ValueError, AttributeError):
         return None
+
+
+def _writable(hass, entity, out, name):
+    """True when ``entity`` exists and is not unavailable. Otherwise the write is skipped (and
+    listed in out["skipped"]): a service call to a missing or offline device only fails or logs a
+    warning every cycle, and for the master thermostat it would also eat the daily write quota."""
+    st = hass.states.get(entity) if entity else None
+    if st is not None and st.state != "unavailable":
+        return True
+    out.setdefault("skipped", []).append(f"{name}: {entity} {'ontbreekt' if st is None else 'unavailable'}")
+    return False
+
+
+def _f(v):
+    """A plain value (an attribute such as min_temp) as float, None when it is not a number."""
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _num_attr(state, attr):
+    return _f(state.attributes.get(attr)) if state is not None else None
 
 
 async def _set_temperature(hass, entity, value, context=None):
@@ -121,6 +144,39 @@ async def wake_heat_pump(hass: HomeAssistant, cfg: dict, act: dict, force: bool 
     return True
 
 
+async def _apply_boost(hass, boost, out, step, act=None):
+    """Switch the heat pump's boost mode to what the plan wants. 'On' is written when asked;
+    'off' only for a boost HeatMind itself turned on (act["dhw_boost_on"]), so a family's own boost
+    automation is never undone. A switch / input_boolean is turned on/off; a select gets
+    ``on_option`` / ``off_option`` (e.g. the Panasonic 'Powerful' modes), checked against its
+    options."""
+    act = act if act is not None else {}
+    ent, want = boost["entity"], bool(boost.get("on"))
+    st = hass.states.get(ent)
+    dom = ent.split(".", 1)[0]
+    if not want and not act.get("dhw_boost_on"):
+        return                                     # not ours to switch off
+    if dom == "select":
+        opt = boost.get("on_option") if want else boost.get("off_option")
+        options = (st.attributes.get("options") if st is not None else None) or []
+        if not opt or (options and opt not in options):
+            out.setdefault("skipped", []).append(f"boost: optie {opt!r} bestaat niet voor {ent}")
+            return
+        already = st is not None and st.state == opt
+        if not already:
+            await step("boost", _svc(hass, "select", "select_option", {"entity_id": ent, "option": opt}))
+    else:
+        already = st is not None and st.state == ("on" if want else "off")
+        if not already:
+            await step("boost", _svc(hass, dom if dom in ("switch", "input_boolean") else "homeassistant",
+                                     "turn_on" if want else "turn_off", {"entity_id": ent}))
+    if "boost" not in (out.get("errors") or {}):
+        act["dhw_boost_on"] = want
+    if not already:
+        out["boost"] = want
+        out["boost_reason"] = boost.get("reason")
+
+
 async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg, act=None) -> dict:
     """Write the first plan step (zones, supply, master gate, boiler) — only when marker on.
 
@@ -169,8 +225,8 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                 v = float(sp)
                 lo = hi = None
                 if st is not None:   # clamp aan min/max van de thermostaat (anders temp_out_of_range)
-                    lo = _num(st.attributes.get("min_temp"))
-                    hi = _num(st.attributes.get("max_temp"))
+                    lo = _f(st.attributes.get("min_temp"))
+                    hi = _f(st.attributes.get("max_temp"))
                     if lo is not None:
                         v = max(lo, v)
                     if hi is not None:
@@ -225,7 +281,8 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     # fan (write only on a real change >= 3 %)
     fex = extras.get("fan") or {}
     fcfg = (cfg.get("extras") or {}).get("fan") or {}
-    if fex.get("level") is not None and fex.get("toggle_on", True) and fcfg.get("entity"):
+    if fex.get("level") is not None and fex.get("toggle_on", True) and fcfg.get("entity") \
+            and _writable(hass, fcfg["entity"], out, "fan"):
         cur = fex.get("current")
         if cur is None or abs(float(cur) - float(fex["level"])) >= 3:
             await step("fan", _svc(hass, "fan", "set_percentage",
@@ -234,7 +291,8 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     # blinds (fixed night/day transitions at once, free moves throttled in the decision)
     bex = extras.get("blinds") or {}
     bcfg = (cfg.get("extras") or {}).get("blinds") or {}
-    if bex.get("position") is not None and bex.get("reason") != "handmatig bediend" and bcfg.get("entity"):
+    if bex.get("position") is not None and bex.get("reason") != "handmatig bediend" and bcfg.get("entity") \
+            and _writable(hass, bcfg["entity"], out, "blinds"):
         cur = bex.get("current")
         if cur is None or abs(float(cur) - float(bex["position"])) >= 5:
             await step("blinds", _svc(hass, "cover", "set_cover_position",
@@ -247,16 +305,17 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     sup = plan_summary.get("sup_now")
     if sup_ent and sup is not None:
         sst = hass.states.get(sup_ent)
-        lo = _num(sst.attributes.get("min")) if sst is not None else None
-        hi = _num(sst.attributes.get("max")) if sst is not None else None
+        lo = _f(sst.attributes.get("min")) if sst is not None else None
+        hi = _f(sst.attributes.get("max")) if sst is not None else None
         sup = float(sup)
         if lo is not None:
             sup = max(lo, sup)
         if hi is not None:
             sup = min(hi, sup)
-        await step("supply", _svc(hass, "number", "set_value", {"entity_id": sup_ent, "value": sup}))
         out["supply"] = sup
         out["supply_writable"] = sst is not None and sst.state not in ("unavailable", "unknown")
+        if _writable(hass, sup_ent, out, "supply"):
+            await step("supply", _svc(hass, "number", "set_value", {"entity_id": sup_ent, "value": sup}))
         if act is not None:
             if out["supply_writable"] and "supply" not in (out.get("errors") or {}):
                 act["last_supply_ok"] = sup
@@ -266,12 +325,18 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
 
     # master thermostat gate
     master = cfg.get("master") if not heat_veto else None
-    if master:
+    if master and _writable(hass, master, out, "master"):
         mst = hass.states.get(master)
-        master_temp = _num(mst) or (mst.attributes.get("current_temperature") if mst else 20.0)
         meas = (plan_summary.get("measured") or {})
         ctrl_names = [z["name"] for z in zones]
-        house_avg = sum(meas.get(n, 20.0) for n in ctrl_names) / max(len(ctrl_names), 1)
+        house_avg = sum((meas.get(n) if meas.get(n) is not None else 20.0) for n in ctrl_names) / max(len(ctrl_names), 1)
+        # a thermostat without a reading (state 'unknown', attributes gone after a restart) used to
+        # give None here and crash the whole write step - and with it the boiler write after it
+        master_temp = _num(mst)
+        if master_temp is None:
+            master_temp = _num_attr(mst, "current_temperature")
+        if master_temp is None:
+            master_temp = house_avg
         gate = control.gate_decision(plan_summary.get("need_w") or 0.0,
                                      prev=_gate_state.get(entry.entry_id),
                                      gate_on_w=float(cfg.get("gate_on_w", 400)),
@@ -326,7 +391,21 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     bex2 = extras.get("boiler") or {}
     bcfg2 = (cfg.get("extras") or {}).get("boiler") or {}
     bent = bcfg2.get("entity") or (cfg.get("boiler") or {}).get("entity")
-    if bent:
+    # the Goals/Heating switch "HeatMind sets the boiler temperature" (and an own toggle in the
+    # boiler block) decide whether HeatMind touches the boiler at all; it used to be ignored
+    bsw = hass.states.get(ENT_BOILER)
+    btog = bcfg2.get("toggle")
+    boiler_on = (bsw is None or bsw.state == "on") and \
+        (not btog or (hass.states.get(btog) is not None and hass.states.get(btog).state == "on"))
+    if bent and not boiler_on:
+        out["boiler_skipped"] = "boiler-schakelaar uit"
+    # the engine planned the boiler but decided not to write this cycle (less than 0.5 K change, or
+    # the write throttle): leave it. This used to fall through to the band fallback below and write
+    # its minimum (45 °C) every such cycle, undoing the plan an hour at a time.
+    held = bool(bex2) and not (bex2.get("allowed") and bex2.get("sp") is not None)
+    if bent and held:
+        out["boiler_held"] = bex2.get("reason")
+    if bent and boiler_on and not held and _writable(hass, bent, out, "boiler"):
         if bex2 and bex2.get("allowed") and bex2.get("sp") is not None:
             target, why = bex2["sp"], bex2.get("reason")
         else:
@@ -339,9 +418,25 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                                            min_c=float(boiler.get("min", 45.0)),
                                            max_c=float(boiler.get("max", 60.0)))
             why = "band fallback"
-        await step("boiler", _svc(hass, "number", "set_value", {"entity_id": bent, "value": target}))
+        bst = hass.states.get(bent)
+        target = float(target)
+        if bst is not None:   # clamp to the entity's own limits (number: min/max, water_heater: min_temp/max_temp)
+            lo = _f(bst.attributes.get("min", bst.attributes.get("min_temp")))
+            hi = _f(bst.attributes.get("max", bst.attributes.get("max_temp")))
+            target = max(lo, target) if lo is not None else target
+            target = min(hi, target) if hi is not None else target
+        if bent.startswith("water_heater."):
+            await step("boiler", _svc(hass, "water_heater", "set_temperature",
+                                      {"entity_id": bent, "temperature": target}))
+        else:
+            await step("boiler", _svc(hass, bent.split(".", 1)[0] if bent.startswith("input_number.") else "number",
+                                      "set_value", {"entity_id": bent, "value": target}))
         out["boiler"] = target
         out["boiler_reason"] = why
+    # boost ('powerful') for the evening showers: on only while the deadline plan asks for it
+    boost = bex2.get("boost") if isinstance(bex2.get("boost"), dict) else None
+    if boost and boiler_on and boost.get("entity") and _writable(hass, boost["entity"], out, "boost"):
+        await _apply_boost(hass, boost, out, step, act)
     # als er iets misging bij het schrijven: probeer de warmtepomp wakker te maken (los van de andere writes)
     if out.get("errors") and act is not None:
         try:

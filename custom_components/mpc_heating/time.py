@@ -8,7 +8,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
-from .const import DOMAIN, ENT_NACHT_END, ENT_NACHT_START
+from .const import (DOMAIN, ENT_DHW_READY, ENT_DHW_READY_WE, ENT_DHW_UNTIL, ENT_DHW_UNTIL_WE, ENT_NACHT_END,
+                    ENT_NACHT_START)
 
 
 class _MPCTime(RestoreEntity, TimeEntity):
@@ -43,4 +44,8 @@ async def async_setup_entry(
     async_add_entities([
         _MPCTime(entry, ENT_NACHT_START, "Nachtverlaging vanaf", datetime.time(23, 0), "mdi:weather-night"),
         _MPCTime(entry, ENT_NACHT_END, "Nachtverlaging tot", datetime.time(7, 0), "mdi:weather-sunset-up"),
+        _MPCTime(entry, ENT_DHW_READY, "Warm water klaar om", datetime.time(18, 30), "mdi:shower-head"),
+        _MPCTime(entry, ENT_DHW_UNTIL, "Warm water genoeg tot", datetime.time(21, 30), "mdi:shower"),
+        _MPCTime(entry, ENT_DHW_READY_WE, "Warm water klaar om (weekend)", datetime.time(18, 30), "mdi:shower-head"),
+        _MPCTime(entry, ENT_DHW_UNTIL_WE, "Warm water genoeg tot (weekend)", datetime.time(21, 30), "mdi:shower"),
     ])

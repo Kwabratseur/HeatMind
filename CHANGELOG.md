@@ -4,6 +4,28 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.26 (unreleased)
+Engine: moprecont 0.11.
+- **Hot water ready for the showers** (Goals page, opt-in switch *Warm water klaar voor het douchen*):
+  ready-by / until times (weekday and weekend), the boiler is preloaded in the cheapest hours before
+  ready-by and reheated in the window as far as the family's showers need; the heat pump's boost
+  ('powerful', a switch or select set in the boiler form) only when the normal reheat cannot keep up,
+  and HeatMind only switches off a boost it turned on itself. Showers are learned from minute samples
+  (bathroom humidity times them, the tank sensor measures the drop, a water meter adds litres);
+  showers per evening and minutes per shower can be set instead. `sensor.mpc_heating_tapwater`.
+- Boiler: no longer set back to the 45 °C band fallback on every cycle the plan held its value (this
+  undid the price plan an hour at a time); `water_heater` boilers are set with their own service;
+  writes stay inside the entity's limits; the plan never goes above the boiler entity's max.
+- The switch *MPC stuurt boilertemperatuur* is now honoured. It starts on when a boiler is configured
+  (a saved 'off' from before this version is not restored).
+- Plan without a weather entity: the horizon follows the outdoor sensor (was a flat 10 °C).
+- Actuators: a master thermostat without a reading no longer stops every write after it; thermostat and
+  supply writes are clamped to the entity's min/max (the clamp never applied); no writes to entities that
+  are missing or unavailable.
+- Health: 'geen getal' for a sensor reporting text; level 4 names a missing price forecast.
+- Tests: a fixture harness (tests/harness) runs the whole cycle for every level, installation type and
+  sensor failure mode, plus decision tests on what the controller does.
+
 ## v1.25 (5 – 6 Dec 2026)
 Engine: the [moprecont](https://pypi.org/project/moprecont/) library (0.2 → 0.7).
 - Passive radiators (uncontrolled room, *Radiator without thermostat*) and rooms without a sensor,

@@ -562,7 +562,11 @@
           "max": "Maximum setpoint (°C)",
           "comfort_floor_c": "Comfortondergrens (°C)",
           "very_cheap": "Zeer goedkope prijs (€/kWh)",
-          "window_h": "Planningsvenster (h)"
+          "window_h": "Planningsvenster (h)",
+          "hp_max_c": "Heetste tank zonder elektrisch element (°C)",
+          "boost": "Boost / 'krachtig'-stand (optioneel)",
+          "boost_on": "Boost-optie om te kiezen (select-entiteiten)",
+          "boost_off": "Normale optie om te kiezen (select-entiteiten)"
         }
       },
       "dev_ev": {

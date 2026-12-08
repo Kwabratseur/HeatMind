@@ -285,6 +285,10 @@ class MPCCoordinator(DataUpdateCoordinator):
         snap = {s.entity_id: s for s in self.hass.states.async_all()}
         self.engine.set_states(snap)
         set_snapshot(snap)
+        try:   # shower detection needs ~1 min samples (tank, bathroom humidity, water meter)
+            self.engine.sample_hot_water()
+        except Exception as err:
+            _LOGGER.debug("shower sample failed: %r", err)
         data["live"] = self._live_snapshot()
         data = self._with_hf(data)
         marker = self.hass.states.get("switch.mpc_heating_active")
