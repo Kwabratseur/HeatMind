@@ -1,0 +1,134 @@
+"""The integration in a real Home Assistant: setup per house profile, the exact entity ids the
+dashboard reads (no '_2'), services, a full cycle, reload and unload, and the config/options flows."""
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from harness import houses
+
+DOMAIN = "mpc_heating"
+SERVICES = ("refresh", "fit_now", "restore_model", "learn_on", "learn_off", "outlook_now",
+            "discover_house", "import_state", "import_appdaemon_config", "presence_control")
+# ids the dashboard and the docs use literally
+FIXED = ["switch.mpc_heating_active", "sensor.mpc_heating_status", "sensor.mpc_heating_plan",
+         "select.mpc_heating_profiel", "select.mpc_heating_cv_modus", "select.mpc_heating_lucht",
+         "select.mpc_heating_comfortklasse", "switch.mpc_heating_nachtverlaging",
+         "switch.mpc_heating_boiler_actief", "switch.mpc_heating_tapwater_plan",
+         "time.mpc_heating_nacht_start", "time.mpc_heating_tapwater_klaar",
+         "number.mpc_heating_offset", "number.mpc_heating_tapwater_douches",
+         "sensor.mpc_appliance_links", "sensor.hf_data_quality"]
+
+
+async def _states(hass, prof):
+    for e, v in prof.states.items():
+        s, a = (v if isinstance(v, tuple) else (v, {}))
+        hass.states.async_set(e, s, dict(a))
+
+
+async def _setup(hass, prof):
+    await _states(hass, prof)
+    entry = MockConfigEntry(domain=DOMAIN, title=f"HeatMind {prof.name}", data=prof.cfg, options={}, version=1)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id), prof.name
+    await hass.async_block_till_done()
+    return entry
+
+
+def _ours(hass, entry):
+    return sorted(e.entity_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id))
+
+
+@pytest.mark.parametrize("name", houses.PROFILES)
+async def test_setup_entities_cycle_reload_unload(hass, name, caplog):
+    prof = houses.profile(name)
+    entry = await _setup(hass, prof)
+    assert entry.state is ConfigEntryState.LOADED
+    ids = _ours(hass, entry)
+    assert not [e for e in ids if e.endswith("_2")], ids
+    for e in FIXED:
+        if e == "sensor.mpc_heating_tapwater" and name != "L4+":
+            continue
+        assert e in ids, f"{name}: {e} missing; got {ids}"
+    if name == "L4+":
+        assert "sensor.mpc_heating_tapwater" in ids
+    for s in SERVICES:
+        assert hass.services.has_service(DOMAIN, s), s
+    st = hass.states.get("sensor.mpc_heating_status")
+    assert st is not None and st.state in ("shadow", "active"), st
+    health = st.attributes.get("health") or {}
+    assert health.get("level") == prof.level, (name, health.get("level"), health.get("next"))
+    plan = hass.states.get("sensor.mpc_heating_plan")
+    assert plan is not None and plan.state not in ("unavailable", "unknown", "error"), plan
+    # a manual refresh runs a full cycle
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    # reload keeps every entity id (a re-registration would give '_2' ids)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert _ours(hass, entry) == ids
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.NOT_LOADED
+    errors = [r for r in caplog.records if r.levelname in ("ERROR", "CRITICAL")
+              and ("mpc_heating" in r.name or "moprecont" in r.name or "mpc_heating" in r.getMessage())]
+    assert not errors, [f"{r.name}: {r.getMessage()}" for r in errors]
+
+
+async def test_sensors_without_state_yet(hass, caplog):
+    """The 8 Dec 2026 report, in a real HA: one room + loft/outside sensor, nothing reported yet."""
+    prof = houses.profile("L0")
+    prof.states["sensor.buiten"] = "unknown"
+    prof.states["sensor.zolder"] = "unknown"
+    prof.states["climate.woonkamer"] = ("heat", {"current_temperature": None, "temperature": None})
+    entry = await _setup(hass, prof)
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get("sensor.mpc_heating_status") is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_config_flow_starts(hass):
+    res = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert res["type"] == "form", res
+
+
+async def test_options_flow_opens(hass):
+    entry = await _setup(hass, houses.profile("L4+"))
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    assert res["type"] in ("menu", "form"), res
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_remove_and_add_again_keeps_the_entity_ids(hass):
+    """Removing the integration and adding it again (a common fix attempt) must give the same entity
+    ids, not '_2' ones: the dashboard reads sensor.mpc_heating_status by name."""
+    prof = houses.profile("L2")
+    entry = await _setup(hass, prof)
+    first = _ours(hass, entry)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    entry2 = MockConfigEntry(domain=DOMAIN, title="HeatMind again", data=prof.cfg, options={}, version=1)
+    entry2.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry2.entry_id)
+    await hass.async_block_till_done()
+    second = _ours(hass, entry2)
+    assert second == first, sorted(set(second) ^ set(first))
+    assert await hass.config_entries.async_unload(entry2.entry_id)
+
+
+async def test_entities_are_restored_after_a_restart(hass):
+    """Goals settings come back after HA restarts (RestoreEntity): unload, change nothing, set up again."""
+    prof = houses.profile("L4+")
+    entry = await _setup(hass, prof)
+    await hass.services.async_call("time", "set_value", {"entity_id": "time.mpc_heating_tapwater_klaar",
+                                                         "time": "19:15:00"}, blocking=True)
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.mpc_heating_tapwater_douches",
+                                                           "value": 4}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("time.mpc_heating_tapwater_klaar").state == "19:15:00"
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("time.mpc_heating_tapwater_klaar").state == "19:15:00"
+    assert float(hass.states.get("number.mpc_heating_tapwater_douches").state) == 4
+    assert await hass.config_entries.async_unload(entry.entry_id)

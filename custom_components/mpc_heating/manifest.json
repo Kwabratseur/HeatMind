@@ -5,6 +5,9 @@
     "@Kwabratseur"
   ],
   "config_flow": true,
+  "dependencies": [
+    "recorder"
+  ],
   "documentation": "https://github.com/Kwabratseur/HeatMind",
   "integration_type": "hub",
   "iot_class": "calculated",

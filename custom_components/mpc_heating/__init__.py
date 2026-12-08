@@ -189,8 +189,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     async def _presence_control(call: ServiceCall) -> dict:
         """Presence-actions vanuit de dashboard-pagina's: "ik ben weg" (met timer), away_k en
-        predict aan/uit. away_k/predict worden als entry-optie opgeslagen; away zet een timer
-        op de engine (presence_away_until)."""
+        predict aan/uit. away_k goes to its number entity (what the engine reads), predict into
+        the engine state; neither touches the config entry any more: an options update reloads the
+        whole integration on every click. away zet een timer op de engine (presence_away_until)."""
+        from .const import ENT_AWAY_HOURS, ENT_AWAY_K
         entry_id = call.data.get("entry_id")
         coordinators = [hass.data[DOMAIN][entry_id]] if entry_id and entry_id in hass.data.get(DOMAIN, {}) \
             else list(hass.data.get(DOMAIN, {}).values())
@@ -204,19 +206,24 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             eng = coordinator.engine
             if away is not None:
                 if away:
-                    h = float(hours if hours is not None else (entry.options.get("presence_away_hours") or 8))
+                    st_h = hass.states.get(ENT_AWAY_HOURS)
+                    try:
+                        h_ent = float(st_h.state) if st_h is not None else None
+                    except (TypeError, ValueError):
+                        h_ent = None
+                    h = float(hours if hours is not None else (h_ent or entry.options.get("presence_away_hours") or 8))
                     eng._act["presence_away_until"] = time.time() + h * 3600
                 else:
                     eng._act.pop("presence_away_until", None)
                 eng._dirty = True
                 await eng.async_save_if_dirty()
-            new_opts = {}
-            if away_k is not None:
-                new_opts["presence_away_k"] = float(away_k)
+            if away_k is not None and hass.states.get(ENT_AWAY_K) is not None:
+                await hass.services.async_call("number", "set_value",
+                                               {"entity_id": ENT_AWAY_K, "value": float(away_k)}, blocking=True)
             if predict is not None:
-                new_opts["presence_predict"] = bool(predict)
-            if new_opts:
-                hass.config_entries.async_update_entry(entry, options={**entry.options, **new_opts})
+                eng._act["presence_predict"] = bool(predict)
+                eng._dirty = True
+                await eng.async_save_if_dirty()
             await coordinator.async_request_refresh()
             out.append({"entry_id": entry.entry_id,
                         "away_until": eng._act.get("presence_away_until")})
