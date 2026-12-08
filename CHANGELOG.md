@@ -4,6 +4,14 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.26.x (unreleased)
+- Tests: the integration in a real Home Assistant (tests/ha, own CI job), the drop-one matrix in its
+  own job, daylight-saving and midnight runs nightly
+- Depends on the recorder (history is read from it; HeatMind could start before it)
+- The Goals page's 'lower when away' -/+ and the prediction toggle no longer reload the whole
+  integration on every click; the 'lower when away' and "I'm away" duration numbers now count
+  (they were ignored in favour of the config option) (moprecont 0.11.1)
+
 ## v1.26 (unreleased)
 Engine: moprecont 0.11.
 - **Hot water ready for the showers** (Goals page, opt-in switch *Warm water klaar voor het douchen*):
