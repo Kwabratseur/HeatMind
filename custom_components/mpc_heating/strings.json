@@ -557,7 +557,11 @@
           "max": "Maximum setpoint (°C)",
           "comfort_floor_c": "Comfort floor (°C)",
           "very_cheap": "Very cheap price (€/kWh)",
-          "window_h": "Planning window (h)"
+          "window_h": "Planning window (h)",
+          "hp_max_c": "Hottest tank without the electric element (°C)",
+          "boost": "Boost / 'powerful' mode (optional)",
+          "boost_on": "Boost option to select (select entities)",
+          "boost_off": "Normal option to select (select entities)"
         }
       },
       "dev_ev": {

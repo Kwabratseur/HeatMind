@@ -203,6 +203,29 @@ def with_install(p, variant):
     return q
 
 
+# ---------------------------------------------------------------- hot water for the evening showers
+def with_shower_plan(p, ready="18:30", until="21:30", showers=0, minutes=0, enabled=True, boost=True):
+    """Profile ``p`` (needs the boiler of L4+) with the Goals-page hot-water settings the integration
+    creates itself, and a Panasonic-style 'Powerful' select as the boost."""
+    q = Profile(f"{p.name}/showers", copy.deepcopy(p.cfg), copy.deepcopy(p.states), p.level)
+    b = q.cfg["extras"]["boiler"]
+    b.update(max=65.0, hp_max_c=55.0)
+    q.states["number.boiler_setpoint"] = ("50", {"min": 40, "max": 70, "step": 1})
+    if boost:
+        b.update(boost="select.wp_powerful", boost_on="Powerful 30 min", boost_off="Off")
+        q.states["select.wp_powerful"] = ("Off", {"options": ["Off", "Powerful 30 min", "Powerful 60 min"]})
+    q.states.update({
+        "switch.mpc_heating_boiler_actief": ("on", {"gates_writes": True}),
+        "switch.mpc_heating_tapwater_plan": "on" if enabled else "off",
+        "time.mpc_heating_tapwater_klaar": f"{ready}:00", "time.mpc_heating_tapwater_tot": f"{until}:00",
+        "time.mpc_heating_tapwater_klaar_weekend": f"{ready}:00", "time.mpc_heating_tapwater_tot_weekend": f"{until}:00",
+        "number.mpc_heating_tapwater_douches": str(float(showers)),
+        "number.mpc_heating_tapwater_minuten": str(float(minutes)),
+        "number.mpc_heating_tapwater_max": "65.0", "number.mpc_heating_tapwater_grens": "42.0",
+    })
+    return q
+
+
 # ---------------------------------------------------------------- failure modes
 MODES = ("absent", "unavailable", "unknown", "junk", "no_attributes", "renamed", "unconfigured")
 

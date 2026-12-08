@@ -8,7 +8,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
-from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_LEER_BUDGET, ENT_LEER_SCHAAL, ENT_NACHT_MIN,
+from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_DHW_FLOOR, ENT_DHW_MAX,
+                    ENT_DHW_MINUTES, ENT_DHW_SHOWERS, ENT_LEER_BUDGET, ENT_LEER_SCHAAL, ENT_NACHT_MIN,
                     ENT_OFFSET, ENT_W_AIR, ENT_W_CALM, ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN, ZONE_PREF_PREFIX,
                     CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K)
 from moprecont.house import build_house, effective_config
@@ -67,6 +68,12 @@ async def async_setup_entry(
         _MPCNumber(entry, ENT_W_SUN, "Eigen zon benutten (Eigen)", 0.0, 0.0, 1.0, 0.05, None, "mdi:white-balance-sunny"),
         _MPCNumber(entry, ENT_LEER_SCHAAL, "Autoleermodus amplitude", 0.25, 0.0, 1.0, 0.05, None, "mdi:sine-wave"),
         _MPCNumber(entry, ENT_LEER_BUDGET, "Autoleermodus dagbudget", 0.15, 0.0, 2.0, 0.05, "€", "mdi:cash"),
+        # hot water ready for the evening showers: 0 = learn it from the measured showers
+        _MPCNumber(entry, ENT_DHW_SHOWERS, "Douches per avond (0 = leren)", 0.0, 0.0, 12.0, 1.0, None, "mdi:shower"),
+        _MPCNumber(entry, ENT_DHW_MINUTES, "Minuten per douche (0 = leren)", 0.0, 0.0, 40.0, 1.0, "min", "mdi:timer-outline"),
+        _MPCNumber(entry, ENT_DHW_MAX, "Boiler maximaal", float(((cfg.get("extras") or {}).get("boiler") or {}).get("max") or 60.0),
+                   45.0, 75.0, 1.0, "°C", "mdi:thermometer-high"),
+        _MPCNumber(entry, ENT_DHW_FLOOR, "Douchen lauw onder", 42.0, 35.0, 50.0, 0.5, "°C", "mdi:thermometer-water"),
     ]
     for z in house.get("zones", []):
         # 0 = no fixed preference: the zone follows its week pattern ("Volg weekpatroon" sets 0)

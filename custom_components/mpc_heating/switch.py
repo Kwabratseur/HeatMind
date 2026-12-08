@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
-from .const import DOMAIN, ENT_BOILER, ENT_LEER_AUTO, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
+from .const import DOMAIN, ENT_BOILER, ENT_DHW_PLAN, ENT_LEER_AUTO, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
 from moprecont.house import build_house, effective_config
 
 
@@ -21,16 +21,28 @@ async def async_setup_entry(
     """Add the marker switch + the control switches for this config entry."""
     async_add_entities([MPCActiveSwitch(entry), MPCControlSwitch(entry, ENT_NACHT, "Nachtverlaging", "mdi:weather-night"),
                         MPCControlSwitch(entry, ENT_PRESENCE_OVERRIDE, "Presence override (aanwezig)", "mdi:account-check"),
-                        MPCControlSwitch(entry, ENT_BOILER, "MPC stuurt boilertemperatuur", "mdi:water-boiler"),
+                        MPCControlSwitch(entry, ENT_BOILER, "MPC stuurt boilertemperatuur", "mdi:water-boiler",
+                                         default=bool(_boiler_configured(entry)), gating=True),
+                        MPCControlSwitch(entry, ENT_DHW_PLAN, "Warm water klaar voor het douchen", "mdi:shower-head"),
                         MPCControlSwitch(entry, ENT_LEER_AUTO, "Autoleermodus", "mdi:school-outline", default=True)])
 
 
+def _boiler_configured(entry):
+    ex = (effective_config(entry).get("extras") or {})
+    return bool((ex.get("boiler") or {}).get("entity"))
+
+
 class MPCControlSwitch(RestoreEntity, SwitchEntity):
-    """Generieke bedienings-switch van de integratie (nachtverlaging, presence override)."""
+    """Generieke bedienings-switch van de integratie (nachtverlaging, presence override).
+
+    ``gating``: the switch only started to gate writes in a later version (the boiler switch used to
+    be shown but ignored). A state saved before that is not restored - the default applies once -
+    so nobody silently loses boiler control because of an 'off' they never chose."""
 
     _attr_has_entity_name = False
 
-    def __init__(self, entry: ConfigEntry, entity_id: str, name: str, icon: str, default: bool = False) -> None:
+    def __init__(self, entry: ConfigEntry, entity_id: str, name: str, icon: str, default: bool = False,
+                 gating: bool = False) -> None:
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
         self._attr_device_info = device_info(entry)
@@ -38,11 +50,16 @@ class MPCControlSwitch(RestoreEntity, SwitchEntity):
         self._attr_name = name
         self._attr_icon = icon
         self._attr_is_on = default
+        self._gating = gating
+        if gating:
+            self._attr_extra_state_attributes = {"gates_writes": True}
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
         if last is not None and last.state in ("on", "off"):
+            if self._gating and not last.attributes.get("gates_writes"):
+                return
             self._attr_is_on = last.state == "on"
 
     async def async_turn_on(self, **kwargs) -> None:

@@ -12,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .entity import device_info
-from .const import DOMAIN, MARKER_SWITCH_NAME, SOURCE_LABEL, API_VERSION
+from .const import DOMAIN, ENT_DHW_STATUS, MARKER_SWITCH_NAME, SOURCE_LABEL, API_VERSION
 from moprecont.house import build_house, effective_config
 
 
@@ -27,6 +27,9 @@ async def async_setup_entry(
             MPCHfTotalSensor(coordinator, entry, "hf_total_losses", "losses"),
             MPCHfTotalSensor(coordinator, entry, "hf_total_gains", "gains"),
             MPCHeatPumpForecast(coordinator, entry)]
+    bcfg = (effective_config(entry).get("extras") or {}).get("boiler") or {}
+    if bcfg.get("entity") and bcfg.get("tank"):
+        ents.append(MPCHotWaterSensor(coordinator, entry))
     for r in build_house(effective_config(entry)).get("rooms", []):
         ents.append(MPCHfLossSensor(coordinator, entry, r["id"]))
     seen = set()
@@ -55,6 +58,11 @@ def _slim_plan(plan):
     plan.pop("health", None)     # staat al los als 'health'-attribuut
     plan.pop("outlook", None)    # idem
     plan.pop("network", None)    # mpc.json has it; too large for an attribute
+    ex = plan.get("extras")
+    if isinstance(ex, dict) and isinstance(ex.get("boiler"), dict) and isinstance(ex["boiler"].get("deadline"), dict):
+        b = dict(ex["boiler"])            # the hot-water forecast series lives on sensor.mpc_heating_tapwater
+        b["deadline"] = {k: v for k, v in b["deadline"].items() if k != "tank_pred"}
+        plan["extras"] = dict(ex, boiler=b)
     lr = plan.get("learning")
     if isinstance(lr, dict):     # the learning log / planned variation are timeline data for mpc.json
         lr = {k: v for k, v in lr.items() if k not in ("log", "learn_hist")}
@@ -334,3 +342,38 @@ class MPCHeatPumpForecast(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict:
         return {"forecast": self._fc()[1], "source": SOURCE_LABEL}
+
+
+class MPCHotWaterSensor(CoordinatorEntity, SensorEntity):
+    """Hot water for the evening showers: state = expected tank temperature at 'ready by';
+    attributes = the plan (preload, window, boost) and what was learned about the showers."""
+
+    _attr_has_entity_name = False
+    _attr_icon = "mdi:water-boiler"
+    _attr_native_unit_of_measurement = "°C"
+    _attr_device_class = "temperature"
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self.entity_id = ENT_DHW_STATUS
+        self._attr_name = "Warm water om te douchen"
+        self._attr_unique_id = f"{entry.entry_id}_tapwater"
+        self._attr_device_info = device_info(entry)
+
+    def _boiler(self):
+        plan = (self.coordinator.data or {}).get("plan") or {}
+        return ((plan.get("extras") or {}).get("boiler")) or {}
+
+    @property
+    def native_value(self):
+        dl = self._boiler().get("deadline") or {}
+        return dl.get("tank_at_ready")
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        b = self._boiler()
+        dl = dict(b.get("deadline") or {})
+        if dl.get("tank_pred"):
+            dl["tank_pred"] = dl["tank_pred"][:64]
+        return {"plan": dl or None, "showers": b.get("showers"), "boost": b.get("boost"),
+                "tank": b.get("tank"), "setpoint": b.get("sp"), "reason": b.get("reason")}

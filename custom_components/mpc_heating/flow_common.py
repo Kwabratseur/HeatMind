@@ -291,6 +291,8 @@ DEVICES = {
         "entity": ("number", "water_heater"), "tank": ("sensor",), "toggle": ("input_boolean", "switch"),
         "min": (45.0, "°C"), "max": (60.0, "°C"), "comfort_floor_c": (50.0, "°C"),
         "very_cheap": (0.05, "€/kWh"), "window_h": (24, "h"),
+        "hp_max_c": (55.0, "°C"), "boost": ("switch", "input_boolean", "select"),
+        "boost_on": ("text", "on"), "boost_off": ("text", "off"),
     },
     "ev": {"plan": ("sensor",), "entity": ("sensor", "switch"), "soc": ("sensor",)},
     "price_model": {"actual": ("sensor",), "wind": ("sensor",), "train_days": (21, "d"), "ridge": (2.0, None),

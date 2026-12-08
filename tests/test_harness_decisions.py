@@ -141,6 +141,25 @@ def test_boiler_loads_hotter_when_power_is_cheap_now():
     assert sp["cheap"] > sp["peak"], sp
 
 
+def test_boiler_plan_is_not_undone_between_its_writes():
+    """After a planned boiler write the next cycles hold it (no change, or throttled). The actuator
+    used to write its 45 °C band fallback on every such cycle."""
+    p = houses.profile("L4+")
+    eng, hass = pipeline.make_engine(p, marker_on=True, fitted=True, outlook=False)
+    log = []
+    for k in range(8):
+        res = pipeline.run(p, now=houses.NOW + k * 900, eng=eng, hass=hass, marker_on=True)
+        assert res.ok, res.problems
+        b = res.plan["extras"]["boiler"]
+        w = [d["value"] for _, _, d in res.writes_to("number.boiler_setpoint")]
+        log.append((k, b["sp"], b["allowed"], w))
+        if b["allowed"]:
+            assert w == [b["sp"]], log           # the planned value, nothing else
+        else:
+            assert w == [], log                  # held: no write at all
+    assert sum(1 for *_x, w in log if w) <= 3, log
+
+
 # ------------------------------------------------------------------ the residents
 def test_nobody_home_lowers_the_setpoints():
     def with_presence(state):
