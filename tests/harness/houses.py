@@ -215,7 +215,7 @@ def with_shower_plan(p, ready="18:30", until="21:30", showers=0, minutes=0, enab
         b.update(boost="select.wp_powerful", boost_on="Powerful 30 min", boost_off="Off")
         q.states["select.wp_powerful"] = ("Off", {"options": ["Off", "Powerful 30 min", "Powerful 60 min"]})
     q.states.update({
-        "switch.mpc_heating_boiler_actief": ("on", {"gates_writes": True}),
+        "switch.mpc_heating_boiler_actief": ("on", {"gates_writes": True, "configured": True}),
         "switch.mpc_heating_tapwater_plan": "on" if enabled else "off",
         "time.mpc_heating_tapwater_klaar": f"{ready}:00", "time.mpc_heating_tapwater_tot": f"{until}:00",
         "time.mpc_heating_tapwater_klaar_weekend": f"{ready}:00", "time.mpc_heating_tapwater_tot_weekend": f"{until}:00",

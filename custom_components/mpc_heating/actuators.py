@@ -144,25 +144,37 @@ async def wake_heat_pump(hass: HomeAssistant, cfg: dict, act: dict, force: bool 
     return True
 
 
-async def _apply_boost(hass, boost, out, step):
-    """Switch the heat pump's boost mode to what the plan wants, only on a change. A switch or
-    input_boolean is turned on/off; a select gets ``on_option`` / ``off_option`` (e.g. the
-    Panasonic 'Powerful' modes)."""
+async def _apply_boost(hass, boost, out, step, act=None):
+    """Switch the heat pump's boost mode to what the plan wants. 'On' is written when asked;
+    'off' only for a boost HeatMind itself turned on (act["dhw_boost_on"]), so a family's own boost
+    automation is never undone. A switch / input_boolean is turned on/off; a select gets
+    ``on_option`` / ``off_option`` (e.g. the Panasonic 'Powerful' modes), checked against its
+    options."""
+    act = act if act is not None else {}
     ent, want = boost["entity"], bool(boost.get("on"))
     st = hass.states.get(ent)
     dom = ent.split(".", 1)[0]
+    if not want and not act.get("dhw_boost_on"):
+        return                                     # not ours to switch off
     if dom == "select":
         opt = boost.get("on_option") if want else boost.get("off_option")
-        if not opt or (st is not None and st.state == opt):
+        options = (st.attributes.get("options") if st is not None else None) or []
+        if not opt or (options and opt not in options):
+            out.setdefault("skipped", []).append(f"boost: optie {opt!r} bestaat niet voor {ent}")
             return
-        await step("boost", _svc(hass, "select", "select_option", {"entity_id": ent, "option": opt}))
+        already = st is not None and st.state == opt
+        if not already:
+            await step("boost", _svc(hass, "select", "select_option", {"entity_id": ent, "option": opt}))
     else:
-        if st is not None and st.state == ("on" if want else "off"):
-            return
-        await step("boost", _svc(hass, dom if dom in ("switch", "input_boolean") else "homeassistant",
-                                 "turn_on" if want else "turn_off", {"entity_id": ent}))
-    out["boost"] = want
-    out["boost_reason"] = boost.get("reason")
+        already = st is not None and st.state == ("on" if want else "off")
+        if not already:
+            await step("boost", _svc(hass, dom if dom in ("switch", "input_boolean") else "homeassistant",
+                                     "turn_on" if want else "turn_off", {"entity_id": ent}))
+    if "boost" not in (out.get("errors") or {}):
+        act["dhw_boost_on"] = want
+    if not already:
+        out["boost"] = want
+        out["boost_reason"] = boost.get("reason")
 
 
 async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg, act=None) -> dict:
@@ -424,7 +436,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     # boost ('powerful') for the evening showers: on only while the deadline plan asks for it
     boost = bex2.get("boost") if isinstance(bex2.get("boost"), dict) else None
     if boost and boiler_on and boost.get("entity") and _writable(hass, boost["entity"], out, "boost"):
-        await _apply_boost(hass, boost, out, step)
+        await _apply_boost(hass, boost, out, step, act)
     # als er iets misging bij het schrijven: probeer de warmtepomp wakker te maken (los van de andere writes)
     if out.get("errors") and act is not None:
         try:

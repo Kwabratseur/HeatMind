@@ -70,14 +70,15 @@ def test_no_boost_outside_the_window_and_none_when_the_tank_copes():
 def test_boost_when_a_busy_evening_outruns_the_reheat():
     p = houses.with_shower_plan(houses.profile("L4+"), showers=6, minutes=12)
     p.states["sensor.boiler_temp"] = "44"
-    res = run(p, at(19, 0))
+    eng, hass = pipeline.make_engine(p, now=at(19), marker_on=True, fitted=True, outlook=False)
+    res = run(p, at(19, 0), eng, hass)
     b = res.plan["extras"]["boiler"]
     assert b["boost"]["on"], b["boost"]
     assert res.writes_to(BOOST) and res.writes_to(BOOST)[0][2]["option"] == "Powerful 30 min", res.calls
-    # after the window HeatMind puts it back
-    p.states["select.wp_powerful"] = ("Powerful 30 min", {})
-    res = run(p, at(22, 0))
-    assert res.writes_to(BOOST)[0][2]["option"] == "Off", res.calls
+    # after the window HeatMind puts back the boost it turned on itself
+    res = run(p, at(22, 0), eng, hass)
+    assert [d["option"] for _, _, d in res.writes_to(BOOST)] == ["Off"], res.calls
+    assert not run(p, at(22, 15), eng, hass).writes_to(BOOST)
 
 
 def test_plan_switched_off_hands_the_boost_back_once():
@@ -92,6 +93,37 @@ def test_plan_switched_off_hands_the_boost_back_once():
     hass.states.table[BOOST].state = "Powerful 30 min"            # the family's own automation turns it on
     res = run(p, at(19, 30), eng, hass)
     assert not res.writes_to(BOOST), "HeatMind must leave a boost it did not start alone"
+
+
+def test_the_familys_own_boost_is_left_alone():
+    """Plan on, outside the window, the family's automation has the boost on: HeatMind did not turn
+    it on, so it does not turn it off either."""
+    p = houses.with_shower_plan(houses.profile("L4+"), showers=2, minutes=6)
+    p.states[BOOST] = ("Powerful 30 min", {"options": ["Off", "Powerful 30 min"]})
+    for h in (12, 14, 16):
+        assert not run(p, at(h)).writes_to(BOOST)
+
+
+def test_a_boost_option_the_select_does_not_have_is_not_sent():
+    p = houses.with_shower_plan(houses.profile("L4+"), showers=6, minutes=12)
+    p.cfg["extras"]["boiler"]["boost_on"] = "on"                # the form's default, not a Panasonic option
+    p.states["sensor.boiler_temp"] = "44"
+    res = run(p, at(19))
+    assert not res.writes_to(BOOST), res.calls
+    assert any("boost" in x for x in res.wrote.get("skipped", [])), res.wrote
+
+
+def test_water_heater_is_not_rewritten_every_cycle():
+    p = houses.with_shower_plan(houses.profile("L4+"), showers=4, minutes=9)
+    p.cfg["extras"]["boiler"]["entity"] = "water_heater.boiler"
+    p.states.pop("number.boiler_setpoint")
+    p.states["water_heater.boiler"] = ("heat_pump", {"temperature": 50, "min_temp": 40, "max_temp": 65})
+    eng, hass = pipeline.make_engine(p, now=at(14), marker_on=True, fitted=True, outlook=False)
+    n = 0
+    for k in range(6):
+        res = run(p, at(14) + k * 900, eng, hass)
+        n += len(res.writes_to("water_heater.boiler"))
+    assert n <= 2, n
 
 
 def test_boiler_switch_off_means_hands_off():

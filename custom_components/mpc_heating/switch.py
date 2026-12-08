@@ -28,8 +28,9 @@ async def async_setup_entry(
 
 
 def _boiler_configured(entry):
-    ex = (effective_config(entry).get("extras") or {})
-    return bool((ex.get("boiler") or {}).get("entity"))
+    cfg = effective_config(entry)
+    ex = cfg.get("extras") or {}
+    return bool((ex.get("boiler") or {}).get("entity") or (cfg.get("boiler") or {}).get("entity"))
 
 
 class MPCControlSwitch(RestoreEntity, SwitchEntity):
@@ -52,13 +53,15 @@ class MPCControlSwitch(RestoreEntity, SwitchEntity):
         self._attr_is_on = default
         self._gating = gating
         if gating:
-            self._attr_extra_state_attributes = {"gates_writes": True}
+            # 'configured': whether there was something to gate when the state was saved. An 'off'
+            # saved while no boiler existed is not a choice about a boiler added later.
+            self._attr_extra_state_attributes = {"gates_writes": True, "configured": bool(default)}
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
         if last is not None and last.state in ("on", "off"):
-            if self._gating and not last.attributes.get("gates_writes"):
+            if self._gating and not (last.attributes.get("gates_writes") and last.attributes.get("configured")):
                 return
             self._attr_is_on = last.state == "on"
 

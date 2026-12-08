@@ -110,6 +110,12 @@ class FakeServices:
             st.attributes["temperature"] = data.get("temperature")
         elif domain in ("number", "input_number") and service == "set_value":
             st.state = str(data.get("value"))
+        elif domain == "water_heater" and service == "set_temperature":
+            st.attributes["temperature"] = data.get("temperature")
+        elif domain == "select" and service == "select_option":
+            st.state = str(data.get("option"))
+        elif service in ("turn_on", "turn_off"):
+            st.state = "on" if service == "turn_on" else "off"
 
 
 class FakeConfig:
