@@ -3,3 +3,4 @@ backup_*/
 *.zip
 docs/index.html
 docs/handleiding/
+tools/.mastodon_monitor_state.json
