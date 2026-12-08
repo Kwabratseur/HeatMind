@@ -316,7 +316,18 @@ def infoblok(huis, inst, snap):
     return el
 
 
+def _drop_none(v):
+    if isinstance(v, dict):
+        return {k: _drop_none(x) for k, x in v.items() if x is not None}
+    if isinstance(v, list):
+        return [_drop_none(x) for x in v]
+    return v
+
+
 def doorsnede(huis, inst, snap):
+    # values that are not known yet (a sensor without state right after setup) arrive as None:
+    # drop them so every .get(key, default) below falls back instead of failing to format None
+    snap = _drop_none(snap or {})
     SLOTS.clear()
     ZONES.clear()
     ent = lambda k: inst.get("ent_" + k)
