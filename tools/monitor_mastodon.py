@@ -69,6 +69,46 @@ def report_tokens(report_text):
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           ".mastodon_monitor_state.json")
 
+# ---------------------------------------------------------------------------
+# Categorization: every auto-filed issue gets type + priority + area labels.
+# Order matters: first matching rule wins per dimension.
+CRASH = re.compile(r"traceback|TypeError|AttributeError|KeyError|ValueError|"
+                   r"Error\\?\(|can't be awaited|crash|mislukt|exception", re.I)
+BLOCKED = re.compile(r"couldn'?t get|not working|doesn'?t work|not set up|"
+                     r"won'?t work|failed to|kan niet|werkt niet", re.I)
+AREAS = [
+    (re.compile(r"scan|discover", re.I), "area: discovery"),
+    (re.compile(r"price|tariff|kwh|gas|electricity|euro|£|\\$|currency", re.I), "area: tariffs"),
+    (re.compile(r"plant|heat source|warmtepomp|boiler|verwarming|heat pump|dhw|tank|water", re.I), "area: plant"),
+    (re.compile(r"hot water|dhw|tank|boiler", re.I), "area: dhw"),
+    (re.compile(r"\\bev\\b|electric car|charg", re.I), "area: ev"),
+    (re.compile(r"holiday|vacation|away|calendar", re.I), "area: holidays"),
+    (re.compile(r"solar|pv|\\bbattery\\b|export|feed.?in", re.I), "area: solar"),
+    (re.compile(r"translat|currency|decimal|comma|language|english|dutch|€", re.I), "area: ui-i18n"),
+    (re.compile(r"room|climate|sensor|setup|config", re.I), "area: setup-ux"),
+]
+
+
+def classify(report_text):
+    """Return (labels, priority_note) for a report: type + priority + area."""
+    t = report_text.lower()
+    labels = ["mastodon"]
+    if CRASH.search(t):
+        labels += ["bug", "priority: critical"]
+    elif BLOCKED.search(t):
+        labels += ["bug", "priority: high"]
+    elif re.search(r"would like|want to|feature|suggestion|wish", t):
+        labels += ["feature", "priority: medium"]
+    elif re.search(r"not sure|unclear|confusing|docs|help|question", t):
+        labels += ["docs", "priority: medium"]
+    else:
+        labels += ["bug", "priority: high"]
+    for rx, area in AREAS:
+        if rx.search(t):
+            labels.append(area)
+            break
+    return labels
+
 
 def get(url):
     token = os.environ.get("MASTODON_TOKEN")
@@ -212,6 +252,7 @@ def file_issue(repo, report, root):
     if existing:
         print(f"  already tracked as #{existing}, skipping")
         return existing
+    labels = classify(report["_text"])
     body = f"""## Mastodon report (auto-filed by hourly monitor)
 
 - **Reporter:** {acct_label(report['account'])}
@@ -233,6 +274,10 @@ def file_issue(repo, report, root):
 
 {fix_evidence(report['_text'], root) or '_No commit references the reported string yet — likely unfixed._'}
 
+### Categorization (auto)
+
+Labels applied on filing: `{labels}` — see the issue labels for priority/type/area.
+
 ### Possible solution
 
 Triage: reproduce from the report, check the files above first; if the error
@@ -250,8 +295,9 @@ _Automated report from `tools/monitor_mastodon.py` (hourly workflow). Dedupe key
         f.write(body)
     out = subprocess.run(
         ["gh", "issue", "create", "--repo", repo, "--title", open(tf).read().strip(),
-         "--body-file", bf],
+         "--body-file", bf] + sum([["--label", l] for l in labels], []),
         capture_output=True, text=True)
+    print(f"  labels: {', '.join(labels)}")
     if out.returncode != 0:
         print(f"  FAILED to file issue: {out.stderr.strip()}", file=sys.stderr)
         return None
