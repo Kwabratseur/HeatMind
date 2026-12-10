@@ -1,12 +1,17 @@
 name: version-card
 
-# Regenerates docs/images/version_card.png from tools/version_card_spec.json on every
-# published release (and on manual dispatch), commits it, and attaches it to the release.
+# Regenerates docs/images/version_card.png from the latest tags of ALL THREE repos
+# (dashboard, HeatMind integration, moprecont engine -- tools/version_card.py --auto),
+# commits it to the release branch, and attaches it to the release.
+# Triggers: every published release of this repo, a daily sweep (so releases of the
+# other two repos are picked up too), and manual dispatch.
 # The README embeds the same file, so the "current release combination" is always up to date.
 
 on:
   release:
     types: [published]
+  schedule:
+    - cron: "17 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -17,12 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: release
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: dependencies
         run: pip install pillow
-      - name: generate the card (auto: latest tag vs the one before, per repo)
+      - name: "generate the card (auto: latest tag per repo vs the one before)"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/version_card.py --auto docs/images/version_card.png || python3 tools/version_card.py tools/version_card_spec.json docs/images/version_card.png
@@ -33,7 +40,7 @@ jobs:
           git add docs/images/version_card.png
           if git diff --cached --quiet; then echo "card unchanged"; else
             git commit -m "docs: regenerate version card [skip ci]"
-            git push
+            git push origin release
           fi
       - name: attach the card to the release
         if: github.event_name == 'release'
