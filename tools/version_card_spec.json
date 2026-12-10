@@ -4,7 +4,7 @@
   "products": [
     {
       "name": "heatmind-dashboard (HACS frontend)",
-      "version": "v1.10.17",
+      "version": "v1.10.18,
       "since": "v1.10.16",
       "accent": "#FF8A3D",
       "items": [
@@ -14,7 +14,7 @@
     },
     {
       "name": "HeatMind (mpc_heating, HACS)",
-      "version": "v1.25.29",
+      "version": "v1.25.30",
       "since": "v1.25.27",
       "accent": "#FF8A3D",
       "items": [
