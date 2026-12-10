@@ -1,4 +1,10 @@
 """Constants: defined in moprecont.const (shared with the engine core), re-exported here."""
+
+try:  # moprecont >= 0.12 (PR #31); fall back to local definitions with the pinned release
+    from moprecont.const import EMITTER_TYPE_OPTIONS, ROOM_EMITTER_TYPES  # noqa: F401
+except ImportError:
+    ROOM_EMITTER_TYPES = "emitter_types"
+    EMITTER_TYPE_OPTIONS = ("radiator", "convector", "floor", "hvac_split", "hvac_water")
 from moprecont.const import (  # noqa: F401
     ADVANCED_BOOLS,
     ADVANCED_DOMAINS,
@@ -90,8 +96,6 @@ from moprecont.const import (  # noqa: F401
     ROOM_CLIMATE,
     ROOM_CONTROLLED,
     ROOM_EMITTER,
-    ROOM_EMITTER_TYPES,
-    EMITTER_TYPE_OPTIONS,
     ROOM_ENVELOPE,
     ROOM_FLOOR,
     ROOM_INTERNAL,
