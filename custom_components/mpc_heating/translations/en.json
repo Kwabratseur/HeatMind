@@ -56,6 +56,8 @@
           "attic": "Attic temperature sensors (empty = roof sees outdoor air)",
           "roof": "Roof",
           "heat_source": "Heat source",
+          "construction_year": "Construction year (for the thermal-mass estimate)",
+          "typology": "Dwelling type (for the thermal-mass estimate)",
           "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
           "outdoor_unit": "Outdoor unit outside (monoblock / split only)"
         }
@@ -308,6 +310,8 @@
           "attic": "Attic temperature sensors (empty = roof sees outdoor air)",
           "roof": "Roof",
           "heat_source": "Heat source",
+          "construction_year": "Construction year (for the thermal-mass estimate)",
+          "typology": "Dwelling type (for the thermal-mass estimate)",
           "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
           "outdoor_unit": "Outdoor unit outside (monoblock / split only)"
         }
@@ -639,6 +643,15 @@
         "electric_boiler": "Electric boiler",
         "district": "District heating",
         "ventilation_hp": "Ventilation heat pump"
+      }
+    },
+    "typology": {
+      "options": {
+        "tussenwoning": "Terraced (row) house",
+        "hoekwoning": "End-of-terrace house",
+        "twee_onder_een": "Semi-detached house",
+        "vrijstaand": "Detached house",
+        "appartement": "Apartment"
       }
     }
   },

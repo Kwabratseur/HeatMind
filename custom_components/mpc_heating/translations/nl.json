@@ -56,6 +56,8 @@
           "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)",
           "roof": "Dak",
           "heat_source": "Warmtebron",
+          "construction_year": "Bouwjaar (voor de thermische-massa schatting)",
+          "typology": "Woningtype (voor de thermische-massa schatting)",
           "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
           "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)"
         }
@@ -308,6 +310,8 @@
           "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)",
           "roof": "Dak",
           "heat_source": "Warmtebron",
+          "construction_year": "Bouwjaar (voor de thermische-massa schatting)",
+          "typology": "Woningtype (voor de thermische-massa schatting)",
           "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
           "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)"
         }
@@ -639,6 +643,15 @@
         "electric_boiler": "Elektrische ketel",
         "district": "Stadsverwarming",
         "ventilation_hp": "Ventilatiewarmtepomp"
+      }
+    },
+    "typology": {
+      "options": {
+        "tussenwoning": "Tussenwoning",
+        "hoekwoning": "Hoekwoning",
+        "twee_onder_een": "Twee-onder-een-kap",
+        "vrijstaand": "Vrijstaand",
+        "appartement": "Appartement"
       }
     }
   },
