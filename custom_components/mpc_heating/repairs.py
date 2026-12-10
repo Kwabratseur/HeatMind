@@ -49,8 +49,12 @@ class RepairTracker:
         self._fails = 0
         self._open = set()
 
-    def decide(self, entities, plan_error, now=None, checks=None):
-        """Pure part: which issues should be open now. Returns {issue_id: placeholders}."""
+    def decide(self, entities, plan_error, now=None, checks=None, missing=None):
+        """Pure part: which issues should be open now. Returns {issue_id: placeholders}.
+
+        ``missing``: configured input entities (price sensor, outdoor temperature, ...) that have
+        no state at all anymore — e.g. renamed or deleted outside HeatMind. After HOLD_S a repair
+        is raised so the user can pick a new entity; HeatMind itself never renames them (#99)."""
         now = time.time() if now is None else now
         want = {}
         bad = critical_problems(entities)
@@ -59,6 +63,14 @@ class RepairTracker:
             self._since.setdefault(key, now)
             if now - self._since[key] >= HOLD_S:
                 want[key] = {"entities": ", ".join(bad)}
+        else:
+            self._since.pop(key, None)
+        missing = sorted(set(missing or []))
+        key = "configured_entity_missing"
+        if missing:
+            self._since.setdefault(key, now)
+            if now - self._since[key] >= HOLD_S:
+                want[key] = {"entities": ", ".join(missing)}
         else:
             self._since.pop(key, None)
         self._fails = self._fails + 1 if plan_error else 0
@@ -70,8 +82,8 @@ class RepairTracker:
             want["water_leak"] = {"detail": str(leak[0].get("detail") or "")[:200]}
         return want
 
-    def update(self, entities, plan_error, now=None, checks=None):
-        want = self.decide(entities, plan_error, now, checks)
+    def update(self, entities, plan_error, now=None, checks=None, missing=None):
+        want = self.decide(entities, plan_error, now, checks, missing)
         try:
             from homeassistant.helpers import issue_registry as ir
         except ImportError:   # offline tests

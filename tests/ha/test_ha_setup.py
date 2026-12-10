@@ -180,3 +180,25 @@ async def test_fix_entity_ids_only_renames_own_entities(hass):
     mpc_heating._fix_entity_ids(hass, entry)
     assert hass.states.get(price) is not None
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_repair_raised_when_a_configured_entity_vanishes(hass):
+    """Issue #99: any configured input entity without a state (renamed/deleted outside HeatMind)
+    raises a 'configured_entity_missing' repair after an hour, and the repair clears when the
+    entity is back."""
+    import time as _t
+    from homeassistant.helpers import issue_registry as ir
+    prof = houses.profile("L2")
+    entry = await _setup(hass, prof)
+    coord = hass.data[DOMAIN][entry.entry_id]
+    price = prof.cfg.get("price") or "sensor.price_gone"
+    key = (DOMAIN, f"configured_entity_missing_{entry.entry_id}")
+    t0 = _t.time()
+    coord._repairs.update([], None, now=t0, missing=[price])
+    assert ir.async_get(hass).issues.get(key) is None, "repair must wait for the hold time"
+    coord._repairs.update([], None, now=t0 + 3700, missing=[price])
+    iss = ir.async_get(hass).issues.get(key)
+    assert iss is not None and price in (iss.translation_placeholders or {}).get("entities", ""), iss
+    coord._repairs.update([], None, now=t0 + 7400, missing=[])
+    assert ir.async_get(hass).issues.get(key) is None, "repair must clear when the entity is back"
+    assert await hass.config_entries.async_unload(entry.entry_id)
