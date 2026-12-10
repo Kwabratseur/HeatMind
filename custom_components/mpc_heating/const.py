@@ -90,6 +90,8 @@ from moprecont.const import (  # noqa: F401
     ROOM_CLIMATE,
     ROOM_CONTROLLED,
     ROOM_EMITTER,
+    ROOM_EMITTER_TYPES,
+    EMITTER_TYPE_OPTIONS,
     ROOM_ENVELOPE,
     ROOM_FLOOR,
     ROOM_INTERNAL,

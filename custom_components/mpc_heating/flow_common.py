@@ -26,7 +26,7 @@ from .const import (ADVANCED_DOMAINS, CONF_CV_FLOW, CONF_BATTERY_CAPACITY_KWH, C
                     CONF_PRESENCE_PREDICT, CONF_PRICE_FALLBACK, CONF_SOLAR_GAIN, CONF_SOLCAST_DAYS,
                     CONF_SOLCAST_NOW, CONF_SUPPLY_BASELINE, CONF_SUPPLY_SETPOINT, CONF_T_OUT_FALLBACK,
                     CONF_VENTILATION, CONF_WAKE_ENTITY, CONF_WAKE_IN_SHADOW, CONF_WEATHER, ROOM_CLIMATE,
-                    ROOM_CONTROLLED, ROOM_EMITTER, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL, ROOM_NAME,
+                    ROOM_CONTROLLED, ROOM_EMITTER, ROOM_EMITTER_TYPES, EMITTER_TYPE_OPTIONS, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL, ROOM_NAME,
                     ROOM_NEIGHBOURS, ROOM_SENSOR, ROOM_SOLAR)
 from moprecont.house import slug
 
@@ -82,6 +82,11 @@ def room_schema(rooms, current=None):
         vol.Required(ROOM_CONTROLLED, default=bool(cur.get(ROOM_CONTROLLED, True))): selector.BooleanSelector(),
         _opt(ROOM_CLIMATE, cur): entity_selector("climate"),
         _opt(ROOM_SENSOR, cur): entity_selector("sensor", device_class="temperature"),
+        vol.Optional(ROOM_EMITTER_TYPES,
+                     default=[t for t in cur.get(ROOM_EMITTER_TYPES, ["radiator"]) if t in EMITTER_TYPE_OPTIONS] or ["radiator"]):
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=t, label=t.replace("_", " ").capitalize()) for t in EMITTER_TYPE_OPTIONS],
+                multiple=True)),
         vol.Optional(ROOM_PASSIVE, default=bool(cur.get(ROOM_PASSIVE, False))): selector.BooleanSelector(),
         vol.Optional(ROOM_SHOWER, default=bool(cur.get(ROOM_SHOWER, False))): selector.BooleanSelector(),
         _opt(ROOM_HUMIDITY, cur): entity_selector("sensor"),   # absolute (g/m³) humidity has no device class
@@ -100,6 +105,7 @@ def room_from_input(user_input):
     room = flatten(user_input)
     room[ROOM_FLOOR] = int(room.get(ROOM_FLOOR) or 0)
     room[ROOM_CONTROLLED] = bool(room.get(ROOM_CONTROLLED, True))
+    room[ROOM_EMITTER_TYPES] = [str(t) for t in (room.get(ROOM_EMITTER_TYPES) or ["radiator"]) if t in EMITTER_TYPE_OPTIONS] or ["radiator"]
     room[ROOM_PASSIVE] = bool(room.get(ROOM_PASSIVE)) and not room[ROOM_CONTROLLED]
     room[ROOM_SHOWER] = bool(room.get(ROOM_SHOWER))
     for k in (ROOM_ENVELOPE, ROOM_SOLAR, ROOM_INTERNAL, ROOM_EMITTER):
