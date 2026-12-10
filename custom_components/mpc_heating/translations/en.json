@@ -18,17 +18,18 @@
       },
       "room": {
         "title": "Room",
-        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom).",
+        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom). A climate entity already provides the current temperature — add a temperature sensor only if the climate entity has none.",
         "data": {
           "name": "Room name",
           "floor": "Floor",
           "controlled": "Controlled (has thermostat)",
           "climate": "Climate entity (thermostat)",
-          "sensor": "Temperature sensor",
+          "sensor": "Temperature sensor (only needed when the climate entity has no current temperature)",
           "envelope": "Envelope loss (W/K to outdoors)",
           "solar": "Solar gain share (0-1)",
           "internal": "Internal gain share (0-1)",
           "emitter": "Emitter capacity (W/K)",
+          "emitter_types": "Emitter type(s) in this room (tick all that apply)",
           "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
           "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
           "shower": "The shower is in this room (hot water drawn warms it)",
@@ -61,11 +62,11 @@
       },
       "sensors": {
         "title": "Sensors (optional)",
-        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.\n\nPre-filled from HAEO / HAFO / price and PV integrations (keep, change or clear): {suggested}",
+        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.\n\nPre-filled from HAEO / HAFO / price and PV integrations (keep, change or clear): {suggested}\n\nThe energy price sensor must give the current price per kWh (e.g. from a dynamic-tariff integration such as EnergyZero, Tibber or Nord Pool) — not a cumulative daily-cost sensor. Pick the sensor for the energy your heat source uses (electricity for a heat pump, gas for a gas boiler).",
         "data": {
           "t_out": "Outdoor temperature sensor",
           "hp_power": "Heat-pump power sensor",
-          "price": "Energy price sensor"
+          "price": "Energy price sensor (current price per kWh)"
         }
       },
       "advanced": {
@@ -262,17 +263,18 @@
       },
       "room": {
         "title": "Room",
-        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom).",
+        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom). A climate entity already provides the current temperature — add a temperature sensor only if the climate entity has none.",
         "data": {
           "name": "Room name",
           "floor": "Floor",
           "controlled": "Controlled (has thermostat)",
           "climate": "Climate entity (thermostat)",
-          "sensor": "Temperature sensor",
+          "sensor": "Temperature sensor (only needed when the climate entity has no current temperature)",
           "envelope": "Envelope loss (W/K to outdoors)",
           "solar": "Solar gain share (0-1)",
           "internal": "Internal gain share (0-1)",
           "emitter": "Emitter capacity (W/K)",
+          "emitter_types": "Emitter type(s) in this room (tick all that apply)",
           "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
           "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
           "shower": "The shower is in this room (hot water drawn warms it)",
@@ -312,11 +314,11 @@
       },
       "sensors": {
         "title": "Sensors (optional)",
-        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.\n\nPre-filled from HAEO / HAFO / price and PV integrations (keep, change or clear): {suggested}",
+        "description": "Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.\n\nPre-filled from HAEO / HAFO / price and PV integrations (keep, change or clear): {suggested}\n\nThe energy price sensor must give the current price per kWh (e.g. from a dynamic-tariff integration such as EnergyZero, Tibber or Nord Pool) — not a cumulative daily-cost sensor. Pick the sensor for the energy your heat source uses (electricity for a heat pump, gas for a gas boiler).",
         "data": {
           "t_out": "Outdoor temperature sensor",
           "hp_power": "Heat-pump power sensor",
-          "price": "Energy price sensor"
+          "price": "Energy price sensor (current price per kWh)"
         }
       },
       "extras": {
@@ -506,6 +508,8 @@
           "export_price": "Export price (€/kWh)",
           "dhw_threshold": "DHW detection threshold (K/h)",
           "dhw_outlet_k": "DHW supply jump (K)",
+          "split_cap_w": "Split-unit cooling capacity per room (W)",
+          "split_eer": "Split-unit EER (per room)",
           "fit_time": "Nightly fit time"
         }
       },

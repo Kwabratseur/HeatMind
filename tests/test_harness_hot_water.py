@@ -185,6 +185,26 @@ def test_the_family_showers_are_learned_from_minute_samples():
     assert any("Douche gemeten" in e["text"] for e in eng._act.get("events") or [])
 
 
+def test_tank_at_target_when_the_overnight_cheap_window_ends():
+    """Issue #95: 'hot water ready by' set to the end of the overnight cheap window — the preload
+    must happen inside the cheap window (01:00-06:00), not in the evening peak."""
+    p = houses.with_shower_plan(houses.profile("L4+"), ready="06:00", until="08:00", showers=4, minutes=9)
+    p.states["sensor.stroomprijs"] = ("0.28", {"forecast": houses.price_forecast(
+        now=at(0), hours=72, cheap=(1, 2, 3, 4, 5), low=0.08, peak=(17, 18, 19, 20, 21), high=0.42)})
+    eng, hass = pipeline.make_engine(p, now=at(0, 30), marker_on=True, fitted=True, outlook=False)
+    res = run(p, at(0, 30), eng, hass)
+    dl = res.plan["extras"]["boiler"]["deadline"]
+    start = dt.datetime.fromtimestamp(dl["load_start"])
+    frm = dt.datetime.fromtimestamp(dl["load_from"])
+    to = dt.datetime.fromtimestamp(dl["load_to"])
+    ready = dt.datetime.fromtimestamp(dl["t_ready"])
+    assert ready.hour == 6, f"ready-by is the end of the cheap window, got {ready}"
+    assert 1 <= start.hour < 6 and frm.hour >= 1 and to.hour <= 6, \
+        f"preload must be inside the cheap window 01:00-06:00, got {frm}-{to}"
+    assert dl["tank_at_ready"] >= dl["target"] - 0.5, dl
+    assert dl["preload_c"] > 55, dl
+
+
 if __name__ == "__main__":
     for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
         fn()

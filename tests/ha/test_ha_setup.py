@@ -202,3 +202,48 @@ async def test_repair_raised_when_a_configured_entity_vanishes(hass):
     coord._repairs.update([], None, now=t0 + 7400, missing=[])
     assert ir.async_get(hass).issues.get(key) is None, "repair must clear when the entity is back"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_status_sensor_exposes_split_units(hass):
+    """Rooms ticked hvac_split must show up on sensor.mpc_heating_status as split.units,
+    with the live running/swaps state from the engine (dashboard reads this)."""
+    prof = houses.profile("L2")
+    for r in prof.cfg.get("rooms", []):
+        if r.get("name") == "Woonkamer":
+            r["emitter_types"] = ["radiator", "hvac_split"]
+    entry = await _setup(hass, prof)
+    st = hass.states.get("sensor.mpc_heating_status")
+    split = st.attributes.get("split")
+    assert split is not None and any(u.get("zone") == "woonkamer" for u in split.get("units", [])), split
+    assert "running" in split and "swaps_today" in split, split
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_split_attribute_absent_without_hvac_split(hass):
+    """No room ticked hvac_split -> no split attribute at all (dashboard stays quiet)."""
+    prof = houses.profile("L2")
+    entry = await _setup(hass, prof)
+    st = hass.states.get("sensor.mpc_heating_status")
+    assert st.attributes.get("split") is None, st.attributes.get("split")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_split_attribute_reflects_engine_state(hass):
+    """The status attribute mirrors the engine's split decision of the last cycle
+    (extras.split in the plan + act state), for every hvac_split room."""
+    prof = houses.profile("L2")
+    for r in prof.cfg.get("rooms", []):
+        if r.get("name") == "Keuken":
+            r["emitter_types"] = ["hvac_split"]
+    entry = await _setup(hass, prof)
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    st = hass.states.get("sensor.mpc_heating_status")
+    split = st.attributes.get("split")
+    plan = hass.states.get("sensor.mpc_heating_plan")
+    dec = ((plan.attributes.get("extras") or {}).get("split")) or {}
+    assert split is not None, "split attribute missing"
+    assert any(u.get("zone") == "keuken" for u in split.get("units", [])), split
+    assert split.get("running") == bool(dec.get("running")), (split, dec)
+    assert "swaps_today" in split, split
+    assert await hass.config_entries.async_unload(entry.entry_id)

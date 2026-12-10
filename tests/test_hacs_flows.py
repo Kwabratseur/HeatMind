@@ -216,3 +216,19 @@ def test_config_flow_wizard():
     d = run(f.async_step_advanced({"heat_pump": {"hp_outlet": "sensor.o"}}))["data"]
     assert d["name"] == "Huis" and d["t_out"] == "sensor.t" and "price" not in d and d["hp_outlet"] == "sensor.o"
     assert next(r for r in d["rooms"] if r["name"] == "A")["neighbours"] == ["B"]
+
+
+def test_setup_docs_clarify_climate_vs_sensor_and_price_semantics():
+    """Issues #91/#92: the room form must say a climate entity already provides the temperature
+    (sensor optional), and the sensors form must state the price sensor expects the current
+    price per kWh - in strings.json and both translations, in config and options flow."""
+    import json
+    for fn in ("strings.json", "translations/en.json", "translations/nl.json"):
+        s = json.load(open(os.path.join(ROOT, "custom_components", "mpc_heating", fn), encoding="utf-8"))
+        for flow in ("config", "options"):
+            room = s[flow]["step"]["room"]
+            assert "climate" in room["description"].lower() and "sensor" in room["description"].lower(), (fn, flow)
+            assert "climate" in room["data"]["sensor"].lower(), (fn, flow)
+            sens = s[flow]["step"]["sensors"]
+            assert "per kWh" in sens["description"] or "per kWh" in sens["data"]["price"], (fn, flow)
+            assert "per kWh" in sens["data"]["price"], (fn, flow)

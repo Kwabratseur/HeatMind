@@ -108,6 +108,23 @@ the weights from the sliders.
   price predictor R² and effects.
 - **Checks and report**: the diagnosis list, each with what was found and what to do about it.
 
+## Dynamic tariffs, EV and hot water
+
+- **Variable electricity price:** point the *energy price sensor* (Sensors step) at a sensor that
+  gives the **current price per kWh**, ideally with a `forecast` attribute of hourly prices (e.g.
+  EnergyZero / Tibber / Nord Pool / HAEO shadow price). The MPC plans against the forecast and
+  shifts flexible loads into the cheap hours. A cumulative daily-cost sensor is not suitable.
+- **EV charging:** configure the `ev` block (Devices → extras JSON) with the charger power sensor
+  and, when available, the charge-plan sensor (HAEO forecast) and SoC. The MPC then avoids
+  competing with EV charging and plans around it.
+- **Hot water ready on time:** `time.mpc_heating_tapwater_klaar` ("hot water ready by") sets a
+  deadline: the tank is heated to its target **by that time**, preloading in the cheapest hours
+  before it — e.g. set it to the end of the overnight cheap window so the tank is warm when the
+  cheap hours end, not during the expensive peak.
+- **Mixed heat sources** (e.g. gas for space heating + electric DHW tank) are not yet modelled as
+  separate plants per end-use; see the roadmap. Today: one heat source for the house, DHW follows
+  the same plant unless a separate boiler/tank is configured.
+
 ## Learning — what the integration has
 
 The model refits automatically (nightly and when errors stay large); `mpc_heating.fit_now`

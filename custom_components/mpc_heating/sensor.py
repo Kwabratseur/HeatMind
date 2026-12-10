@@ -105,12 +105,35 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
         sensor_of = {u["id"]: u.get("sensor") for u in house.get("uncontrolled", [])}
         layout = [{"id": r["id"], "name": r["name"], "floor": r["floor"], "controlled": r["controlled"],
                    "temp": measured.get(r["name"]),
-                   "entity": r.get("climate") or sensor_of.get(r["id"])}
+                   "entity": r.get("climate") or sensor_of.get(r["id"]),
+                   "emitter_types": r.get("emitter_types") or []}
                   for r in house.get("rooms", [])]
         health = (plan.get("health") if isinstance(plan, dict) else None) or data.get("health")
         outlook = (plan.get("outlook") if isinstance(plan, dict) else None) or data.get("outlook")
+        # split-unit airco's (rooms ticked hvac_split): configured units + live decision,
+        # so the dashboard can show them without reading mpc.json
+        split = None
+        sex = plan.get("extras") if isinstance(plan, dict) else None
+        units = [{"zone": r.get("id"), "climate": r.get("climate")}
+                 for r in house.get("rooms", []) if "hvac_split" in (r.get("emitter_types") or [])]
+        if units or (isinstance(sex, dict) and sex.get("split")):
+            eng = getattr(self.coordinator, "engine", None)
+            act = getattr(eng, "_act", {}) or {}
+            split = dict(sex.get("split")) if isinstance(sex, dict) and sex.get("split") else {}
+            split["units"] = units
+            running = act.get("split_running") or {}
+            swaps = act.get("split_swaps") or {}
+            if isinstance(running, dict):
+                split["running"] = any(bool(v) for v in running.values())
+            else:
+                split["running"] = bool(running)
+            if isinstance(swaps, dict):
+                split["swaps_today"] = sum(v for v in swaps.values() if isinstance(v, (int, float)) and not isinstance(v, bool))
+            else:
+                split["swaps_today"] = swaps
         plan = _slim_plan(plan)
         return {
+            "split": split,
             "source": SOURCE_LABEL,
             "api": API_VERSION,
             "presence": plan.get("presence") if isinstance(plan, dict) else None,
