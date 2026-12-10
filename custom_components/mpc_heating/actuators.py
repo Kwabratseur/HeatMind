@@ -210,10 +210,13 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     cooling = extras.get("cooling") or {}
     # in an active cooling branch the valve setpoints replace the heating plan setpoints
     cool_sps = (cooling.get("setpoints") or {}) if cooling.get("active") and not fallback else {}
+    # split-unit rooms (hvac_split) get their setpoint from the split decision instead
+    split_sps = (extras.get("split") or {}).get("setpoints") or {}
     plan_zones = plan_summary.get("zones") or {}
     no_reading = set(plan_summary.get("no_reading") or []) | set(plan_summary.get("no_pref") or [])
     for z, info in zip(zones, plan_zones.values()):
-        sp = cool_sps.get(z.get("id"), (info or {}).get("sp_now"))
+        zid = z.get("id")
+        sp = split_sps[zid] if zid in split_sps else cool_sps.get(zid, (info or {}).get("sp_now"))
         if z.get("name") in no_reading:
             out.setdefault("skipped", []).append(z.get("name"))   # no temperature reading: leave it alone
             continue
@@ -278,6 +281,25 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
             await step("cooling:supply", _svc(hass, "number", "set_value",
                                              {"entity_id": ccfg["setpoint"], "value": cooling["supply"]}))
         out["cooling"] = {k: cooling.get(k) for k in ("hvac", "running", "supply", "blocked")}
+    # split units (airco per room ticked hvac_split): hvac mode + setpoint on the room's climate
+    # entity; the setpoint itself is written in the zone loop above via split_sps
+    sex = extras.get("split") or {}
+    if sex:
+        from moprecont.house import slug
+        split_on = sex.get("on") or {}
+        for r in (cfg.get("rooms") or []):
+            if "hvac_split" not in (r.get("emitter_types") or []) or not r.get("climate"):
+                continue
+            zid = slug(r.get("name") or r.get("id"))
+            clim = r["climate"]
+            st = hass.states.get(clim)
+            if st is None or st.state in ("unavailable", "unknown"):
+                continue
+            want = "cool" if split_on.get(zid) else "heat"
+            if st.state != want and want in (st.attributes.get("hvac_modes") or []):
+                await step(f"split:hvac:{zid}", _svc(hass, "climate", "set_hvac_mode",
+                                                     {"entity_id": clim, "hvac_mode": want}))
+                out.setdefault("split", {})[zid] = want
     # fan (write only on a real change >= 3 %)
     fex = extras.get("fan") or {}
     fcfg = (cfg.get("extras") or {}).get("fan") or {}

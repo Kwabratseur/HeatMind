@@ -304,6 +304,43 @@ def test_presence_history_is_hourly_over_seven_days():
     assert eng._presence_hourly([], now)[0]["present"] is None
 
 
+def test_split_units_get_hvac_mode_and_split_setpoints():
+    table = {"switch.mpc_heating_active": S("on"),
+             "climate.living": S("heat", current_temperature=26.5, temperature=21.0, min_temp=16, max_temp=30,
+                                 hvac_modes=["off", "heat", "cool"]),
+             "climate.bedroom": S("heat", current_temperature=19.4, temperature=20.5, min_temp=5, max_temp=30)}
+    eng = _engine_with(table)
+    zones = [{"id": "living", "name": "living", "climate": "climate.living"},
+             {"id": "bedroom", "name": "bedroom", "climate": "climate.bedroom"}]
+    cfg = {"rooms": [{"id": "living", "name": "living", "controlled": True,
+                      "emitter_types": ["hvac_split"], "climate": "climate.living"},
+                     {"id": "bedroom", "name": "bedroom", "controlled": True,
+                      "emitter_types": ["radiator"], "climate": "climate.bedroom"}]}
+    plan = {"zones": {"living": {"sp_now": 21.0}, "bedroom": {"sp_now": 20.5}},
+            "extras": {"split": {"on": {"living": True},
+                                 "setpoints": {"living": 24.0, "bedroom": 20.5}, "power_w": 875.0}},
+            "need_w": 0.0, "measured": {"living": 26.5, "bedroom": 19.4}}
+    hass = types.SimpleNamespace(states=FakeStates(table))
+    hass.services = FakeServices(hass, lambda e, v, c: None)
+    out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), zones, plan, cfg, act=eng._act))
+    # the hvac_split room gets the split cooling setpoint, the normal room the plan setpoint
+    assert ("climate", "set_temperature", {"entity_id": "climate.living", "temperature": 24.0}) in hass.services.calls
+    assert ("climate", "set_temperature", {"entity_id": "climate.bedroom", "temperature": 20.5}) in hass.services.calls
+    # and the split unit is switched to cool; the radiator room is not touched
+    assert ("climate", "set_hvac_mode", {"entity_id": "climate.living", "hvac_mode": "cool"}) in hass.services.calls
+    assert not any(c[1] == "set_hvac_mode" and c[2]["entity_id"] == "climate.bedroom"
+                   for c in hass.services.calls)
+    assert out["split"] == {"living": "cool"}
+    # unit off again -> hvac mode back to heat
+    table["climate.living"] = S("cool", current_temperature=24.1, temperature=24.0, min_temp=16, max_temp=30,
+                                hvac_modes=["off", "heat", "cool"])
+    plan["extras"]["split"]["on"] = {"living": False}
+    hass2 = types.SimpleNamespace(states=FakeStates(table))
+    hass2.services = FakeServices(hass2, lambda e, v, c: None)
+    asyncio.run(actuators.async_apply_plan(hass2, FakeEntry(), zones, plan, cfg, act=eng._act))
+    assert ("climate", "set_hvac_mode", {"entity_id": "climate.living", "hvac_mode": "heat"}) in hass2.services.calls
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
