@@ -77,6 +77,13 @@ def render(spec, out):
             for ln in wrap(d0, ("* " if kind == "it" else "> ") + it, f_item, W - 2 * PAD - 260):
                 lines.append((kind, ln))
         sections.append((p, lines))
+    roadmap = spec.get("roadmap") or []
+    if roadmap:
+        lines = []
+        for it in roadmap:
+            for ln in wrap(d0, "~ " + it, f_item, W - 2 * PAD - 60):
+                lines.append(("rm", ln))
+        sections.append(({"name": "Roadmap (not in this release)", "version": "", "accent": "#8FA5B4"}, lines))
 
     header_h = 150
     panel_pad = 22
@@ -101,18 +108,19 @@ def render(spec, out):
         accent = p.get("accent", ACCENT)
         d.rounded_rectangle([PAD, y, W - PAD, y + ph], radius=14, fill=PANEL, outline=PANEL_EDGE, width=2)
         d.text((PAD + panel_pad, y + 14), p["name"], font=f_name, fill=TXT)
-        vtxt = p["version"] + (f'  (changes since {p["since"]})' if p.get("since") else "")
-        vw = d.textlength(vtxt, font=f_ver)
-        d.rounded_rectangle([W - PAD - panel_pad - vw - 24, y + 12, W - PAD - panel_pad, y + 52],
-                            radius=10, fill=accent)
-        d.text((W - PAD - panel_pad - vw - 12, y + 16), vtxt, font=f_ver, fill="#1C2630")
+        if p.get("version"):
+            vtxt = p["version"] + (f'  (changes since {p["since"]})' if p.get("since") else "")
+            vw = d.textlength(vtxt, font=f_ver)
+            d.rounded_rectangle([W - PAD - panel_pad - vw - 24, y + 12, W - PAD - panel_pad, y + 52],
+                                radius=10, fill=accent)
+            d.text((W - PAD - panel_pad - vw - 12, y + 16), vtxt, font=f_ver, fill="#1C2630")
         yy = y + head_h
         if not lines:
             d.text((PAD + panel_pad, yy), "no changes", font=f_item, fill=MUTE)
             yy += line_h
         for kind, ln in lines:
             col = GOOD if kind == "hl" else TXT
-            if kind == "it":
+            if kind in ("it", "rm"):
                 col = MUTE
             d.text((PAD + panel_pad, yy), ln, font=f_item, fill=col)
             yy += line_h
@@ -126,6 +134,57 @@ def render(spec, out):
     print(f"wrote {out} ({W}x{H})")
 
 
+REPOS = [
+    ("heatmind-dashboard", "heatmind-dashboard (HACS frontend)", "#FF8A3D"),
+    ("home-heating-mpc", "HeatMind (mpc_heating, HACS)", "#FF8A3D"),
+    ("moprecont", "moprecont (MPC engine, PyPI)", "#8CCB9B"),
+]
+
+
+def _gh(*args):
+    import subprocess
+    r = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def auto_spec():
+    """Build the spec from the repos' tags: version = latest tag, since = the tag before it,
+    items = commit subjects in between (release-bump commits skipped). Run at release time, when
+    the new tag already exists; BOPTEST mentions are highlighted."""
+    products = []
+    latest = []
+    for repo, label, accent in REPOS:
+        tags = [t for t in (_gh(f"repos/Kwabratseur/{repo}/tags", "--jq", ".[].name") or "").splitlines() if t]
+        if len(tags) < 2:
+            continue
+        cur, prev = tags[0], tags[1]
+        latest.append(f"{label.split(' ')[0]} {cur}")
+        items = []
+        cmp = _gh(f"repos/Kwabratseur/{repo}/compare/{prev}...{cur}", "--jq",
+                  '.commits[] | .commit.message | split("\\n")[0]') or ""
+        for line in cmp.splitlines():
+            line = line.strip()
+            if line and not line.startswith("release v"):
+                items.append(line)
+        products.append({"name": label, "version": cur, "since": prev, "accent": accent,
+                         "items": items or ["no changes"],
+                         "highlight": [i for i in items if "BOPTEST" in i.upper()]})
+    roadmap = []
+    bop = _gh("search/issues?q=repo:Kwabratseur/moprecont+is:pr+is:open+BOPTEST",
+              "--jq", '.items[] | "#" + (.number|tostring) + " (open PR) " + .title') or ""
+    roadmap += [l.strip() for l in bop.splitlines() if l.strip()]
+    iss = _gh("repos/Kwabratseur/home-heating-mpc/issues?state=open&labels=roadmap&per_page=20",
+              "--jq", '.[] | "#" + (.number|tostring) + " " + .title') or ""
+    roadmap += [l.strip() for l in iss.splitlines() if l.strip()]
+    return {"title": "HeatMind release card",
+            "subtitle": "versions that belong together - update all three",
+            "products": products, "roadmap": roadmap or ["nothing open"],
+            "footer": "combo: " + " + ".join(latest) + " - restart HA after the update"}
+
+
 if __name__ == "__main__":
-    spec = json.load(open(sys.argv[1], encoding="utf-8"))
-    render(spec, sys.argv[2])
+    if len(sys.argv) >= 3 and sys.argv[1] == "--auto":
+        render(auto_spec(), sys.argv[2])
+    else:
+        spec = json.load(open(sys.argv[1], encoding="utf-8"))
+        render(spec, sys.argv[2])

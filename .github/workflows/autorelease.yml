@@ -1,12 +1,10 @@
-# Releases after every merged pull request into release, so nobody has to run tools/release.sh.
+# Manual releases only: merging a PR into release does NOT tag anything. Run this workflow
+# (Actions -> autorelease -> Run workflow) or tools/release.sh to release what is on release now.
 #   version: the PR's own bump if it raised the version, else the last tag + 1 (patch);
 #   labels: "release:minor" / "release:major" choose the step, "no-release" skips.
 # Steps: bump manifest version bump, commit to release, tag vX.Y.Z, GitHub release with mpc_verwarming.zip.
 name: autorelease
 on:
-  pull_request:
-    types: [closed]
-    branches: [release]
   workflow_dispatch:
     inputs:
       pr:
