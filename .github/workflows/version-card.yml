@@ -22,7 +22,7 @@ jobs:
           python-version: "3.12"
       - name: dependencies
         run: pip install pillow
-      - name: generate the card (auto: latest tag vs the one before, per repo)
+      - name: "generate the card (auto - latest tag vs the one before, per repo)"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/version_card.py --auto docs/images/version_card.png || python3 tools/version_card.py tools/version_card_spec.json docs/images/version_card.png
