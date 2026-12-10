@@ -508,6 +508,8 @@
           "export_price": "Terugleverprijs (€/kWh)",
           "dhw_threshold": "Tapwater-detectiedrempel (K/h)",
           "dhw_outlet_k": "Tapwater aanvoer-sprong (K)",
+          "split_cap_w": "Koelvermogen per airco split-unit (W)",
+          "split_eer": "EER van de split-unit(s)",
           "fit_time": "Tijdstip nachtelijke fit"
         }
       },
