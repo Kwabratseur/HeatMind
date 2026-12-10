@@ -111,7 +111,7 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         cur, sug = fc.with_suggestions(self.hass, {})
         return self.async_show_form(step_id="sensors", data_schema=sensors_schema(cur),
                                     description_placeholders={"suggested": fc.suggestion_text(
-                                        {k: v for k, v in sug.items() if k in ("t_out", "hp_power", "price")})})
+                                        {k: v for k, v in sug.items() if k in ("t_out", "hp_power", "price", "price_gas")})})
 
     async def async_step_advanced(self, user_input=None):
         if user_input is not None:

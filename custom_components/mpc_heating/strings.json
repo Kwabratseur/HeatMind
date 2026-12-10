@@ -599,6 +599,8 @@
         "data": {
           "internal_gains": "Internal gains (measured appliance power)",
           "price": "Price (HAEO marginal price or market price)",
+          "price_gas": "Gas price sensor (per kWh or m3, optional)",
+          "price_gas_ratio": "Gas price as a share of the electricity price (when no gas price sensor)",
           "price_fallback": "Price fallbacks",
           "presence": "Presence",
           "weather": "Weather forecast",
