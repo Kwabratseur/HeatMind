@@ -1,0 +1,38 @@
+{
+  "title": "HeatMind release card",
+  "subtitle": "versions that belong together - update all three",
+  "products": [
+    {
+      "name": "heatmind-dashboard (HACS frontend)",
+      "version": "v1.10.18",
+      "since": "v1.10.17",
+      "accent": "#FF8A3D",
+      "items": [
+        "#54 Fix #53: currency from the price sensor / HA currency (any ISO code, e.g. CAD), locale decimal separator, drop-downs translated to EN"
+      ]
+    },
+    {
+      "name": "HeatMind (mpc_heating, HACS)",
+      "version": "v1.25.30",
+      "since": "v1.25.29",
+      "accent": "#FF8A3D",
+      "items": [
+        "#102 Docs + regression test: DHW ready when the cheap window ends, variable tariff + EV awareness (#94, #95)"
+      ]
+    },
+    {
+      "name": "moprecont (MPC engine, PyPI)",
+      "version": "v0.11.1",
+      "since": "v0.11.0",
+      "accent": "#8CCB9B",
+      "items": [
+        "#22 Presence: Goals-page 'lower when away' and away-duration numbers now count; prediction switch in engine state",
+        "#23 (open) BOPTEST benchmark + parameter-recovery validation for this run"
+      ],
+      "highlight": [
+        "#23 (open) BOPTEST benchmark + parameter-recovery validation for this run"
+      ]
+    }
+  ],
+  "footer": "combo: dashboard v1.10.18 + HeatMind v1.25.30 + moprecont v0.11.1 - restart HA after the update"
+}
