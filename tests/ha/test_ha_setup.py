@@ -202,3 +202,18 @@ async def test_repair_raised_when_a_configured_entity_vanishes(hass):
     coord._repairs.update([], None, now=t0 + 7400, missing=[])
     assert ir.async_get(hass).issues.get(key) is None, "repair must clear when the entity is back"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_status_sensor_exposes_split_units(hass):
+    """Rooms ticked hvac_split must show up on sensor.mpc_heating_status as split.units,
+    with the live running/swaps state from the engine (dashboard reads this)."""
+    prof = houses.profile("L2")
+    for r in prof.cfg.get("rooms", []):
+        if r.get("name") == "Woonkamer":
+            r["emitter_types"] = ["radiator", "hvac_split"]
+    entry = await _setup(hass, prof)
+    st = hass.states.get("sensor.mpc_heating_status")
+    split = st.attributes.get("split")
+    assert split is not None and any(u.get("zone") == "woonkamer" for u in split.get("units", [])), split
+    assert "running" in split and "swaps_today" in split, split
+    assert await hass.config_entries.async_unload(entry.entry_id)

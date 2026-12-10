@@ -110,8 +110,22 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
                   for r in house.get("rooms", [])]
         health = (plan.get("health") if isinstance(plan, dict) else None) or data.get("health")
         outlook = (plan.get("outlook") if isinstance(plan, dict) else None) or data.get("outlook")
+        # split-unit airco's (rooms ticked hvac_split): configured units + live decision,
+        # so the dashboard can show them without reading mpc.json
+        split = None
+        sex = plan.get("extras") if isinstance(plan, dict) else None
+        units = [{"zone": r.get("id"), "climate": r.get("climate")}
+                 for r in house.get("rooms", []) if "hvac_split" in (r.get("emitter_types") or [])]
+        if units or (isinstance(sex, dict) and sex.get("split")):
+            eng = getattr(self.coordinator, "engine", None)
+            act = getattr(eng, "_act", {}) or {}
+            split = dict(sex.get("split")) if isinstance(sex, dict) and sex.get("split") else {}
+            split["units"] = units
+            split["running"] = bool(act.get("split_running"))
+            split["swaps_today"] = act.get("split_swaps")
         plan = _slim_plan(plan)
         return {
+            "split": split,
             "source": SOURCE_LABEL,
             "api": API_VERSION,
             "presence": plan.get("presence") if isinstance(plan, dict) else None,
