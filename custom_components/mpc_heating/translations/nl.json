@@ -18,13 +18,13 @@
       },
       "room": {
         "title": "Kamer",
-        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer).",
+        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer). Een climate-entiteit geeft al de kamertemperatuur door — vul alleen een temperatuursensor in als de climate-entiteit die niet heeft.",
         "data": {
           "name": "Kamernaam",
           "floor": "Verdieping",
           "controlled": "Geregeld (heeft thermostaat)",
           "climate": "Climate-entiteit (thermostaat)",
-          "sensor": "Temperatuursensor",
+          "sensor": "Temperatuursensor (alleen nodig als de climate-entiteit geen kamertemperatuur heeft)",
           "envelope": "Schilverlies (W/K naar buiten)",
           "solar": "Zonnewinst-aandeel (0-1)",
           "internal": "Interne winst-aandeel (0-1)",
@@ -61,11 +61,11 @@
       },
       "sensors": {
         "title": "Sensoren (optioneel)",
-        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.\n\nVoorgevuld vanuit HAEO / HAFO / prijs- en PV-integraties (houden, wijzigen of leegmaken): {suggested}",
+        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.\n\nVoorgevuld vanuit HAEO / HAFO / prijs- en PV-integraties (houden, wijzigen of leegmaken): {suggested}\n\nDe energieprijssensor moet de actuele prijs per kWh geven (bijv. van een dynamische-tariefintegratie zoals EnergyZero, Tibber of Nord Pool) — geen cumulatieve dagkosten. Kies de sensor van de energie die je warmtebron gebruikt (elektriciteit voor een warmtepomp, gas voor een gasketel).",
         "data": {
           "t_out": "Buitentemperatuursensor",
           "hp_power": "Vermogenssensor warmtepomp",
-          "price": "Energieprijssensor"
+          "price": "Energieprijssensor (actuele prijs per kWh)"
         }
       },
       "advanced": {
@@ -262,13 +262,13 @@
       },
       "room": {
         "title": "Kamer",
-        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer).",
+        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer). Een climate-entiteit geeft al de kamertemperatuur door — vul alleen een temperatuursensor in als de climate-entiteit die niet heeft.",
         "data": {
           "name": "Kamernaam",
           "floor": "Verdieping",
           "controlled": "Geregeld (heeft thermostaat)",
           "climate": "Climate-entiteit (thermostaat)",
-          "sensor": "Temperatuursensor",
+          "sensor": "Temperatuursensor (alleen nodig als de climate-entiteit geen kamertemperatuur heeft)",
           "envelope": "Schilverlies (W/K naar buiten)",
           "solar": "Zonnewinst-aandeel (0-1)",
           "internal": "Interne winst-aandeel (0-1)",
@@ -312,11 +312,11 @@
       },
       "sensors": {
         "title": "Sensoren (optioneel)",
-        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.\n\nVoorgevuld vanuit HAEO / HAFO / prijs- en PV-integraties (houden, wijzigen of leegmaken): {suggested}",
+        "description": "Buitentemperatuur, warmtepompvermogen en dynamische energieprijs. Later in te vullen.\n\nVoorgevuld vanuit HAEO / HAFO / prijs- en PV-integraties (houden, wijzigen of leegmaken): {suggested}\n\nDe energieprijssensor moet de actuele prijs per kWh geven (bijv. van een dynamische-tariefintegratie zoals EnergyZero, Tibber of Nord Pool) — geen cumulatieve dagkosten. Kies de sensor van de energie die je warmtebron gebruikt (elektriciteit voor een warmtepomp, gas voor een gasketel).",
         "data": {
           "t_out": "Buitentemperatuursensor",
           "hp_power": "Vermogenssensor warmtepomp",
-          "price": "Energieprijssensor"
+          "price": "Energieprijssensor (actuele prijs per kWh)"
         }
       },
       "extras": {
