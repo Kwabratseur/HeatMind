@@ -34,5 +34,12 @@
       ]
     }
   ],
-  "footer": "combo: dashboard v1.10.18 + HeatMind v1.25.30 + moprecont v0.11.1 - restart HA after the update"
+  "footer": "combo: dashboard v1.10.18 + HeatMind v1.25.30 + moprecont v0.11.1 - restart HA after the update",
+  "roadmap": [
+    "#23 (open PR, moprecont) BOPTEST benchmark + parameter-recovery validation for this run",
+    "#90 roadmap: any plant in, optimised as logically as possible",
+    "#93 mixed heat sources per end use (gas space heating + electric DHW)",
+    "#96 holiday/away mode from a HA calendar",
+    "#97 solar usage policy (export vs battery vs self-consume)"
+  ]
 }
