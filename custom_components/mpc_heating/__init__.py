@@ -312,16 +312,30 @@ FIXED_IDS = {"appliance_links": "sensor.mpc_appliance_links",
 
 def _fix_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Entities the dashboard reads by a fixed id got a device-name prefix
-    (sensor.heatmind_mpc_appliance_links): rename them back once."""
-    from homeassistant.helpers import entity_registry as er
+    (sensor.heatmind_mpc_appliance_links): rename them back once.
+
+    Only ever touches entities this integration created (platform mpc_heating, unique_id
+    exactly ``{entry_id}_{uid}``, belonging to this config entry): a user-configured input
+    sensor (price, outdoor temperature, ...) must never be renamed or re-created."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
     reg = er.async_get(hass)
+    own_device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, entry.entry_id)}).id
     for uid, want in FIXED_IDS.items():
         eid = reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{uid}")
-        if eid and eid != want and reg.async_get(want) is None:
-            try:
-                reg.async_update_entity(eid, new_entity_id=want)
-            except Exception as err:
-                _LOGGER.warning("entity id %s -> %s niet gelukt: %r", eid, want, err)
+        if not eid or eid == want or reg.async_get(want) is not None:
+            continue
+        reg_ent = reg.async_get(eid)
+        ceids = getattr(reg_ent, "config_entry_ids", None) or \
+            ({reg_ent.config_entry_id} if getattr(reg_ent, "config_entry_id", None) else set())
+        if reg_ent is None or reg_ent.device_id != own_device or entry.entry_id not in ceids:
+            _LOGGER.warning("entity id %s (unique_id %s) niet van deze entry: niet hernoemd", eid, uid)
+            continue
+        try:
+            reg.async_update_entity(eid, new_entity_id=want)
+            _LOGGER.info("entity id %s -> %s hersteld", eid, want)
+        except Exception as err:
+            _LOGGER.warning("entity id %s -> %s niet gelukt: %r", eid, want, err)
 
 
 def _link_entities_to_device(hass: HomeAssistant, entry: ConfigEntry) -> None:

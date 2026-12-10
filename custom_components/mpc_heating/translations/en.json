@@ -648,6 +648,10 @@
     "water_leak": {
       "title": "HeatMind: possible water leak",
       "description": "The water meter sees a possible leak: {detail}. Check taps, the toilet cistern and the pipes; close the main valve if you cannot find it. This repair disappears by itself once the flow stops."
+    },
+    "configured_entity_missing": {
+      "title": "HeatMind: a configured entity no longer exists",
+      "description": "These entities are configured in HeatMind but have no state in Home Assistant anymore (renamed, deleted or their integration is gone): {entities}. HeatMind never renames or deletes your entities itself. Pick a replacement in HeatMind's options (Sensors / rooms) or restore the entity. This repair disappears by itself once every configured entity has a state again."
     }
   }
 }

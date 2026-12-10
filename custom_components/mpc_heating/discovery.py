@@ -304,10 +304,12 @@ def dump(desc):
 async def async_scan(hass, cfg):
     """Render the registry template and propose a house description (no storage). Used by the
     discover_house service and the options flow's "Scan house" step."""
+    import inspect
     import json
     from homeassistant.helpers.template import Template
     from moprecont.house import build_house
-    raw = await Template(REGISTRY_TEMPLATE, hass).async_render()
+    rendered = Template(REGISTRY_TEMPLATE, hass).async_render()
+    raw = await rendered if inspect.isawaitable(rendered) else rendered
     registry = json.loads(raw) if isinstance(raw, str) else raw
     climate_T = {}
     for a in registry:

@@ -648,6 +648,10 @@
     "water_leak": {
       "title": "HeatMind: mogelijk waterlek",
       "description": "De watermeter ziet een mogelijk lek: {detail}. Controleer kranen, de toiletspoeling en leidingen; sluit de hoofdkraan als je het niet vindt. Deze melding verdwijnt vanzelf zodra het water stopt."
+    },
+    "configured_entity_missing": {
+      "title": "HeatMind: een geconfigureerde entiteit bestaat niet meer",
+      "description": "Deze entiteiten staan in HeatMind geconfigureerd maar hebben geen status meer in Home Assistant (hernoemd, verwijderd of hun integratie is weg): {entities}. HeatMind hernoemt of verwijdert je entiteiten zelf nooit. Kies een vervanger in de opties van HeatMind (Sensoren / kamers) of herstel de entiteit. Deze reparatie verdwijnt vanzelf zodra elke geconfigureerde entiteit weer een status heeft."
     }
   }
 }
