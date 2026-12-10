@@ -34,5 +34,5 @@
       ]
     }
   ],
-  "footer": "combination: heatmind-dashboard v1.10.18 + HeatMind v1.25.30 + moprecont v0.11.1 - HA restart after the integration update"
+  "footer": "combo: dashboard v1.10.18 + HeatMind v1.25.30 + moprecont v0.11.1 - restart HA after the update"
 }
