@@ -18,5 +18,5 @@
   "requirements": [
     "moprecont==0.13.0"
   ],
-  "version": "1.25.31"
+  "version": "1.26.0"
 }
