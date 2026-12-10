@@ -40,6 +40,13 @@ period is still short (about 10 days), so treat these as early figures; your hou
 
 ---
 
+## Current release combination
+
+The versions of the three components that belong together (regenerated automatically on every
+release by `.github/workflows/version-card.yml` from `tools/version_card_spec.json`):
+
+![version card](docs/images/version_card.png)
+
 ## 1. What you need
 
 **Required**
