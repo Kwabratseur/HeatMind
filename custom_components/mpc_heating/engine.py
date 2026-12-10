@@ -57,6 +57,17 @@ class ShadowEngine(EngineCore):
             el = {k: cfg.get(k) for k in ("wall_rc", "roof_rc", "floor_rc", "window_u") if cfg.get(k)}
             if el:
                 cfg = {**cfg, "elements": el}
+        # split units: rooms ticked hvac_split, each cooled by its own climate entity
+        from moprecont.house import slug
+        cap = float(cfg.get("split_cap_w") or 3500.0)
+        eer = float(cfg.get("split_eer") or 4.0)
+        units = [{"zone": slug(r.get("name")), "climate": r.get("climate"), "cap_w": cap, "eer": eer}
+                 for r in (cfg.get("rooms") or [])
+                 if r.get("controlled") and "hvac_split" in (r.get("emitter_types") or []) and r.get("climate")]
+        if units:
+            ex = dict(cfg.get("extras") or {})
+            ex["split"] = {"units": units}
+            cfg = {**cfg, "extras": ex}
         return cfg
 
     def _live_states(self):

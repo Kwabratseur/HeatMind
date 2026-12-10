@@ -503,6 +503,8 @@
           "export_price": "Export price (€/kWh)",
           "dhw_threshold": "DHW detection threshold (K/h)",
           "dhw_outlet_k": "DHW supply jump (K)",
+          "split_cap_w": "Split-unit cooling capacity per room (W)",
+          "split_eer": "Split-unit EER (per room)",
           "fit_time": "Nightly fit time"
         }
       },

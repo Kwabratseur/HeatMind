@@ -105,7 +105,8 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
         sensor_of = {u["id"]: u.get("sensor") for u in house.get("uncontrolled", [])}
         layout = [{"id": r["id"], "name": r["name"], "floor": r["floor"], "controlled": r["controlled"],
                    "temp": measured.get(r["name"]),
-                   "entity": r.get("climate") or sensor_of.get(r["id"])}
+                   "entity": r.get("climate") or sensor_of.get(r["id"]),
+                   "emitter_types": r.get("emitter_types") or []}
                   for r in house.get("rooms", [])]
         health = (plan.get("health") if isinstance(plan, dict) else None) or data.get("health")
         outlook = (plan.get("outlook") if isinstance(plan, dict) else None) or data.get("outlook")

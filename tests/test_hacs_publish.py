@@ -115,6 +115,17 @@ def test_network_and_learning_payloads():
     assert d["learning"]["probes"] == [{"zone": "living", "delta_k": 0.3}]
     assert d["learning"]["rmse_1h_mean"] == 0.4
 
+def test_mpc_json_carries_split_state():
+    data = json.loads(json.dumps(DATA))
+    data["plan"]["extras"]["split"] = {"on": {"living": True}, "setpoints": {"living": 24.0},
+                                       "power_w": 875.0, "t_out": 31.2,
+                                       "units": [{"zone": "living", "cap_w": 3500.0, "eer": 4.0}]}
+    d = pub.mpc_json_payload(data, CFG, marker_on=True, now=1767200000.0)
+    assert d["split"]["on"] == {"living": True} and d["split"]["power_w"] == 875.0
+    assert d["split"]["units"][0]["zone"] == "living"
+    json.dumps(d)
+
+
 if __name__ == "__main__":
     for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
         fn()

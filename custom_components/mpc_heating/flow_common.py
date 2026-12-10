@@ -242,6 +242,8 @@ CONTROL = {
     "export_price": (0.05, "€/kWh", -1, 2),
     "dhw_threshold": (5.0, "K/h", 0, 50),
     "dhw_outlet_k": (8.0, "K", 0, 30),
+    "split_cap_w": (3500.0, "W", 0, 20000),
+    "split_eer": (4.0, None, 1, 10),
 }
 
 
