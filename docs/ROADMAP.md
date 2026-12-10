@@ -14,6 +14,12 @@
    zitten in de repos. Optioneel: neutrale demo-screenshots toevoegen.
 6. **Wiki bij elke release mee-updaten** — procesafspraak, geen code; deze round (v1.16.2/v1.6.10)
    is gedaan.
+7. **Gemixte warmtebronnen per eindgebruik** (bijv. gas voor ruimteverwarming + elektrisch
+   tapwatervat, issue #93/#90) — nog één warmtebron per huis; DHW volgt dezelfde plant tenzij een
+   aparte ketel/tank is geconfigureerd. Variabele tarieven + EV (#94) en "tapwater op tijd klaar"
+   (#95) werken al: de prijsvoorspelling schuift flexibele loads naar goedkope uren en
+   `time.mpc_heating_tapwater_klaar` laadt het vat in de goedkoopste uren vóór de deadline (zie
+   User-guide).
 
 ## Afgehandeld (geverifieerd in v1.16.2)
 
