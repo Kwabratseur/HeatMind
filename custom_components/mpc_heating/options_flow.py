@@ -51,6 +51,7 @@ def outlook_schema(current: dict) -> vol.Schema:
 
 HEAT_SOURCES = ["monoblock", "split", "gas_boiler", "electric_boiler", "district", "ventilation_hp"]
 OUTDOOR_CAPABLE = ("monoblock", "split")   # only these have a part that can stand outside
+TYPOLOGIES = ["tussenwoning", "hoekwoning", "twee_onder_een", "vrijstaand", "appartement"]
 
 
 def house_schema(house: dict, rooms=()) -> vol.Schema:
@@ -73,6 +74,12 @@ def house_schema(house: dict, rooms=()) -> vol.Schema:
                                           mode=selector.SelectSelectorMode.LIST)),
         vol.Required("heat_source", default=house.get("heat_source", "monoblock")): selector.SelectSelector(
             selector.SelectSelectorConfig(options=HEAT_SOURCES, translation_key="heat_source",
+                                          mode=selector.SelectSelectorMode.DROPDOWN)),
+        vol.Optional("construction_year", description={"suggested_value": house.get("construction_year")}
+                     if house.get("construction_year") else None): fc.number_box(1900, 2030, "any"),
+        vol.Optional("typology", description={"suggested_value": house.get("typology")}
+                     if house.get("typology") else None): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=TYPOLOGIES, translation_key="typology",
                                           mode=selector.SelectSelectorMode.DROPDOWN)),
         **plant,
         vol.Required("outdoor_unit", default=bool(house.get("outdoor_unit", True))): selector.BooleanSelector(),
@@ -97,6 +104,8 @@ def house_from_input(user_input: dict) -> dict:
             CONF_ATTIC: list(user_input.get(CONF_ATTIC) or []),
             "roof": user_input.get("roof") or "pitched",
             "heat_source": src,
+            "construction_year": int(user_input.get("construction_year") or 0) or None,
+            "typology": user_input.get("typology") or None,
             "plant_room": user_input.get("plant_room") or None,
             # only a monoblock or split can have its unit outside
             "outdoor_unit": bool(user_input.get("outdoor_unit")) and src in OUTDOOR_CAPABLE}
@@ -338,7 +347,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         """Review what HAEO / HAFO / price / PV integrations can fill in: measured appliance sensors
         (the fit) whose HAFO forecasts drive the plan, HAEO's marginal price, fallbacks, presence."""
         from moprecont import companions as cp
-        keys = ("internal_gains", "price", "price_fallback", "presence", "weather", "solcast_days")
+        keys = ("internal_gains", "price", "price_gas", "price_gas_ratio", "price_fallback", "presence", "weather", "solcast_days")
         if user_input is not None:
             for k in keys:
                 v = user_input.get(k)
@@ -365,6 +374,8 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         schema = vol.Schema({
             vol.Optional("internal_gains", description=sv("internal_gains")): fc.entity_selector("sensor", multiple=True),
             vol.Optional("price", description=sv("price")): fc.entity_selector(["sensor", "number"]),
+            vol.Optional("price_gas", description=sv("price_gas")): fc.entity_selector(["sensor", "number"]),
+            vol.Optional("price_gas_ratio", description=sv("price_gas_ratio")): vol.Coerce(float),
             vol.Optional("price_fallback", description=sv("price_fallback")): fc.entity_selector(["sensor", "number"], multiple=True),
             vol.Optional("presence", description=sv("presence")): fc.entity_selector(["person", "device_tracker", "binary_sensor"], multiple=True),
             vol.Optional("weather", description=sv("weather")): fc.entity_selector("weather"),
