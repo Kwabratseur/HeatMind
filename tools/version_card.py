@@ -108,14 +108,12 @@ def render(spec, out):
         accent = p.get("accent", ACCENT)
         d.rounded_rectangle([PAD, y, W - PAD, y + ph], radius=14, fill=PANEL, outline=PANEL_EDGE, width=2)
         d.text((PAD + panel_pad, y + 14), p["name"], font=f_name, fill=TXT)
-        if not p.get("version"):
-            y += ph + gap
-            continue
-        vtxt = p["version"] + (f'  (changes since {p["since"]})' if p.get("since") else "")
-        vw = d.textlength(vtxt, font=f_ver)
-        d.rounded_rectangle([W - PAD - panel_pad - vw - 24, y + 12, W - PAD - panel_pad, y + 52],
-                            radius=10, fill=accent)
-        d.text((W - PAD - panel_pad - vw - 12, y + 16), vtxt, font=f_ver, fill="#1C2630")
+        if p.get("version"):
+            vtxt = p["version"] + (f'  (changes since {p["since"]})' if p.get("since") else "")
+            vw = d.textlength(vtxt, font=f_ver)
+            d.rounded_rectangle([W - PAD - panel_pad - vw - 24, y + 12, W - PAD - panel_pad, y + 52],
+                                radius=10, fill=accent)
+            d.text((W - PAD - panel_pad - vw - 12, y + 16), vtxt, font=f_ver, fill="#1C2630")
         yy = y + head_h
         if not lines:
             d.text((PAD + panel_pad, yy), "no changes", font=f_item, fill=MUTE)
