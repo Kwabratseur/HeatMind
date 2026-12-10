@@ -4,33 +4,29 @@
   "products": [
     {
       "name": "heatmind-dashboard (HACS frontend)",
-      "version": "v1.10.18,
-      "since": "v1.10.16",
+      "version": "v1.10.18",
+      "since": "v1.10.17",
       "accent": "#FF8A3D",
       "items": [
-        "Page tests: every tab in Chromium per house profile, NL + EN (#52)",
-        "Fix: NaN / -Infinity axes on charts without data; time.set_value sends {time} now"
+        "#54 Fix #53: currency from the price sensor / HA currency (any ISO code, e.g. CAD), locale decimal separator, drop-downs translated to EN"
       ]
     },
     {
       "name": "HeatMind (mpc_heating, HACS)",
       "version": "v1.25.30",
-      "since": "v1.25.27",
+      "since": "v1.25.29",
       "accent": "#FF8A3D",
       "items": [
-        "#100 Fix 'Scan the house' crash; configured sensors are never renamed + repair notice if one vanishes (#89, #99)",
-        "#101 Setup text: climate entity vs temperature sensor; price sensor = current price per kWh (#91, #92)",
-        "#102 Docs + test: DHW ready when the cheap window ends, variable tariff + EV (#94, #95)"
+        "#102 Docs + regression test: DHW ready when the cheap window ends, variable tariff + EV awareness (#94, #95)"
       ]
     },
     {
       "name": "moprecont (MPC engine, PyPI)",
       "version": "v0.11.1",
-      "since": "v0.10.1",
+      "since": "v0.11.0",
       "accent": "#8CCB9B",
       "items": [
-        "0.11.0 #21: hot water ready for the showers - learned showers + deadline plan preloads in the cheapest hours; fixture-harness fallbacks",
-        "0.11.1 #22: presence Goals-page numbers count; prediction switch in engine state",
+        "#22 Presence: Goals-page 'lower when away' and away-duration numbers now count; prediction switch in engine state",
         "#23 (open) BOPTEST benchmark + parameter-recovery validation for this run"
       ],
       "highlight": [
@@ -38,5 +34,5 @@
       ]
     }
   ],
-  "footer": "combination: heatmind-dashboard v1.10.17 + HeatMind v1.25.29 + moprecont v0.11.1 - HA restart after the integration update"
+  "footer": "combination: heatmind-dashboard v1.10.18 + HeatMind v1.25.30 + moprecont v0.11.1 - HA restart after the integration update"
 }
