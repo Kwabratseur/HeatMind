@@ -132,3 +132,51 @@ async def test_entities_are_restored_after_a_restart(hass):
     assert hass.states.get("time.mpc_heating_tapwater_klaar").state == "19:15:00"
     assert float(hass.states.get("number.mpc_heating_tapwater_douches").state) == 4
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_discover_house_service_runs(hass, caplog):
+    """Issue #89: mpc_heating.discover_house must not crash ('str' object can't be awaited)."""
+    prof = houses.profile("L2")
+    entry = await _setup(hass, prof)
+    await hass.services.async_call(DOMAIN, "discover_house", {}, blocking=True)
+    await hass.async_block_till_done()
+    scan = (hass.data[DOMAIN][entry.entry_id].data or {}).get("house_scan")
+    assert scan is not None and scan.get("rooms") is not None, "scan stored nothing"
+    errors = [r for r in caplog.records if r.levelname in ("ERROR", "CRITICAL") and "mpc_heating" in r.name]
+    assert not errors, [r.getMessage() for r in errors]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_fix_entity_ids_only_renames_own_entities(hass):
+    """Issue #99: a configured input sensor (e.g. the price sensor) must never be renamed;
+    only our own entities with unique_id {entry_id}_{uid} on our device are restored to the
+    fixed dashboard ids."""
+    from custom_components import mpc_heating
+    prof = houses.profile("L2")
+    entry = await _setup(hass, prof)
+    reg = er.async_get(hass)
+
+    # our own entity got a device-name prefix: restored to the fixed id
+    own = reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_appliance_links")
+    assert own == "sensor.mpc_appliance_links", own
+    reg.async_update_entity(own, new_entity_id="sensor.heatmind_mpc_appliance_links")
+    mpc_heating._fix_entity_ids(hass, entry)
+    assert reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_appliance_links") == "sensor.mpc_appliance_links"
+
+    # a registry entry with our unique_id but NOT on our device / entry: left alone
+    other = MockConfigEntry(domain=DOMAIN, title="other", data=prof.cfg, options={}, version=1)
+    other.add_to_hass(hass)
+    foreign = reg.async_update_entity(
+        reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_hf_data_quality"),
+        new_entity_id="sensor.heatmind_hf_data_quality")
+    reg.async_update_entity("sensor.heatmind_hf_data_quality", config_entry_id=other.entry_id, device_id=None)
+    mpc_heating._fix_entity_ids(hass, entry)
+    assert reg.async_get("sensor.heatmind_hf_data_quality") is not None, "foreign-owned entity was renamed"
+    assert reg.async_get("sensor.hf_data_quality") is None
+
+    # a user-configured price sensor keeps its id
+    price = prof.cfg.get("price") or "sensor.price_user"
+    hass.states.async_set(price, "0.25", {"unit_of_measurement": "EUR/kWh"})
+    mpc_heating._fix_entity_ids(hass, entry)
+    assert hass.states.get(price) is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
