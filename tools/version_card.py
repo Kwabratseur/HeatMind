@@ -126,6 +126,50 @@ def render(spec, out):
     print(f"wrote {out} ({W}x{H})")
 
 
+REPOS = [
+    ("heatmind-dashboard", "heatmind-dashboard (HACS frontend)", "#FF8A3D"),
+    ("home-heating-mpc", "HeatMind (mpc_heating, HACS)", "#FF8A3D"),
+    ("moprecont", "moprecont (MPC engine, PyPI)", "#8CCB9B"),
+]
+
+
+def _gh(*args):
+    import subprocess
+    r = subprocess.run(["gh", "api", *args, "--jq", "."], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def auto_spec():
+    """Build the spec from the repos' tags: version = latest tag, since = the tag before it,
+    items = commit subjects in between (release-bump commits skipped). Run at release time, when
+    the new tag already exists; BOPTEST mentions are highlighted."""
+    products = []
+    latest = []
+    for repo, label, accent in REPOS:
+        tags = [t for t in (_gh(f"repos/Kwabratseur/{repo}/tags", "--jq", ".[].name") or "").splitlines() if t]
+        if len(tags) < 2:
+            continue
+        cur, prev = tags[0], tags[1]
+        latest.append(f"{label.split(' ')[0]} {cur}")
+        items = []
+        cmp = _gh(f"repos/Kwabratseur/{repo}/compare/{prev}...{cur}", "--jq",
+                  '.commits[] | .commit.message | split("\\n")[0]') or ""
+        for line in cmp.splitlines():
+            line = line.strip()
+            if line and not line.startswith("release v"):
+                items.append(line)
+        products.append({"name": label, "version": cur, "since": prev, "accent": accent,
+                         "items": items or ["no changes"],
+                         "highlight": [i for i in items if "BOPTEST" in i.upper()]})
+    return {"title": "HeatMind release card",
+            "subtitle": "versions that belong together - update all three",
+            "products": products,
+            "footer": "combo: " + " + ".join(latest) + " - restart HA after the update"}
+
+
 if __name__ == "__main__":
-    spec = json.load(open(sys.argv[1], encoding="utf-8"))
-    render(spec, sys.argv[2])
+    if len(sys.argv) >= 3 and sys.argv[1] == "--auto":
+        render(auto_spec(), sys.argv[2])
+    else:
+        spec = json.load(open(sys.argv[1], encoding="utf-8"))
+        render(spec, sys.argv[2])
