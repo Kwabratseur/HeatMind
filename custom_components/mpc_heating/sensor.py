@@ -121,8 +121,16 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             act = getattr(eng, "_act", {}) or {}
             split = dict(sex.get("split")) if isinstance(sex, dict) and sex.get("split") else {}
             split["units"] = units
-            split["running"] = bool(act.get("split_running"))
-            split["swaps_today"] = act.get("split_swaps")
+            running = act.get("split_running") or {}
+            swaps = act.get("split_swaps") or {}
+            if isinstance(running, dict):
+                split["running"] = any(bool(v) for v in running.values())
+            else:
+                split["running"] = bool(running)
+            if isinstance(swaps, dict):
+                split["swaps_today"] = sum(v for v in swaps.values() if isinstance(v, (int, float)) and not isinstance(v, bool))
+            else:
+                split["swaps_today"] = swaps
         plan = _slim_plan(plan)
         return {
             "split": split,
