@@ -66,8 +66,15 @@ ROOM_SHOWER = "shower"       # the shower is in this room: hot water drawn warms
 ROOM_HUMIDITY = "humidity"   # humidity sensor of the room (confirms a shower)
 ROOM_SPLIT_CAP = "split_cap_w"   # cooling capacity of this room's split unit (W)
 ROOM_SPLIT_EER = "split_eer"     # its EER
+ROOM_BLINDS = "blinds"       # cover entities of this room (MPC shades it in sunny warm hours)
+ROOM_SECTIONS = ("room_devices", "room_cooling", "room_layout")
+
+
 def room_schema(rooms, current=None):
-    """Room form. ``current`` pre-fills an edit; neighbours offer every other room."""
+    """Room form. ``current`` pre-fills an edit; neighbours offer every other room.
+
+    Basics on top; devices (blinds, humidity), the airco split unit, layout (neighbours, passive,
+    shower) and the model's starting values are collapsible sections."""
     cur = current or {}
     others = [r[ROOM_NAME] for r in rooms if slug(r.get(ROOM_NAME)) != slug(cur.get(ROOM_NAME))]
     starting = {
@@ -75,6 +82,26 @@ def room_schema(rooms, current=None):
         vol.Required(ROOM_SOLAR, default=float(cur.get(ROOM_SOLAR, 0.1))): number_box(0, 1, 0.01),
         vol.Required(ROOM_INTERNAL, default=float(cur.get(ROOM_INTERNAL, 0.1))): number_box(0, 1, 0.01),
         vol.Required(ROOM_EMITTER, default=float(cur.get(ROOM_EMITTER, 40.0))): number_box(0, 5000, "any", "W/K"),
+    }
+    blinds = cur.get(ROOM_BLINDS) or cur.get("zonwering") or []
+    blinds = [blinds] if isinstance(blinds, str) else list(blinds)
+    devices = {
+        vol.Optional(ROOM_BLINDS, description={"suggested_value": blinds} if blinds else None):
+            entity_selector("cover", multiple=True),
+        _opt(ROOM_HUMIDITY, cur): entity_selector("sensor"),   # absolute (g/m³) humidity has no device class
+    }
+    cooling = {
+        # airco split unit of this room (only used when "Hvac split" is ticked); empty = the
+        # control-settings defaults
+        _opt(ROOM_SPLIT_CAP, cur): number_box(0, 20000, "any", "W"),
+        _opt(ROOM_SPLIT_EER, cur): number_box(1, 10, 0.1),
+    }
+    layout = {
+        vol.Optional(ROOM_NEIGHBOURS, default=[n for n in cur.get(ROOM_NEIGHBOURS, []) if n in others]):
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=n, label=n) for n in others], multiple=True)),
+        vol.Optional(ROOM_PASSIVE, default=bool(cur.get(ROOM_PASSIVE, False))): selector.BooleanSelector(),
+        vol.Optional(ROOM_SHOWER, default=bool(cur.get(ROOM_SHOWER, False))): selector.BooleanSelector(),
     }
     schema = {
         vol.Required(ROOM_NAME, default=cur.get(ROOM_NAME, "")): str,
@@ -89,22 +116,44 @@ def room_schema(rooms, current=None):
             selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=t, label=t.replace("_", " ").capitalize()) for t in EMITTER_TYPE_OPTIONS],
                 multiple=True)),
-        # airco split unit of this room (only used when "Hvac split" is ticked); empty = the
-        # control-settings defaults
-        _opt(ROOM_SPLIT_CAP, cur): number_box(0, 20000, "any", "W"),
-        _opt(ROOM_SPLIT_EER, cur): number_box(1, 10, 0.1),
-        vol.Optional(ROOM_PASSIVE, default=bool(cur.get(ROOM_PASSIVE, False))): selector.BooleanSelector(),
-        vol.Optional(ROOM_SHOWER, default=bool(cur.get(ROOM_SHOWER, False))): selector.BooleanSelector(),
-        _opt(ROOM_HUMIDITY, cur): entity_selector("sensor"),   # absolute (g/m³) humidity has no device class
-        vol.Optional(ROOM_NEIGHBOURS, default=[n for n in cur.get(ROOM_NEIGHBOURS, []) if n in others]):
-            selector.SelectSelector(selector.SelectSelectorConfig(
-                options=[selector.SelectOptionDict(value=n, label=n) for n in others], multiple=True)),
     }
-    if section is not None:
-        schema[vol.Required("starting_values")] = section(vol.Schema(starting), {"collapsed": True})
-    else:
-        schema.update(starting)
+    has_split = "hvac_split" in (cur.get(ROOM_EMITTER_TYPES) or [])
+    groups = (("room_devices", devices, not (blinds or cur.get(ROOM_HUMIDITY))),
+              ("room_cooling", cooling, not has_split),
+              ("room_layout", layout, bool(cur)),
+              ("starting_values", starting, True))
+    for key, fields, collapsed in groups:
+        if section is not None:
+            schema[vol.Required(key)] = section(vol.Schema(fields), {"collapsed": collapsed})
+        else:
+            schema.update(fields)
     return vol.Schema(schema)
+
+
+def sync_room_blinds(data, rooms):
+    """Blinds are picked per room; the engine's single blinds block (extras.blinds) follows:
+    the covers of the first room that has some, that room as the shaded zone. Tuning keys of an
+    existing block (toggle, shade_tout, ...) are kept. A block without room blinds is left alone
+    (older configs), and rooms without blinds take over an old block's cover once (migration)."""
+    ex = dict(data.get("extras") or {}) if isinstance(data.get("extras"), dict) else {}
+    old = dict(ex.get("blinds") or {})
+    for r in rooms:                    # the area scan writes 'zonwering'
+        z = r.pop("zonwering", None)
+        if z and not r.get(ROOM_BLINDS):
+            r[ROOM_BLINDS] = [z] if isinstance(z, str) else list(z)
+    withb = [r for r in rooms if r.get(ROOM_BLINDS)]
+    if not withb:
+        if old.get("entity"):
+            z = old.get("zone")
+            for r in rooms:
+                if z and slug(r.get(ROOM_NAME)) == z:
+                    ent = old["entity"]
+                    r[ROOM_BLINDS] = [ent] if isinstance(ent, str) else list(ent)
+        return data
+    r0 = withb[0]
+    ents = list(r0[ROOM_BLINDS])
+    ex["blinds"] = {**old, "entity": ents[0] if len(ents) == 1 else ents, "zone": slug(r0.get(ROOM_NAME))}
+    return {**data, "extras": ex}
 
 
 def room_from_input(user_input):
@@ -121,6 +170,13 @@ def room_from_input(user_input):
         room.pop(ROOM_SPLIT_CAP, None)
         room.pop(ROOM_SPLIT_EER, None)
     room[ROOM_NEIGHBOURS] = list(room.get(ROOM_NEIGHBOURS) or [])
+    room.pop("zonwering", None)
+    b = room.get(ROOM_BLINDS)
+    room[ROOM_BLINDS] = [b] if isinstance(b, str) else list(b or [])
+    if not room[ROOM_BLINDS]:
+        room.pop(ROOM_BLINDS)
+    if not room.get(ROOM_HUMIDITY):
+        room.pop(ROOM_HUMIDITY, None)
     for k in (ROOM_CLIMATE, ROOM_SENSOR):
         if not room.get(k):
             room.pop(k, None)
@@ -234,7 +290,7 @@ def flatten(user_input):
     """Section values ({"heat_pump": {...}}) -> one flat dict."""
     flat = {}
     for k, v in (user_input or {}).items():
-        if isinstance(v, dict) and k in (*SECTIONS, "starting_values", *DEVICE_SECTIONS):
+        if isinstance(v, dict) and k in (*SECTIONS, "starting_values", *ROOM_SECTIONS, *DEVICE_SECTIONS):
             flat.update(v)
         else:
             flat[k] = v
@@ -303,7 +359,7 @@ DEVICES = {
         "infiltration": (45.0, "m³/h"),
     },
     "blinds": {
-        "entity": ("cover",), "toggle": ("input_boolean", "switch"), "zone": ("room",),
+        "toggle": ("input_boolean", "switch"),
         "shade_tout": (15.0, "°C"), "min_move_minutes": (60, "min"), "night_closed": (True,),
     },
     "cooling": {

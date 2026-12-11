@@ -276,3 +276,18 @@ def test_house_heat_sources_become_the_per_end_use_list():
                                                                     {"use": "dhw", "type": "heat_pump"}]
     out = ps.sources_from_house({"heat_source": "gas_boiler", "dhw_source": "electric", "boiler_eta": 0.9})
     assert out == [{"use": "space", "type": "gas_boiler", "eta": 0.9}, {"use": "dhw", "type": "electric"}]
+
+
+def test_room_blinds_sync():
+    fc, *_ = _load()
+    rooms = [{"name": "Woonkamer", "blinds": ["cover.a"]}, {"name": "Slaapkamer", "zonwering": ["cover.b"]}]
+    data = fc.sync_room_blinds({"extras": {"blinds": {"toggle": "switch.t"}}}, rooms)
+    b = data["extras"]["blinds"]
+    assert b["entity"] == "cover.a" and b["zone"] == "woonkamer" and b["toggle"] == "switch.t"
+    assert rooms[1]["blinds"] == ["cover.b"] and "zonwering" not in rooms[1]
+    # migration: an old house-level cover moves into its room
+    rooms = [{"name": "Woonkamer"}]
+    fc.sync_room_blinds({"extras": {"blinds": {"entity": "cover.x", "zone": "woonkamer"}}}, rooms)
+    assert rooms[0]["blinds"] == ["cover.x"]
+    r = fc.room_from_input({"name": "K", "room_devices": {"blinds": ["cover.y"]}, "room_layout": {"shower": True}})
+    assert r["blinds"] == ["cover.y"] and r["shower"] is True

@@ -18,7 +18,7 @@
       },
       "room": {
         "title": "Kamer",
-        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer). Een climate-entiteit geeft al de kamertemperatuur door — vul alleen een temperatuursensor in als de climate-entiteit die niet heeft.",
+        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer). Een climate-entiteit geeft al de kamertemperatuur door — vul alleen een temperatuursensor in als de climate-entiteit die niet heeft. Zonwering kies je nu per ruimte (Apparaten in deze ruimte).",
         "data": {
           "name": "Kamernaam",
           "floor": "Verdieping",
@@ -45,6 +45,28 @@
               "solar": "Zonnewinst-aandeel (0-1)",
               "internal": "Interne winst-aandeel (0-1)",
               "emitter": "Emissiecapaciteit (W/K)"
+            }
+          },
+          "room_devices": {
+            "name": "Apparaten in deze ruimte",
+            "data": {
+              "blinds": "Zonwering (covers) in deze ruimte",
+              "humidity": "Vochtsensor (absoluut g/m³ bij voorkeur; bevestigt een douche)"
+            }
+          },
+          "room_cooling": {
+            "name": "Airco-splitunit (alleen bij Hvac split)",
+            "data": {
+              "split_cap_w": "Koelvermogen (W)",
+              "split_eer": "EER"
+            }
+          },
+          "room_layout": {
+            "name": "Indeling en gebruik",
+            "data": {
+              "neighbours": "Aangrenzende ruimtes (gedeelde wand/vloer/plafond)",
+              "passive": "Radiator zonder thermostaat (volgt het cv-water; alleen ongeregelde ruimtes)",
+              "shower": "De douche is in deze ruimte (tapwater verwarmt haar)"
             }
           }
         }
@@ -275,7 +297,7 @@
       },
       "room": {
         "title": "Kamer",
-        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer). Een climate-entiteit geeft al de kamertemperatuur door — vul alleen een temperatuursensor in als de climate-entiteit die niet heeft.",
+        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer). Een climate-entiteit geeft al de kamertemperatuur door — vul alleen een temperatuursensor in als de climate-entiteit die niet heeft. Zonwering kies je nu per ruimte (Apparaten in deze ruimte).",
         "data": {
           "name": "Kamernaam",
           "floor": "Verdieping",
@@ -302,6 +324,28 @@
               "solar": "Zonnewinst-aandeel (0-1)",
               "internal": "Interne winst-aandeel (0-1)",
               "emitter": "Emissiecapaciteit (W/K)"
+            }
+          },
+          "room_devices": {
+            "name": "Apparaten in deze ruimte",
+            "data": {
+              "blinds": "Zonwering (covers) in deze ruimte",
+              "humidity": "Vochtsensor (absoluut g/m³ bij voorkeur; bevestigt een douche)"
+            }
+          },
+          "room_cooling": {
+            "name": "Airco-splitunit (alleen bij Hvac split)",
+            "data": {
+              "split_cap_w": "Koelvermogen (W)",
+              "split_eer": "EER"
+            }
+          },
+          "room_layout": {
+            "name": "Indeling en gebruik",
+            "data": {
+              "neighbours": "Aangrenzende ruimtes (gedeelde wand/vloer/plafond)",
+              "passive": "Radiator zonder thermostaat (volgt het cv-water; alleen ongeregelde ruimtes)",
+              "shower": "De douche is in deze ruimte (tapwater verwarmt haar)"
             }
           }
         }
@@ -555,9 +599,7 @@
       "dev_blinds": {
         "title": "Screens",
         "data": {
-          "entity": "Screen-entiteit",
           "toggle": "Aan/uit-helper",
-          "zone": "Kamer",
           "shade_tout": "Zonwering boven buitentemperatuur (°C)",
           "min_move_minutes": "Min. minuten tussen bewegingen",
           "night_closed": "'s Nachts dicht"
