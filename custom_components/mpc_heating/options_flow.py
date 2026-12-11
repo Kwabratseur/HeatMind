@@ -51,6 +51,7 @@ def outlook_schema(current: dict) -> vol.Schema:
 
 HEAT_SOURCES = ["monoblock", "split", "gas_boiler", "electric_boiler", "district", "ventilation_hp"]
 OUTDOOR_CAPABLE = ("monoblock", "split")   # only these have a part that can stand outside
+from .plant_sources import DHW_SOURCES, sources_from_house  # noqa: F401
 TYPOLOGIES = ["tussenwoning", "hoekwoning", "twee_onder_een", "vrijstaand", "appartement"]
 
 
@@ -81,6 +82,11 @@ def house_schema(house: dict, rooms=()) -> vol.Schema:
                      if house.get("typology") else None): selector.SelectSelector(
             selector.SelectSelectorConfig(options=TYPOLOGIES, translation_key="typology",
                                           mode=selector.SelectSelectorMode.DROPDOWN)),
+        vol.Required("dhw_source", default=house.get("dhw_source", "same")): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=DHW_SOURCES, translation_key="dhw_source",
+                                          mode=selector.SelectSelectorMode.DROPDOWN)),
+        vol.Optional("boiler_eta", description={"suggested_value": house.get("boiler_eta")}
+                     if house.get("boiler_eta") else None): fc.number_box(0.5, 1.1, 0.01),
         **plant,
         vol.Required("outdoor_unit", default=bool(house.get("outdoor_unit", True))): selector.BooleanSelector(),
     })
@@ -110,6 +116,8 @@ def house_from_input(user_input: dict) -> dict:
             "construction_year": int(user_input.get("construction_year") or 0) or None,
             "typology": user_input.get("typology") or None,
             "plant_room": user_input.get("plant_room") or None,
+            "dhw_source": user_input.get("dhw_source") or "same",
+            "boiler_eta": float(user_input["boiler_eta"]) if user_input.get("boiler_eta") else None,
             # only a monoblock or split can have its unit outside
             "outdoor_unit": bool(user_input.get("outdoor_unit")) and src in OUTDOOR_CAPABLE}
 

@@ -265,3 +265,14 @@ def test_solar_policy_and_holiday_calendar_options():
     assert out["pv_policy"] == "self_consume" and out["feed_in_price"] == 0.05
     assert out["holiday_calendar"] == "calendar.holidays"
     assert "holiday_calendar" not in fc.advanced_from_input({"presence": {}})
+
+
+def test_house_heat_sources_become_the_per_end_use_list():
+    import importlib.util, os
+    path = os.path.join(os.path.dirname(__file__), "..", "custom_components", "mpc_heating", "plant_sources.py")
+    spec = importlib.util.spec_from_file_location("plant_sources", path)
+    ps = importlib.util.module_from_spec(spec); spec.loader.exec_module(ps)
+    assert ps.sources_from_house({"heat_source": "monoblock"}) == [{"use": "space", "type": "heat_pump"},
+                                                                    {"use": "dhw", "type": "heat_pump"}]
+    out = ps.sources_from_house({"heat_source": "gas_boiler", "dhw_source": "electric", "boiler_eta": 0.9})
+    assert out == [{"use": "space", "type": "gas_boiler", "eta": 0.9}, {"use": "dhw", "type": "electric"}]

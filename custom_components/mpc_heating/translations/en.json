@@ -61,7 +61,9 @@
           "construction_year": "Construction year (for the thermal-mass estimate)",
           "typology": "Dwelling type (for the thermal-mass estimate)",
           "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
-          "outdoor_unit": "Outdoor unit outside (monoblock / split only)"
+          "outdoor_unit": "Outdoor unit outside (monoblock / split only)",
+          "dhw_source": "Hot water heated by",
+          "boiler_eta": "Boiler efficiency (gas / district, e.g. 0.92)"
         }
       },
       "sensors": {
@@ -323,7 +325,9 @@
           "construction_year": "Construction year (for the thermal-mass estimate)",
           "typology": "Dwelling type (for the thermal-mass estimate)",
           "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
-          "outdoor_unit": "Outdoor unit outside (monoblock / split only)"
+          "outdoor_unit": "Outdoor unit outside (monoblock / split only)",
+          "dhw_source": "Hot water heated by",
+          "boiler_eta": "Boiler efficiency (gas / district, e.g. 0.92)"
         }
       },
       "sensors": {
@@ -675,6 +679,15 @@
         "auto": "Use it myself when exporting earns less (recommended)",
         "self_consume": "Always use it myself first",
         "export_first": "Plan on the grid price only"
+      }
+    },
+    "dhw_source": {
+      "options": {
+        "same": "The same source as the rooms",
+        "heat_pump": "Heat pump",
+        "electric": "Electric element",
+        "gas_boiler": "Gas boiler",
+        "district": "District heating"
       }
     }
   },

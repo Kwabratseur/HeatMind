@@ -61,7 +61,9 @@
           "construction_year": "Bouwjaar (voor de thermische-massa schatting)",
           "typology": "Woningtype (voor de thermische-massa schatting)",
           "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
-          "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)"
+          "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)",
+          "dhw_source": "Tapwater verwarmd door",
+          "boiler_eta": "Rendement ketel (gas / stadsverwarming, bijv. 0.92)"
         }
       },
       "sensors": {
@@ -323,7 +325,9 @@
           "construction_year": "Bouwjaar (voor de thermische-massa schatting)",
           "typology": "Woningtype (voor de thermische-massa schatting)",
           "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
-          "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)"
+          "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)",
+          "dhw_source": "Tapwater verwarmd door",
+          "boiler_eta": "Rendement ketel (gas / stadsverwarming, bijv. 0.92)"
         }
       },
       "sensors": {
@@ -675,6 +679,15 @@
         "auto": "Zelf gebruiken als terugleveren minder oplevert (aanbevolen)",
         "self_consume": "Altijd eerst zelf gebruiken",
         "export_first": "Alleen op de netprijs plannen"
+      }
+    },
+    "dhw_source": {
+      "options": {
+        "same": "Dezelfde bron als de kamers",
+        "heat_pump": "Warmtepomp",
+        "electric": "Elektrisch element",
+        "gas_boiler": "Cv-ketel (gas)",
+        "district": "Stadsverwarming"
       }
     }
   },
