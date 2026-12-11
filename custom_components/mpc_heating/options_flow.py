@@ -90,9 +90,12 @@ def sensors_schema(cur: dict) -> vol.Schema:
     def opt(k):
         return vol.Optional(k, description={"suggested_value": cur.get(k)} if cur.get(k) else None)
     return vol.Schema({
-        opt(CONF_T_OUT): fc.entity_selector("sensor", device_class="temperature"),
+        # no device_class filter on t_out: outdoor sensors also come as template/min_max/group
+        # entities without a device class; the engine validates the value numerically at runtime
+        opt(CONF_T_OUT): fc.entity_selector("sensor"),
         opt(CONF_HP_POWER): fc.entity_selector("sensor", device_class="power"),
-        opt(CONF_PRICE): fc.entity_selector("sensor"),
+        # HAEO and friends expose the price as a number entity (number.grid_import_price)
+        opt(CONF_PRICE): fc.entity_selector(["sensor", "number"]),
     })
 
 
