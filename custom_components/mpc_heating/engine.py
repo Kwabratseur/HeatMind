@@ -57,6 +57,10 @@ class ShadowEngine(EngineCore):
             el = {k: cfg.get(k) for k in ("wall_rc", "roof_rc", "floor_rc", "window_u") if cfg.get(k)}
             if el:
                 cfg = {**cfg, "elements": el}
+        # heat source per end-use (moprecont 0.18): from the House step unless configured directly
+        if not cfg.get("sources") and cfg.get("house"):
+            from .plant_sources import sources_from_house
+            cfg = {**cfg, "sources": sources_from_house(cfg.get("house"))}
         # split units: rooms ticked hvac_split, each cooled by its own climate entity
         from moprecont.house import slug
         cap = float(cfg.get("split_cap_w") or 3500.0)
