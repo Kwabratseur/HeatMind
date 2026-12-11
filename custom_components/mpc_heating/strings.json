@@ -33,7 +33,9 @@
           "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
           "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
           "shower": "The shower is in this room (hot water drawn warms it)",
-          "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)"
+          "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)",
+          "split_cap_w": "Split unit cooling capacity (W, only with Hvac split)",
+          "split_eer": "Split unit EER (only with Hvac split)"
         },
         "sections": {
           "starting_values": {
@@ -280,7 +282,9 @@
           "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
           "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
           "shower": "The shower is in this room (hot water drawn warms it)",
-          "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)"
+          "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)",
+          "split_cap_w": "Split unit cooling capacity (W, only with Hvac split)",
+          "split_eer": "Split unit EER (only with Hvac split)"
         },
         "sections": {
           "starting_values": {

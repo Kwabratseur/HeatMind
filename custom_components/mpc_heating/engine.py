@@ -61,7 +61,8 @@ class ShadowEngine(EngineCore):
         from moprecont.house import slug
         cap = float(cfg.get("split_cap_w") or 3500.0)
         eer = float(cfg.get("split_eer") or 4.0)
-        units = [{"zone": slug(r.get("name")), "climate": r.get("climate"), "cap_w": cap, "eer": eer}
+        units = [{"zone": slug(r.get("name")), "climate": r.get("climate"),
+                  "cap_w": float(r.get("split_cap_w") or cap), "eer": float(r.get("split_eer") or eer)}
                  for r in (cfg.get("rooms") or [])
                  if r.get("controlled") and "hvac_split" in (r.get("emitter_types") or []) and r.get("climate")]
         if units:

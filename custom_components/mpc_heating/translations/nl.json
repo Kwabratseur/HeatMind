@@ -33,7 +33,9 @@
           "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)",
           "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)",
           "shower": "De douche zit in deze kamer (warm water verwarmt de kamer)",
-          "humidity": "Vochtsensor (bij voorkeur absoluut, g/m³; bevestigt een douchebeurt)"
+          "humidity": "Vochtsensor (bij voorkeur absoluut, g/m³; bevestigt een douchebeurt)",
+          "split_cap_w": "Koelvermogen split-unit (W, alleen bij Hvac split)",
+          "split_eer": "EER split-unit (alleen bij Hvac split)"
         },
         "sections": {
           "starting_values": {
@@ -280,7 +282,9 @@
           "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)",
           "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)",
           "shower": "De douche zit in deze kamer (warm water verwarmt de kamer)",
-          "humidity": "Vochtsensor (bij voorkeur absoluut, g/m³; bevestigt een douchebeurt)"
+          "humidity": "Vochtsensor (bij voorkeur absoluut, g/m³; bevestigt een douchebeurt)",
+          "split_cap_w": "Koelvermogen split-unit (W, alleen bij Hvac split)",
+          "split_eer": "EER split-unit (alleen bij Hvac split)"
         },
         "sections": {
           "starting_values": {
