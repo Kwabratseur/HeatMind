@@ -257,3 +257,11 @@ def test_sensors_step_accepts_number_price_and_plain_sensor_outdoor():
     run(f.async_step_sensors({"t_out": "sensor.garden_temperature", "price": "number.grid_import_price"}))
     assert f._data["t_out"] == "sensor.garden_temperature"
     assert f._data["price"] == "number.grid_import_price"
+
+
+def test_solar_policy_and_holiday_calendar_options():
+    out = fc.advanced_from_input({"energy": {"pv_policy": "self_consume", "feed_in_price": "0.05"},
+                                  "presence": {"holiday_calendar": "calendar.holidays"}})
+    assert out["pv_policy"] == "self_consume" and out["feed_in_price"] == 0.05
+    assert out["holiday_calendar"] == "calendar.holidays"
+    assert "holiday_calendar" not in fc.advanced_from_input({"presence": {}})
