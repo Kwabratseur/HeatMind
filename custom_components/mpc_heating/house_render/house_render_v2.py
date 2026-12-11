@@ -163,6 +163,37 @@ def auto(x, y, kleur):
                       f'<circle cx="{x + cx}" cy="{y - 6}" r="4" fill="{kleur}"/>' for cx in (30, 112)))
 
 
+def vloerverwarming(x1, x2, y, aan=False):
+    """Underfloor heating: a meandering pipe just above the floor of the room."""
+    kleur = WARM if aan else "#55636E"
+    n = max(3, int((x2 - x1) / 26))
+    step = (x2 - x1) / n
+    d = f"M{x1:.0f} {y:.0f}" + "".join(f" q{step / 2:.1f} {-8 if i % 2 else 8} {step:.1f} 0" for i in range(n))
+    return f'<path d="{d}" fill="none" stroke="{kleur}" stroke-width="2.5" stroke-linecap="round"><title>underfloor heating</title></path>'
+
+
+def convector(x, y, aan=False):
+    kleur = WARM if aan else "#55636E"
+    return (f'<rect x="{x - 26:.0f}" y="{y - 10:.0f}" width="52" height="20" rx="4" fill="{BG}" stroke="{kleur}" stroke-width="2"/>'
+            + "".join(f'<line x1="{x - 18 + 9 * i:.0f}" y1="{y - 5:.0f}" x2="{x - 18 + 9 * i:.0f}" y2="{y + 5:.0f}" stroke="{kleur}" stroke-width="2"/>' for i in range(5))
+            + '<title>convector</title>')
+
+
+def airco_unit(x, y, kleur="#7FC8F8", label="split unit"):
+    """Wall-mounted indoor unit (airco split or water fan coil) near the ceiling."""
+    return (f'<rect x="{x - 34:.0f}" y="{y - 11:.0f}" width="68" height="22" rx="7" fill="{BG}" stroke="{kleur}" stroke-width="2"/>'
+            f'<line x1="{x - 26:.0f}" y1="{y + 5:.0f}" x2="{x + 26:.0f}" y2="{y + 5:.0f}" stroke="{kleur}" stroke-width="1.5"/>'
+            f'<title>{label}</title>')
+
+
+def zonwering(x, y, n=1):
+    """Blinds/sun screen on the facade window (n = covers in this room)."""
+    kleur = "#E8C468"
+    lam = "".join(f'<line x1="{x - 14:.0f}" y1="{y - 12 + 6 * i:.0f}" x2="{x + 14:.0f}" y2="{y - 12 + 6 * i:.0f}" stroke="{kleur}" stroke-width="2.5" stroke-linecap="round"/>' for i in range(4))
+    return (f'<g><rect x="{x - 18:.0f}" y="{y - 18:.0f}" width="36" height="30" rx="3" fill="none" stroke="{kleur}" stroke-width="1.2" opacity=".6"/>{lam}'
+            + (tekst(x + 22, y, f"×{n}", 11, kleur, "start") if n > 1 else "") + '<title>blinds</title></g>')
+
+
 def radiator_passief(x, y, aan=False):
     """Radiator without a valve (follows the heating water): dashed, glows while the water flows."""
     kleur = WARM if aan else "#55636E"
@@ -313,6 +344,37 @@ def infoblok(huis, inst, snap):
             el.append(tekst(X + W - 16, y + 16, f"≈ {q / dT:,.0f} W/K", 10.5, MUTE, "end"))
         y += 34
     el.append(tekst(X + 16, 506, "label values: Options → Control settings", 10.5, "#66727D", "start"))
+
+    # ---- plant: what the config flow says is installed (check it against the picture)
+    rows = inst.get("plant_rows") or []
+    if rows:
+        def wrap(w):                               # long value: own lines under the label, split at commas
+            if len(w) <= 22:
+                return []
+            out, cur = [], ""
+            for part in w.split(", "):
+                nxt = f"{cur}, {part}" if cur else part
+                if cur and len(nxt) > 34:
+                    out.append(cur + ",")
+                    cur = part
+                else:
+                    cur = nxt
+            return out + [cur]
+        lines = sum(1 + len(wrap(w)) for _l, w, _o in rows)
+        kaart(530, 56 + 22 * lines, "Plant (from the config flow)")
+        y = 576
+        for lab, wrd, ok in rows:
+            el.append(tekst(X + 18, y, lab, 12, MUTE, "start"))
+            col = LIJN if ok else "#66727D"
+            wl = wrap(wrd)
+            if wl:
+                for ln in wl:
+                    y += 22
+                    el.append(tekst(X + 30, y, ln, 12, col, "start", "600"))
+            else:
+                el.append(tekst(X + W - 16, y, wrd, 12.5, col, "end", "600"))
+            y += 22
+        el.append(tekst(X + 16, y + 4, "change: Options → House / Rooms / Devices", 10.5, "#66727D", "start"))
     return el
 
 
@@ -352,7 +414,7 @@ def doorsnede(huis, inst, snap):
     # up the house grows, so everything is shifted down instead of running off the top)
     extra = max(0, len(verdiepingen) - 3) * BAND
     bodem = 1299 + extra - saved
-    H = 1500 + extra - saved
+    H = 1540 + extra - saved
     banden, y = [], bodem
     for v in verdiepingen:
         banden.append((v, y - BAND, y))
@@ -360,7 +422,7 @@ def doorsnede(huis, inst, snap):
     zolder_top = y - ZOLDER_H
     ZOOMS.clear()
     ZOOMS.append(("Overview", f"0 0 1600 {H}"))
-    ZOOMS.append(("Info", "6 74 292 456"))
+    ZOOMS.append(("Info", "6 74 292 720"))
     if ROOF_ATTIC:
         ZOOMS.append(("Attic", f"300 {zolder_top - dakhoogte - 40:.0f} 1060 {dakhoogte + 100:.0f}"))
     else:
@@ -564,14 +626,29 @@ def doorsnede(huis, inst, snap):
         if CO2.get(zone):
             el.append(pill(cx, y1 + 152, f"CO₂ {CO2[zone]:.0f} ppm", "#C9A0DC", entity=k.get("co2"),
                            live={"e": k.get("co2"), "p": "CO₂ ", "u": " ppm"}))
+        types = list(k.get("emitter_types") or ["radiator"])
         if controlled:
             el.append(thermostaat(x1 + (x2 - x1) * 0.28, y2 - 40, SP.get(zone), label=False))
-            el.append(radiator(x2 - 52, y2 - 26, bool(RAD.get(zone)), kid, ent=k.get("klep")))
+            aan = bool(RAD.get(zone))
+            if "radiator" in types or not any(t in types for t in ("convector", "floor", "hvac_split", "hvac_water")):
+                el.append(radiator(x2 - 52, y2 - 26, aan, kid, ent=k.get("klep")))
+            elif "convector" in types:
+                el.append(convector(x2 - 52, y2 - 20, aan))
+            if "convector" in types and "radiator" in types:
+                el.append(convector(x2 - 120, y2 - 20, aan))
+            if "floor" in types:
+                el.append(vloerverwarming(x1 + 8, x2 - 8, y2 - 5, aan))
+            if "hvac_split" in types:
+                el.append(airco_unit(x2 - 50, y1 + 24))
+            if "hvac_water" in types:
+                el.append(airco_unit(x2 - 50, y1 + (52 if "hvac_split" in types else 24), "#F2A65A", "fan coil (water)"))
         else:
             if k.get("temperatuur"):
                 el.append(f'<circle cx="{cx:.0f}" cy="{y2 - 36:.0f}" r="6" fill="{MUTE}"/>')
             if k.get("passief"):
                 el.append(radiator_passief(x2 - 52, y2 - 30, DIST_AAN))
+        if k.get("blinds"):
+            el.append(zonwering(x1 + 30, y1 + 58, len(k["blinds"])))
         # gemeten verliespijl door de gevel
         q = HFL.get(zone)
         aan_gevel = x1 <= X0 + D + 3 or x2 >= X1 - D - 3          # only a room on the facade loses sideways
@@ -954,7 +1031,7 @@ def doorsnede(huis, inst, snap):
         el.append(tekst(mx_ + 69, my_ + 15, f"thermal mass · {nr}", 10.5, "#C5D0D9"))
 
     # legenda
-    ly = H - 96
+    ly = H - 136
     el.append(f'<line x1="24" y1="{ly - 22}" x2="1576" y2="{ly - 22}" stroke="#2A323C" stroke-width="2"/>')
     el.append(radiator(60, ly, False))
     el.append(tekst(104, ly + 5, "radiator (glow = heat demand)", 14, MUTE, "start"))
@@ -979,6 +1056,16 @@ def doorsnede(huis, inst, snap):
     el.append(f'<path class="lucht" d="M460 {ly + 68} L516 {ly + 68}" fill="none" stroke="{VERS}" stroke-width="3"/>')
     el.append(tekst(528, ly + 73, "fresh air (balanced ventilation only)", 14, MUTE, "start"))
     el.append(tekst(950, ly + 73, "pill = click for details in Home Assistant", 14, MUTE, "start"))
+    el.append(vloerverwarming(24, 80, ly + 102, False))
+    el.append(tekst(92, ly + 107, "underfloor heating", 14, MUTE, "start"))
+    el.append(convector(300, ly + 100, False))
+    el.append(tekst(336, ly + 107, "convector", 14, MUTE, "start"))
+    el.append(airco_unit(500, ly + 100))
+    el.append(tekst(544, ly + 107, "airco split", 14, MUTE, "start"))
+    el.append(airco_unit(720, ly + 100, "#F2A65A", "fan coil (water)"))
+    el.append(tekst(764, ly + 107, "fan coil (water)", 14, MUTE, "start"))
+    el.append(zonwering(960, ly + 100))
+    el.append(tekst(988, ly + 107, "blinds", 14, MUTE, "start"))
 
     el.extend(infoblok(huis, inst, snap))
 

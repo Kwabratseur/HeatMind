@@ -167,3 +167,26 @@ def test_unknown_values_do_not_break_the_house_picture():
             "wp": {"p": None, "hz": None, "tank": None, "outlet": None}, "hf": {"walls": None}}
     svg = hrv2.doorsnede(huis, {"dak": "punt", "warmtebron": "warmtepomp", "warmtepomp": "tuin"}, snap)
     assert "<svg" in svg
+
+
+def test_plant_follows_config():
+    import types
+    R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for n, p in (("custom_components", R + "/custom_components"),
+                 ("custom_components.mpc_heating", R + "/custom_components/mpc_heating")):
+        m = types.ModuleType(n); m.__path__ = [p]; sys.modules.setdefault(n, m)
+    from custom_components.mpc_heating import house_page as hp
+    from moprecont import house
+    cfg = {"rooms": [{"name": "Living", "floor": 0, "controlled": True, "climate": "climate.l",
+                      "emitter_types": ["floor", "hvac_split"], "blinds": ["cover.a"]}],
+           "house": {"heat_source": "gas_boiler", "dhw_source": "same", "outdoor_unit": False}}
+    huis = house.to_house_yaml(cfg)
+    inst = {}
+    hp._plant_from_config(cfg, huis, inst)
+    rows = dict((r[0], r[1]) for r in inst["plant_rows"])
+    assert rows["heating"] == "gas boiler" and rows["hot water"] == "gas boiler"     # combi: no tank
+    assert inst["boilervat"] is False and inst["buffer"] is False and inst["pv"] == "geen"
+    assert "underfloor" in rows["emitters"] and rows["cooling"] == "airco split" and rows["blinds"] == "1 room(s)"
+    assert huis["kamers"][0]["blinds"] == ["cover.a"]
+    svg = hrv2.doorsnede(huis, {**inst, "dak": "punt"}, {})
+    assert "underfloor heating" in svg and "split unit" in svg and "<title>blinds</title>" in svg
