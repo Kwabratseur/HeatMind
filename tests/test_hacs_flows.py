@@ -131,6 +131,13 @@ def test_validate_room():
     r = fc.room_from_input({"name": "Bad", "controlled": False, "sensor": "sensor.b", "shower": True,
                             "humidity": "sensor.b_rh"})
     assert r["shower"] is True and r.get("humidity") == "sensor.b_rh"
+    # split unit per room: kept with hvac_split ticked, dropped otherwise
+    r = fc.room_from_input({"name": "Slk", "controlled": True, "climate": "climate.s",
+                            "emitter_types": ["radiator", "hvac_split"], "split_cap_w": "2500", "split_eer": 3.6})
+    assert r["split_cap_w"] == 2500.0 and r["split_eer"] == 3.6
+    r = fc.room_from_input({"name": "Slk", "controlled": True, "climate": "climate.s",
+                            "emitter_types": ["radiator"], "split_cap_w": 2500})
+    assert "split_cap_w" not in r
     h = _Hass({"climate.k": _St({})})
     assert fc.validate_room(h, {"name": "K", "climate": "climate.k", "controlled": True}, rooms)["sensor"] == "climate_no_temperature"
 

@@ -64,6 +64,8 @@ def _opt(key, current, default=None):
 ROOM_PASSIVE = "passive"     # uncontrolled room whose radiator follows the heating water (no thermostat)
 ROOM_SHOWER = "shower"       # the shower is in this room: hot water drawn warms it
 ROOM_HUMIDITY = "humidity"   # humidity sensor of the room (confirms a shower)
+ROOM_SPLIT_CAP = "split_cap_w"   # cooling capacity of this room's split unit (W)
+ROOM_SPLIT_EER = "split_eer"     # its EER
 def room_schema(rooms, current=None):
     """Room form. ``current`` pre-fills an edit; neighbours offer every other room."""
     cur = current or {}
@@ -87,6 +89,10 @@ def room_schema(rooms, current=None):
             selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=t, label=t.replace("_", " ").capitalize()) for t in EMITTER_TYPE_OPTIONS],
                 multiple=True)),
+        # airco split unit of this room (only used when "Hvac split" is ticked); empty = the
+        # control-settings defaults
+        _opt(ROOM_SPLIT_CAP, cur): number_box(0, 20000, "any", "W"),
+        _opt(ROOM_SPLIT_EER, cur): number_box(1, 10, 0.1),
         vol.Optional(ROOM_PASSIVE, default=bool(cur.get(ROOM_PASSIVE, False))): selector.BooleanSelector(),
         vol.Optional(ROOM_SHOWER, default=bool(cur.get(ROOM_SHOWER, False))): selector.BooleanSelector(),
         _opt(ROOM_HUMIDITY, cur): entity_selector("sensor"),   # absolute (g/m³) humidity has no device class
@@ -108,9 +114,12 @@ def room_from_input(user_input):
     room[ROOM_EMITTER_TYPES] = [str(t) for t in (room.get(ROOM_EMITTER_TYPES) or ["radiator"]) if t in EMITTER_TYPE_OPTIONS] or ["radiator"]
     room[ROOM_PASSIVE] = bool(room.get(ROOM_PASSIVE)) and not room[ROOM_CONTROLLED]
     room[ROOM_SHOWER] = bool(room.get(ROOM_SHOWER))
-    for k in (ROOM_ENVELOPE, ROOM_SOLAR, ROOM_INTERNAL, ROOM_EMITTER):
+    for k in (ROOM_ENVELOPE, ROOM_SOLAR, ROOM_INTERNAL, ROOM_EMITTER, ROOM_SPLIT_CAP, ROOM_SPLIT_EER):
         if room.get(k) is not None:
             room[k] = float(room[k])
+    if "hvac_split" not in room[ROOM_EMITTER_TYPES]:
+        room.pop(ROOM_SPLIT_CAP, None)
+        room.pop(ROOM_SPLIT_EER, None)
     room[ROOM_NEIGHBOURS] = list(room.get(ROOM_NEIGHBOURS) or [])
     for k in (ROOM_CLIMATE, ROOM_SENSOR):
         if not room.get(k):
