@@ -104,7 +104,10 @@
           "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
           "dhw_tank": "Hot-water tank temperature sensor",
           "water_tank_l": "Hot-water tank volume (L)",
-          "water_cold_c": "Inlet water temperature (°C, default 10)"
+          "water_cold_c": "Inlet water temperature (°C, default 10)",
+          "pv_policy": "Solar surplus: how to use own PV",
+          "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
+          "holiday_calendar": "Holiday calendar (optional: an event = away)"
         },
         "sections": {
           "heat_pump": {
@@ -143,7 +146,9 @@
               "internal_gains": "Internal gain sensors (W, several are summed)",
               "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
               "battery_soc": "Battery SoC sensor",
-              "battery_capacity_kwh": "Battery capacity (kWh)"
+              "battery_capacity_kwh": "Battery capacity (kWh)",
+              "pv_policy": "Solar surplus: how to use own PV",
+              "feed_in_price": "Feed-in value (€/kWh, empty = 0)"
             }
           },
           "water": {
@@ -163,7 +168,8 @@
               "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)",
               "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
               "presence_away_hours": "Away duration (h)",
-              "presence_predict": "Follow presence prediction"
+              "presence_predict": "Follow presence prediction",
+              "holiday_calendar": "Holiday calendar (optional: an event = away)"
             }
           }
         }
@@ -371,7 +377,10 @@
           "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
           "dhw_tank": "Hot-water tank temperature sensor",
           "water_tank_l": "Hot-water tank volume (L)",
-          "water_cold_c": "Inlet water temperature (°C, default 10)"
+          "water_cold_c": "Inlet water temperature (°C, default 10)",
+          "pv_policy": "Solar surplus: how to use own PV",
+          "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
+          "holiday_calendar": "Holiday calendar (optional: an event = away)"
         },
         "sections": {
           "heat_pump": {
@@ -410,7 +419,9 @@
               "internal_gains": "Internal gain sensors (W, several are summed)",
               "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
               "battery_soc": "Battery SoC sensor",
-              "battery_capacity_kwh": "Battery capacity (kWh)"
+              "battery_capacity_kwh": "Battery capacity (kWh)",
+              "pv_policy": "Solar surplus: how to use own PV",
+              "feed_in_price": "Feed-in value (€/kWh, empty = 0)"
             }
           },
           "water": {
@@ -430,7 +441,8 @@
               "presence_override": "Presence override (input_boolean/switch; 'on' = aanwezig — wint boven de person-entiteit)",
               "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
               "presence_away_hours": "Away duration (h)",
-              "presence_predict": "Follow presence prediction"
+              "presence_predict": "Follow presence prediction",
+              "holiday_calendar": "Holiday calendar (optional: an event = away)"
             }
           }
         }
@@ -652,6 +664,13 @@
         "twee_onder_een": "Semi-detached house",
         "vrijstaand": "Detached house",
         "appartement": "Apartment"
+      }
+    },
+    "pv_policy": {
+      "options": {
+        "auto": "Use it myself when exporting earns less (recommended)",
+        "self_consume": "Always use it myself first",
+        "export_first": "Plan on the grid price only"
       }
     }
   },

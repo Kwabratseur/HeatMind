@@ -157,19 +157,27 @@ SECTIONS = {
     "weather_sun": [CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_SOLCAST_NOW, CONF_SOLCAST_DAYS, CONF_SOLAR_GAIN,
                     CONF_VENTILATION],
     "energy": [CONF_PRICE_FALLBACK, CONF_INTERNAL_GAINS, CONF_INTERNAL_GAINS_MAX, CONF_BATTERY_SOC,
-               CONF_BATTERY_CAPACITY_KWH],
+               CONF_BATTERY_CAPACITY_KWH, "pv_policy", "feed_in_price"],
     "water": [CONF_WATER_METER, CONF_DHW_TANK, CONF_WATER_TANK_L, CONF_WATER_COLD_C],
     "presence": [CONF_MASTER, CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, CONF_PRESENCE_AWAY_K,
-                 CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_PREDICT],
+                 CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_PREDICT, "holiday_calendar"],
 }
 MULTI = {CONF_INTERNAL_GAINS, CONF_SOLCAST_DAYS, CONF_PRESENCE, CONF_T_OUT_FALLBACK, CONF_PRICE_FALLBACK}
 NUMBERS = {CONF_WATER_TANK_L: ("L", 0, 2000), CONF_WATER_COLD_C: ("°C", 0, 30),
            CONF_INTERNAL_GAINS_MAX: ("W", 0, 50000), CONF_BATTERY_CAPACITY_KWH: ("kWh", 0, 200),
-           CONF_PRESENCE_AWAY_K: ("K", 0, 10), CONF_PRESENCE_AWAY_HOURS: ("h", 0, 72)}
+           CONF_PRESENCE_AWAY_K: ("K", 0, 10), CONF_PRESENCE_AWAY_HOURS: ("h", 0, 72),
+           "feed_in_price": ("€/kWh", -1, 2)}
+# solar surplus policy (moprecont 0.17): auto = use own PV when exporting earns less than buying
+SELECTS = {"pv_policy": ["auto", "self_consume", "export_first"]}
+EXTRA_DOMAINS = {"holiday_calendar": "calendar"}    # optional: an event now = away
 BOOLS = {CONF_PRESENCE_PREDICT: True, CONF_WAKE_IN_SHADOW: False}
 
 
 def _field(key, current):
+    if key in SELECTS:
+        v = current.get(key) or SELECTS[key][0]
+        return vol.Optional(key, default=v), selector.SelectSelector(selector.SelectSelectorConfig(
+            options=SELECTS[key], translation_key=key, mode=selector.SelectSelectorMode.DROPDOWN))
     if key in NUMBERS:
         unit, lo, hi = NUMBERS[key]
         return _opt(key, current), number_box(lo, hi, "any", unit)
@@ -180,7 +188,8 @@ def _field(key, current):
     if key in MULTI and isinstance(v, str):
         v = [v]
     k = vol.Optional(key, description={"suggested_value": v} if v else None)
-    return k, entity_selector(ADVANCED_DOMAINS[key], multiple=key in MULTI, device_class=DEVICE_CLASS.get(key))
+    dom = EXTRA_DOMAINS.get(key) or ADVANCED_DOMAINS[key]
+    return k, entity_selector(dom, multiple=key in MULTI, device_class=DEVICE_CLASS.get(key))
 
 
 def advanced_schema(current):

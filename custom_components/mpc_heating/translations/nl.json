@@ -104,7 +104,10 @@
           "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
           "dhw_tank": "Temperatuursensor boilervat",
           "water_tank_l": "Inhoud boilervat (L)",
-          "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
+          "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)",
+          "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
+          "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
+          "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
         },
         "sections": {
           "heat_pump": {
@@ -143,7 +146,9 @@
               "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
               "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
               "battery_soc": "Accu-SoC-sensor",
-              "battery_capacity_kwh": "Accucapaciteit (kWh)"
+              "battery_capacity_kwh": "Accucapaciteit (kWh)",
+              "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
+              "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)"
             }
           },
           "water": {
@@ -163,7 +168,8 @@
               "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
               "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
               "presence_away_hours": "Duur weg (uren)",
-              "presence_predict": "Presence-predictie volgen"
+              "presence_predict": "Presence-predictie volgen",
+              "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
             }
           }
         }
@@ -371,7 +377,10 @@
           "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
           "dhw_tank": "Temperatuursensor boilervat",
           "water_tank_l": "Inhoud boilervat (L)",
-          "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
+          "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)",
+          "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
+          "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
+          "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
         },
         "sections": {
           "heat_pump": {
@@ -410,7 +419,9 @@
               "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
               "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
               "battery_soc": "Accu-SoC-sensor",
-              "battery_capacity_kwh": "Accucapaciteit (kWh)"
+              "battery_capacity_kwh": "Accucapaciteit (kWh)",
+              "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
+              "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)"
             }
           },
           "water": {
@@ -430,7 +441,8 @@
               "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
               "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
               "presence_away_hours": "Duur weg (uren)",
-              "presence_predict": "Presence-predictie volgen"
+              "presence_predict": "Presence-predictie volgen",
+              "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
             }
           }
         }
@@ -652,6 +664,13 @@
         "twee_onder_een": "Twee-onder-een-kap",
         "vrijstaand": "Vrijstaand",
         "appartement": "Appartement"
+      }
+    },
+    "pv_policy": {
+      "options": {
+        "auto": "Zelf gebruiken als terugleveren minder oplevert (aanbevolen)",
+        "self_consume": "Altijd eerst zelf gebruiken",
+        "export_first": "Alleen op de netprijs plannen"
       }
     }
   },
