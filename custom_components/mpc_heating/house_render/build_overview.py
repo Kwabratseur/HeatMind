@@ -264,7 +264,7 @@ const scrollZone = top => {   // #zone is de enige scrollcontainer (body is over
   try { zoneEl.scrollTo({ top: top, behavior: 'smooth' }); } catch (e) { zoneEl.scrollTop = top; }
 };
 // dezelfde interactie als house.html: slepen pannen, wiel of knijpen zoomen
-let view = [0, 0, 1600, 1500];        // x, y, w, h van de viewBox van de doorsnede
+let view = (svgEl.getAttribute('viewBox') || '0 0 1600 1500').split(' ').map(Number);        // x, y, w, h van de viewBox van de doorsnede
 const applyView = () => svgEl.setAttribute('viewBox', view.map(v => v.toFixed(1)).join(' '));
 const knoppenUit = () => { document.querySelectorAll('.zoom').forEach(x => x.setAttribute('aria-pressed', false)); };
 document.querySelectorAll('.zoom').forEach(b => b.addEventListener('click', () => {

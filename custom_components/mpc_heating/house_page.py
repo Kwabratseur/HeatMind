@@ -125,6 +125,65 @@ def build_snapshot(hass, cfg, data, states=None):
     }
 
 
+_SRC_LABEL = {"heat_pump": "heat pump", "gas_boiler": "gas boiler", "electric": "electric",
+              "district": "district heating"}
+_EMIT_LABEL = {"radiator": "radiator", "convector": "convector", "floor": "underfloor",
+               "hvac_split": "airco split", "hvac_water": "fan coil"}
+
+
+def _plant_from_config(cfg, huis, inst):
+    """Draw what the config flow says is installed, not a fixed demo plant: tank, buffer, solar,
+    battery, EV, ventilation, emitters and blinds per room, plus a summary card (inst['plant_rows'])."""
+    from .plant_sources import sources_from_house
+    hcfg = cfg.get("house") or {}
+    ex = cfg.get("extras") or {}
+    srcs = {s["use"]: s["type"] for s in sources_from_house(hcfg)}
+    has_tank = bool(tank_entity(cfg) or (ex.get("boiler") or {}).get("entity") or (cfg.get("boiler") or {}).get("entity")
+                    or srcs.get("dhw") == "heat_pump")
+    inst["boilervat"] = has_tank
+    inst["buffer"] = bool(buffer_entity(cfg))
+    pv = bool(cfg.get("pv") or cfg.get("solcast_now"))
+    bat = float(cfg.get("battery_capacity_kwh") or 0) > 0
+    inst["pv"] = ("bijgebouw" if bat else "dak") if pv else "geen"
+    inst["batterij"] = "bijgebouw" if (pv and bat) else "geen"
+    inst["ev"] = bool(ex.get("ev") or cfg.get("ev_plan"))
+    inst["ventilatie"] = "mechanisch" if (ex.get("fan") or {}).get("entity") or cfg.get("ventilation") else "natuurlijk"
+    rooms = {r.get("name"): r for r in cfg.get("rooms") or []}
+    emit = {}
+    nblind = 0
+    for k in huis.get("kamers", []):
+        r = rooms.get(k.get("naam")) or {}
+        b = r.get("blinds") or r.get("zonwering")
+        if b:
+            k["blinds"] = [b] if isinstance(b, str) else list(b)
+            nblind += 1
+        if k.get("rol") == "controlled":
+            for t in (r.get("emitter_types") or ["radiator"]):
+                emit[t] = emit.get(t, 0) + 1
+    # an old house-level blinds block without room covers: show it on its zone
+    bl = ex.get("blinds") or {}
+    if not nblind and bl.get("entity"):
+        for k in huis.get("kamers", []):
+            if k.get("id") == bl.get("zone") or k.get("naam") == bl.get("zone"):
+                k["blinds"] = [bl["entity"]] if isinstance(bl["entity"], str) else list(bl["entity"])
+                nblind = 1
+    src_space = hcfg.get("heat_source") or "monoblock"
+    space_lab = {"monoblock": "heat pump (monoblock)", "split": "heat pump (split)",
+                 "ventilation_hp": "ventilation heat pump"}.get(src_space, _SRC_LABEL.get(srcs.get("space"), src_space))
+    rows = [("heating", space_lab, True),
+            ("hot water", _SRC_LABEL.get(srcs.get("dhw"), srcs.get("dhw") or "–") + (" + tank" if has_tank else ""), True),
+            ("outdoor unit", "yes" if inst.get("buitendeel") else "no", bool(inst.get("buitendeel"))),
+            ("buffer tank", "sensor set" if inst["buffer"] else "none", inst["buffer"]),
+            ("emitters", ", ".join(f"{n}× {_EMIT_LABEL.get(t, t)}" for t, n in emit.items()) or "–", bool(emit)),
+            ("cooling", "airco split" if emit.get("hvac_split") else ("heat pump" if (ex.get("cooling") or {}).get("climate") else "none"),
+             bool(emit.get("hvac_split") or (ex.get("cooling") or {}).get("climate"))),
+            ("ventilation", "mechanical (MPC)" if inst["ventilatie"] == "mechanisch" else "not configured", inst["ventilatie"] == "mechanisch"),
+            ("blinds", f"{nblind} room(s)" if nblind else "none", bool(nblind)),
+            ("solar / battery", ("solar" if pv else "no solar") + (f" + {float(cfg.get('battery_capacity_kwh')):.0f} kWh" if bat else ""), pv or bat),
+            ("EV charging", "yes" if inst["ev"] else "no", inst["ev"])]
+    inst["plant_rows"] = rows
+
+
 def render_house_page(hass, entry, data, states=None):
     """Volledige gegenereerde huis-pagina (HTML) vanuit de config entry + live data.
 
@@ -166,6 +225,7 @@ def render_house_page(hass, entry, data, states=None):
         inst["ent_tank"] = tank_entity(cfg)
     if buffer_entity(cfg):
         inst["ent_buffer"] = buffer_entity(cfg)
+    _plant_from_config(cfg, huis, inst)
     snap = build_snapshot(hass, cfg, data, states)
     try:
         src = states if states is not None else hass.states
