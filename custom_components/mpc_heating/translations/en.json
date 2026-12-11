@@ -18,7 +18,7 @@
       },
       "room": {
         "title": "Room",
-        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom). A climate entity already provides the current temperature — add a temperature sensor only if the climate entity has none.",
+        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom). A climate entity already provides the current temperature — add a temperature sensor only if the climate entity has none. Blinds are now picked per room (Devices in this room).",
         "data": {
           "name": "Room name",
           "floor": "Floor",
@@ -45,6 +45,28 @@
               "solar": "Solar gain share (0-1)",
               "internal": "Internal gain share (0-1)",
               "emitter": "Emitter capacity (W/K)"
+            }
+          },
+          "room_devices": {
+            "name": "Devices in this room",
+            "data": {
+              "blinds": "Blinds / sun screens (covers) in this room",
+              "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)"
+            }
+          },
+          "room_cooling": {
+            "name": "Airco split unit (only with Hvac split)",
+            "data": {
+              "split_cap_w": "Cooling capacity (W)",
+              "split_eer": "EER"
+            }
+          },
+          "room_layout": {
+            "name": "Layout and use",
+            "data": {
+              "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
+              "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
+              "shower": "The shower is in this room (hot water drawn warms it)"
             }
           }
         }
@@ -275,7 +297,7 @@
       },
       "room": {
         "title": "Room",
-        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom). A climate entity already provides the current temperature — add a temperature sensor only if the climate entity has none.",
+        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom). A climate entity already provides the current temperature — add a temperature sensor only if the climate entity has none. Blinds are now picked per room (Devices in this room).",
         "data": {
           "name": "Room name",
           "floor": "Floor",
@@ -302,6 +324,28 @@
               "solar": "Solar gain share (0-1)",
               "internal": "Internal gain share (0-1)",
               "emitter": "Emitter capacity (W/K)"
+            }
+          },
+          "room_devices": {
+            "name": "Devices in this room",
+            "data": {
+              "blinds": "Blinds / sun screens (covers) in this room",
+              "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)"
+            }
+          },
+          "room_cooling": {
+            "name": "Airco split unit (only with Hvac split)",
+            "data": {
+              "split_cap_w": "Cooling capacity (W)",
+              "split_eer": "EER"
+            }
+          },
+          "room_layout": {
+            "name": "Layout and use",
+            "data": {
+              "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
+              "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
+              "shower": "The shower is in this room (hot water drawn warms it)"
             }
           }
         }
@@ -555,9 +599,7 @@
       "dev_blinds": {
         "title": "Blinds",
         "data": {
-          "entity": "Cover entity",
           "toggle": "On/off helper",
-          "zone": "Room",
           "shade_tout": "Shade above outdoor temperature (°C)",
           "min_move_minutes": "Minimum minutes between moves",
           "night_closed": "Closed at night"

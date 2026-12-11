@@ -129,6 +129,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         self._entry = entry
         self._data = {**entry.data, **entry.options}
         self._rooms: list[dict] = [dict(r) for r in self._data.get(CONF_ROOMS, [])]
+        fc.sync_room_blinds(self._data, self._rooms)      # an old house-level cover moves into its room
         self._editing = None
         self._scan = None
 
@@ -140,6 +141,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
     async def async_step_save(self, user_input=None):
         data = dict(self._data)
         data[CONF_ROOMS] = fc.symmetric_neighbours(self._rooms)
+        data = fc.sync_room_blinds(data, data[CONF_ROOMS])
         return self.async_create_entry(title="", data=data)
 
     # ------------------------------------------------------------ rooms
@@ -267,6 +269,8 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         cur = (self._data.get("price_model") or ex.get("price_model")) if dev == "price_model" else ex.get(dev)
         if user_input is not None:
             block = fc.device_from_input(dev, user_input, cur)
+            if dev == "blinds" and cur and cur.get("entity"):
+                block = {**(block or {}), "entity": cur["entity"], "zone": cur.get("zone")}   # covers live in the rooms
             if dev == "price_model":
                 self._data.pop("price_model", None)
             if block:

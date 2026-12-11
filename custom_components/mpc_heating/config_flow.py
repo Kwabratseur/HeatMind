@@ -117,6 +117,7 @@ class MPCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             data = {"name": self._name, CONF_ROOMS: fc.symmetric_neighbours(self._rooms),
                     CONF_HOUSE: self._house, "plant_room": self._house.get("plant_room"), **self._sensors, **fc.advanced_from_input(user_input)}
+            data = fc.sync_room_blinds(data, data[CONF_ROOMS])
             return self.async_create_entry(title=self._name, data=data)
         cur, sug = fc.with_suggestions(self.hass, {})
         return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema(cur),
