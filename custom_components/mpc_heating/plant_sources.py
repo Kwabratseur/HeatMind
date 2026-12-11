@@ -19,3 +19,17 @@ def sources_from_house(house: dict) -> list:
     if eta and out[1]["type"] in ("gas_boiler", "district"):
         out[1]["eta"] = float(eta)
     return out
+
+
+def storage_from_house(house: dict):
+    """The house step's water storage as moprecont's ``storage`` block (None without a volume)."""
+    h = house or {}
+    vol = h.get("storage_volume_l")
+    if not vol:
+        return None
+    out = {"volume_l": float(vol), "kind": h.get("storage_kind") or "system"}
+    if h.get("storage_sensor"):
+        out["sensor"] = h["storage_sensor"]
+    if h.get("collector_m2"):
+        out["collector_m2"] = float(h["collector_m2"])
+    return out

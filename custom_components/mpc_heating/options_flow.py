@@ -52,6 +52,7 @@ def outlook_schema(current: dict) -> vol.Schema:
 HEAT_SOURCES = ["monoblock", "split", "gas_boiler", "electric_boiler", "district", "ventilation_hp"]
 OUTDOOR_CAPABLE = ("monoblock", "split")   # only these have a part that can stand outside
 from .plant_sources import DHW_SOURCES, sources_from_house  # noqa: F401
+STORAGE_KINDS = ["system", "buffer", "combi"]
 TYPOLOGIES = ["tussenwoning", "hoekwoning", "twee_onder_een", "vrijstaand", "appartement"]
 
 
@@ -89,6 +90,16 @@ def house_schema(house: dict, rooms=()) -> vol.Schema:
                      if house.get("boiler_eta") else None): fc.number_box(0.5, 1.1, 0.01),
         **plant,
         vol.Required("outdoor_unit", default=bool(house.get("outdoor_unit", True))): selector.BooleanSelector(),
+        # water storage for space heating (moprecont 1.2): buffer, system water or a combi tank
+        vol.Optional("storage_volume_l", description={"suggested_value": house.get("storage_volume_l")}
+                     if house.get("storage_volume_l") else None): fc.number_box(0, 5000, "any", "L"),
+        vol.Required("storage_kind", default=house.get("storage_kind", "system")): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=STORAGE_KINDS, translation_key="storage_kind",
+                                          mode=selector.SelectSelectorMode.DROPDOWN)),
+        vol.Optional("storage_sensor", description={"suggested_value": house.get("storage_sensor")}
+                     if house.get("storage_sensor") else None): fc.entity_selector("sensor", device_class="temperature"),
+        vol.Optional("collector_m2", description={"suggested_value": house.get("collector_m2")}
+                     if house.get("collector_m2") else None): fc.number_box(0, 100, "any", "m²"),
     })
 
 
@@ -119,7 +130,11 @@ def house_from_input(user_input: dict) -> dict:
             "dhw_source": user_input.get("dhw_source") or "same",
             "boiler_eta": float(user_input["boiler_eta"]) if user_input.get("boiler_eta") else None,
             # only a monoblock or split can have its unit outside
-            "outdoor_unit": bool(user_input.get("outdoor_unit")) and src in OUTDOOR_CAPABLE}
+            "outdoor_unit": bool(user_input.get("outdoor_unit")) and src in OUTDOOR_CAPABLE,
+            "storage_volume_l": float(user_input["storage_volume_l"]) if user_input.get("storage_volume_l") else None,
+            "storage_kind": user_input.get("storage_kind") or "system",
+            "storage_sensor": user_input.get("storage_sensor") or None,
+            "collector_m2": float(user_input["collector_m2"]) if user_input.get("collector_m2") else None}
 
 
 class MPCOptionsFlow(config_entries.OptionsFlow):

@@ -85,7 +85,11 @@
           "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
           "outdoor_unit": "Outdoor unit outside (monoblock / split only)",
           "dhw_source": "Hot water heated by",
-          "boiler_eta": "Boiler efficiency (gas / district, e.g. 0.92)"
+          "boiler_eta": "Boiler efficiency (gas / district, e.g. 0.92)",
+          "storage_volume_l": "Heat storage: water volume (buffer + pipes + emitters, litres; empty = none)",
+          "storage_kind": "Heat storage type",
+          "storage_sensor": "Heat storage temperature sensor (optional)",
+          "collector_m2": "Solar collector area charging the storage (m², optional)"
         }
       },
       "sensors": {
@@ -371,7 +375,11 @@
           "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
           "outdoor_unit": "Outdoor unit outside (monoblock / split only)",
           "dhw_source": "Hot water heated by",
-          "boiler_eta": "Boiler efficiency (gas / district, e.g. 0.92)"
+          "boiler_eta": "Boiler efficiency (gas / district, e.g. 0.92)",
+          "storage_volume_l": "Heat storage: water volume (buffer + pipes + emitters, litres; empty = none)",
+          "storage_kind": "Heat storage type",
+          "storage_sensor": "Heat storage temperature sensor (optional)",
+          "collector_m2": "Solar collector area charging the storage (m², optional)"
         }
       },
       "sensors": {
@@ -725,6 +733,13 @@
         "electric": "Electric element",
         "gas_boiler": "Gas boiler",
         "district": "District heating"
+      }
+    },
+    "storage_kind": {
+      "options": {
+        "system": "Water in the heating system",
+        "buffer": "Buffer tank",
+        "combi": "Combi tank (heating + tap water)"
       }
     }
   },
