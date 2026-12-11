@@ -101,16 +101,40 @@ def test_cold_house_is_heated_and_never_set_lower():
         assert z["sp_now"] >= pref[name] - 1e-6, (name, z["sp_now"], pref[name])
 
 
+def _no_auto_learn(p):
+    """Copy of profile ``p`` with the auto-learning switch off: the comfort-band test below checks
+    the MPC plan itself; learning's deliberate excitation is bounded separately (see the next test)."""
+    p.cfg["learn_auto"] = False
+    return p
+
+
 def test_setpoints_stay_inside_the_comfort_band():
     """Never below the band's lower edge, never more than raise_max (0.5 K) above the normal
-    setpoint: MPC may pre-heat a little, not turn a room into a sauna."""
-    for p in (houses.profile("L4+"), outside(houses.profile("L4+"), -8.0), prices(houses.profile("L4+"), 0.02, 0.8)):
+    setpoint: MPC may pre-heat a little, not turn a room into a sauna. Auto-learning is off here:
+    its excitation may use the extra 0.4 K headroom on top of the cap, which is tested separately."""
+    for p in (_no_auto_learn(houses.profile("L4+")), _no_auto_learn(outside(houses.profile("L4+"), -8.0)),
+              _no_auto_learn(prices(houses.profile("L4+"), 0.02, 0.8))):
         res = run(p)
+        assert not (res.plan.get("learning") or {}).get("auto", {}).get("active"), res.plan["learning"]
         s = res.plan["series"]
         sp, lo = np.asarray(s["sp"], float), np.asarray(s["lower"], float)
         pref = np.array([res.plan["setpoints"][n] for n in res.plan["zones"]])
         assert (sp >= lo - 1e-6).all(), (sp.min(axis=1), lo.min(axis=1))
         assert (sp <= pref[:, None] + 0.5 + 1e-6).all(), (sp.max(axis=1), pref)
+
+
+def test_auto_learning_excitation_stays_within_its_headroom():
+    """With auto-learning on (the default), the excited plan may exceed the raise_max cap by the
+    learning headroom (0.4 K, learn.py's cap + 0.4) but never the ATG upper limit (+ thermostat
+    offset): the excitation stays a probe, not a sauna."""
+    for p in (houses.profile("L4+"), prices(houses.profile("L4+"), 0.02, 0.8)):
+        res = run(p)
+        s = res.plan["series"]
+        sp, lo, up = (np.asarray(s[k], float) for k in ("sp", "lower", "upper"))
+        pref = np.array([res.plan["setpoints"][n] for n in res.plan["zones"]])
+        assert (sp >= lo - 1e-6).all(), (sp.min(axis=1), lo.min(axis=1))
+        assert (sp <= pref[:, None] + 0.5 + 0.4 + 1e-6).all(), (sp.max(axis=1), pref)
+        assert (sp <= up + 0.5 + 1e-6).all(), (sp.max(axis=1), up.max(axis=1))
 
 
 def test_plan_is_never_less_comfortable_than_doing_nothing():

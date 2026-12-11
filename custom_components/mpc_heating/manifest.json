@@ -16,7 +16,7 @@
     "mpc_heating"
   ],
   "requirements": [
-    "moprecont==0.14.0"
+    "moprecont==0.15.0"
   ],
   "version": "1.26.0"
 }
