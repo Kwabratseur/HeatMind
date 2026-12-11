@@ -232,3 +232,21 @@ def test_setup_docs_clarify_climate_vs_sensor_and_price_semantics():
             sens = s[flow]["step"]["sensors"]
             assert "per kWh" in sens["description"] or "per kWh" in sens["data"]["price"], (fn, flow)
             assert "per kWh" in sens["data"]["price"], (fn, flow)
+
+
+def test_sensors_step_accepts_number_price_and_plain_sensor_outdoor():
+    """Cende: HAEO exposes the price as number.grid_import_price (the engine reads it fine), and
+    outdoor sensors without a device class (template/min_max/group) must stay selectable. The
+    sensors form used to allow only sensor.* for the price and sensor+device_class=temperature
+    for t_out, so both were rejected/not listed in the configurator."""
+    schema = of.sensors_schema({})
+    sels = {str(k): v for k, v in schema.schema.items()}
+    assert sels["price"].a[0]["domain"] == ["sensor", "number"], sels["price"].a[0]
+    assert "device_class" not in sels["t_out"].a[0], sels["t_out"].a[0]
+    # config flow shares the schema
+    assert cf.sensors_schema is of.sensors_schema
+    # and a number price entity survives the submit into the stored config
+    f = of.MPCOptionsFlow(ce.ConfigEntry({}))
+    run(f.async_step_sensors({"t_out": "sensor.garden_temperature", "price": "number.grid_import_price"}))
+    assert f._data["t_out"] == "sensor.garden_temperature"
+    assert f._data["price"] == "number.grid_import_price"
