@@ -208,3 +208,25 @@ def test_power_cut_sheds_and_restores_loads():
     assert act["shed_restore"] == ["switch.dryer"]
     out, calls, act = _calls_all(t, {"cmd": None, "backup": {"active": False}, "shed": []}, act)
     assert ("switch", "turn_on", {"entity_id": "switch.dryer"}) in calls and act["shed_restore"] == []
+
+
+def test_meters_frequency_and_compare_fields():
+    fc = _fc()
+    assert {"grid_power", "grid_export"} <= set(fc.SECTIONS["energy"]) and {"grid_power", "grid_export", "compare_load"} <= fc.MULTI
+    assert fc.SECTIONS["compare"] == ["compare_battery_soc", "compare_load", "compare_cost"]
+    assert "hp_running_w" in fc.SECTIONS["heat_pump"]
+    # an old single grid_power string still opens the form (shown as a one-item list)
+    schema = fc.advanced_schema({"grid_power": "sensor.p1"})
+    assert "energy" in {str(k) for k in schema.schema}
+    flat = fc.advanced_from_input({"energy": {"grid_power": ["sensor.t1", "sensor.t2"], "grid_export": ["sensor.e1"]},
+                                   "compare": {"compare_load": ["sensor.hafo"], "compare_battery_soc": "sensor.soc"},
+                                   "heat_pump": {"hp_running_w": 250}})
+    assert flat["grid_power"] == ["sensor.t1", "sensor.t2"] and flat["compare_load"] == ["sensor.hafo"]
+    assert flat["hp_running_w"] == 250.0
+    import json
+    for fn in ("strings.json", "translations/en.json", "translations/nl.json"):
+        d = json.load(open(os.path.join(rg.PKG, fn)))
+        adv = d["options"]["step"]["advanced"]["sections"]
+        assert set(adv["compare"]["data"]) == {"compare_battery_soc", "compare_load", "compare_cost"}
+        assert {"grid_power", "grid_export"} <= set(adv["energy"]["data"]) and "hp_running_w" in adv["heat_pump"]["data"]
+        assert "(opt" in adv["heat_pump"]["data"]["hp_compressor"]

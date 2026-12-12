@@ -146,7 +146,7 @@
             "data": {
               "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
               "hp_outlet": "Aanvoertemperatuursensor",
-              "hp_compressor": "Compressorfrequentiesensor",
+              "hp_compressor": "Compressorfrequentiesensor (optioneel)",
               "supply_setpoint": "Schrijfbare aanvoer-setpoint (number)",
               "supply_baseline": "Weersafhankelijke baseline-sensor",
               "dhw": "Tapwater-signaal",
@@ -156,7 +156,8 @@
               "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
               "dhw_tank": "Temperatuursensor boilervat",
               "water_tank_l": "Inhoud boilervat (L)",
-              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
+              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)",
+              "hp_running_w": "Warmtepomp draait boven dit vermogen (W; gebruikt zonder compressorfrequentie)"
             }
           },
           "weather_sun": {
@@ -181,7 +182,8 @@
               "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
               "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
               "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)",
-              "grid_power": "Netvermogen (sensor, + = afname; onderscheidt laden uit zon of net)"
+              "grid_power": "Netafname-vermogen (een of meer sensoren, bijv. per tarief; opgeteld)",
+              "grid_export": "Teruglever-vermogen (een of meer sensoren; afgetrokken)"
             }
           },
           "water": {
@@ -214,6 +216,14 @@
               "backup_shed": "Lasten die bij een stroomstoring uit gaan",
               "storm_warning": "Stormwaarschuwing (verhoogt het veiligheidsdoel)",
               "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)"
+            }
+          },
+          "compare": {
+            "name": "Vergelijken met HAEO / HAFO (alleen lezen)",
+            "data": {
+              "compare_battery_soc": "HAEO geplande batterijlading (sensor met voorspelling)",
+              "compare_load": "HAFO verbruiksvoorspellingen (een of meer; opgeteld)",
+              "compare_cost": "HAEO verwachte kosten (sensor)"
             }
           }
         }
@@ -463,7 +473,7 @@
             "data": {
               "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
               "hp_outlet": "Aanvoertemperatuursensor",
-              "hp_compressor": "Compressorfrequentiesensor",
+              "hp_compressor": "Compressorfrequentiesensor (optioneel)",
               "supply_setpoint": "Schrijfbare aanvoer-setpoint (number)",
               "supply_baseline": "Weersafhankelijke baseline-sensor",
               "dhw": "Tapwater-signaal",
@@ -473,7 +483,8 @@
               "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
               "dhw_tank": "Temperatuursensor boilervat",
               "water_tank_l": "Inhoud boilervat (L)",
-              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
+              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)",
+              "hp_running_w": "Warmtepomp draait boven dit vermogen (W; gebruikt zonder compressorfrequentie)"
             }
           },
           "weather_sun": {
@@ -498,7 +509,8 @@
               "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
               "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
               "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)",
-              "grid_power": "Netvermogen (sensor, + = afname; onderscheidt laden uit zon of net)"
+              "grid_power": "Netafname-vermogen (een of meer sensoren, bijv. per tarief; opgeteld)",
+              "grid_export": "Teruglever-vermogen (een of meer sensoren; afgetrokken)"
             }
           },
           "water": {
@@ -531,6 +543,14 @@
               "backup_shed": "Lasten die bij een stroomstoring uit gaan",
               "storm_warning": "Stormwaarschuwing (verhoogt het veiligheidsdoel)",
               "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)"
+            }
+          },
+          "compare": {
+            "name": "Vergelijken met HAEO / HAFO (alleen lezen)",
+            "data": {
+              "compare_battery_soc": "HAEO geplande batterijlading (sensor met voorspelling)",
+              "compare_load": "HAFO verbruiksvoorspellingen (een of meer; opgeteld)",
+              "compare_cost": "HAEO verwachte kosten (sensor)"
             }
           }
         }

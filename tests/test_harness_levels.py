@@ -19,7 +19,7 @@ NEXT = {
     "L-1": ["Buitentemperatuur"],
     "L0": ["Elektrisch vermogen warmtepomp"],
     "L1": ["tweede kamer met thermostaat", "klepstand per kamer (hvac_action van de thermostaat)"],
-    "L2": ["Thermisch vermogen warmtepomp", "Aanvoertemperatuur", "Compressorfrequentie",
+    "L2": ["Thermisch vermogen warmtepomp", "Aanvoertemperatuur",
            "Aanvoer-setpoint (schrijven)"],
     # the L3 house has a price sensor without a forecast attribute: that has to be named too
     "L3": ["Ventilatiedebiet", "Zonnewinst ramen", "Interne winst",
