@@ -85,7 +85,11 @@
           "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
           "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)",
           "dhw_source": "Tapwater verwarmd door",
-          "boiler_eta": "Rendement ketel (gas / stadsverwarming, bijv. 0.92)"
+          "boiler_eta": "Rendement ketel (gas / stadsverwarming, bijv. 0.92)",
+          "storage_volume_l": "Warmteopslag: watervolume (buffer + leidingen + afgifte, liter; leeg = geen)",
+          "storage_kind": "Soort warmteopslag",
+          "storage_sensor": "Temperatuursensor van de opslag (optioneel)",
+          "collector_m2": "Zonnecollector op de opslag (m², optioneel)"
         }
       },
       "sensors": {
@@ -371,7 +375,11 @@
           "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
           "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)",
           "dhw_source": "Tapwater verwarmd door",
-          "boiler_eta": "Rendement ketel (gas / stadsverwarming, bijv. 0.92)"
+          "boiler_eta": "Rendement ketel (gas / stadsverwarming, bijv. 0.92)",
+          "storage_volume_l": "Warmteopslag: watervolume (buffer + leidingen + afgifte, liter; leeg = geen)",
+          "storage_kind": "Soort warmteopslag",
+          "storage_sensor": "Temperatuursensor van de opslag (optioneel)",
+          "collector_m2": "Zonnecollector op de opslag (m², optioneel)"
         }
       },
       "sensors": {
@@ -730,6 +738,13 @@
         "electric": "Elektrisch element",
         "gas_boiler": "Cv-ketel (gas)",
         "district": "Stadsverwarming"
+      }
+    },
+    "storage_kind": {
+      "options": {
+        "system": "Water in het cv-systeem",
+        "buffer": "Buffervat",
+        "combi": "Combivat (verwarming + tapwater)"
       }
     }
   },

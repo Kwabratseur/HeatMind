@@ -61,6 +61,12 @@ class ShadowEngine(EngineCore):
         if not cfg.get("sources") and cfg.get("house"):
             from .plant_sources import sources_from_house
             cfg = {**cfg, "sources": sources_from_house(cfg.get("house"))}
+        # water storage (moprecont 1.2, #54): from the House step unless configured directly
+        if not cfg.get("storage") and cfg.get("house"):
+            from .plant_sources import storage_from_house
+            st = storage_from_house(cfg.get("house"))
+            if st:
+                cfg = {**cfg, "storage": st}
         # split units: rooms ticked hvac_split, each cooled by its own climate entity
         from moprecont.house import slug
         cap = float(cfg.get("split_cap_w") or 3500.0)

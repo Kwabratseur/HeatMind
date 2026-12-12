@@ -61,7 +61,7 @@ def tank_entity(cfg):
 def buffer_entity(cfg):
     """Buffer-tank sensor (extras "buffer_temp"); without one the buffer shows the supply temperature."""
     ex = cfg.get("extras") if isinstance(cfg.get("extras"), dict) else {}
-    return cfg.get("buffer_temp") or ex.get("buffer_temp") or None
+    return (cfg.get("buffer_temp") or ex.get("buffer_temp") or (cfg.get("house") or {}).get("storage_sensor") or None)
 
 
 def _num(hass, ent, states=None):
@@ -141,7 +141,8 @@ def _plant_from_config(cfg, huis, inst):
     has_tank = bool(tank_entity(cfg) or (ex.get("boiler") or {}).get("entity") or (cfg.get("boiler") or {}).get("entity")
                     or srcs.get("dhw") == "heat_pump")
     inst["boilervat"] = has_tank
-    inst["buffer"] = bool(buffer_entity(cfg))
+    st_kind = hcfg.get("storage_kind") if hcfg.get("storage_volume_l") else None
+    inst["buffer"] = bool(buffer_entity(cfg)) or st_kind in ("buffer", "combi")
     pv = bool(cfg.get("pv") or cfg.get("solcast_now"))
     bat = float(cfg.get("battery_capacity_kwh") or 0) > 0
     inst["pv"] = ("bijgebouw" if bat else "dak") if pv else "geen"
@@ -173,7 +174,8 @@ def _plant_from_config(cfg, huis, inst):
     rows = [("heating", space_lab, True),
             ("hot water", _SRC_LABEL.get(srcs.get("dhw"), srcs.get("dhw") or "–") + (" + tank" if has_tank else ""), True),
             ("outdoor unit", "yes" if inst.get("buitendeel") else "no", bool(inst.get("buitendeel"))),
-            ("buffer tank", "sensor set" if inst["buffer"] else "none", inst["buffer"]),
+            ("heat storage", (f"{float(hcfg['storage_volume_l']):.0f} l {st_kind}" if st_kind else ("buffer sensor" if inst["buffer"] else "none"))
+             + (f" + {float(hcfg['collector_m2']):.0f} m² collector" if hcfg.get("collector_m2") else ""), bool(st_kind or inst["buffer"])),
             ("emitters", ", ".join(f"{n}× {_EMIT_LABEL.get(t, t)}" for t, n in emit.items()) or "–", bool(emit)),
             ("cooling", "airco split" if emit.get("hvac_split") else ("heat pump" if (ex.get("cooling") or {}).get("climate") else "none"),
              bool(emit.get("hvac_split") or (ex.get("cooling") or {}).get("climate"))),
