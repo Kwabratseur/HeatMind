@@ -4,6 +4,15 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.32
+Engine: moprecont 1.5.
+- Joint heat + battery planning (the heat plan uses the battery's marginal price per hour)
+- Battery re-planned every cycle (12 h) from the measured charge, use and solar; power tapers near full/empty and when cold
+- Safety rails: no direction flip within 10 min; the measured power is checked against the setpoint and control switches off (with a notification) after 3 misses
+- Power cut: configured loads switched off and back on; storm warning raises the safety target
+- Grid meter tells solar from grid charging; stored energy valued at the planned hours; today's savings
+- House picture: battery charge, direction and ON BACKUP
+
 ## v1.31
 Engine: moprecont 1.4.
 - **Home battery** (#126): optimised 7-day schedule on buy *and* sell price, the house load (heat pump,

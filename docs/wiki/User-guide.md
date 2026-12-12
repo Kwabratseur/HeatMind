@@ -106,6 +106,12 @@ less, *Use it yourself* always first, *Grid price* plans as if there were no sun
 
 ### Electric goals (home battery)
 
+Since 1.32 the heat plan and the battery plan work together: the heat pump sees the battery's
+marginal price per hour, so it pre-heats when energy is cheap counting the battery (e.g. on solar at
+noon, keeping the battery for the evening). The battery's next 12 hours are re-planned every 15
+minutes from the measured charge, use and solar. The overview starts with a battery card.
+
+
 Shown when a battery capacity is configured. **Battery control** off = HeatMind only plans; on = it
 writes the current hour's power setpoint, minimum charge and grid-charge switch. **Trading** is a
 slider: 0 stores only your own solar, 0.5 also charges cheaply from the grid, 1 also sells back; in
