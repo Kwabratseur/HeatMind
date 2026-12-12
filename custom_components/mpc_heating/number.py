@@ -83,6 +83,8 @@ async def async_setup_entry(
             _MPCNumber(entry, ENT_BAT_RES_EV, "Battery reserve for the EV", 0.0, 0.0, 100.0, 0.5, "kWh", "mdi:car-electric"),
             _MPCNumber(entry, ENT_BAT_RES_FLEX, "Battery reserve for flexible loads", 0.0, 0.0, 100.0, 0.5, "kWh", "mdi:washing-machine"),
             # >0: the safety target is this many hours of the house's use (heat, hot water) instead of a %
+            # 0 = only own solar, 0.5 = also charge cheap from the grid, 1 = also sell back
+            _MPCNumber(entry, "number.mpc_heating_battery_trading", "Battery trading", 0.5, 0.0, 1.0, 0.05, None, "mdi:swap-horizontal"),
             _MPCNumber(entry, "number.mpc_heating_battery_backup_hours", "Battery backup hours", 0.0, 0.0, 72.0, 1.0, "h", "mdi:home-lightning-bolt"),
         ]
     for z in house.get("zones", []):
