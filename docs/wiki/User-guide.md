@@ -97,6 +97,13 @@ comfort, air, quiet, end value. The comparison at the bottom recomputes the curr
 every profile hourly, so you can see what each profile would do (including starts). "Custom" takes
 the weights from the sliders.
 
+**Anticipation** (four switches, all on by default): *pre-heat* stores heat ahead of a cold or
+expensive spell, *pre-cool* cools ahead of a heatwave in cheap hours, and the two *anticipate*
+switches let the controller react to a cold snap or heatwave in the 7-day forecast. Off = only react
+at the moment itself. **Solar surplus**: *Automatic* uses your own solar power when exporting pays
+less, *Use it yourself* always first, *Grid price* plans as if there were no sun; the surplus per day
+(own use, battery, export) is under **7 days** and in the outlook card.
+
 ### Health
 
 - **Level** and what the next level needs (see [Installation](Installation.md#capability-levels)).
@@ -154,7 +161,13 @@ room (and which fan level cools it), shows proposals, and applies them only afte
 The generated cross-section with the Sankey below it lives in the dashboard repo (see
 [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)). Rooms are
 clickable (per-room temperature, preference, history);
-the info block top-left summarises the heat balance and the Rc values. The iframe height is fitted
+the info block top-left summarises the heat balance and the Rc values, and the **Plant (from the
+config flow)** card lists what is configured: heating and tap-water source, outdoor unit, heat
+storage, emitters, cooling, ventilation, blinds, solar/battery and EV. The picture draws only that:
+per room its emitters (radiator, convector, underfloor, airco split, fan coil) and blinds, a tank
+only with a tank, solar on the roof or a shed with a battery. Something missing or extra there means
+a setting to check (Options → House / Rooms / Devices). The house widens with the number of rooms
+per floor. The iframe height is fitted
 from inside the page (`iframe_fit.js`): the controls page (`data-fit="fill"`) always fills the whole
 card — content longer than the screen scrolls *inside* the page, so the card height never jumps —
 and the house page takes its natural height on desktop, capped to the screen, and the YAML aspect

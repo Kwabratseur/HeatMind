@@ -10,8 +10,8 @@ checks (`sensor.mpc_heating_status` attributes); a missing critical entity shows
 | Step | Contents |
 |---|---|
 | name | instance name |
-| rooms | per room: `id`, `name`, `climate` entity, temperature sensor, floor; plus uncontrolled rooms (sensor only) |
-| house | floor envelope, calibration factor, attic sensor |
+| rooms | per room: name, floor, controlled, `climate` entity, temperature sensor, emitter types; then collapsible sections: **Devices in this room** (blinds = `cover` entities, humidity sensor), **Airco split unit** (`split_cap_w`, `split_eer`, only with Hvac split), **Layout and use** (neighbours, passive radiator, shower room), **Starting values** (learned later). Blinds are picked per room; the engine's blinds block (`extras.blinds`) follows the first room with covers and keeps its tuning; an older house-level cover moves into its room the first time the options open |
+| house | floor envelope, calibration factor, attic sensor, roof, heat source (monoblock / split / gas boiler / electric / district / ventilation heat pump), tap-water source (`dhw_source`: same / heat pump / electric / gas boiler / district), boiler efficiency, plant room, outdoor unit, **heat storage**: `storage_volume_l` (buffer + pipes + emitters, litres), `storage_kind` (system water / buffer / combi tank with tap water), `storage_sensor`, `collector_m2` (solar collector) — passed to moprecont as `storage` (≥ 1.30) |
 | sensors | outdoor temperature (+ fallback), weather forecast, heat-pump sensors, supply setpoint/baseline, tapwater, price |
 | advanced | all remaining health roles (see below) |
 | extras | one JSON dict with actuator blocks (see below) |
@@ -83,7 +83,11 @@ per-zone `number.mpc_heating_voorkeur_<zone>`, Eigen-profile weights
 presence (`switch.mpc_heating_presence_override`, `number.mpc_heating_away_k`,
 `number.mpc_heating_away_hours`), `switch.mpc_heating_boiler_actief`, auto-learning
 (`switch.mpc_heating_leermodus_auto` — default on, `number.mpc_heating_leermodus_schaal` 0.25,
-`number.mpc_heating_leermodus_budget` € 0.15/day). Appliance-learning results show in
+`number.mpc_heating_leermodus_budget` € 0.15/day), anticipation (≥ 1.29, default on):
+`switch.mpc_heating_preheat`, `switch.mpc_heating_precool`,
+`switch.mpc_heating_anticipate_cold_snap`, `switch.mpc_heating_anticipate_heatwave`, and the solar
+surplus policy `select.mpc_heating_pv_policy` (auto / self_consume / export_first; starts at the
+Energy option and overrides it). Appliance-learning results show in
 `sensor.mpc_appliance_correlations` / `sensor.mpc_appliance_links`.
 
 ## Engine behaviour keys (options, not per-entity)
