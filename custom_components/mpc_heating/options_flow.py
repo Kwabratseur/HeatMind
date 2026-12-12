@@ -277,7 +277,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_devices(self, user_input=None):
         return self.async_show_menu(step_id="devices", menu_options=[
-            "dev_fan", "dev_blinds", "dev_cooling", "dev_boiler", "dev_ev", "dev_price_model", "extras", "init"])
+            "dev_fan", "dev_blinds", "dev_cooling", "dev_boiler", "dev_ev", "dev_battery", "dev_price_model", "extras", "init"])
 
     async def _device(self, dev, user_input):
         ex = self._extras()
@@ -310,6 +310,9 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_dev_ev(self, user_input=None):
         return await self._device("ev", user_input)
+
+    async def async_step_dev_battery(self, user_input=None):
+        return await self._device("battery", user_input)
 
     async def async_step_dev_price_model(self, user_input=None):
         return await self._device("price_model", user_input)

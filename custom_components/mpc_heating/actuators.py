@@ -177,6 +177,44 @@ async def _apply_boost(hass, boost, out, step, act=None):
         out["boost_reason"] = boost.get("reason")
 
 
+async def _battery_write(hass, cfg, bat, out, step, fallback):
+    """Write the battery plan's current hour: the power setpoint (W, sign per charge_positive), the
+    minimum charge (safety target) and the grid-charge switch. Skipped without the control switch,
+    in fallback, or for changes under 100 W (no chatter)."""
+    bcfg = (cfg.get("extras") or {}).get("battery") or {}
+    cmd = bat.get("cmd") or {}
+    ctl = hass.states.get("switch.mpc_heating_battery_control")
+    if not bcfg.get("power") or not cmd or ctl is None or ctl.state != "on" or fallback:
+        return
+    p = float(cmd.get("power_w") or 0.0)
+    if not bcfg.get("charge_positive", True):
+        p = -p
+    st = hass.states.get(bcfg["power"])
+    if st is not None and _writable(hass, bcfg["power"], out, "battery"):
+        lo, hi = _f(st.attributes.get("min")), _f(st.attributes.get("max"))
+        if lo is not None:
+            p = max(lo, p)
+        if hi is not None:
+            p = min(hi, p)
+        cur = _f(st.state)
+        if cur is None or abs(cur - p) >= 100:
+            dom = bcfg["power"].split(".", 1)[0]
+            await step("battery", _svc(hass, dom, "set_value", {"entity_id": bcfg["power"], "value": round(p)}))
+            out["battery"] = round(p)
+    if bcfg.get("min_soc") and cmd.get("min_soc_pct") is not None:
+        ms = hass.states.get(bcfg["min_soc"])
+        if ms is not None and _f(ms.state) is not None and abs(_f(ms.state) - float(cmd["min_soc_pct"])) >= 1:
+            dom = bcfg["min_soc"].split(".", 1)[0]
+            await step("battery_min_soc", _svc(hass, dom, "set_value",
+                                               {"entity_id": bcfg["min_soc"], "value": float(cmd["min_soc_pct"])}))
+    if bcfg.get("grid_charge"):
+        gs = hass.states.get(bcfg["grid_charge"])
+        want = "on" if (cmd.get("grid_charge") and float(cmd.get("power_w") or 0) > 50) else "off"
+        if gs is not None and gs.state in ("on", "off") and gs.state != want:
+            dom = bcfg["grid_charge"].split(".", 1)[0]
+            await step("battery_grid", _svc(hass, dom, f"turn_{want}", {"entity_id": bcfg["grid_charge"]}))
+
+
 async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg, act=None) -> dict:
     """Write the first plan step (zones, supply, master gate, boiler) — only when marker on.
 
@@ -320,6 +358,8 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
             await step("blinds", _svc(hass, "cover", "set_cover_position",
                                       {"entity_id": bcfg["entity"], "position": int(round(float(bex["position"])))}) )
             out["blinds"] = bex["position"]
+    # home battery: only with 'Battery control' on (default off = the plan is shadow), never in fallback
+    await _battery_write(hass, cfg, plan_summary.get("battery") or {}, out, step, fallback)
     # supply setpoint (aanvoer) — bij een unavailable Tuya-number faalt dit los, de rest gaat door
     # summer / hand cooling or off: no heating writes (AppDaemon cool_heat_veto)
     heat_veto = bool(cooling.get("active"))

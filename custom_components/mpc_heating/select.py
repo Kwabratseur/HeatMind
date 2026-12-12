@@ -11,7 +11,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
 from .const import (AIR_MODES, COMFORT_CLASSES, CV_MODES, DOMAIN, ENT_COMFORTKLASSE,
-                    ENT_CV_MODUS, ENT_LUCHT, ENT_PROFIEL, ENT_PV_POLICY, PROFILES)
+                    ENT_CV_MODUS, ENT_LUCHT, ENT_PROFIEL, ENT_PV_POLICY, PROFILES, ENT_BAT_MODE)
 from moprecont.house import effective_config
 
 
@@ -47,6 +47,7 @@ async def async_setup_entry(
         _MPCSelect(entry, ENT_CV_MODUS, "CV-modus", CV_MODES, "Auto", "mdi:hvac"),
         _MPCSelect(entry, ENT_LUCHT, "Luchtkwaliteit", AIR_MODES, "Normaal", "mdi:air-filter"),
         _MPCSelect(entry, ENT_COMFORTKLASSE, "Comfortklasse (ATG)", COMFORT_CLASSES, "II", "mdi:thermometer"),
+        _MPCSelect(entry, ENT_BAT_MODE, "Battery mode", ["own_use", "bill", "arbitrage"], "bill", "mdi:home-battery"),
         _MPCSelect(entry, ENT_PV_POLICY, "Solar surplus policy", ["auto", "self_consume", "export_first"],
                    _pv_default(entry), "mdi:solar-power-variant"),
     ])

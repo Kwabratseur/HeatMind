@@ -11,6 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
+from .const import ENT_BAT_CONTROL
 from .const import ENT_ANT_COLD, ENT_ANT_HEAT, ENT_PRECOOL, ENT_PREHEAT
 from .const import DOMAIN, ENT_BOILER, ENT_DHW_PLAN, ENT_LEER_AUTO, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
 from moprecont.house import build_house, effective_config
@@ -29,7 +30,9 @@ async def async_setup_entry(
                         MPCControlSwitch(entry, ENT_PREHEAT, "Pre-heat", "mdi:radiator", default=True),
                         MPCControlSwitch(entry, ENT_PRECOOL, "Pre-cool", "mdi:snowflake", default=True),
                         MPCControlSwitch(entry, ENT_ANT_COLD, "Anticipate cold snaps", "mdi:snowflake-alert", default=True),
-                        MPCControlSwitch(entry, ENT_ANT_HEAT, "Anticipate heatwaves", "mdi:weather-sunny-alert", default=True)])
+                        MPCControlSwitch(entry, ENT_ANT_HEAT, "Anticipate heatwaves", "mdi:weather-sunny-alert", default=True),
+                        # off = the battery plan is shown but never written (shadow)
+                        MPCControlSwitch(entry, ENT_BAT_CONTROL, "Battery control", "mdi:battery-sync", default=False)])
 
 
 def _boiler_configured(entry):

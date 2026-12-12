@@ -229,6 +229,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
                   "notes": []},
         "past": past, "future": future,
         "goals": (data.get("plan") or {}).get("goals") or {},
+        "battery": (data.get("plan") or {}).get("battery"),
         "outlook": outlook,
         "pareto": outlook.get("pareto"),
         "learning": plan.get("learning") or learning_payload(track),

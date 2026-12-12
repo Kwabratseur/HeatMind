@@ -8,6 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
+from .const import ENT_BAT_SAFETY, ENT_BAT_RES_EV, ENT_BAT_RES_FLEX
 from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_DHW_FLOOR, ENT_DHW_MAX,
                     ENT_DHW_MINUTES, ENT_DHW_SHOWERS, ENT_LEER_BUDGET, ENT_LEER_SCHAAL, ENT_NACHT_MIN,
                     ENT_OFFSET, ENT_W_AIR, ENT_W_CALM, ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN, ZONE_PREF_PREFIX,
@@ -75,6 +76,15 @@ async def async_setup_entry(
                    45.0, 75.0, 1.0, "°C", "mdi:thermometer-high"),
         _MPCNumber(entry, ENT_DHW_FLOOR, "Douchen lauw onder", 42.0, 35.0, 50.0, 0.5, "°C", "mdi:thermometer-water"),
     ]
+    if float(cfg.get("battery_capacity_kwh") or 0) > 0:
+        ents += [
+            _MPCNumber(entry, ENT_BAT_SAFETY, "Battery safety target", float(cfg.get("battery_safety_pct") or 20.0),
+                       0.0, 100.0, 5.0, "%", "mdi:battery-lock"),
+            _MPCNumber(entry, ENT_BAT_RES_EV, "Battery reserve for the EV", 0.0, 0.0, 100.0, 0.5, "kWh", "mdi:car-electric"),
+            _MPCNumber(entry, ENT_BAT_RES_FLEX, "Battery reserve for flexible loads", 0.0, 0.0, 100.0, 0.5, "kWh", "mdi:washing-machine"),
+            # >0: the safety target is this many hours of the house's use (heat, hot water) instead of a %
+            _MPCNumber(entry, "number.mpc_heating_battery_backup_hours", "Battery backup hours", 0.0, 0.0, 72.0, 1.0, "h", "mdi:home-lightning-bolt"),
+        ]
     for z in house.get("zones", []):
         # 0 = no fixed preference: the zone follows its week pattern ("Volg weekpatroon" sets 0)
         ents.append(_MPCNumber(entry, f"{ZONE_PREF_PREFIX}{z['id']}", f"Voorkeur {z['name']}", 0.0,
