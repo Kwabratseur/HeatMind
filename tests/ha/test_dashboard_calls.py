@@ -85,3 +85,59 @@ async def test_the_old_page_call_with_value_is_rejected(hass):
         await hass.services.async_call("time", "set_value",
                                        {"entity_id": "time.mpc_heating_nacht_start", "value": "23:30:00"}, blocking=True)
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+# the Electric-goals page and the battery cards (heatmind-dashboard 1.11.5)
+BATTERY_CALLS = [
+    ("number", "set_value", {"entity_id": "number.mpc_heating_battery_trading", "value": 0.75}),
+    ("number", "set_value", {"entity_id": "number.mpc_heating_battery_safety", "value": 30}),
+    ("number", "set_value", {"entity_id": "number.mpc_heating_battery_backup_hours", "value": 24}),
+    ("number", "set_value", {"entity_id": "number.mpc_heating_battery_reserve_ev", "value": 5}),
+    ("number", "set_value", {"entity_id": "number.mpc_heating_battery_reserve_flex", "value": 2}),
+    ("select", "select_option", {"entity_id": "select.mpc_heating_battery_mode", "option": "arbitrage"}),
+    ("select", "select_option", {"entity_id": "select.mpc_heating_pv_policy", "option": "self_consume"}),
+    ("switch", "turn_on", {"entity_id": "switch.mpc_heating_battery_control"}),
+    ("switch", "turn_off", {"entity_id": "switch.mpc_heating_battery_control"}),
+    ("switch", "turn_off", {"entity_id": "switch.mpc_heating_precool"}),
+    # the service that broke on 'module ...mpc_heating.time has no attribute time' (v1.31.0)
+    ("mpc_heating", "outlook_now", {}),
+]
+
+
+async def test_electric_goals_calls_are_accepted(hass):
+    prof = houses.profile("L5")
+    for e, v in prof.states.items():
+        s, a = (v if isinstance(v, tuple) else (v, {}))
+        hass.states.async_set(e, s, dict(a))
+    entry = MockConfigEntry(domain="mpc_heating", data=prof.cfg, options={}, version=1)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    for e in ("switch.mpc_heating_battery_control", "select.mpc_heating_battery_mode",
+              "number.mpc_heating_battery_trading", "number.mpc_heating_battery_safety"):
+        assert hass.states.get(e) is not None, e
+    assert hass.states.get("switch.mpc_heating_battery_control").state == "off"     # shadow by default
+    bad = []
+    for dom, svc, data in BATTERY_CALLS:
+        try:
+            await hass.services.async_call(dom, svc, dict(data), blocking=True)
+        except (HomeAssistantError, Exception) as err:          # noqa: BLE001
+            bad.append(f"{dom}.{svc} {data}: {err!r}")
+    assert not bad, "\n".join(bad)
+    await hass.async_block_till_done()
+    assert float(hass.states.get("number.mpc_heating_battery_trading").state) == 0.75
+    assert hass.states.get("select.mpc_heating_battery_mode").state == "arbitrage"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_no_battery_entities_without_a_capacity(hass):
+    prof = houses.profile("L2")
+    for e, v in prof.states.items():
+        s, a = (v if isinstance(v, tuple) else (v, {}))
+        hass.states.async_set(e, s, dict(a))
+    entry = MockConfigEntry(domain="mpc_heating", data=prof.cfg, options={}, version=1)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("number.mpc_heating_battery_safety") is None
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -26,6 +26,7 @@ NEXT = {
            "prijsverwachting (forecast-attribuut op de prijssensor)"],
     "L4": ["EV-laadplan", "Batterij-vermogen (schrijven)", "Thuisbatterij (laadtoestand + capaciteit)"],
     "L4+": ["Batterij-vermogen (schrijven)"],
+    "L5": [],
 }
 
 

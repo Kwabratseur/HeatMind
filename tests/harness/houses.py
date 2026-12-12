@@ -128,10 +128,25 @@ def _profiles():
            "fan.ventilatie": ("on", {"percentage": 35}),
            "sensor.ev_laadplan": ("unknown", {"forecast": []})}
     P["L4+"] = (cfg5, st5, 4)
+
+    # all electric: PV, a 32 kWh battery HeatMind may steer, a dynamic sell price, an EV charger and a
+    # grid-status sensor for power cuts (level 5)
+    cfg6 = copy.deepcopy(cfg5)
+    cfg6.update(name="L5", pv="sensor.pv_vermogen", battery_capacity_kwh=32, feed_in_entity="sensor.terugleverprijs",
+                grid_status="binary_sensor.net_aanwezig", backup_setpoint=18.0)
+    cfg6["extras"]["battery"] = {"power": "number.omvormer_vermogen", "min_soc": "number.omvormer_min_soc",
+                                 "grid_charge": "switch.omvormer_netladen", "max_w": 8000.0}
+    sell = [dict(f, value=round(f["value"] - 0.12, 3)) for f in price_forecast()]
+    st6 = {**st5, "sensor.pv_vermogen": "0", "sensor.terugleverprijs": ("0.16", {"forecast": sell}),
+           "binary_sensor.net_aanwezig": "on", "sensor.batterij_soc": "60",
+           "number.omvormer_vermogen": ("0", {"min": -8000, "max": 8000, "step": 100}),
+           "number.omvormer_min_soc": ("10", {"min": 0, "max": 100, "step": 1}),
+           "switch.omvormer_netladen": "off"}
+    P["L5"] = (cfg6, st6, 5)
     return P
 
 
-PROFILES = ("L-1", "L0", "L1", "L2", "L3", "L4", "L4+")
+PROFILES = ("L-1", "L0", "L1", "L2", "L3", "L4", "L4+", "L5")
 
 
 class Profile:

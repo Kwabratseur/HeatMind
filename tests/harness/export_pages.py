@@ -50,6 +50,16 @@ CASES = {
     "L2": ("L2", None),
     "L4": ("L4", None),
     "L4plus_showers": ("L4+", "showers"),
+    "L5_battery": ("L5", None),
+}
+BATTERY_OWN = {
+    "switch.mpc_heating_battery_control": ("off", {}),
+    "select.mpc_heating_battery_mode": ("bill", {"options": ["own_use", "bill", "arbitrage"]}),
+    "number.mpc_heating_battery_trading": ("0.5", {"min": 0, "max": 1, "step": 0.05}),
+    "number.mpc_heating_battery_safety": ("20", {"min": 0, "max": 100, "step": 5, "unit_of_measurement": "%"}),
+    "number.mpc_heating_battery_backup_hours": ("0", {"min": 0, "max": 72, "step": 1, "unit_of_measurement": "h"}),
+    "number.mpc_heating_battery_reserve_ev": ("5", {"min": 0, "max": 100, "step": 0.5, "unit_of_measurement": "kWh"}),
+    "number.mpc_heating_battery_reserve_flex": ("0", {"min": 0, "max": 100, "step": 0.5, "unit_of_measurement": "kWh"}),
 }
 
 
@@ -72,9 +82,12 @@ def build(name):
         states[e] = {"state": st.state, "attributes": st.attributes}
     for e, (s, a) in OWN.items():
         states.setdefault(e, {"state": s, "attributes": a})
+    if base == "L5":
+        for e, (s, a) in BATTERY_OWN.items():
+            states.setdefault(e, {"state": s, "attributes": a})
     plan = res.plan or {}
     states["sensor.mpc_heating_status"]["attributes"].update(
-        {"health": plan.get("health"), "plan": {k: v for k, v in plan.items() if k not in ("series", "inp_series", "network")}})
+        {"health": plan.get("health"), "battery": plan.get("battery"), "plan": {k: v for k, v in plan.items() if k not in ("series", "inp_series", "network")}})
     b = (plan.get("extras") or {}).get("boiler") or {}
     if b.get("deadline"):
         dl = dict(b["deadline"])
