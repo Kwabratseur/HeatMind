@@ -26,6 +26,14 @@ def _iso(t):
     return _dt.datetime.fromtimestamp(t, _dt.timezone.utc).isoformat()
 
 
+def _hourly_fc(vals):
+    """HAEO/HAFO style forecast list [{time, value}] from the harness clock's current hour."""
+    import datetime as _dt
+    t0 = int(NOW // 3600 * 3600)
+    return [{"time": _dt.datetime.fromtimestamp(t0 + 3600 * i, _dt.timezone.utc).isoformat(), "value": v}
+            for i, v in enumerate(vals)]
+
+
 def price_forecast(now=NOW, hours=36, cheap=(2, 3, 4, 5, 13, 14), base=0.28, low=0.12, peak=(17, 18, 19, 20), high=0.42):
     """Hourly price forecast attribute (EnergyZero/Nordpool style), local hours."""
     start = now - now % 3600
@@ -133,7 +141,14 @@ def _profiles():
     # grid-status sensor for power cuts (level 5)
     cfg6 = copy.deepcopy(cfg5)
     cfg6.update(name="L5", pv="sensor.pv_vermogen", battery_capacity_kwh=32, feed_in_entity="sensor.terugleverprijs",
-                grid_status="binary_sensor.net_aanwezig", backup_setpoint=18.0)
+                grid_status="binary_sensor.net_aanwezig", backup_setpoint=18.0,
+                # a smart meter with import per tariff and export per tariff
+                grid_power=["sensor.net_afname_t1", "sensor.net_afname_t2"],
+                grid_export=["sensor.net_teruglevering_t1", "sensor.net_teruglevering_t2"],
+                # HAEO and HAFO running next to HeatMind (read-only comparison)
+                compare_battery_soc="sensor.battery_state_of_charge",
+                compare_load=["sensor.wp_power_forecast", "sensor.rest_power_forecast"],
+                compare_cost="sensor.grid_net_cost")
     cfg6["extras"]["battery"] = {"power": "number.omvormer_vermogen", "min_soc": "number.omvormer_min_soc",
                                  "grid_charge": "switch.omvormer_netladen", "max_w": 8000.0}
     sell = [dict(f, value=round(f["value"] - 0.12, 3)) for f in price_forecast()]
@@ -141,7 +156,13 @@ def _profiles():
            "binary_sensor.net_aanwezig": "on", "sensor.batterij_soc": "60",
            "number.omvormer_vermogen": ("0", {"min": -8000, "max": 8000, "step": 100}),
            "number.omvormer_min_soc": ("10", {"min": 0, "max": 100, "step": 1}),
-           "switch.omvormer_netladen": "off"}
+           "switch.omvormer_netladen": "off",
+           "sensor.net_afname_t1": ("0.0", {"unit_of_measurement": "kW"}), "sensor.net_afname_t2": ("0.6", {"unit_of_measurement": "kW"}),
+           "sensor.net_teruglevering_t1": ("0", {"unit_of_measurement": "W"}), "sensor.net_teruglevering_t2": ("0", {"unit_of_measurement": "W"}),
+           "sensor.battery_state_of_charge": ("60", {"unit_of_measurement": "%", "forecast": _hourly_fc([60 - (i % 24) for i in range(72)])}),
+           "sensor.wp_power_forecast": ("0.5", {"unit_of_measurement": "kW", "forecast": _hourly_fc([0.5] * 72)}),
+           "sensor.rest_power_forecast": ("0.25", {"unit_of_measurement": "kW", "forecast": _hourly_fc([0.25] * 72)}),
+           "sensor.grid_net_cost": ("31.2", {"unit_of_measurement": "€"})}
     P["L5"] = (cfg6, st6, 5)
     return P
 

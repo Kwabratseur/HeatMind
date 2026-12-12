@@ -26,7 +26,7 @@ BASE = "L4+"
 LEVEL_WITHOUT = {
     "sensor.stroomprijs": 3,          # price forecast is a level-4 input
     "sensor.ventilatie_debiet": 3, "sensor.solcast_nu": 3, "sensor.interne_winst": 3,
-    "sensor.wp_thermisch": 2, "sensor.wp_aanvoer": 2, "sensor.wp_compressor": 2,
+    "sensor.wp_thermisch": 2, "sensor.wp_aanvoer": 2,   # compressor frequency: optional (power says when it runs)
     "number.wp_aanvoer_setpoint": 2,
 }
 # never configured: the fan entity then stands in as the ventilation source (health.detect)

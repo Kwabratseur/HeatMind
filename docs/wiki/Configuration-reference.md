@@ -11,7 +11,8 @@ checks (`sensor.mpc_heating_status` attributes); a missing critical entity shows
 |---|---|
 | name | instance name |
 | rooms | per room: name, floor, controlled, `climate` entity, temperature sensor, emitter types; then collapsible sections: **Devices in this room** (blinds = `cover` entities, humidity sensor), **Airco split unit** (`split_cap_w`, `split_eer`, only with Hvac split), **Layout and use** (neighbours, passive radiator, shower room), **Starting values** (learned later). Blinds are picked per room; the engine's blinds block (`extras.blinds`) follows the first room with covers and keeps its tuning; an older house-level cover moves into its room the first time the options open |
-| energy (≥ 1.31) | `grid_power` (+ = import; tells solar from grid charging, ≥ 1.32), `feed_in_entity`: dynamic sell price (sensor/number with forecast attributes like the buy price; overrides `feed_in_price`); battery charge entity and capacity |
+| energy (≥ 1.31) | `grid_power` (+ = import; tells solar from grid charging, ≥ 1.32; ≥ 1.33 a **list**: one sensor per tariff (T1/T2) is summed, kW is scaled to W), `grid_export` (≥ 1.33, list, subtracted — for meters that report export separately), `feed_in_entity`: dynamic sell price (sensor/number with forecast attributes like the buy price; overrides `feed_in_price`); battery charge entity and capacity |
+| compare (≥ 1.33, read-only) | `compare_battery_soc` (HAEO battery charge sensor with a `forecast` attribute), `compare_load` (one or more HAFO load forecasts, summed), `compare_cost` (HAEO expected cost). Shown next to HeatMind's own plan on the Electricity page; nothing is controlled |
 | power failure (≥ 1.31) | `backup_shed` (switches turned off during a power cut and back on after, ≥ 1.32), `storm_warning` / `storm_wind_kmh` (raise the battery's safety target before a storm, ≥ 1.32), `grid_status` (binary_sensor/sensor/switch that shows the grid), `grid_down_state` (its state while down, default `off`), `backup_setpoint` (room temperature on backup, default 18 °C) |
 | devices → home battery (≥ 1.31) | `power` (number, W; `charge_positive` sign), `min_soc` (number, %), `grid_charge` (switch), `max_w`, `max_discharge_w`, `eta` (one-way efficiency), `wear_eur_kwh`, `grid_cap_w` (peak shaving, 0 = off); ≥ 1.32: `actual` (measured battery power: HeatMind turns *Battery control* off with a notification when the battery does not follow for 3 cycles), `temp` (cold battery = less power), `ev_from_battery`, `taper_pct`; no charge↔discharge flip within 10 minutes |
 | house | floor envelope, calibration factor, attic sensor, roof, heat source (monoblock / split / gas boiler / electric / district / ventilation heat pump), tap-water source (`dhw_source`: same / heat pump / electric / gas boiler / district), boiler efficiency, plant room, outdoor unit, **heat storage**: `storage_volume_l` (buffer + pipes + emitters, litres), `storage_kind` (system water / buffer / combi tank with tap water), `storage_sensor`, `collector_m2` (solar collector) — passed to moprecont as `storage` (≥ 1.30) |
@@ -28,7 +29,7 @@ checks (`sensor.mpc_heating_status` attributes); a missing critical entity shows
 | Heat pump electric power | `hp_power` | 1 | no |
 | Heat pump thermal capacity | `hp_capacity_kw` | 3 | yes |
 | Supply (outlet) temperature | `hp_outlet` | 3 | yes |
-| Compressor frequency | `hp_compressor` | 3 | yes |
+| Compressor frequency | `hp_compressor` | 3 | no (≥ 1.33: optional — without it the heat pump counts as running above `hp_running_w` electric power, default 300 W) |
 | Supply setpoint (write) | `supply_setpoint` | 3 | no |
 | Supply baseline (weather curve) | `supply_baseline` | — | no |
 | Tapwater signal | `dhw` (binary sensor) / boiler tank | 3 | no |

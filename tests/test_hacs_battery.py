@@ -208,3 +208,47 @@ def test_power_cut_sheds_and_restores_loads():
     assert act["shed_restore"] == ["switch.dryer"]
     out, calls, act = _calls_all(t, {"cmd": None, "backup": {"active": False}, "shed": []}, act)
     assert ("switch", "turn_on", {"entity_id": "switch.dryer"}) in calls and act["shed_restore"] == []
+
+
+def test_meters_frequency_and_compare_fields():
+    fc = _fc()
+    assert {"grid_power", "grid_export"} <= set(fc.SECTIONS["energy"]) and {"grid_power", "grid_export", "compare_load"} <= fc.MULTI
+    assert fc.SECTIONS["compare"] == ["compare_battery_soc", "compare_load", "compare_cost"]
+    assert "hp_running_w" in fc.SECTIONS["heat_pump"]
+    # an old single grid_power string still opens the form (shown as a one-item list)
+    schema = fc.advanced_schema({"grid_power": "sensor.p1"})
+    assert "energy" in {str(k) for k in schema.schema}
+    flat = fc.advanced_from_input({"energy": {"grid_power": ["sensor.t1", "sensor.t2"], "grid_export": ["sensor.e1"]},
+                                   "compare": {"compare_load": ["sensor.hafo"], "compare_battery_soc": "sensor.soc"},
+                                   "heat_pump": {"hp_running_w": 250}})
+    assert flat["grid_power"] == ["sensor.t1", "sensor.t2"] and flat["compare_load"] == ["sensor.hafo"]
+    assert flat["hp_running_w"] == 250.0
+    import json
+    for fn in ("strings.json", "translations/en.json", "translations/nl.json"):
+        d = json.load(open(os.path.join(rg.PKG, fn)))
+        adv = d["options"]["step"]["advanced"]["sections"]
+        assert set(adv["compare"]["data"]) == {"compare_battery_soc", "compare_load", "compare_cost"}
+        assert {"grid_power", "grid_export"} <= set(adv["energy"]["data"]) and "hp_running_w" in adv["heat_pump"]["data"]
+        assert "(opt" in adv["heat_pump"]["data"]["hp_compressor"]
+
+
+def test_translations_stay_in_their_language():
+    """No Dutch sentences in en.json and no English ones in nl.json (a mixed label slipped in once:
+    "'on' = aanwezig — wint boven de person-entiteit" in English), and both have the same keys."""
+    import json
+    import re
+    nl_words = re.compile(r"\b(de|het|een|niet|wordt|voor|bij|naar|warmte|aanwezig|lading|batterij|alleen|geen|laden|boven)\b", re.I)
+    en_words = re.compile(r"\b(the|and|with|when|without|this|from|only|charge|battery|above)\b", re.I)
+
+    def strings(x, p=""):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                yield from strings(v, p + "/" + k)
+        elif isinstance(x, str):
+            yield p, x
+    en = json.load(open(os.path.join(rg.PKG, "translations/en.json")))
+    nl = json.load(open(os.path.join(rg.PKG, "translations/nl.json")))
+    bad = [(p, s) for p, s in strings(en) if len(nl_words.findall(s)) >= 2]
+    bad += [(p, s) for p, s in strings(nl) if len(en_words.findall(s)) >= 2]
+    assert not bad, bad[:5]
+    assert {p for p, _ in strings(en)} == {p for p, _ in strings(nl)}

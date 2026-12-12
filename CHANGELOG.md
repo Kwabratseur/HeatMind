@@ -4,6 +4,15 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.33
+Engine: moprecont 1.6.
+- Grid import can be several sensors (one per tariff), summed; separate export sensors are subtracted; kW is converted
+- Compressor frequency is optional: the heat pump counts as running above `hp_running_w` electric power (default 300 W)
+- Read-only comparison with HAEO (battery charge plan, expected cost) and HAFO (load forecast)
+- Health: electric sanity checks (charge sensor range, capacity units, sell vs buy price, grid-meter sign, missing actual sensor, comparison entities without forecast)
+- Translations: English config texts cleaned of Dutch leftovers; tested both ways
+- Docs: new step-by-step [Setup guide](https://github.com/Kwabratseur/HeatMind/wiki/Setup-guide), new hero and feature images
+
 ## v1.32
 Engine: moprecont 1.5.
 - Joint heat + battery planning (the heat plan uses the battery's marginal price per hour)

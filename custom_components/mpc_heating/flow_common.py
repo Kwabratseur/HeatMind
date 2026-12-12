@@ -217,28 +217,32 @@ def symmetric_neighbours(rooms):
 
 # ------------------------------------------------------------------ extended entities, in sections
 SECTIONS = {
-    "heat_pump": [CONF_HP_CAPACITY_KW, CONF_HP_OUTLET, CONF_HP_COMPRESSOR, CONF_SUPPLY_SETPOINT,
+    "heat_pump": [CONF_HP_CAPACITY_KW, CONF_HP_OUTLET, CONF_HP_COMPRESSOR, "hp_running_w", CONF_SUPPLY_SETPOINT,
                   CONF_SUPPLY_BASELINE, CONF_DHW, CONF_CV_FLOW, CONF_WAKE_ENTITY, CONF_WAKE_IN_SHADOW],
     "weather_sun": [CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_SOLCAST_NOW, CONF_SOLCAST_DAYS, CONF_SOLAR_GAIN,
                     CONF_VENTILATION],
     "energy": [CONF_PRICE_FALLBACK, CONF_INTERNAL_GAINS, CONF_INTERNAL_GAINS_MAX, CONF_BATTERY_SOC,
-               CONF_BATTERY_CAPACITY_KWH, "pv_policy", "feed_in_price", "feed_in_entity", "grid_power"],
+               CONF_BATTERY_CAPACITY_KWH, "pv_policy", "feed_in_price", "feed_in_entity", "grid_power", "grid_export"],
     # power failure: an entity that shows the grid is down, its down state, the room temperature then
     "backup": ["grid_status", "grid_down_state", "backup_setpoint", "backup_shed", "storm_warning", "storm_wind_kmh"],
+    # read-only comparison with other energy tools running next to HeatMind (HAEO, HAFO)
+    "compare": ["compare_battery_soc", "compare_load", "compare_cost"],
     "water": [CONF_WATER_METER, CONF_DHW_TANK, CONF_WATER_TANK_L, CONF_WATER_COLD_C],
     "presence": [CONF_MASTER, CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, CONF_PRESENCE_AWAY_K,
                  CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_PREDICT, "holiday_calendar"],
 }
-MULTI = {"backup_shed", CONF_INTERNAL_GAINS, CONF_SOLCAST_DAYS, CONF_PRESENCE, CONF_T_OUT_FALLBACK, CONF_PRICE_FALLBACK}
+MULTI = {"backup_shed", "grid_power", "grid_export", "compare_load", CONF_INTERNAL_GAINS, CONF_SOLCAST_DAYS, CONF_PRESENCE, CONF_T_OUT_FALLBACK, CONF_PRICE_FALLBACK}
 NUMBERS = {CONF_WATER_TANK_L: ("L", 0, 2000), CONF_WATER_COLD_C: ("°C", 0, 30),
            CONF_INTERNAL_GAINS_MAX: ("W", 0, 50000), CONF_BATTERY_CAPACITY_KWH: ("kWh", 0, 200),
            CONF_PRESENCE_AWAY_K: ("K", 0, 10), CONF_PRESENCE_AWAY_HOURS: ("h", 0, 72),
-           "feed_in_price": ("€/kWh", -1, 2), "backup_setpoint": ("°C", 10, 22), "storm_wind_kmh": ("km/h", 30, 200)}
+           "feed_in_price": ("€/kWh", -1, 2), "backup_setpoint": ("°C", 10, 22), "storm_wind_kmh": ("km/h", 30, 200),
+           "hp_running_w": ("W", 0, 5000)}
 # solar surplus policy (moprecont 0.17): auto = use own PV when exporting earns less than buying
 SELECTS = {"pv_policy": ["auto", "self_consume", "export_first"]}
 TEXTS = {"grid_down_state": "off"}
 EXTRA_DOMAINS = {"backup_shed": ["switch", "input_boolean", "light"], "storm_warning": ["binary_sensor", "sensor", "input_boolean"],
-                 "grid_power": ["sensor"], "grid_status": ["binary_sensor", "sensor", "switch", "input_boolean"], "holiday_calendar": "calendar", "feed_in_entity": ["sensor", "number", "input_number"]}    # optional: an event now = away
+                 "grid_power": ["sensor"], "grid_export": ["sensor"], "compare_battery_soc": ["sensor"],
+                 "compare_load": ["sensor"], "compare_cost": ["sensor"], "grid_status": ["binary_sensor", "sensor", "switch", "input_boolean"], "holiday_calendar": "calendar", "feed_in_entity": ["sensor", "number", "input_number"]}    # optional: an event now = away
 BOOLS = {CONF_PRESENCE_PREDICT: True, CONF_WAKE_IN_SHADOW: False}
 
 

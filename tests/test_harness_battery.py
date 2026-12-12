@@ -91,3 +91,35 @@ def test_power_cut_backup_mode():
     t["binary_sensor.net_aanwezig"] = stubs.FakeState("binary_sensor.net_aanwezig", "on")
     res = pipeline.run(p, marker_on=True, eng=eng, hass=hass, strict=False)
     assert not res.plan["battery"]["backup"]["active"]
+
+
+def test_tariff_meters_and_haeo_hafo_comparison():
+    """L5 has a smart meter with import/export per tariff and HAEO + HAFO running next to it."""
+    p = houses.profile("L5")
+    res = pipeline.run(p)
+    _ok(res, "L5 compare")
+    cmp_ = res.plan["battery"]["compare"]
+    soc = cmp_["soc"]
+    assert soc["hours"] >= 24 and soc["kwh"][0] == round(0.60 * 32, 2)
+    assert soc["mean_abs_diff_kwh"] is not None and 0 <= soc["same_direction"] <= 1
+    load = cmp_["load"]
+    assert load["w"][0] == 750 and load["kwh_24h_other"] == 18.0 and load["kwh_24h_heatmind"] > 0
+    assert cmp_["cost"]["eur"] == 31.2
+    # electric health checks ran and found nothing wrong with the meters
+    ids = {c["id"]: c for c in res.health.get("checks") or []}
+    assert "grid_power" not in ids or ids["grid_power"]["status"] == "ok"
+    assert ids.get("battery_soc", {}).get("status") == "ok"
+    # grid meter: 0.6 kW import on tariff 2, no export -> charging counts as from the grid
+    eng, hass = pipeline.make_engine(p)
+    assert eng._grid_w(eng._effective_cfg() if hasattr(eng, "_effective_cfg") else p.cfg) == 600.0
+
+
+def test_wrong_grid_sign_is_flagged():
+    p = houses.profile("L5")
+    p.cfg["house_power"] = "sensor.huis_vermogen"
+    p.states.update({"sensor.pv_vermogen": "5000", "sensor.huis_vermogen": "600",
+                     "sensor.net_afname_t2": ("3.5", {"unit_of_measurement": "kW"})})
+    p.cfg.pop("grid_export")
+    res = pipeline.run(p, strict=False)
+    ids = {c["id"]: c for c in res.health.get("checks") or []}
+    assert ids["grid_power"]["status"] == "warn"
