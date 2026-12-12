@@ -7,6 +7,7 @@
 - [Results from a real house](Results.md)
 
 **Getting started**
+- 📖 [**Setup guide (step by step)**](Setup-guide.md)
 - [Installation](Installation.md)
 - [User guide](User-guide.md)
 - [Use cases](Use-cases.md)

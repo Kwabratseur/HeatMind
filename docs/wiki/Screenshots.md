@@ -23,3 +23,13 @@ The thermal model HeatMind fitted: room and mass nodes with capacity and time co
 ## Lovelace cards
 ![Cards](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/lovelace-cards.png)
 Plan, room history, health and 7-day outlook cards from heatmind-dashboard (`custom:heatmind-*`), each with a visual editor.
+
+## Electricity and home battery (1.33)
+
+![Electricity page](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/screen-electric.png)
+
+The Electricity page: battery charge plan, HAEO plan overlaid (purple dotted) when the comparison is configured, trade-off chart for the trading slider.
+
+![Battery card](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/screen-battery-card.png)
+
+The battery card on the Control overview, with the HAEO/HAFO comparison rows.

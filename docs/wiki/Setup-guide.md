@@ -1,0 +1,247 @@
+# Setup guide — step by step
+
+![Set up HeatMind in 8 steps](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/setup.png)
+
+HeatMind does a lot: room-by-room heating plans, hot water, cooling, ventilation, blinds, an electric
+car, a home battery and a 7-day outlook. You do **not** need all of that on day one. This guide walks
+through every screen of the setup wizard and the options menu, field by field, and tells you which
+fields matter at which stage.
+
+**Golden rules**
+
+1. **Everything except the rooms can be left empty** and filled in later via *Settings → Devices &
+   services → HeatMind → Configure*.
+2. **Nothing is written to your heating** until you switch `switch.mpc_heating_active` on. Until then
+   HeatMind runs in *shadow mode*: it learns and plans, and you can watch.
+3. **The Health page tells you what to add next.** Each sensor you add unlocks a higher level (0 → 5).
+
+![Levels 0 to 5](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/levels.png)
+
+---
+
+## Step 0 — Before you start (5 minutes)
+
+Make a short list in Home Assistant (*Settings → Entities*) of what you have. Tick what applies:
+
+| You need | Example entity | Needed for |
+|---|---|---|
+| A thermostat per heated room | `climate.living_room` | level 0 — **required** |
+| An outdoor temperature | `sensor.outdoor_temperature`, or a `weather.*` entity | level 0 — **required** |
+| Heat-pump (or boiler) electric power | `sensor.heat_pump_power` (W or kW) | level 1 |
+| Dynamic energy price | Nord Pool, ENTSO-e, Tibber, Frank, … `sensor.*price*` | level 1 (cost-aware planning) |
+| Supply (flow) temperature | `sensor.heat_pump_outlet_temperature` | level 3 |
+| Weather forecast, PV forecast (Solcast / Forecast.Solar) | `weather.home`, `sensor.solcast_*` | level 4 |
+| Home battery charge %, capacity, writable power setpoint | `sensor.battery_soc`, `number.battery_power` | level 5 |
+| Grid meter (import/export power) | `sensor.power_consumed_t1`, `sensor.power_consumed_t2`, `sensor.power_produced` | level 5 (battery ledger) |
+
+> **Compressor frequency is optional.** Older guides listed it as required. Since 1.33 HeatMind
+> detects that the heat pump runs from its electric power (above 300 W by default, see
+> `hp_running_w`). If your heat pump exposes a frequency, add it — it is a bit more precise.
+
+## Step 1 — Install
+
+1. **HACS → ⋮ → Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category
+   **Integration** → *Add*. Install **HeatMind (MoPreCont)**. The engine (`moprecont`, from PyPI)
+   is installed automatically.
+2. **HACS → ⋮ → Custom repositories** → `https://github.com/Kwabratseur/heatmind-dashboard`,
+   category **Dashboard** → install **HeatMind dashboard**.
+3. **Restart Home Assistant.**
+4. *Settings → Devices & services → Add integration* → search **HeatMind** (or "Home Heating MPC").
+
+## Step 2 — Name
+
+One field: **Name**. Keep the default unless you run two houses. Then *Submit*.
+
+## Step 3 — Rooms (repeat per room)
+
+A menu appears: **Add / edit a room** or **Done with rooms, continue**. Add every room you heat
+*and* the important unheated ones (attic, bathroom without thermostat, hallway): HeatMind models the
+heat that flows between them.
+
+Tip: after setup, *Configure → Rooms → Scan the house* proposes rooms from your Home Assistant areas
+and floors.
+
+**Main fields**
+
+| Field | What to enter |
+|---|---|
+| **Room name** | e.g. `Living room`. Re-adding a room with the same name *edits* it. |
+| **Floor** | ground / first / second / attic … — used for the house picture and stacking. |
+| **Controlled (has thermostat)** | On if HeatMind may drive this room's thermostat. Off = only predicted. |
+| **Climate entity (thermostat)** | The `climate.*` of this room (controlled rooms). |
+| **Temperature sensor** | Only if the thermostat has no current temperature, or for uncontrolled rooms. |
+| **Emitter type(s)** | Radiator, floor heating, fan coil, air-to-air split … tick all that apply. |
+
+**Section "Starting values (learned later)"** — leave the defaults. The nightly fit replaces them
+after a few days of history. Only change if you know better: *Envelope loss* (W/K to outdoors),
+*Solar gain share* and *Internal gain share* (0–1), *Emitter capacity* (W/K).
+
+**Section "Devices in this room"** — *Blinds / sun screens* (covers in this room) and a *Humidity
+sensor* (absolute g/m³ is best; confirms a shower).
+
+**Section "Airco split unit"** — only with emitter type *Hvac split*: cooling capacity (W) and EER.
+
+**Section "Layout and use"**
+
+- **Neighbouring rooms** — rooms that share a wall, floor or ceiling. This builds the coupled network
+  (level 2). Add the room first, then come back to set neighbours once the other rooms exist.
+- **Radiator without thermostat** — for uncontrolled rooms whose radiator follows the heating water.
+- **The shower is in this room** — hot-water draws then warm this room.
+
+Choose **Done with rooms, continue** when all rooms are in.
+
+## Step 4 — House
+
+| Field | What to enter |
+|---|---|
+| Floor envelope to crawl space/ground (W/K) | Leave default; learned. |
+| Calibration prior | `1.0`. |
+| Attic temperature sensors | If you measure the attic; empty = the roof sees outdoor air. |
+| Roof | Pitched / flat … (picture and starting values). |
+| **Heat source** | Heat pump, gas boiler, district heating, hybrid … |
+| Construction year, Dwelling type | For the thermal-mass estimate (how slowly the house cools). |
+| Plant room, Outdoor unit | Where tank/buffer/indoor unit stand; for the picture and losses. |
+| **Hot water heated by** | Heat pump / boiler / electric / none. |
+| Boiler efficiency | Gas or district only, e.g. `0.92`. |
+| Heat storage: water volume (L) | Buffer + pipes + emitters. Empty = none. |
+| Heat storage type / sensor / collector area | Only with a buffer or solar-thermal collector. |
+
+## Step 5 — Sensors
+
+Pre-filled from HAEO, HAFO, price and PV integrations if found — check them.
+
+- **Outdoor temperature sensor** (required if you have no weather entity).
+- **Heat-pump power sensor** — W or kW, the electric power. Unlocks level 1.
+- **Energy price sensor** — current price per kWh; forecast attributes (`raw_today`, `forecast`,
+  `prices`…) are read automatically.
+
+## Step 6 — Advanced (extra entities)
+
+Seven collapsible sections. Fill what you have; skip the rest.
+
+**Heat pump**
+- *Thermal capacity (kW)*, *Supply temperature sensor* (level 3), *Compressor frequency* (optional).
+- *Heat pump runs above this electric power (W)* — used when there is no frequency; default 300.
+- *Writable supply setpoint* (`number.*`) and *Weather-dependent baseline* — enables supply control.
+- *Tap-water signal* (binary sensor or 3-way valve state), *Wake entity* (+ *Wake also in shadow*).
+- *CV water flow*, *Whole-house water meter*, *Hot-water tank temperature*, *Tank volume*, *Inlet temperature*.
+
+**Weather & sun** — *Outdoor temperature fallbacks* (first that works wins), *Weather entity*
+(hourly forecast), *PV forecast sensor*, *Solcast day sensors* (today, tomorrow, … for the 7-day
+outlook), *Measured solar gain*, *Ventilation airflow*.
+
+**Energy & gains**
+- *Price fallbacks*, *Internal gain sensors* (W, summed — e.g. fridge, server, PC) and their cap.
+- *Battery SoC sensor* and *Battery capacity (kWh)* — enables the battery plan (level 5).
+- *Solar surplus policy*, *Feed-in value* or *Sell / feed-in price entity*.
+- **Grid import power** — one *or more* sensors. Smart meters often split import per tariff
+  (T1/T2, peak/off-peak, per phase): **select all of them, they are summed**. kW is converted.
+- **Grid export power** — one or more sensors, subtracted. Leave empty if your import sensor is
+  already signed (negative = export).
+
+**Water meter & hot-water tank** — same fields as above, grouped.
+
+**Presence & master thermostat** — *Master thermostat* (one thermostat that gates the heat pump),
+*Presence entities* (empty = all `person.*`), *Presence override* (`on` = at home), *Setpoint drop
+when away*, *Away duration*, *Follow presence prediction*, *Holiday calendar*.
+
+**Power failure (backup)** — *Grid status entity* and its *state while down*, *Room temperature on
+backup power*, *Loads to switch off during a power cut*, *Storm warning entity*, *Storm wind (km/h)*.
+
+**Compare with HAEO / HAFO (read-only)** — if you also run
+[HAEO](https://github.com/hass-energy/haeo) or HAFO, point HeatMind at:
+- *HAEO planned battery charge* — e.g. `sensor.battery_state_of_charge` (has a `forecast` attribute);
+- *HAFO load forecasts* — one or more, summed, e.g. `sensor.electricity_meter_power_consumption_forecast`;
+- *HAEO expected cost* — e.g. `sensor.grid_net_cost`.
+
+HeatMind then draws their plan next to its own on the Electricity page (purple dotted lines) and
+in the battery card: mean difference in charge, same-direction share, 24 h load in kWh. It never
+controls through them.
+
+*Submit* — the integration is created. The first fit runs right away; the first plan follows within
+15 minutes.
+
+## Step 7 — Dashboard
+
+Add a card to any dashboard:
+
+```yaml
+type: custom:heatmind-page
+page: mpc        # control: overview, health, electricity, plans
+```
+
+and a second one with `page: house` for the house picture. Smaller cards (`custom:heatmind-status`,
+battery card, …) are listed in the [dashboard README](https://github.com/Kwabratseur/heatmind-dashboard).
+
+## Step 8 — Options menu (later, any time)
+
+*Settings → Devices & services → HeatMind → Configure* opens a menu. Changes are kept until you
+choose **Save**.
+
+| Menu item | Contents |
+|---|---|
+| Rooms | Add / edit / remove a room, **Scan the house**. |
+| House | Same as step 4. |
+| Sensors | Same as step 5. |
+| Extra entities | Same as step 6. |
+| Control settings | Master offset and writes/day, gate margins (warm/hot/cold/sun), nominal heat power, reference H, floor area and label values (Rc/U), export price, DHW detection, nightly fit time. Empty = default. |
+| 7-day outlook | Ensemble members, base load, tap-water shift, EV power and kWh/day, battery inverter limit and reserve, essential load in a power cut, island minimum temperature, comfort alert, cold-snap settings. |
+| Devices | One form per device: **Fan / ventilation**, **Blinds**, **Cooling**, **Boiler (DHW)**, **Electric car**, **Price model**, **Home battery**. Leave the main entity empty to switch a device off. |
+| Suggestions from HAEO / HAFO / price & PV | Proposes measured appliance sensors as internal gains, price and gas price, presence, weather and Solcast. |
+
+### Home battery form (Devices → Home battery)
+
+| Field | Meaning |
+|---|---|
+| Power setpoint (number, W) | What HeatMind writes each hour. **Positive = charging** unless you untick *Positive value = charging*. |
+| Minimum charge (number, %) | HeatMind writes its safety target here. |
+| Grid charging switch | Allowed only when the plan charges from the grid. |
+| Max charge / discharge power (W) | Inverter limits. |
+| One-way efficiency (0–1) | Default 0.95. |
+| Wear cost per kWh | Euro per kWh cycled; higher = fewer small cycles. |
+| Peak shaving (W) | Max grid import; 0 = off. |
+| Measured battery power | Safety check: if the battery doesn't follow for 3 cycles, control is turned off with a notification. |
+| Battery temperature | A cold battery gets less power. |
+| EV may be charged from the battery | |
+| Power taper (%) | Charge power tapers over the top and bottom of the range. |
+
+Nothing is written while `switch.mpc_heating_battery_control` is **off**. Tune behaviour with
+`number.mpc_heating_battery_trading` (0 own use · 0.5 lower bill · 1 arbitrage) and look at the
+trade-off chart on the Electricity page first.
+
+![Electricity page](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/electric.png)
+
+## Step 9 — Watch, then switch on
+
+1. Open the dashboard **Health** tab. It shows the level (0–5), what passed, and *what the next level needs*.
+2. Wait 2–3 days in shadow mode. Check the prediction error per room (green below ~0.5 K) and that the
+   plan looks sane against the price.
+3. Turn on `switch.mpc_heating_active`. HeatMind now writes the room setpoints (and supply setpoint,
+   boiler, blinds, … for the devices you configured).
+4. Only after that, if you have a battery: watch the battery plan for a few days, then turn on
+   `switch.mpc_heating_battery_control`.
+
+To stop: switch it off. Thermostats keep their last setpoint; nothing else changes.
+
+## Checklist per level
+
+| Level | Add | You get |
+|---|---|---|
+| 0 | Thermostats + outdoor temperature | RC model, preheat time, cool-down in a power cut |
+| 1 | Heat-pump power + price | Cost-aware preheating |
+| 2 | Neighbours, ≥ 2 rooms with valves | Coupled network, error per room |
+| 3 | Supply temperature (frequency optional) | Heating curve, COP fit, hot water, supply control |
+| 4 | Weather forecast, PV forecast, ventilation | Full model, island operation, 7-day outlook |
+| 5 | Battery SoC + capacity, grid meter(s), PV | Heat and electricity planned together, battery control with rails |
+
+## Troubleshooting the setup
+
+| Symptom | Fix |
+|---|---|
+| Health check "grid meter shows export while…" / wrong sign | Your import sensor is negative for import. Swap import/export, or use separate import and export sensors. |
+| Battery plan empty | Battery capacity is not set, or the SoC sensor is not 0–100 %. Health → Electricity checks tell you which. |
+| "Comparison entity has no forecast" | The HAEO/HAFO sensor has no `forecast` attribute; pick the forecast sensor, not the actual one. |
+| Level stuck at 2 | Health shows *Next level needs …*; usually the supply temperature. |
+| Room error stays high | Check neighbours, the temperature sensor, and whether a stove/fireplace is not in internal gains. |
+
+More in [Troubleshooting](Troubleshooting.md) and the [Configuration reference](Configuration-reference.md).

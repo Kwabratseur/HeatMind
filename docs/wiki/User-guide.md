@@ -213,3 +213,7 @@ ratio on a phone.
   (expected) or hot water being made; the house plan anticipated it.
 - **No surprises**: MPC never heats above preference + `warm_k`, does not raise into expected sun,
   and gives every zone its normal setpoint back as soon as its own prediction error grows.
+
+## Comparing with HAEO / HAFO (1.33)
+
+If you run HAEO or HAFO next to HeatMind, set the three entities under *Extra entities → Compare with HAEO / HAFO*. The Electricity page then overlays HAEO's battery-charge plan and HAFO's load forecast on HeatMind's own, and the battery card shows the mean difference in charge (kWh), how often both plan the same direction, and the 24 h load of each. This is read-only: HeatMind controls, HAEO/HAFO are a second opinion. Comparison entities without a `forecast` attribute are flagged on the Health page.

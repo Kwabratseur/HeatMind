@@ -230,3 +230,25 @@ def test_meters_frequency_and_compare_fields():
         assert set(adv["compare"]["data"]) == {"compare_battery_soc", "compare_load", "compare_cost"}
         assert {"grid_power", "grid_export"} <= set(adv["energy"]["data"]) and "hp_running_w" in adv["heat_pump"]["data"]
         assert "(opt" in adv["heat_pump"]["data"]["hp_compressor"]
+
+
+def test_translations_stay_in_their_language():
+    """No Dutch sentences in en.json and no English ones in nl.json (a mixed label slipped in once:
+    "'on' = aanwezig — wint boven de person-entiteit" in English), and both have the same keys."""
+    import json
+    import re
+    nl_words = re.compile(r"\b(de|het|een|niet|wordt|voor|bij|naar|warmte|aanwezig|lading|batterij|alleen|geen|laden|boven)\b", re.I)
+    en_words = re.compile(r"\b(the|and|with|when|without|this|from|only|charge|battery|above)\b", re.I)
+
+    def strings(x, p=""):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                yield from strings(v, p + "/" + k)
+        elif isinstance(x, str):
+            yield p, x
+    en = json.load(open(os.path.join(rg.PKG, "translations/en.json")))
+    nl = json.load(open(os.path.join(rg.PKG, "translations/nl.json")))
+    bad = [(p, s) for p, s in strings(en) if len(nl_words.findall(s)) >= 2]
+    bad += [(p, s) for p, s in strings(nl) if len(en_words.findall(s)) >= 2]
+    assert not bad, bad[:5]
+    assert {p for p, _ in strings(en)} == {p for p, _ in strings(nl)}

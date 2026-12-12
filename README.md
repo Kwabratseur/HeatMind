@@ -2,6 +2,8 @@
 
 ![HeatMind: model predictive heating for Home Assistant](docs/images/hero.png)
 
+> 📖 **New here? Follow the [step-by-step Setup guide](https://github.com/Kwabratseur/HeatMind/wiki/Setup-guide)** — every wizard screen and field explained, from install to battery control.
+
 **Model-predictive heating control for Home Assistant.** HeatMind learns how your house heats up
 and cools down, looks ahead at the weather and the energy price, and plans the thermostat
 setpoints of every room so the house is warm when you need it — while heating when it is cheap,
@@ -15,6 +17,10 @@ sunny or mild, and not when it is expensive.
   tracks its own prediction error, and only takes over when you switch it on.
 - **Shows its work:** a generated picture of your house with live heat flows, a heat-balance
   Sankey, plans, prices and model quality, in the companion dashboard.
+
+![Heat and electricity planned together](docs/images/electric.png)
+
+![Levels 0 to 5](docs/images/levels.png)
 
 ![How HeatMind works: measure, learn, plan, act, every 15 minutes](docs/images/how-it-works.png)
 

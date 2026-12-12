@@ -18,6 +18,8 @@ checks in HA, the `mpc_heating` log, and the dashboard pages.
 > are no longer documented; the integration is the single supported line. Historical design docs
 > (`docs/HACS.md`, `docs/UI-LOVELACE.md`) are kept as background only.
 
+> 📖 **New here? Follow the [step-by-step Setup guide](Setup-guide.md)** — every wizard screen and field explained, from install to battery control.
+
 ## Install
 
 1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category **Integration** → Add (or the README badge).
