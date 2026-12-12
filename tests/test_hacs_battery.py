@@ -1,0 +1,150 @@
+"""Home battery in the integration: what is written to the battery and when (only with the marker
+and 'Battery control' on, never in fallback or backup, no chatter, clamped to the entity's range,
+sign per charge_positive), the minimum charge and grid-charge switch; the battery device form and
+the power-failure / feed-in fields of the options flow; and the Electric-goals entities.
+
+Run: python3 -m pytest tests/test_hacs_battery.py
+"""
+import asyncio
+import importlib.util
+import os
+import sys
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location("rg_battery", os.path.join(HERE, "test_hacs_runtime_guards.py"))
+rg = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rg)
+actuators, S, FakeStates, FakeServices, FakeEntry, _engine_with = (
+    rg.actuators, rg.S, rg.FakeStates, rg.FakeServices, rg.FakeEntry, rg._engine_with)
+
+BCFG = {"power": "number.inv_power", "min_soc": "number.inv_min_soc", "grid_charge": "switch.inv_grid_charge"}
+
+
+def _table(**over):
+    t = {"switch.mpc_heating_active": S("on"), "switch.mpc_heating_battery_control": S("on"),
+         "climate.bedroom": S("heat", current_temperature=20.0, temperature=20.0, min_temp=5, max_temp=30),
+         "number.inv_power": S("0", min=-5000, max=5000), "number.inv_min_soc": S("10"),
+         "switch.inv_grid_charge": S("off")}
+    t.update(over)
+    return t
+
+
+def _run(table, battery, cfg_extra=None, fallback=None, bcfg=None):
+    eng = _engine_with(table)
+    plan = {"zones": {"bedroom": {"sp_now": 20.0}}, "measured": {"bedroom": 20.0}, "battery": battery}
+    if fallback:
+        plan["fallback"] = fallback
+    cfg = {"extras": {"battery": dict(BCFG if bcfg is None else bcfg)}, **(cfg_extra or {})}
+    hass = types.SimpleNamespace(states=FakeStates(table))
+    hass.services = FakeServices(hass, lambda e, v, c: None)
+    out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
+    bat = [c for c in hass.services.calls if c[2].get("entity_id", "").startswith(("number.inv", "switch.inv"))]
+    return out, bat
+
+
+CMD = {"cmd": {"power_w": 3000, "min_soc_pct": 20.0, "grid_charge": True}}
+
+
+def test_writes_power_min_soc_and_grid_charge():
+    out, calls = _run(_table(), CMD)
+    assert ("number", "set_value", {"entity_id": "number.inv_power", "value": 3000}) in calls
+    assert ("number", "set_value", {"entity_id": "number.inv_min_soc", "value": 20.0}) in calls
+    assert ("switch", "turn_on", {"entity_id": "switch.inv_grid_charge"}) in calls
+    assert out["battery"] == 3000
+
+
+def test_nothing_without_control_or_marker():
+    _o, calls = _run(_table(**{"switch.mpc_heating_battery_control": S("off")}), CMD)
+    assert calls == []
+    _o, calls = _run(_table(**{"switch.mpc_heating_active": S("off")}), CMD)
+    assert calls == []
+    _o, calls = _run(_table(), CMD, fallback="model diverged")
+    assert calls == []
+    _o, calls = _run(_table(), {"cmd": None})                       # backup: the engine sends no command
+    assert calls == []
+    _o, calls = _run(_table(), CMD, bcfg={})                        # no power entity configured
+    assert calls == []
+
+
+def test_no_chatter_and_clamped_and_signed():
+    _o, calls = _run(_table(**{"number.inv_power": S("2950", min=-5000, max=5000)}), CMD)
+    assert not any(c[2]["entity_id"] == "number.inv_power" for c in calls)      # < 100 W change
+    _o, calls = _run(_table(**{"number.inv_power": S("0", min=-2000, max=2000)}), CMD)
+    assert ("number", "set_value", {"entity_id": "number.inv_power", "value": 2000}) in calls
+    _o, calls = _run(_table(), CMD, bcfg=dict(BCFG, charge_positive=False))
+    assert ("number", "set_value", {"entity_id": "number.inv_power", "value": -3000}) in calls
+    # an input_number is written with its own domain
+    t = _table(**{"input_number.bat": S("0", min=-5000, max=5000)})
+    out, _ = _run(t, CMD, bcfg={"power": "input_number.bat"})
+    assert out["battery"] == 3000
+
+
+def test_grid_charge_off_when_discharging_or_own_use():
+    t = _table(**{"switch.inv_grid_charge": S("on")})
+    _o, calls = _run(t, {"cmd": {"power_w": -2000, "min_soc_pct": 20.0, "grid_charge": True}})
+    assert ("switch", "turn_off", {"entity_id": "switch.inv_grid_charge"}) in calls
+    _o, calls = _run(t, {"cmd": {"power_w": 2000, "min_soc_pct": 20.0, "grid_charge": False}})
+    assert ("switch", "turn_off", {"entity_id": "switch.inv_grid_charge"}) in calls
+    # min soc unchanged within 1 %: not written
+    _o, calls = _run(_table(**{"number.inv_min_soc": S("20.4")}), CMD)
+    assert not any(c[2]["entity_id"] == "number.inv_min_soc" for c in calls)
+
+
+def test_unavailable_battery_entity_is_skipped_rest_goes_on():
+    out, calls = _run(_table(**{"number.inv_power": S("unavailable")}), CMD)
+    assert not any(c[2]["entity_id"] == "number.inv_power" for c in calls)
+    assert ("number", "set_value", {"entity_id": "number.inv_min_soc", "value": 20.0}) in calls
+
+
+# ------------------------------------------------------------------ flow: battery form, backup, feed-in
+def _fc():
+    spec = importlib.util.spec_from_file_location("flows_for_battery", os.path.join(HERE, "test_hacs_flows.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m._load()[0]
+
+
+def test_battery_device_form_round_trip():
+    fc = _fc()
+    keys = {str(k) for k in fc.device_schema("battery", {}).schema}
+    assert {"power", "min_soc", "grid_charge", "charge_positive", "max_w", "eta", "wear_eur_kwh", "grid_cap_w"} <= keys
+    blk = fc.device_from_input("battery", {"power": "number.p", "charge_positive": False, "max_w": 8000, "eta": 0.95,
+                                           "grid_cap_w": 6000})
+    assert blk["power"] == "number.p" and blk["charge_positive"] is False and blk["max_w"] == 8000.0
+    assert "eta" not in blk and blk["grid_cap_w"] == 6000.0         # defaults are not stored
+    assert fc.device_from_input("battery", {"eta": 0.95}) is None    # no power entity, nothing else: no block
+
+
+def test_backup_and_feed_in_fields_in_the_advanced_step():
+    fc = _fc()
+    assert fc.SECTIONS["backup"] == ["grid_status", "grid_down_state", "backup_setpoint"]
+    assert "feed_in_entity" in fc.SECTIONS["energy"]
+    flat = fc.advanced_from_input({"backup": {"grid_status": "binary_sensor.grid", "grid_down_state": "off",
+                                              "backup_setpoint": 17.5},
+                                   "energy": {"feed_in_entity": "sensor.sell"}})
+    assert flat["grid_status"] == "binary_sensor.grid" and flat["backup_setpoint"] == 17.5
+    assert flat["grid_down_state"] == "off" and flat["feed_in_entity"] == "sensor.sell"
+    schema = fc.advanced_schema({})
+    assert "backup" in {str(k) for k in schema.schema}
+
+
+def test_engine_maps_the_battery_form_to_moprecont_keys():
+    eng = _engine_with({})
+    eng.entry = types.SimpleNamespace(entry_id="e1", data={"rooms": [], "battery_capacity_kwh": 32,
+                                                           "extras": {"battery": {"power": "number.p", "max_w": 8000.0,
+                                                                                  "eta": 0.9, "grid_cap_w": 6000.0}}},
+                                      options={})
+    cfg = eng._effective_cfg()
+    assert cfg["battery_max_w"] == 8000.0 and cfg["battery_eta"] == 0.9 and cfg["battery_grid_cap_w"] == 6000.0
+
+
+def test_translations_cover_the_new_fields():
+    import json
+    for fn in ("strings.json", "translations/en.json", "translations/nl.json"):
+        d = json.load(open(os.path.join(rg.PKG, fn)))
+        st = d["options"]["step"]
+        assert set(st["dev_battery"]["data"]) >= {"power", "min_soc", "grid_charge", "grid_cap_w"}
+        adv = st["advanced"]["sections"]
+        assert set(adv["backup"]["data"]) == {"grid_status", "grid_down_state", "backup_setpoint"}
+        assert "feed_in_entity" in adv["energy"]["data"]
