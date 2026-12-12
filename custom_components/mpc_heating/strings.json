@@ -137,7 +137,8 @@
           "water_cold_c": "Inlet water temperature (°C, default 10)",
           "pv_policy": "Solar surplus: how to use own PV",
           "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
-          "holiday_calendar": "Holiday calendar (optional: an event = away)"
+          "holiday_calendar": "Holiday calendar (optional: an event = away)",
+          "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)"
         },
         "sections": {
           "heat_pump": {
@@ -178,7 +179,8 @@
               "battery_soc": "Battery SoC sensor",
               "battery_capacity_kwh": "Battery capacity (kWh)",
               "pv_policy": "Solar surplus: how to use own PV",
-              "feed_in_price": "Feed-in value (€/kWh, empty = 0)"
+              "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
+              "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)"
             }
           },
           "water": {
@@ -200,6 +202,14 @@
               "presence_away_hours": "Away duration (h)",
               "presence_predict": "Follow presence prediction",
               "holiday_calendar": "Holiday calendar (optional: an event = away)"
+            }
+          },
+          "backup": {
+            "name": "Power failure (backup)",
+            "data": {
+              "grid_status": "Grid status entity (shows a power failure)",
+              "grid_down_state": "Its state while the grid is down (default off)",
+              "backup_setpoint": "Room temperature on backup power (°C)"
             }
           }
         }
@@ -440,7 +450,8 @@
           "water_cold_c": "Inlet water temperature (°C, default 10)",
           "pv_policy": "Solar surplus: how to use own PV",
           "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
-          "holiday_calendar": "Holiday calendar (optional: an event = away)"
+          "holiday_calendar": "Holiday calendar (optional: an event = away)",
+          "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)"
         },
         "sections": {
           "heat_pump": {
@@ -481,7 +492,8 @@
               "battery_soc": "Battery SoC sensor",
               "battery_capacity_kwh": "Battery capacity (kWh)",
               "pv_policy": "Solar surplus: how to use own PV",
-              "feed_in_price": "Feed-in value (€/kWh, empty = 0)"
+              "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
+              "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)"
             }
           },
           "water": {
@@ -503,6 +515,14 @@
               "presence_away_hours": "Away duration (h)",
               "presence_predict": "Follow presence prediction",
               "holiday_calendar": "Holiday calendar (optional: an event = away)"
+            }
+          },
+          "backup": {
+            "name": "Power failure (backup)",
+            "data": {
+              "grid_status": "Grid status entity (shows a power failure)",
+              "grid_down_state": "Its state while the grid is down (default off)",
+              "backup_setpoint": "Room temperature on backup power (°C)"
             }
           }
         }
@@ -561,7 +581,8 @@
           "dev_boiler": "Boiler (DHW)",
           "dev_ev": "Electric car",
           "dev_price_model": "Price model",
-          "extras": "Raw JSON (all settings)"
+          "extras": "Raw JSON (all settings)",
+          "dev_battery": "Home battery"
         }
       },
       "control": {
@@ -679,6 +700,21 @@
           "presence": "Presence",
           "weather": "Weather forecast",
           "solcast_days": "Solcast day sensors"
+        }
+      },
+      "dev_battery": {
+        "title": "Home battery",
+        "description": "Battery control: HeatMind writes the power setpoint of the plan's current hour (positive = charge unless unticked), the safety target as minimum charge, and the grid-charge switch. Nothing is written while 'Battery control' is off.",
+        "data": {
+          "power": "Power setpoint (number, W)",
+          "charge_positive": "Positive value = charging",
+          "min_soc": "Minimum charge (number, %)",
+          "grid_charge": "Grid charging switch",
+          "max_w": "Max charge power (W)",
+          "max_discharge_w": "Max discharge power (W)",
+          "eta": "One-way efficiency (0-1)",
+          "wear_eur_kwh": "Wear cost per kWh",
+          "grid_cap_w": "Peak shaving: max grid import (W, 0 = off)"
         }
       }
     },

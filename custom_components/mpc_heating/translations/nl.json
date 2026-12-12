@@ -137,7 +137,8 @@
           "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)",
           "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
           "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
-          "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
+          "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)",
+          "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)"
         },
         "sections": {
           "heat_pump": {
@@ -178,7 +179,8 @@
               "battery_soc": "Accu-SoC-sensor",
               "battery_capacity_kwh": "Accucapaciteit (kWh)",
               "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
-              "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)"
+              "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
+              "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)"
             }
           },
           "water": {
@@ -200,6 +202,14 @@
               "presence_away_hours": "Duur weg (uren)",
               "presence_predict": "Presence-predictie volgen",
               "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
+            }
+          },
+          "backup": {
+            "name": "Stroomstoring (noodstroom)",
+            "data": {
+              "grid_status": "Netstatus-entiteit (toont een stroomstoring)",
+              "grid_down_state": "Toestand bij een storing (standaard off)",
+              "backup_setpoint": "Kamertemperatuur op noodstroom (°C)"
             }
           }
         }
@@ -440,7 +450,8 @@
           "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)",
           "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
           "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
-          "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
+          "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)",
+          "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)"
         },
         "sections": {
           "heat_pump": {
@@ -481,7 +492,8 @@
               "battery_soc": "Accu-SoC-sensor",
               "battery_capacity_kwh": "Accucapaciteit (kWh)",
               "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
-              "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)"
+              "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
+              "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)"
             }
           },
           "water": {
@@ -503,6 +515,14 @@
               "presence_away_hours": "Duur weg (uren)",
               "presence_predict": "Presence-predictie volgen",
               "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
+            }
+          },
+          "backup": {
+            "name": "Stroomstoring (noodstroom)",
+            "data": {
+              "grid_status": "Netstatus-entiteit (toont een stroomstoring)",
+              "grid_down_state": "Toestand bij een storing (standaard off)",
+              "backup_setpoint": "Kamertemperatuur op noodstroom (°C)"
             }
           }
         }
@@ -561,7 +581,8 @@
           "dev_boiler": "Boiler (tapwater)",
           "dev_ev": "Elektrische auto",
           "dev_price_model": "Prijsmodel",
-          "extras": "Ruwe JSON (alle instellingen)"
+          "extras": "Ruwe JSON (alle instellingen)",
+          "dev_battery": "Thuisbatterij"
         }
       },
       "control": {
@@ -684,6 +705,21 @@
           "presence": "Aanwezigheid",
           "weather": "Weersverwachting",
           "solcast_days": "Solcast-dagsensoren"
+        }
+      },
+      "dev_battery": {
+        "title": "Thuisbatterij",
+        "description": "Batterijsturing: HeatMind schrijft het vermogen van het huidige uur uit het plan (positief = laden tenzij uitgevinkt), het veiligheidsdoel als minimale lading en de schakelaar voor laden uit het net. Er wordt niets geschreven zolang 'Battery control' uit staat.",
+        "data": {
+          "power": "Vermogen-setpoint (number, W)",
+          "charge_positive": "Positieve waarde = laden",
+          "min_soc": "Minimale lading (number, %)",
+          "grid_charge": "Schakelaar laden uit het net",
+          "max_w": "Max laadvermogen (W)",
+          "max_discharge_w": "Max ontlaadvermogen (W)",
+          "eta": "Rendement per richting (0-1)",
+          "wear_eur_kwh": "Slijtage per kWh",
+          "grid_cap_w": "Piekbegrenzing: max netafname (W, 0 = uit)"
         }
       }
     },

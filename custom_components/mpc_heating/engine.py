@@ -67,6 +67,13 @@ class ShadowEngine(EngineCore):
             st = storage_from_house(cfg.get("house"))
             if st:
                 cfg = {**cfg, "storage": st}
+        # home battery device form -> moprecont battery keys
+        bat = (cfg.get("extras") or {}).get("battery") or {}
+        for src_k, dst in (("max_w", "battery_max_w"), ("max_discharge_w", "battery_max_discharge_w"),
+                           ("eta", "battery_eta"), ("wear_eur_kwh", "battery_wear_eur_kwh"),
+                           ("grid_cap_w", "battery_grid_cap_w")):
+            if bat.get(src_k) is not None and cfg.get(dst) is None:
+                cfg = {**cfg, dst: bat[src_k]}
         # split units: rooms ticked hvac_split, each cooled by its own climate entity
         from moprecont.house import slug
         cap = float(cfg.get("split_cap_w") or 3500.0)

@@ -24,8 +24,8 @@ NEXT = {
     # the L3 house has a price sensor without a forecast attribute: that has to be named too
     "L3": ["Ventilatiedebiet", "Zonnewinst ramen", "Interne winst",
            "prijsverwachting (forecast-attribuut op de prijssensor)"],
-    "L4": [],
-    "L4+": [],
+    "L4": ["EV-laadplan", "Batterij-vermogen (schrijven)", "Thuisbatterij (laadtoestand + capaciteit)"],
+    "L4+": ["Batterij-vermogen (schrijven)"],
 }
 
 

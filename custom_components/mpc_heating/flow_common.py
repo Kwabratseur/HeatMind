@@ -222,7 +222,9 @@ SECTIONS = {
     "weather_sun": [CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_SOLCAST_NOW, CONF_SOLCAST_DAYS, CONF_SOLAR_GAIN,
                     CONF_VENTILATION],
     "energy": [CONF_PRICE_FALLBACK, CONF_INTERNAL_GAINS, CONF_INTERNAL_GAINS_MAX, CONF_BATTERY_SOC,
-               CONF_BATTERY_CAPACITY_KWH, "pv_policy", "feed_in_price"],
+               CONF_BATTERY_CAPACITY_KWH, "pv_policy", "feed_in_price", "feed_in_entity"],
+    # power failure: an entity that shows the grid is down, its down state, the room temperature then
+    "backup": ["grid_status", "grid_down_state", "backup_setpoint"],
     "water": [CONF_WATER_METER, CONF_DHW_TANK, CONF_WATER_TANK_L, CONF_WATER_COLD_C],
     "presence": [CONF_MASTER, CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, CONF_PRESENCE_AWAY_K,
                  CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_PREDICT, "holiday_calendar"],
@@ -231,10 +233,11 @@ MULTI = {CONF_INTERNAL_GAINS, CONF_SOLCAST_DAYS, CONF_PRESENCE, CONF_T_OUT_FALLB
 NUMBERS = {CONF_WATER_TANK_L: ("L", 0, 2000), CONF_WATER_COLD_C: ("°C", 0, 30),
            CONF_INTERNAL_GAINS_MAX: ("W", 0, 50000), CONF_BATTERY_CAPACITY_KWH: ("kWh", 0, 200),
            CONF_PRESENCE_AWAY_K: ("K", 0, 10), CONF_PRESENCE_AWAY_HOURS: ("h", 0, 72),
-           "feed_in_price": ("€/kWh", -1, 2)}
+           "feed_in_price": ("€/kWh", -1, 2), "backup_setpoint": ("°C", 10, 22)}
 # solar surplus policy (moprecont 0.17): auto = use own PV when exporting earns less than buying
 SELECTS = {"pv_policy": ["auto", "self_consume", "export_first"]}
-EXTRA_DOMAINS = {"holiday_calendar": "calendar"}    # optional: an event now = away
+TEXTS = {"grid_down_state": "off"}
+EXTRA_DOMAINS = {"grid_status": ["binary_sensor", "sensor", "switch", "input_boolean"], "holiday_calendar": "calendar", "feed_in_entity": ["sensor", "number", "input_number"]}    # optional: an event now = away
 BOOLS = {CONF_PRESENCE_PREDICT: True, CONF_WAKE_IN_SHADOW: False}
 
 
@@ -246,6 +249,8 @@ def _field(key, current):
     if key in NUMBERS:
         unit, lo, hi = NUMBERS[key]
         return _opt(key, current), number_box(lo, hi, "any", unit)
+    if key in TEXTS:
+        return vol.Optional(key, description={"suggested_value": current.get(key) or TEXTS[key]}), selector.TextSelector()
     if key in BOOLS:
         v = current.get(key, BOOLS[key])
         return vol.Optional(key, default=bool(v)), selector.BooleanSelector()
@@ -377,6 +382,11 @@ DEVICES = {
         "boost_on": ("text", "on"), "boost_off": ("text", "off"),
     },
     "ev": {"plan": ("sensor",), "entity": ("sensor", "switch"), "soc": ("sensor",)},
+    # home battery control: a power setpoint (W) and optionally a minimum-charge number and a
+    # grid-charge switch; written only while 'Battery control' is on (else the plan is shadow)
+    "battery": {"power": ("number", "input_number"), "charge_positive": (True,), "min_soc": ("number", "input_number"),
+                "grid_charge": ("switch", "input_boolean"), "max_w": (5000.0, "W"), "max_discharge_w": (5000.0, "W"),
+                "eta": (0.95, None), "wear_eur_kwh": (0.02, "€/kWh"), "grid_cap_w": (0.0, "W")},
     "price_model": {"actual": ("sensor",), "wind": ("sensor",), "train_days": (21, "d"), "ridge": (2.0, None),
                     "flat_tail_h": (6, "h")},
 }
@@ -426,7 +436,7 @@ def device_from_input(dev, user_input, current=None):
         else:
             out[k] = v
     main = {"fan": "entity", "blinds": "entity", "cooling": ("climate", "work_mode"), "boiler": "entity",
-            "ev": ("plan", "entity"), "price_model": "actual"}[dev]
+            "ev": ("plan", "entity"), "price_model": "actual", "battery": ("power", "max_w", "eta")}[dev]
     main = (main,) if isinstance(main, str) else main
     return out if any(out.get(m) for m in main) else None
 

@@ -80,7 +80,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
     _attr_icon = "mdi:brain"
     # grote diagnostiek-attributen niet in de recorder (16 kB-limiet, waarschuwing elke minuut);
     # de live state houdt ze wel, en mpc.json/live.json hebben de volledige data
-    _unrecorded_attributes = frozenset({"plan", "live", "layout", "outlook", "health", "presence",
+    _unrecorded_attributes = frozenset({"plan", "battery", "live", "layout", "outlook", "health", "presence",
                                         "zones", "sensors", "wrote", "fit_result", "house_scan"})
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
@@ -151,6 +151,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "live": data.get("live"),
             "health": health,
             "outlook": outlook,
+            "battery": (data.get("plan") or {}).get("battery"),
             "house_scan": data.get("house_scan"),
         }
 
