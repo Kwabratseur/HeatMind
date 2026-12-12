@@ -291,3 +291,19 @@ def test_room_blinds_sync():
     assert rooms[0]["blinds"] == ["cover.x"]
     r = fc.room_from_input({"name": "K", "room_devices": {"blinds": ["cover.y"]}, "room_layout": {"shower": True}})
     assert r["blinds"] == ["cover.y"] and r["shower"] is True
+
+
+def test_options_advanced_clearing_a_field_removes_it():
+    """Cende 2026-12-12: emptying grid_status (and any field added after the old ADVANCED_* lists)
+    kept the stored value. Every field of every section must clear when submitted empty."""
+    keys = [k for ks in fc.SECTIONS.values() for k in ks]
+    stored = {k: (["sensor.x"] if k in fc.MULTI else 1.0 if k in fc.NUMBERS else True if k in fc.BOOLS
+                  else "sensor.x") for k in keys}
+    f = of.MPCOptionsFlow(ce.ConfigEntry({**stored, "rooms": []}))
+    f.hass = None
+    run(f.async_step_advanced({s: {} for s in fc.SECTIONS}))
+    left = [k for k in keys if k in f._data and k not in fc.BOOLS]
+    assert left == [], left
+    f._data["grid_status"] = "binary_sensor.grid"
+    run(f.async_step_advanced({"backup": {"grid_status": "binary_sensor.other"}}))
+    assert f._data["grid_status"] == "binary_sensor.other"

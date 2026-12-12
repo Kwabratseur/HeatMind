@@ -232,7 +232,9 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_advanced(self, user_input=None):
         if user_input is not None:
-            for key in (*ADVANCED_ENTITIES, *ADVANCED_MULTI, *ADVANCED_NUMBERS, *ADVANCED_BOOLS):
+            # every field on this form: an emptied field must clear the stored value (HA leaves it out)
+            for key in {*ADVANCED_ENTITIES, *ADVANCED_MULTI, *ADVANCED_NUMBERS, *ADVANCED_BOOLS,
+                        *(k for keys in fc.SECTIONS.values() for k in keys)}:
                 self._data.pop(key, None)
             self._data.update(fc.advanced_from_input(user_input))
             return await self.async_step_init()
