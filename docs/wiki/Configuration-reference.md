@@ -11,6 +11,9 @@ checks (`sensor.mpc_heating_status` attributes); a missing critical entity shows
 |---|---|
 | name | instance name |
 | rooms | per room: name, floor, controlled, `climate` entity, temperature sensor, emitter types; then collapsible sections: **Devices in this room** (blinds = `cover` entities, humidity sensor), **Airco split unit** (`split_cap_w`, `split_eer`, only with Hvac split), **Layout and use** (neighbours, passive radiator, shower room), **Starting values** (learned later). Blinds are picked per room; the engine's blinds block (`extras.blinds`) follows the first room with covers and keeps its tuning; an older house-level cover moves into its room the first time the options open |
+| energy (≥ 1.31) | `feed_in_entity`: dynamic sell price (sensor/number with forecast attributes like the buy price; overrides `feed_in_price`); battery charge entity and capacity |
+| power failure (≥ 1.31) | `grid_status` (binary_sensor/sensor/switch that shows the grid), `grid_down_state` (its state while down, default `off`), `backup_setpoint` (room temperature on backup, default 18 °C) |
+| devices → home battery (≥ 1.31) | `power` (number, W; `charge_positive` sign), `min_soc` (number, %), `grid_charge` (switch), `max_w`, `max_discharge_w`, `eta` (one-way efficiency), `wear_eur_kwh`, `grid_cap_w` (peak shaving, 0 = off) |
 | house | floor envelope, calibration factor, attic sensor, roof, heat source (monoblock / split / gas boiler / electric / district / ventilation heat pump), tap-water source (`dhw_source`: same / heat pump / electric / gas boiler / district), boiler efficiency, plant room, outdoor unit, **heat storage**: `storage_volume_l` (buffer + pipes + emitters, litres), `storage_kind` (system water / buffer / combi tank with tap water), `storage_sensor`, `collector_m2` (solar collector) — passed to moprecont as `storage` (≥ 1.30) |
 | sensors | outdoor temperature (+ fallback), weather forecast, heat-pump sensors, supply setpoint/baseline, tapwater, price |
 | advanced | all remaining health roles (see below) |
@@ -86,7 +89,11 @@ presence (`switch.mpc_heating_presence_override`, `number.mpc_heating_away_k`,
 `number.mpc_heating_leermodus_budget` € 0.15/day), anticipation (≥ 1.29, default on):
 `switch.mpc_heating_preheat`, `switch.mpc_heating_precool`,
 `switch.mpc_heating_anticipate_cold_snap`, `switch.mpc_heating_anticipate_heatwave`, and the solar
-surplus policy `select.mpc_heating_pv_policy` (auto / self_consume / export_first; starts at the
+surplus policy `select.mpc_heating_pv_policy`. Home battery (≥ 1.31, with a capacity set):
+`switch.mpc_heating_battery_control` (default off = plan only), `number.mpc_heating_battery_trading`
+(0 own use … 0.5 lower bill … 1 arbitrage), `select.mpc_heating_battery_mode` (presets),
+`number.mpc_heating_battery_safety` (%), `number.mpc_heating_battery_backup_hours` (>0 replaces the %),
+`number.mpc_heating_battery_reserve_ev` and `_reserve_flex` (kWh); and the solar (auto / self_consume / export_first; starts at the
 Energy option and overrides it). Appliance-learning results show in
 `sensor.mpc_appliance_correlations` / `sensor.mpc_appliance_links`.
 

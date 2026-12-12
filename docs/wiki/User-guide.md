@@ -104,6 +104,21 @@ at the moment itself. **Solar surplus**: *Automatic* uses your own solar power w
 less, *Use it yourself* always first, *Grid price* plans as if there were no sun; the surplus per day
 (own use, battery, export) is under **7 days** and in the outlook card.
 
+### Electric goals (home battery)
+
+Shown when a battery capacity is configured. **Battery control** off = HeatMind only plans; on = it
+writes the current hour's power setpoint, minimum charge and grid-charge switch. **Trading** is a
+slider: 0 stores only your own solar, 0.5 also charges cheaply from the grid, 1 also sells back; in
+between the hurdle for grid charging or exporting falls gradually (the three chips are presets). The
+**safety target** is kept for power cuts; **backup hours** instead keeps that many hours of the house's
+use in cold weather (heat, hot water, base load). **Reserves** keep kWh for the car until it charges and
+for flexible loads until they run. The page shows what the battery does now and why, what the stored
+energy cost and is worth, the 7-day charge with its floor, the plan against the grid, buy and sell
+price, the next 24 h of decisions, the cheapest start for washer/dryer/dishwasher, and a
+**trade-off chart**: every point is a full plan with another mix of trading and safety; click one to
+use it. During a power cut (grid-status entity) the house goes to the backup temperature and the page
+shows the hours left. Cards: `custom:heatmind-battery-card`, `custom:heatmind-electric-goals-card`.
+
 ### Health
 
 - **Level** and what the next level needs (see [Installation](Installation.md#capability-levels)).
