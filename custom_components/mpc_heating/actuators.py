@@ -11,6 +11,7 @@ docs/HACS.md §1: the AppDaemon MPC remains the fallback option as long as the m
 EV charging is exposed as plan data only for now (no charger writes yet).
 """
 import asyncio
+import time as _time
 import logging
 import time
 
@@ -177,16 +178,83 @@ async def _apply_boost(hass, boost, out, step, act=None):
         out["boost_reason"] = boost.get("reason")
 
 
-async def _battery_write(hass, cfg, bat, out, step, fallback):
+DWELL_S = 600            # no charge <-> discharge flip within 10 minutes
+FOLLOW_TOL_W = 500       # the battery follows when within max(500 W, 30 %) of the setpoint
+FOLLOW_MISSES = 3        # this many cycles in a row off -> control off + notification
+
+
+async def _backup_shed(hass, bat, out, step, act):
+    """Power cut: switch off the configured non-essential loads (backup_shed) that are on and switch
+    them back on when the grid returns (only the ones HeatMind switched off)."""
+    if act is None:
+        return
+    shed = list(bat.get("shed") or [])
+    restore = list(act.get("shed_restore") or [])
+    if shed:
+        for e in shed:
+            st = hass.states.get(e)
+            if st is not None and st.state == "on" and e not in restore:
+                await step("backup_shed", _svc(hass, e.split(".", 1)[0], "turn_off", {"entity_id": e}))
+                restore.append(e)
+        act["shed_restore"] = restore
+        out["shed"] = restore
+    elif restore and not (bat.get("backup") or {}).get("active"):
+        for e in restore:
+            await step("backup_restore", _svc(hass, e.split(".", 1)[0], "turn_on", {"entity_id": e}))
+        act["shed_restore"] = []
+        out["shed_restored"] = restore
+
+
+async def _battery_follow_check(hass, bcfg, act, out, step):
+    """Safety rail: with an actual battery-power sensor, compare it with the last setpoint (older than
+    5 min, |setpoint| >= 500 W). After FOLLOW_MISSES misses in a row HeatMind turns 'Battery control'
+    off and leaves a notification: the battery is not doing what it is told."""
+    if act is None or not bcfg.get("actual"):
+        return True
+    last = act.get("bat_last") or {}
+    st = hass.states.get(bcfg["actual"])
+    actual = _f(st.state) if st is not None else None
+    if actual is not None and not bcfg.get("charge_positive", True):
+        actual = -actual
+    p, t = last.get("p"), last.get("t", 0)
+    if actual is None or p is None or abs(p) < FOLLOW_TOL_W or _time.time() - t < 300:
+        return True
+    miss = abs(actual - p) > max(FOLLOW_TOL_W, 0.3 * abs(p))
+    act["bat_miss"] = (act.get("bat_miss") or 0) + 1 if miss else 0
+    out["battery_follow"] = {"setpoint": p, "actual": actual, "misses": act["bat_miss"]}
+    if act["bat_miss"] >= FOLLOW_MISSES:
+        await step("battery_off", _svc(hass, "switch", "turn_off", {"entity_id": "switch.mpc_heating_battery_control"}))
+        await step("notify", _svc(hass, "persistent_notification", "create", {
+            "notification_id": "heatmind_battery_follow", "title": "HeatMind: battery control switched off",
+            "message": (f"The battery did not follow HeatMind's setpoint ({p:.0f} W asked, {actual:.0f} W measured) "
+                        f"for {FOLLOW_MISSES} cycles in a row, so Battery control was turned off. Check the "
+                        "inverter's mode (remote/EMS control), the power entity and its sign, then switch it on again.")}))
+        act["bat_miss"] = 0
+        out["battery_disabled"] = True
+        return False
+    return True
+
+
+async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
     """Write the battery plan's current hour: the power setpoint (W, sign per charge_positive), the
     minimum charge (safety target) and the grid-charge switch. Skipped without the control switch,
-    in fallback, or for changes under 100 W (no chatter)."""
+    in fallback, or for changes under 100 W (no chatter); no direction flip within DWELL_S; the
+    follow check can switch control off. Backup sheds/restores the configured loads."""
     bcfg = (cfg.get("extras") or {}).get("battery") or {}
+    await _backup_shed(hass, bat, out, step, act)
     cmd = bat.get("cmd") or {}
     ctl = hass.states.get("switch.mpc_heating_battery_control")
     if not bcfg.get("power") or not cmd or ctl is None or ctl.state != "on" or fallback:
         return
+    if not await _battery_follow_check(hass, bcfg, act, out, step):
+        return
     p = float(cmd.get("power_w") or 0.0)
+    if act is not None:
+        last = act.get("bat_last") or {}
+        lp, lt = last.get("p"), last.get("t", 0)
+        if lp is not None and abs(lp) >= 50 and abs(p) >= 50 and (lp > 0) != (p > 0) and _time.time() - lt < DWELL_S:
+            out["battery_dwell"] = True          # wait before flipping direction
+            p = 0.0
     if not bcfg.get("charge_positive", True):
         p = -p
     st = hass.states.get(bcfg["power"])
@@ -201,6 +269,11 @@ async def _battery_write(hass, cfg, bat, out, step, fallback):
             dom = bcfg["power"].split(".", 1)[0]
             await step("battery", _svc(hass, dom, "set_value", {"entity_id": bcfg["power"], "value": round(p)}))
             out["battery"] = round(p)
+            if act is not None:
+                pl = p if bcfg.get("charge_positive", True) else -p
+                prev = act.get("bat_last") or {}
+                flip = prev.get("p") is None or (abs(pl) >= 50 and (pl > 0) != ((prev.get("p") or 0) > 0))
+                act["bat_last"] = {"p": pl, "t": _time.time() if flip or abs(pl - (prev.get("p") or 0)) >= 100 else prev.get("t", 0)}
     if bcfg.get("min_soc") and cmd.get("min_soc_pct") is not None:
         ms = hass.states.get(bcfg["min_soc"])
         if ms is not None and _f(ms.state) is not None and abs(_f(ms.state) - float(cmd["min_soc_pct"])) >= 1:
@@ -359,7 +432,7 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                                       {"entity_id": bcfg["entity"], "position": int(round(float(bex["position"])))}) )
             out["blinds"] = bex["position"]
     # home battery: only with 'Battery control' on (default off = the plan is shadow), never in fallback
-    await _battery_write(hass, cfg, plan_summary.get("battery") or {}, out, step, fallback)
+    await _battery_write(hass, cfg, plan_summary.get("battery") or {}, out, step, fallback, act)
     # supply setpoint (aanvoer) — bij een unavailable Tuya-number faalt dit los, de rest gaat door
     # summer / hand cooling or off: no heating writes (AppDaemon cool_heat_veto)
     heat_veto = bool(cooling.get("active"))

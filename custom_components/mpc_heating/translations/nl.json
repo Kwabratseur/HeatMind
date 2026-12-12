@@ -180,7 +180,8 @@
               "battery_capacity_kwh": "Accucapaciteit (kWh)",
               "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
               "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
-              "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)"
+              "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)",
+              "grid_power": "Netvermogen (sensor, + = afname; onderscheidt laden uit zon of net)"
             }
           },
           "water": {
@@ -209,7 +210,10 @@
             "data": {
               "grid_status": "Netstatus-entiteit (toont een stroomstoring)",
               "grid_down_state": "Toestand bij een storing (standaard off)",
-              "backup_setpoint": "Kamertemperatuur op noodstroom (°C)"
+              "backup_setpoint": "Kamertemperatuur op noodstroom (°C)",
+              "backup_shed": "Lasten die bij een stroomstoring uit gaan",
+              "storm_warning": "Stormwaarschuwing (verhoogt het veiligheidsdoel)",
+              "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)"
             }
           }
         }
@@ -493,7 +497,8 @@
               "battery_capacity_kwh": "Accucapaciteit (kWh)",
               "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
               "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
-              "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)"
+              "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)",
+              "grid_power": "Netvermogen (sensor, + = afname; onderscheidt laden uit zon of net)"
             }
           },
           "water": {
@@ -522,7 +527,10 @@
             "data": {
               "grid_status": "Netstatus-entiteit (toont een stroomstoring)",
               "grid_down_state": "Toestand bij een storing (standaard off)",
-              "backup_setpoint": "Kamertemperatuur op noodstroom (°C)"
+              "backup_setpoint": "Kamertemperatuur op noodstroom (°C)",
+              "backup_shed": "Lasten die bij een stroomstoring uit gaan",
+              "storm_warning": "Stormwaarschuwing (verhoogt het veiligheidsdoel)",
+              "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)"
             }
           }
         }
@@ -719,7 +727,11 @@
           "max_discharge_w": "Max ontlaadvermogen (W)",
           "eta": "Rendement per richting (0-1)",
           "wear_eur_kwh": "Slijtage per kWh",
-          "grid_cap_w": "Piekbegrenzing: max netafname (W, 0 = uit)"
+          "grid_cap_w": "Piekbegrenzing: max netafname (W, 0 = uit)",
+          "actual": "Gemeten batterijvermogen (sensor; controle dat hij volgt)",
+          "temp": "Batterijtemperatuur (koud = minder vermogen)",
+          "ev_from_battery": "De auto mag uit de batterij laden",
+          "taper_pct": "Vermogen loopt af boven/onder (%)"
         }
       }
     },

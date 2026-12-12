@@ -79,6 +79,7 @@ def _num(hass, ent, states=None):
 def build_snapshot(hass, cfg, data, states=None):
     plan = (data or {}).get("plan") or {}
     house = build_house(cfg)
+    _bat = plan.get("battery") or {}
     id_of = {r["name"]: r["id"] for r in house.get("rooms", [])}
     measured = plan.get("measured") or {}
     zones = plan.get("zones") or {}
@@ -103,7 +104,9 @@ def build_snapshot(hass, cfg, data, states=None):
             h = bool(z.get("sp_now") is not None and measured.get(n) is not None
                      and float(z["sp_now"]) > float(measured[n]) + 0.1)
         rad[id_of[n]] = h
-    return {
+    battery = {"soc_pct": _bat.get("soc_pct"), "power_w": ((_bat.get("now") or {}).get("power_w") or 0),
+               "backup": bool((_bat.get("backup") or {}).get("active"))} if _bat else None
+    return {"battery": battery,
         "rad": rad, "hf_loss": hf.get("per_zone") or {},
         "tijd": time.strftime("%Y-%m-%d %H:%M"),
         "T": T, "sp": sp, "rh": {}, "co2": {},

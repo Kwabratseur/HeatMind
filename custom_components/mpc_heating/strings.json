@@ -180,7 +180,8 @@
               "battery_capacity_kwh": "Battery capacity (kWh)",
               "pv_policy": "Solar surplus: how to use own PV",
               "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
-              "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)"
+              "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)",
+              "grid_power": "Grid power (sensor, + = import; tells solar from grid charging)"
             }
           },
           "water": {
@@ -209,7 +210,10 @@
             "data": {
               "grid_status": "Grid status entity (shows a power failure)",
               "grid_down_state": "Its state while the grid is down (default off)",
-              "backup_setpoint": "Room temperature on backup power (°C)"
+              "backup_setpoint": "Room temperature on backup power (°C)",
+              "backup_shed": "Loads to switch off during a power cut",
+              "storm_warning": "Storm warning entity (raises the battery's safety target)",
+              "storm_wind_kmh": "Storm from forecast wind (km/h)"
             }
           }
         }
@@ -493,7 +497,8 @@
               "battery_capacity_kwh": "Battery capacity (kWh)",
               "pv_policy": "Solar surplus: how to use own PV",
               "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
-              "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)"
+              "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)",
+              "grid_power": "Grid power (sensor, + = import; tells solar from grid charging)"
             }
           },
           "water": {
@@ -522,7 +527,10 @@
             "data": {
               "grid_status": "Grid status entity (shows a power failure)",
               "grid_down_state": "Its state while the grid is down (default off)",
-              "backup_setpoint": "Room temperature on backup power (°C)"
+              "backup_setpoint": "Room temperature on backup power (°C)",
+              "backup_shed": "Loads to switch off during a power cut",
+              "storm_warning": "Storm warning entity (raises the battery's safety target)",
+              "storm_wind_kmh": "Storm from forecast wind (km/h)"
             }
           }
         }
@@ -714,7 +722,11 @@
           "max_discharge_w": "Max discharge power (W)",
           "eta": "One-way efficiency (0-1)",
           "wear_eur_kwh": "Wear cost per kWh",
-          "grid_cap_w": "Peak shaving: max grid import (W, 0 = off)"
+          "grid_cap_w": "Peak shaving: max grid import (W, 0 = off)",
+          "actual": "Measured battery power (sensor; safety check that it follows)",
+          "temp": "Battery temperature (cold = less power)",
+          "ev_from_battery": "The EV may be charged from the battery",
+          "taper_pct": "Power tapers over the top/bottom (%)"
         }
       }
     },
