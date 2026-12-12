@@ -13,7 +13,7 @@ requires filling in the wizard again (unless the schema version changes).
 import datetime as dt
 import json
 import logging
-import time
+import time as _time   # not "time": the time platform (time.py) is set on this package as .time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -93,7 +93,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             cfg = effective_config(coordinator.entry)
             result = await hass.async_add_executor_job(coordinator.engine.run_outlook, cfg)
             coordinator.engine._act["outlook"] = result
-            coordinator.engine._act["outlook_t"] = time.time()
+            coordinator.engine._act["outlook_t"] = _time.time()
             await coordinator.engine.async_save_if_dirty()
             plan = dict((coordinator.data or {}).get("plan") or {})
             plan["outlook"] = result
@@ -212,7 +212,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                     except (TypeError, ValueError):
                         h_ent = None
                     h = float(hours if hours is not None else (h_ent or entry.options.get("presence_away_hours") or 8))
-                    eng._act["presence_away_until"] = time.time() + h * 3600
+                    eng._act["presence_away_until"] = _time.time() + h * 3600
                 else:
                     eng._act.pop("presence_away_until", None)
                 eng._dirty = True
@@ -247,7 +247,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 await eng.async_save_if_dirty()
             elif cmd == "restore":
                 await eng.restore_model()
-                eng._track["last_command"] = {"cmd": cmd, "t": int(time.time())}
+                eng._track["last_command"] = {"cmd": cmd, "t": int(_time.time())}
             elif cmd in ("learn_on", "learn_off"):
                 await eng.learn_command(cmd, data.get("days"))
             else:

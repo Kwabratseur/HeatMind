@@ -86,3 +86,18 @@ if __name__ == "__main__":
         f()
         print(f"  ok {name}")
     print("test_hacs_imports: alle tests geslaagd")
+
+
+def test_package_init_does_not_import_stdlib_time_as_time():
+    """The integration has a 'time' platform (time.py). Home Assistant imports it as
+    custom_components.mpc_heating.time, which sets the attribute 'time' on the package - the namespace
+    of __init__.py - so a module-level 'import time' there is replaced by the platform and
+    time.time() fails (it broke the outlook_now service)."""
+    import ast
+    import os
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "custom_components", "mpc_heating", "__init__.py")).read()
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                assert not (a.name == "time" and (a.asname or "time") == "time"), "use 'import time as _time'"
