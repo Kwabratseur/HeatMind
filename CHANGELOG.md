@@ -4,7 +4,20 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
-## v1.26.x (unreleased)
+## v1.27 – v1.30
+Engine: moprecont 0.15 → 1.2.0.
+- **Heat storage** (House step): water volume, kind (system water / buffer / combi tank), sensor,
+  solar collector; the optimiser charges it in cheap hours (moprecont #54) (#124)
+- **House picture shows the configured plant**: emitters and blinds per room, tank/buffer/solar/
+  battery/EV/ventilation only when configured, a *Plant (from the config flow)* card; width follows
+  the rooms per floor, flow pills off the labels, PV on the roof slope, one outside temperature (#122, #123)
+- **Room form in collapsible sections**; blinds picked per room (#121)
+- **Anticipation switches** (pre-heat, pre-cool, cold snap, heatwave) and the solar surplus policy as
+  `select.mpc_heating_pv_policy` (#120)
+- Heat source per end-use (`dhw_source`, boiler efficiency) (#119); solar surplus policy, feed-in
+  price and holiday calendar options (#118); split-unit capacity/EER per room (#117)
+
+## v1.26.x
 - Tests: the integration in a real Home Assistant (tests/ha, own CI job), the drop-one matrix in its
   own job, daylight-saving and midnight runs nightly
 - Depends on the recorder (history is read from it; HeatMind could start before it)
