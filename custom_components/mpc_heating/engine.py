@@ -71,7 +71,8 @@ class ShadowEngine(EngineCore):
         bat = (cfg.get("extras") or {}).get("battery") or {}
         for src_k, dst in (("max_w", "battery_max_w"), ("max_discharge_w", "battery_max_discharge_w"),
                            ("eta", "battery_eta"), ("wear_eur_kwh", "battery_wear_eur_kwh"),
-                           ("grid_cap_w", "battery_grid_cap_w")):
+                           ("grid_cap_w", "battery_grid_cap_w"), ("temp", "battery_temp"),
+                           ("ev_from_battery", "battery_ev_from_battery"), ("taper_pct", "battery_taper_pct")):
             if bat.get(src_k) is not None and cfg.get(dst) is None:
                 cfg = {**cfg, dst: bat[src_k]}
         # split units: rooms ticked hvac_split, each cooled by its own climate entity

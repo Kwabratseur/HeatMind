@@ -152,6 +152,9 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "health": health,
             "outlook": outlook,
             "battery": (data.get("plan") or {}).get("battery"),
+            # safety rails from the last write: follow check, direction dwell, auto-off, shed loads
+            "battery_rails": {k: (data.get("wrote") or {}).get(k) for k in
+                              ("battery", "battery_follow", "battery_dwell", "battery_disabled", "shed", "shed_restored")},
             "house_scan": data.get("house_scan"),
         }
 

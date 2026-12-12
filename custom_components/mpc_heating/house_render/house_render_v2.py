@@ -1022,8 +1022,21 @@ def doorsnede(huis, inst, snap):
         el.append(pill(sx + 65, sy - 88, f'PV {snap.get("pv", 0):.0f} W', ZONC, entity=ent("pv"),
                        live={"e": ent("pv"), "p": "PV ", "u": " W"}))
         if inst.get("batterij") == "bijgebouw":
-            el.append(f'<rect x="{sx + 24}" y="{sy - 66}" width="82" height="44" rx="6" fill="{BG}" stroke="{GREEN}" stroke-width="2"/>')
-            el.append(tekst(sx + 65, sy - 42, "battery", 13, GREEN, weight="600"))
+            bt = snap.get("battery") or {}
+            soc, pw, cut = bt.get("soc_pct"), bt.get("power_w") or 0, bool(bt.get("backup"))
+            edge = "#E2675A" if cut else GREEN
+            el.append(f'<rect x="{sx + 24}" y="{sy - 66}" width="82" height="44" rx="6" fill="{BG}" stroke="{edge}" stroke-width="2"><title>battery</title></rect>')
+            if soc is not None:
+                # charge level as a fill, the decision as an arrow (up = charging)
+                fw = max(0.0, min(1.0, float(soc) / 100.0)) * 78
+                el.append(f'<rect x="{sx + 26}" y="{sy - 64}" width="{fw:.0f}" height="40" rx="5" fill="{edge}" opacity=".22"/>')
+                arrow = "▲" if pw > 50 else "▼" if pw < -50 else "■"
+                el.append(tekst(sx + 65, sy - 48, f"{float(soc):.0f} %", 13, edge, weight="700"))
+                el.append(tekst(sx + 65, sy - 30, f"{arrow} {abs(pw) / 1000:.1f} kW" if abs(pw) > 50 else "hold", 10.5, edge))
+            else:
+                el.append(tekst(sx + 65, sy - 42, "battery", 13, GREEN, weight="600"))
+            if cut:
+                el.append(pill(sx + 65, sy - 168, "ON BACKUP", "#E2675A"))
         else:
             el.append(f'<rect x="{sx + 24}" y="{sy - 66}" width="82" height="44" rx="6" fill="none" stroke="{GREEN}" '
                       f'stroke-width="1.5" stroke-dasharray="6 5" opacity=".6"/>')

@@ -30,8 +30,10 @@ def _table(**over):
     return t
 
 
-def _run(table, battery, cfg_extra=None, fallback=None, bcfg=None):
+def _run(table, battery, cfg_extra=None, fallback=None, bcfg=None, act=None):
     eng = _engine_with(table)
+    if act is not None:
+        eng._act.update(act)
     plan = {"zones": {"bedroom": {"sp_now": 20.0}}, "measured": {"bedroom": 20.0}, "battery": battery}
     if fallback:
         plan["fallback"] = fallback
@@ -40,6 +42,7 @@ def _run(table, battery, cfg_extra=None, fallback=None, bcfg=None):
     hass.services = FakeServices(hass, lambda e, v, c: None)
     out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
     bat = [c for c in hass.services.calls if c[2].get("entity_id", "").startswith(("number.inv", "switch.inv"))]
+    _run.last_act = eng._act
     return out, bat
 
 
@@ -118,7 +121,9 @@ def test_battery_device_form_round_trip():
 
 def test_backup_and_feed_in_fields_in_the_advanced_step():
     fc = _fc()
-    assert fc.SECTIONS["backup"] == ["grid_status", "grid_down_state", "backup_setpoint"]
+    assert fc.SECTIONS["backup"] == ["grid_status", "grid_down_state", "backup_setpoint", "backup_shed",
+                                     "storm_warning", "storm_wind_kmh"]
+    assert "grid_power" in fc.SECTIONS["energy"] and "backup_shed" in fc.MULTI
     assert "feed_in_entity" in fc.SECTIONS["energy"]
     flat = fc.advanced_from_input({"backup": {"grid_status": "binary_sensor.grid", "grid_down_state": "off",
                                               "backup_setpoint": 17.5},
@@ -146,5 +151,60 @@ def test_translations_cover_the_new_fields():
         st = d["options"]["step"]
         assert set(st["dev_battery"]["data"]) >= {"power", "min_soc", "grid_charge", "grid_cap_w"}
         adv = st["advanced"]["sections"]
-        assert set(adv["backup"]["data"]) == {"grid_status", "grid_down_state", "backup_setpoint"}
+        assert set(adv["backup"]["data"]) == {"grid_status", "grid_down_state", "backup_setpoint", "backup_shed",
+                                              "storm_warning", "storm_wind_kmh"}
+        assert {"actual", "temp", "ev_from_battery", "taper_pct"} <= set(st["dev_battery"]["data"])
         assert "feed_in_entity" in adv["energy"]["data"]
+
+
+
+# ------------------------------------------------------------------ safety rails
+import time as _t  # noqa: E402
+
+
+def _calls_all(table, battery, act, bcfg=None):
+    eng = _engine_with(table)
+    eng._act.update(act)
+    plan = {"zones": {"bedroom": {"sp_now": 20.0}}, "measured": {"bedroom": 20.0}, "battery": battery}
+    cfg = {"extras": {"battery": dict(BCFG if bcfg is None else bcfg)}}
+    hass = types.SimpleNamespace(states=FakeStates(table))
+    hass.services = FakeServices(hass, lambda e, v, c: None)
+    out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
+    return out, hass.services.calls, eng._act
+
+
+def test_no_direction_flip_within_the_dwell():
+    act = {"bat_last": {"p": 3000.0, "t": _t.time() - 60}}
+    out, calls, _a = _calls_all(_table(**{"number.inv_power": S("3000", min=-5000, max=5000)}),
+                                {"cmd": {"power_w": -2500, "min_soc_pct": 10.0, "grid_charge": False}}, act)
+    assert out.get("battery_dwell") and ("number", "set_value", {"entity_id": "number.inv_power", "value": 0}) in calls
+    act = {"bat_last": {"p": 3000.0, "t": _t.time() - 900}}
+    out, calls, _a = _calls_all(_table(**{"number.inv_power": S("3000", min=-5000, max=5000)}),
+                                {"cmd": {"power_w": -2500, "min_soc_pct": 10.0, "grid_charge": False}}, act)
+    assert ("number", "set_value", {"entity_id": "number.inv_power", "value": -2500}) in calls
+
+
+def test_follow_check_turns_control_off_after_three_misses():
+    bcfg = dict(BCFG, actual="sensor.inv_actual")
+    t = _table(**{"sensor.inv_actual": S("0"), "number.inv_power": S("3000", min=-5000, max=5000)})
+    act = {"bat_last": {"p": 3000.0, "t": _t.time() - 900}, "bat_miss": 0}
+    for k in range(3):
+        out, calls, act = _calls_all(t, CMD, act, bcfg)
+    assert out.get("battery_disabled")
+    assert ("switch", "turn_off", {"entity_id": "switch.mpc_heating_battery_control"}) in calls
+    assert any(c[0] == "persistent_notification" and "did not follow" in c[2]["message"] for c in calls)
+    # following within tolerance resets the count
+    t2 = _table(**{"sensor.inv_actual": S("2800"), "number.inv_power": S("3000", min=-5000, max=5000)})
+    out, calls, act2 = _calls_all(t2, CMD, {"bat_last": {"p": 3000.0, "t": _t.time() - 900}, "bat_miss": 2}, bcfg)
+    assert act2["bat_miss"] == 0 and not out.get("battery_disabled")
+
+
+def test_power_cut_sheds_and_restores_loads():
+    t = _table(**{"switch.dryer": S("on"), "switch.boiler_element": S("off")})
+    shed = {"cmd": None, "backup": {"active": True}, "shed": ["switch.dryer", "switch.boiler_element"]}
+    out, calls, act = _calls_all(t, shed, {})
+    assert ("switch", "turn_off", {"entity_id": "switch.dryer"}) in calls
+    assert not any(c[2].get("entity_id") == "switch.boiler_element" for c in calls)    # was off: left alone
+    assert act["shed_restore"] == ["switch.dryer"]
+    out, calls, act = _calls_all(t, {"cmd": None, "backup": {"active": False}, "shed": []}, act)
+    assert ("switch", "turn_on", {"entity_id": "switch.dryer"}) in calls and act["shed_restore"] == []
