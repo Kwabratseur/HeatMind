@@ -26,7 +26,7 @@ nav .scheiding{width:1px;height:18px;background:var(--rand);margin:0 4px}
 #sankop{width:100%;max-width:1600px;text-align:center;font-size:12px;color:var(--mute);letter-spacing:.4px;
   margin:16px 0 0;padding:12px 18px 2px;border-top:1px solid var(--rand);scroll-margin-top:8px}
 #sankeywrap{width:100%;max-width:1600px;overflow:auto;padding:0 18px 50px}
-#secwrap>svg{display:block;width:100%;max-width:1600px;min-width:1100px;height:auto}
+#secwrap>svg{display:block;width:100%;max-width:2200px;min-width:1100px;height:auto}
 #sankeywrap>svg{display:block;width:100%;min-width:1100px;height:auto}
 #coolstrip{width:100%;max-width:1600px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;
   font-size:11.5px;color:var(--mute);padding:8px 18px 0}
@@ -80,7 +80,6 @@ nav .scheiding{width:1px;height:18px;background:var(--rand);margin:0 4px}
   <h1>House overview</h1>
   <span class="sub">from your HeatMind configuration &middot; snapshot %%TIJD%%</span>
   <span class="prijs">%%PRIJS%% &euro;/kWh</span>
-  <span class="buiten">%%BUITEN%% &deg;C</span>
 </div>
 <nav>
   <span class="scheiding"></span>
@@ -278,7 +277,7 @@ document.querySelectorAll('.zoom').forEach(b => b.addEventListener('click', () =
 const pts = new Map(); let pinch0 = null, gestapt = 0;
 const toUnits = dx => dx * view[2] / svgEl.clientWidth;
 function zoomIn(f, cx, cy) {           // cx, cy: 0..1 position on screen
-  const [x, y, w, h] = view, nw = Math.min(1600, Math.max(250, w * f)), nh = nw * h / w;
+  const [x, y, w, h] = view, nw = Math.min(+svgEl.viewBox.baseVal.width || 1600, Math.max(250, w * f)), nh = nw * h / w;
   view = [x + (w - nw) * cx, y + (h - nh) * cy, nw, nh]; applyView();
 }
 svgEl.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); gestapt = 0; });

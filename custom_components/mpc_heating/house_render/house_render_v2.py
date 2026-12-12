@@ -15,6 +15,7 @@ Onzekerheid: muurpijlen zijn de enige geschatte tak (UA-prior x gemeten dT);
 verliestakken zijn gemeten (hf_*). De sankey normaliseert de takken op de
 gemeten balans en toont de ruwe waarden in de tooltip.
 """
+import math
 import re
 from .house_render import lijst, ordenen
 
@@ -399,7 +400,13 @@ def doorsnede(huis, inst, snap):
     T, SP, RH, CO2, RAD, HFL = (snap.get(k, {}) for k in ("T", "sp", "rh", "co2", "rad", "hf_loss"))
     DAK = inst.get("dak", "punt")
 
-    X0, X1 = 330, 1265
+    # the house widens with the busiest floor (about 200 px per room), the canvas with it
+    _per_floor = {}
+    for k in kamers:
+        _per_floor[k.get("verdieping")] = _per_floor.get(k.get("verdieping"), 0) + 1
+    X0 = 330
+    X1 = X0 + max(935, 205 * max(_per_floor.values() or [1]))
+    CW = X1 + 335
     BAND, ZOLDER_H = 252, 168
     dakhoogte = 285 if DAK == "punt" else 52
     # with the plant in a room the attic is just the space under the pitched roof: no separate strip,
@@ -421,38 +428,38 @@ def doorsnede(huis, inst, snap):
         y -= BAND
     zolder_top = y - ZOLDER_H
     ZOOMS.clear()
-    ZOOMS.append(("Overview", f"0 0 1600 {H}"))
+    ZOOMS.append(("Overview", f"0 0 {CW} {H}"))
     ZOOMS.append(("Info", "6 74 292 720"))
     if ROOF_ATTIC:
-        ZOOMS.append(("Attic", f"300 {zolder_top - dakhoogte - 40:.0f} 1060 {dakhoogte + 100:.0f}"))
+        ZOOMS.append(("Attic", f"300 {zolder_top - dakhoogte - 40:.0f} {X1 - 205:.0f} {dakhoogte + 100:.0f}"))
     else:
-        ZOOMS.append(("Attic", f"300 {zolder_top - 40:.0f} 1060 {ZOLDER_H + 120:.0f}"))
+        ZOOMS.append(("Attic", f"300 {zolder_top - 40:.0f} {X1 - 205:.0f} {ZOLDER_H + 120:.0f}"))
     _names = {0: "Ground floor", 1: "First floor", 2: "Second floor", 3: "Third floor"}
     for v, top, bot in reversed(banden):
         lvl = int(v.get("niveau") or 0)
-        ZOOMS.append((_names.get(lvl, f"Floor {lvl}"), f"300 {top - 60:.0f} 1060 {BAND + 120:.0f}"))
+        ZOOMS.append((_names.get(lvl, f"Floor {lvl}"), f"300 {top - 60:.0f} {X1 - 205:.0f} {BAND + 120:.0f}"))
     if DAK == "punt":
         dak_top = zolder_top - dakhoogte
     else:
         dak_top = zolder_top - dakhoogte
 
     el = []
-    el.append(f'<rect width="1600" height="{H}" fill="{BG}"/>')
+    el.append(f'<rect width="{CW}" height="{H}" fill="{BG}"/>')
 
     # titelbalk
     el.append(tekst(24, 34, "HeatMind · house", 15, MUTE, "start", "600"))
     el.append(tekst(24, 58, f'from your HeatMind configuration · snapshot {snap.get("tijd", "")}', 12.5, "#66727D", "start"))
-    el.append(tekst(1576, 34, f'outside {T.get("buiten", 0):.1f} °C', 24, LIJN, "end", "600",
+    el.append(tekst(CW - 24, 34, f'outside {T.get("buiten", 0):.1f} °C', 24, LIJN, "end", "600",
                     extra=_slot({"p": "outside ", "e": ent("buiten"), "s": " °C", "d": 1})))
-    el.append(tekst(1576, 58, f'⚡ {snap.get("prijs", 0):.3f} €/kWh', 13, MUTE, "end",
+    el.append(tekst(CW - 24, 58, f'⚡ {snap.get("prijs", 0):.3f} €/kWh', 13, MUTE, "end",
                     extra=_slot({"p": "⚡ ", "e": ent("prijs"), "s": " €/kWh", "d": 3})))
 
     # grond & bodem
-    el.append(f'<rect x="0" y="{bodem}" width="1600" height="16" fill="{SLAB}"/>'
+    el.append(f'<rect x="0" y="{bodem}" width="{CW}" height="16" fill="{SLAB}"/>'
               f'<rect x="{X0}" y="{bodem}" width="{X1 - X0}" height="16" fill="url(#beton)"/>')
-    for i in range(0, 1600, 26):
+    for i in range(0, CW, 26):
         el.append(f'<line x1="{i}" y1="{bodem + 16}" x2="{i - 18}" y2="{bodem + 52}" stroke="#2A323C" stroke-width="3"/>')
-    el.append(f'<line x1="0" y1="{bodem + 52}" x2="1600" y2="{bodem + 52}" stroke="#2A323C" stroke-width="2"/>')
+    el.append(f'<line x1="0" y1="{bodem + 52}" x2="{CW}" y2="{bodem + 52}" stroke="#2A323C" stroke-width="2"/>')
 
     # dak
     if DAK == "punt":
@@ -464,9 +471,20 @@ def doorsnede(huis, inst, snap):
         el.append(f'<rect x="{X0 - 42}" y="{dak_top}" width="{X1 - X0 + 84}" height="46" fill="{SLAB}" '
                   f'stroke="{LIJN}" stroke-width="4"/>')
     if inst.get("pv") == "dak":
-        for i in range(3):
-            el.append(f'<rect x="{X0 + 170 + 130 * i}" y="{dak_top + 8}" width="96" height="14" rx="3" fill="none" '
-                      f'stroke="{ZONC}" stroke-width="2.5"/>')
+        if DAK == "punt":
+            # panels lie on the (south) slope: rotated along the roof line, just above it
+            xm, xr = (X0 + X1) / 2, X1 + 42
+            ang = math.degrees(math.atan2(zolder_top - dak_top, xr - xm))
+            for i in range(3):
+                f = 0.22 + 0.22 * i
+                cx = xm + f * (xr - xm)
+                cy = dak_top + f * (zolder_top - dak_top) - 12
+                el.append(f'<rect x="{cx - 48:.0f}" y="{cy - 7:.0f}" width="96" height="14" rx="3" fill="#2B2A1F" '
+                          f'stroke="{ZONC}" stroke-width="2.5" transform="rotate({ang:.1f} {cx:.0f} {cy:.0f})"><title>solar panels</title></rect>')
+        else:
+            for i in range(3):
+                el.append(f'<rect x="{X0 + 170 + 130 * i}" y="{dak_top - 18}" width="96" height="14" rx="3" fill="#2B2A1F" '
+                          f'stroke="{ZONC}" stroke-width="2.5" transform="rotate(-12 {X0 + 218 + 130 * i} {dak_top - 11})"><title>solar panels</title></rect>')
 
     # schil: muren met dikte, vloerplaten
     D = 14
@@ -639,9 +657,9 @@ def doorsnede(huis, inst, snap):
             if "floor" in types:
                 el.append(vloerverwarming(x1 + 8, x2 - 8, y2 - 5, aan))
             if "hvac_split" in types:
-                el.append(airco_unit(x2 - 50, y1 + 24))
+                el.append(airco_unit(x2 - 50, y2 - 112))
             if "hvac_water" in types:
-                el.append(airco_unit(x2 - 50, y1 + (52 if "hvac_split" in types else 24), "#F2A65A", "fan coil (water)"))
+                el.append(airco_unit(x2 - 50, y2 - (140 if "hvac_split" in types else 112), "#F2A65A", "fan coil (water)"))
         else:
             if k.get("temperatuur"):
                 el.append(f'<circle cx="{cx:.0f}" cy="{y2 - 36:.0f}" r="6" fill="{MUTE}"/>')
@@ -763,8 +781,10 @@ def doorsnede(huis, inst, snap):
                 d = 1 if x1a < x1b else -1
                 if q < 0:
                     d = -d
-                el.append(pijl_intern(xm - 28 * d, (y1a + y2a) / 2, xm + 28 * d, (y1a + y2a) / 2, q))
-                el.append(pill(xm, (y1a + y2a) / 2 - 22, f"⇄ {abs(q):.0f} W", kleur,
+                # low in the wall, under the set/RH pills and above the radiators
+                yh = y2a - 78
+                el.append(pijl_intern(xm - 28 * d, yh + 18, xm + 28 * d, yh + 18, q))
+                el.append(pill(xm, yh, f"⇄ {abs(q):.0f} W", kleur,
                                entity=fent, live={"e": fent, "u": " W"}))
             else:
                 # rooms on different floors: the arrow crosses the floor they share (the top of the
@@ -778,8 +798,8 @@ def doorsnede(huis, inst, snap):
                 d = 1 if y1a < y1b else -1          # +1: z1 is the upper room (heat goes down)
                 if q < 0:
                     d = -d
-                el.append(pijl_intern(xm, ym - 30 * d, xm, ym + 30 * d, q))
-                el.append(pill(xm + 48, ym + 2, f"⇅ {abs(q):.0f} W", kleur,
+                el.append(pijl_intern(xm, ym - 18 * d, xm, ym + 18 * d, q))
+                el.append(pill(xm + 44, ym - 2, f"⇅ {abs(q):.0f} W", kleur,
                                entity=fent, live={"e": fent, "u": " W"}))
 
     # per-kamer warmteverlies naar buiten (ambient): pijl omhoog uit de kamer
@@ -1032,7 +1052,7 @@ def doorsnede(huis, inst, snap):
 
     # legenda
     ly = H - 136
-    el.append(f'<line x1="24" y1="{ly - 22}" x2="1576" y2="{ly - 22}" stroke="#2A323C" stroke-width="2"/>')
+    el.append(f'<line x1="24" y1="{ly - 22}" x2="{CW - 24}" y2="{ly - 22}" stroke="#2A323C" stroke-width="2"/>')
     el.append(radiator(60, ly, False))
     el.append(tekst(104, ly + 5, "radiator (glow = heat demand)", 14, MUTE, "start"))
     el.append(thermostaat(360, ly, 21.5, label=False))
@@ -1100,7 +1120,7 @@ def doorsnede(huis, inst, snap):
             '.wiek{transform-origin:center;transform-box:fill-box;animation:draai 4s linear infinite}'
             '@keyframes draai{to{transform:rotate(360deg)}}'
             '.kamer,.klik{cursor:pointer}text.klik:hover{opacity:.65}</style></defs>')
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 {H}" '
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CW} {H}" '
             f'font-family="Verdana,DejaVu Sans,sans-serif" id="section">{defs}{body}</svg>')
 
 
