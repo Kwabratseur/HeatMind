@@ -4,6 +4,20 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.31
+Engine: moprecont 1.4.
+- **Home battery** (#126): optimised 7-day schedule on buy *and* sell price, the house load (heat pump,
+  hot water, EV) and solar; a **trading** slider from own use (0) over lower bill (0.5) to arbitrage
+  (1); **safety target** (%) or **backup hours** (that many hours of the house's p90 use), raised before
+  a cold snap; **reserves** for the EV and for flexible loads; optional **peak shaving** cap; the value
+  of the stored energy (cost basis by source, worth sold now, worth at the next peak); a reason per hour.
+- **Battery control** (Options → Devices → Home battery): power setpoint, minimum charge, grid-charge
+  switch; written only with *Battery control* on (default off = shadow), never in fallback or backup.
+- **Dynamic feed-in price** entity (Options → Energy), with forecast attributes like the buy price.
+- **Power failure**: a grid-status entity puts HeatMind in backup mode: rooms to the backup
+  temperature, the boiler at its minimum, nothing written to the battery, hours left shown.
+- **Level 5** (all electric): heat pump + PV + controllable battery + EV charger.
+
 ## v1.27 – v1.30
 Engine: moprecont 0.15 → 1.2.0.
 - **Heat storage** (House step): water volume, kind (system water / buffer / combi tank), sensor,
