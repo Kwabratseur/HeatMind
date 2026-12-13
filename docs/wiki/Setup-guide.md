@@ -136,6 +136,8 @@ outlook), *Measured solar gain*, *Ventilation airflow*.
 - *Solar surplus policy*, *Feed-in value* or *Sell / feed-in price entity*.
 - **Grid import power** — one *or more* sensors. Smart meters often split import per tariff
   (T1/T2, peak/off-peak, per phase): **select all of them, they are summed**. kW is converted.
+- **Main fuse (A per phase) and phases** — e.g. 25 A, 3 phases = 17.25 kW. Charging the battery and the
+  car stays under 95 % of it, measured with the grid meter every cycle. 0 = not set.
 - **Grid export power** — one or more sensors, subtracted. Leave empty if your import sensor is
   already signed (negative = export).
 
@@ -240,6 +242,15 @@ The dashboard's Electric goals tab shows the status, the reason for this quarter
 | Battery temperature | A cold battery gets less power. |
 | EV may be charged from the battery | |
 | Power taper (%) | Charge power tapers over the top and bottom of the range. |
+| Forecast margin (0..1) | Extra reserve on top of the safety target for the next 3 hours of forecast uncertainty (house use p90 − p50, solar p50 − p10). 0.5 by default; 0 switches it off. |
+| Export limit entity | The inverter's export-limit number (W or %), or a zero-export switch. With *Export cap at negative prices* on, HeatMind sets it to the capping value while the sell price is below zero, and back to the normal value afterwards. |
+| Value while capping / normal value | e.g. 0 and the inverter's maximum. |
+
+The battery decides every 15 minutes on quarter-hour prices (the Dutch day-ahead market trades per
+15 minutes since October 2025); the 7-day plan behind it stays hourly. HeatMind also learns the
+battery's real efficiency and usable capacity from the measured power and the charge level (shown
+on the Electric goals tab once both directions were seen 3 times); the learned efficiency is used
+unless you set one in the form.
 
 Nothing is written while `switch.mpc_heating_battery_control` is **off**. Tune behaviour with
 `number.mpc_heating_battery_trading` (0 own use · 0.5 lower bill · 1 arbitrage) and look at the

@@ -230,6 +230,7 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "past": past, "future": future,
         "goals": (data.get("plan") or {}).get("goals") or {},
         "battery": (data.get("plan") or {}).get("battery"),
+        "export_cap": {k: v for k, v in ((data.get("plan") or {}).get("export_cap") or {}).items() if k != "cmd"} or None,
         "battery_rails": {k: (data.get("wrote") or {}).get(k) for k in
                           ("battery", "battery_follow", "battery_dwell", "battery_disabled", "shed", "shed_restored")},
         "outlook": outlook,

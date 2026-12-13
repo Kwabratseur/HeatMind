@@ -4,6 +4,14 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.35
+Engine: moprecont 1.8.
+- Battery decides every 15 minutes on quarter-hour prices; the 7-day plan stays hourly
+- Export cap at negative sell prices: an inverter export-limit number or zero-export switch, with its own switch (off = shadow) and the normal value back afterwards
+- Main fuse: battery and car charging stay under 95 % of the house connection, measured every cycle
+- Forecast margin: extra reserve for the next 3 h of forecast uncertainty (0..1, default 0.5)
+- Learns the battery's real efficiency and usable capacity from the measured power
+
 ## v1.34
 Engine: moprecont 1.7.
 - **EV smart charging**: HeatMind sets the wallbox current itself. Done by the ready-by time on the chosen days, in the cheapest quarters and with solar surplus first, at once below a minimum, topped up in cheap quarters, never above the car's own limit; the charging speed is learned from the charger's power and the car's charge level. New entities: EV charging control (off = shadow), mode (cheapest / solar first / now / off), ready by + a switch per weekday, target, minimum, cheap top-up level and price. Written also while the heating is in shadow; switching control off hands the current back to the maximum. Dashboard: EV section on the Electric goals tab with the 36 h plan
