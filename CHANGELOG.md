@@ -5,7 +5,8 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.36
-Engine: moprecont 1.9.
+Engine: moprecont 1.9 (v1.36.1: 1.9.1).
+- v1.36.1: the plan no longer aims at the safety net. Per room the comfort band stays clear of the safety-net line by the room's own prediction error, the comfort slider (own weights) now also prices being under the preferred temperature, and auto-learning may not make the plan colder or add heat pump starts. The hourly cycle is shorter: the profile comparison is re-optimised every 4 h and the battery trade-off every 6 h
 - **Lowest supply temperature**: HeatMind learns per room which water temperature it needs (from the open-valve, at-setpoint quarters of the last 8 days) and makes the water the most demanding heated room needs the supply baseline, never above the heating curve. Switch: Lowest supply temperature; margin and floor in Control settings
 - **Felt comfort**: a slider (0 = air temperature, 1 = felt) corrects each room's air setpoint for cold outer walls and windows and for humidity
 - **Solar into heat competes with the battery**: surplus the battery is storing costs the heat plan what the battery would make of it, so the buffer, hot water and floor only take it when that is worth more
