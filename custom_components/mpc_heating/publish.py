@@ -260,6 +260,11 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "now_values": live_now_values(live),
         "overrides": overrides,
         "events": [{"t": e.get("t"), "text": e.get("text")} for e in (events or [])][-12:],
+        # lowest supply and felt comfort (moprecont 1.9)
+        "supply": plan.get("supply"),
+        "comfort_cost": plan.get("comfort_cost"),
+        "savings": plan.get("savings"),
+        "felt": plan.get("felt"),
         # EV smart charging (moprecont 1.8): status, the reason now and the plan per quarter
         "ev_charge": _ev_charge_block(plan),
         # incident timeline (moprecont 1.7): open ones first, then the last 30, newest first

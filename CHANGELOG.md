@@ -4,6 +4,16 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.36
+Engine: moprecont 1.9.
+- **Lowest supply temperature**: HeatMind learns per room which water temperature it needs (from the open-valve, at-setpoint quarters of the last 8 days) and makes the water the most demanding heated room needs the supply baseline, never above the heating curve. Switch: Lowest supply temperature; margin and floor in Control settings
+- **Felt comfort**: a slider (0 = air temperature, 1 = felt) corrects each room's air setpoint for cold outer walls and windows and for humidity
+- **Solar into heat competes with the battery**: surplus the battery is storing costs the heat plan what the battery would make of it, so the buffer, hot water and floor only take it when that is worth more
+- **Comfort versus cost**: what ±0.5…1.5 K costs per week (whole day and evenings), from the fitted heat loss, COP and price
+- **Savings ledger**: per day, week and month - heating (plan vs normal), battery (measured) and car (vs charging at once)
+- Health flags an energy counter (kWh) configured as grid power
+- Dashboard: car charging card, phone card, quick settings and savings on the overview, health links to the settings
+
 ## v1.35
 Engine: moprecont 1.8.
 - Battery decides every 15 minutes on quarter-hour prices; the 7-day plan stays hourly

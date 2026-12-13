@@ -89,7 +89,14 @@ def build(name):
         p.states["binary_sensor.net_aanwezig"] = "off"
     if variant == "showers":
         p = houses.with_shower_plan(p, showers=4, minutes=9)
+    if base == "L5":                  # felt comfort on, so the pages have the felt block
+        p.states["number.mpc_heating_felt_weight"] = ("0.5", {"min": 0, "max": 1, "step": 0.1})
+        p.states["switch.mpc_heating_lowest_supply"] = ("on", {})
     eng, hass = pipeline.make_engine(p, marker_on=True, fitted=variant != "fresh")
+    if base == "L5":                  # a learned room need, so the pages have the lowest-supply block
+        import time as _t
+        nz = len(eng.house["zones"])
+        eng._track["supply_k"] = {"t": _t.time() + 10 * 86400, "k": [0.5] * nz, "n": [100] * nz}
     res = None
     for k in range(4):
         res = pipeline.run(p, now=houses.NOW + k * 900, eng=eng, hass=hass, marker_on=True,
