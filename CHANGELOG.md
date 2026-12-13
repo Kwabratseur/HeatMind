@@ -4,6 +4,16 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.34
+Engine: moprecont 1.7.
+- **EV smart charging**: HeatMind sets the wallbox current itself. Done by the ready-by time on the chosen days, in the cheapest quarters and with solar surplus first, at once below a minimum, topped up in cheap quarters, never above the car's own limit; the charging speed is learned from the charger's power and the car's charge level. New entities: EV charging control (off = shadow), mode (cheapest / solar first / now / off), ready by + a switch per weekday, target, minimum, cheap top-up level and price. Written also while the heating is in shadow; switching control off hands the current back to the maximum. Dashboard: EV section on the Electric goals tab with the 36 h plan
+- Incident timeline: power cut (backup), doubtful power cut, comfort safety net, no optimised plan, rejected model fits, failed writes and a battery that stopped following, with start, end and cause. Shown as a banner above the dashboard tabs and as a list on the Health tab (14 days)
+- An incident that lasts an hour creates a persistent notification, and a message to the optional notify entity (Extra entities → Power failure); it is dismissed when the incident ends
+- Not a power cut while the grid meter still imports (default 150 W): a battery inverter in island mode or not wired to the house no longer drops the rooms to the backup temperature
+- Scan the house: the humidity sensor and blinds it finds come along with the room; its notes follow the UI language; `discover_house` returns the proposal as a service response and stores nothing
+- Service translations for discover_house, outlook_now and import_state; untranslated-text checks in the tests
+- Battery: no broken plan when the backup reserve is out of reach; heating uses the battery's prices only while battery control is on
+
 ## v1.33
 Engine: moprecont 1.6.
 - Grid import can be several sensors (one per tariff), summed; separate export sensors are subtracted; kW is converted

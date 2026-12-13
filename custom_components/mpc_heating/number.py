@@ -8,7 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
-from .const import ENT_BAT_SAFETY, ENT_BAT_RES_EV, ENT_BAT_RES_FLEX
+from .const import ENT_BAT_SAFETY, ENT_BAT_RES_EV, ENT_BAT_RES_FLEX, ENT_EV_MIN, ENT_EV_OPP, ENT_EV_OPP_PRICE, ENT_EV_TARGET
 from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_DHW_FLOOR, ENT_DHW_MAX,
                     ENT_DHW_MINUTES, ENT_DHW_SHOWERS, ENT_LEER_BUDGET, ENT_LEER_SCHAAL, ENT_NACHT_MIN,
                     ENT_OFFSET, ENT_W_AIR, ENT_W_CALM, ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN, ZONE_PREF_PREFIX,
@@ -86,6 +86,14 @@ async def async_setup_entry(
             # 0 = only own solar, 0.5 = also charge cheap from the grid, 1 = also sell back
             _MPCNumber(entry, "number.mpc_heating_battery_trading", "Battery trading", 0.5, 0.0, 1.0, 0.05, None, "mdi:swap-horizontal"),
             _MPCNumber(entry, "number.mpc_heating_battery_backup_hours", "Battery backup hours", 0.0, 0.0, 72.0, 1.0, "h", "mdi:home-lightning-bolt"),
+        ]
+    from .devices import ev_configured
+    if ev_configured(entry):
+        ents += [
+            _MPCNumber(entry, ENT_EV_TARGET, "EV charge target", 90.0, 20.0, 100.0, 5.0, "%", "mdi:battery-charging-90"),
+            _MPCNumber(entry, ENT_EV_MIN, "EV minimum charge (charge at once below)", 30.0, 0.0, 100.0, 5.0, "%", "mdi:battery-alert"),
+            _MPCNumber(entry, ENT_EV_OPP, "EV charge in cheap quarters up to", 70.0, 0.0, 100.0, 5.0, "%", "mdi:battery-plus"),
+            _MPCNumber(entry, ENT_EV_OPP_PRICE, "EV cheap price", 0.16, -0.5, 1.0, 0.01, "€/kWh", "mdi:cash-minus"),
         ]
     for z in house.get("zones", []):
         # 0 = no fixed preference: the zone follows its week pattern ("Volg weekpatroon" sets 0)

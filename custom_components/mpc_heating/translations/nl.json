@@ -212,10 +212,12 @@
             "data": {
               "grid_status": "Netstatus-entiteit (toont een stroomstoring)",
               "grid_down_state": "Toestand bij een storing (standaard off)",
+              "grid_doubt_w": "Geen stroomstoring zolang de netmeter meer afneemt dan (W, standaard 150)",
               "backup_setpoint": "Kamertemperatuur op noodstroom (°C)",
               "backup_shed": "Lasten die bij een stroomstoring uit gaan",
               "storm_warning": "Stormwaarschuwing (verhoogt het veiligheidsdoel)",
-              "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)"
+              "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)",
+              "notify_entity": "Notify-entiteit voor incidenten langer dan 1 u (optioneel; er komt altijd een melding in HA)"
             }
           },
           "compare": {
@@ -302,6 +304,34 @@
         "predict": {
           "name": "Predictie volgen",
           "description": "true = geleerde presence-predictie mag setpoints bijsturen bij onbekende status."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Optioneel; leeg = alle entries."
+        }
+      }
+    },
+    "outlook_now": {
+      "name": "Vooruitblik nu berekenen",
+      "description": "Bereken de 7-daagse vooruitblik (weerensemble, comfortrisico's, batterijplan) opnieuw zonder op de volgende geplande run te wachten."
+    },
+    "discover_house": {
+      "name": "Huis scannen",
+      "description": "Scan de verdiepingen, ruimtes en entiteiten in Home Assistant en geef de ruimtes die nog niet ingesteld zijn (met temperatuur-/vochtsensor en zonwering), overgeslagen ruimtes en controlepunten terug. Er verandert niets: voeg ruimtes toe via Configureren -> Kamers -> Huis scannen.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Optioneel; leeg = alle entries."
+        }
+      }
+    },
+    "import_state": {
+      "name": "AppDaemon-toestand importeren",
+      "description": "Importeer de state.json van de AppDaemon-app (fit en vertrouwen), zodat de integratie verdergaat waar de app stopte.",
+      "fields": {
+        "path": {
+          "name": "Pad",
+          "description": "Pad naar state.json, bv. /config/appdaemon/apps/mpc/state.json."
         },
         "entry_id": {
           "name": "Config entry",
@@ -539,10 +569,12 @@
             "data": {
               "grid_status": "Netstatus-entiteit (toont een stroomstoring)",
               "grid_down_state": "Toestand bij een storing (standaard off)",
+              "grid_doubt_w": "Geen stroomstoring zolang de netmeter meer afneemt dan (W, standaard 150)",
               "backup_setpoint": "Kamertemperatuur op noodstroom (°C)",
               "backup_shed": "Lasten die bij een stroomstoring uit gaan",
               "storm_warning": "Stormwaarschuwing (verhoogt het veiligheidsdoel)",
-              "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)"
+              "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)",
+              "notify_entity": "Notify-entiteit voor incidenten langer dan 1 u (optioneel; er komt altijd een melding in HA)"
             }
           },
           "compare": {
@@ -698,10 +730,22 @@
       },
       "dev_ev": {
         "title": "Elektrische auto",
+        "description": "HeatMind laadt de auto zelf als je de stroom-entiteit van de laadpaal invult: klaar op de klaar-om-tijd (op de gekozen dagen), in de goedkoopste kwartieren en eerst met zonne-overschot, en meteen als hij onder het minimum zit. Er wordt niets geschreven tot 'EV charging control' aan staat. Zonder stroom-entiteit wordt alleen een laadplan (bv. HAEO) gelezen.",
         "data": {
-          "plan": "Laadplan-sensor",
-          "entity": "Laadvermogen-sensor of schakelaar",
-          "soc": "Laadtoestand-sensor"
+          "current": "Laadstroom-limiet van de laadpaal (number, A) - HeatMind schrijft hem",
+          "soc": "Laadniveau van de auto (sensor, %)",
+          "connected": "Stekker-/kabelstatus (sensor of binary sensor)",
+          "connected_states": "Toestanden die betekenen dat de auto ingeplugd is (komma's; leeg = de gebruikelijke)",
+          "power": "Vermogen van de laadpaal (sensor; leert de laadsnelheid)",
+          "car_target": "Eigen laadlimiet van de auto (optioneel; het doel gaat er nooit boven)",
+          "capacity_kwh": "Accu van de auto, bruikbaar (kWh)",
+          "phases": "Fasen",
+          "volt": "Spanning (V)",
+          "min_a": "Minimale stroom (A)",
+          "max_a": "Maximale stroom (A)",
+          "price_cap": "Nooit optioneel laden boven (€/kWh; 0 = geen grens; de klaar-om-tijd gaat altijd voor)",
+          "plan": "Laadplan-sensor (alleen zonder stroom-entiteit, bv. HAEO)",
+          "entity": "Vermogenssensor of schakelaar van de laadpaal (alleen zonder stroom-entiteit)"
         }
       },
       "dev_price_model": {

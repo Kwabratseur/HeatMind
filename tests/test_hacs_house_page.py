@@ -190,3 +190,9 @@ def test_plant_follows_config():
     assert huis["kamers"][0]["blinds"] == ["cover.a"]
     svg = hrv2.doorsnede(huis, {**inst, "dak": "punt"}, {})
     assert "underfloor heating" in svg and "split unit" in svg and "<title>blinds</title>" in svg
+
+
+if __name__ == "__main__":
+    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
+        fn()
+        print(f"  ok {name}")

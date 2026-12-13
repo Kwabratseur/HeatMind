@@ -138,10 +138,14 @@ async def test_discover_house_service_runs(hass, caplog):
     """Issue #89: mpc_heating.discover_house must not crash ('str' object can't be awaited)."""
     prof = houses.profile("L2")
     entry = await _setup(hass, prof)
-    await hass.services.async_call(DOMAIN, "discover_house", {}, blocking=True)
+    resp = await hass.services.async_call(DOMAIN, "discover_house", {}, blocking=True, return_response=True)
     await hass.async_block_till_done()
+    res = resp[entry.entry_id]
+    assert set(res) == {"new_rooms", "skipped", "notes", "scanned"}
     scan = (hass.data[DOMAIN][entry.entry_id].data or {}).get("house_scan")
-    assert scan is not None and scan.get("rooms") is not None, "scan stored nothing"
+    assert scan is not None and scan.get("new") is not None and scan.get("scanned")
+    # without a response the service still runs (automations call it like that)
+    await hass.services.async_call(DOMAIN, "discover_house", {}, blocking=True)
     errors = [r for r in caplog.records if r.levelname in ("ERROR", "CRITICAL") and "mpc_heating" in r.name]
     assert not errors, [r.getMessage() for r in errors]
     assert await hass.config_entries.async_unload(entry.entry_id)

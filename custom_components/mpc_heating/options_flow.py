@@ -363,13 +363,18 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
             return self.async_show_form(step_id="scan_house", data_schema=vol.Schema({}),
                                         errors={"base": "scan_failed"},
                                         description_placeholders={"found": "-", "notes": repr(err)[:200]})
-        self._scan = disc.rooms_from_scan(desc, self._rooms)
+        lang = getattr(self.hass.config, "language", "en") or "en"
+        self._scan = disc.rooms_from_scan(desc, self._rooms, lang)
+        nl = str(lang).lower().startswith("nl")
         lines = []
         for r in self._scan:
-            what = r.get("climate") or r.get("sensor") or "-"
-            lines.append(f"- {r['name']} (floor {r['floor']}, {'controlled' if r['controlled'] else 'uncontrolled'}, "
-                         f"{what})" + (f" — {r['note']}" if r.get("note") else ""))
-        notes = "\n".join(f"- {n}" for n in (desc.get("opmerkingen") or []))
+            what = ", ".join(x for x in (r.get("climate") or r.get("sensor"), r.get("humidity"),
+                                         *(r.get("blinds") or [])) if x) or "-"
+            kind = ("gestuurd" if r["controlled"] else "ongestuurd") if nl else \
+                ("controlled" if r["controlled"] else "uncontrolled")
+            lines.append(f"- {r['name']} ({'verdieping' if nl else 'floor'} {r['floor']}, {kind}, {what})"
+                         + (f" — {r['note']}" if r.get("note") else ""))
+        notes = "\n".join(f"- {disc.translate(n, lang)}" for n in (desc.get("opmerkingen") or []))
         options = [selector.SelectOptionDict(value=r["name"], label=r["name"]) for r in self._scan]
         schema = vol.Schema({vol.Optional("add", default=[r["name"] for r in self._scan]):
                              selector.SelectSelector(selector.SelectSelectorConfig(options=options, multiple=True))}) \

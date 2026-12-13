@@ -121,8 +121,9 @@ def test_battery_device_form_round_trip():
 
 def test_backup_and_feed_in_fields_in_the_advanced_step():
     fc = _fc()
-    assert fc.SECTIONS["backup"] == ["grid_status", "grid_down_state", "backup_setpoint", "backup_shed",
-                                     "storm_warning", "storm_wind_kmh"]
+    assert fc.SECTIONS["backup"] == ["grid_status", "grid_down_state", "grid_doubt_w", "backup_setpoint",
+                                     "backup_shed", "storm_warning", "storm_wind_kmh", "notify_entity"]
+    assert fc.NUMBERS["grid_doubt_w"][0] == "W" and fc.EXTRA_DOMAINS["notify_entity"] == ["notify"]
     assert "grid_power" in fc.SECTIONS["energy"] and "backup_shed" in fc.MULTI
     assert "feed_in_entity" in fc.SECTIONS["energy"]
     flat = fc.advanced_from_input({"backup": {"grid_status": "binary_sensor.grid", "grid_down_state": "off",
@@ -151,8 +152,8 @@ def test_translations_cover_the_new_fields():
         st = d["options"]["step"]
         assert set(st["dev_battery"]["data"]) >= {"power", "min_soc", "grid_charge", "grid_cap_w"}
         adv = st["advanced"]["sections"]
-        assert set(adv["backup"]["data"]) == {"grid_status", "grid_down_state", "backup_setpoint", "backup_shed",
-                                              "storm_warning", "storm_wind_kmh"}
+        assert set(adv["backup"]["data"]) == {"grid_status", "grid_down_state", "grid_doubt_w", "backup_setpoint",
+                                              "backup_shed", "storm_warning", "storm_wind_kmh", "notify_entity"}
         assert {"actual", "temp", "ev_from_battery", "taper_pct"} <= set(st["dev_battery"]["data"])
         assert "feed_in_entity" in adv["energy"]["data"]
 
@@ -252,3 +253,38 @@ def test_translations_stay_in_their_language():
     bad += [(p, s) for p, s in strings(nl) if len(en_words.findall(s)) >= 2]
     assert not bad, bad[:5]
     assert {p for p, _ in strings(en)} == {p for p, _ in strings(nl)}
+
+
+def test_incident_followup_notifies_and_feeds_the_timeline():
+    """Incidents open for an hour: a persistent notification (+ the notify entity when set); write
+    failures and the battery rail become incidents; a closed incident dismisses its notification."""
+    import asyncio
+    import time as _t
+    from custom_components.mpc_heating import incident_notify as inm
+    calls = []
+
+    class Svc:
+        async def async_call(self, dom, srv, data, blocking=False):
+            calls.append((dom, srv, data))
+
+    got = []
+    eng = types.SimpleNamespace(incident=lambda k, c, v=None: got.append((k, c, v)))
+    hass = types.SimpleNamespace(services=Svc())
+    now = _t.time()
+    data = {"wrote": {"errors": {"supply": "boom"}, "battery_disabled": True},
+            "plan": {"incidents": {"notify": [{"kind": "safety_net", "text": "Comfort safety net: x"}],
+                                   "open": [{"kind": "safety_net"}],
+                                   "recent": [{"kind": "backup", "start": now - 4000, "end": now - 60, "notified": True}]}}}
+    asyncio.run(inm.async_followup(hass, eng, {"notify_entity": "notify.phone"}, data))
+    assert ("write_failed", "write_error", {"step": "supply", "error": "boom"}) in got
+    assert ("battery_disabled", "not_following", None) in got
+    assert ("persistent_notification", "create", {"notification_id": "heatmind_incident_safety_net",
+                                                  "title": "HeatMind", "message": "Comfort safety net: x"}) in calls
+    assert any(d == "notify" and x["entity_id"] == "notify.phone" for d, s, x in calls)
+    assert ("persistent_notification", "dismiss", {"notification_id": "heatmind_incident_backup"}) in calls
+
+
+if __name__ == "__main__":
+    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
+        fn()
+        print(f"  ok {name}")

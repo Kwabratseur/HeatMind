@@ -51,6 +51,7 @@ CASES = {
     "L4": ("L4", None),
     "L4plus_showers": ("L4+", "showers"),
     "L5_battery": ("L5", None),
+    "L5_island": ("L5", "island"),   # grid-status says down, the meter imports: a doubtful power cut
 }
 BATTERY_OWN = {
     "switch.mpc_heating_battery_control": ("off", {}),
@@ -63,6 +64,19 @@ BATTERY_OWN = {
 }
 
 
+EV_OWN = {
+    "switch.mpc_heating_ev_control": ("off", {}),
+    "select.mpc_heating_ev_mode": ("cheapest", {"options": ["cheapest", "solar", "now", "off"]}),
+    "number.mpc_heating_ev_target": ("90", {"min": 20, "max": 100, "step": 5, "unit_of_measurement": "%"}),
+    "number.mpc_heating_ev_min": ("30", {"min": 0, "max": 100, "step": 5, "unit_of_measurement": "%"}),
+    "number.mpc_heating_ev_opportunistic": ("70", {"min": 0, "max": 100, "step": 5, "unit_of_measurement": "%"}),
+    "number.mpc_heating_ev_cheap_price": ("0.16", {"min": -0.5, "max": 1, "step": 0.01, "unit_of_measurement": "€/kWh"}),
+    "time.mpc_heating_ev_ready": ("07:30:00", {}),
+    **{f"switch.mpc_heating_ev_day_{d}": ("on" if i < 5 else "off", {})
+       for i, d in enumerate(("mon", "tue", "wed", "thu", "fri", "sat", "sun"))},
+}
+
+
 def build(name):
     base, variant = CASES[name]
     p = houses.profile(base)
@@ -70,6 +84,8 @@ def build(name):
         p.states["sensor.buiten"] = "unknown"
         p.states["sensor.zolder"] = "unknown"
         p.states["climate.woonkamer"] = ("heat", {"current_temperature": None, "temperature": None})
+    if variant == "island":
+        p.states["binary_sensor.net_aanwezig"] = "off"
     if variant == "showers":
         p = houses.with_shower_plan(p, showers=4, minutes=9)
     eng, hass = pipeline.make_engine(p, marker_on=True, fitted=variant != "fresh")
@@ -83,7 +99,7 @@ def build(name):
     for e, (s, a) in OWN.items():
         states.setdefault(e, {"state": s, "attributes": a})
     if base == "L5":
-        for e, (s, a) in BATTERY_OWN.items():
+        for e, (s, a) in {**BATTERY_OWN, **EV_OWN}.items():
             states.setdefault(e, {"state": s, "attributes": a})
     plan = res.plan or {}
     states["sensor.mpc_heating_status"]["attributes"].update(

@@ -259,11 +259,34 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "now_values": live_now_values(live),
         "overrides": overrides,
         "events": [{"t": e.get("t"), "text": e.get("text")} for e in (events or [])][-12:],
+        # EV smart charging (moprecont 1.8): status, the reason now and the plan per quarter
+        "ev_charge": _ev_charge_block(plan),
+        # incident timeline (moprecont 1.7): open ones first, then the last 30, newest first
+        "incidents": {"open": [{k: i.get(k) for k in ("id", "kind", "start", "end", "cause", "v")}
+                               for i in ((plan.get("incidents") or {}).get("open") or [])],
+                      "recent": [{k: i.get(k) for k in ("id", "kind", "start", "end", "cause", "v")}
+                                 for i in ((plan.get("incidents") or {}).get("recent") or [])]},
         "toggle": "switch.mpc_heating_active",
         "hacs_marker": {"entity": "switch.mpc_heating_active", "active": bool(marker_on)},
         "presence": plan.get("presence"),
         "source": "mpc_heating (HACS)",   # keep literal: this module is loaded standalone by the offline tests
     }
+
+
+def _ev_charge_block(plan):
+    ev = ((plan or {}).get("extras") or {}).get("ev") or {}
+    if not ev.get("charge"):
+        return None
+    out = {k: ev.get(k) for k in ("soc", "connected", "control", "mode", "target_pct", "car_target_pct",
+                                  "amps_set", "power_w")}
+    out.update(ev["charge"])
+    out["steps"] = [{"t": s["t"], "a": s["a"], "why": s.get("why")} for s in ev.get("steps") or []]
+    out["entities"] = {"control": "switch.mpc_heating_ev_control", "mode": "select.mpc_heating_ev_mode",
+                       "target": "number.mpc_heating_ev_target", "min": "number.mpc_heating_ev_min",
+                       "opp": "number.mpc_heating_ev_opportunistic", "opp_price": "number.mpc_heating_ev_cheap_price",
+                       "ready": "time.mpc_heating_ev_ready",
+                       "days": [f"switch.mpc_heating_ev_day_{d}" for d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")]}
+    return out
 
 
 def _kpi_block(plan, outlook, track):

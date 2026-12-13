@@ -288,6 +288,41 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
             await step("battery_grid", _svc(hass, dom, f"turn_{want}", {"entity_id": bcfg["grid_charge"]}))
 
 
+async def _ev_write(hass, ev, act=None):
+    """Write the EV plan's current (A) to the charger's current-limit entity when 'EV charging
+    control' is on (the engine only sends a command then). Clamped to the entity's range; only when it
+    changes by >= 0.5 A. When control is switched off after HeatMind steered, the current goes back
+    to the maximum once (hand back: the car charges as without HeatMind).
+    Returns {"ev_current": A} or {"errors": {"ev_current": ...}}."""
+    cmd = (ev or {}).get("cmd")
+    if (not cmd or not cmd.get("entity")) and act is not None and act.get("ev_controlled") and (ev or {}).get("restore"):
+        cmd = ev["restore"]
+        act["ev_controlled"] = False
+    elif cmd and cmd.get("entity") and act is not None:
+        act["ev_controlled"] = True
+    if not cmd or not cmd.get("entity"):
+        return {}
+    ent = cmd["entity"]
+    st = hass.states.get(ent)
+    if st is None or st.state in ("unavailable", "unknown"):
+        return {"skipped": [f"ev: {ent} {'missing' if st is None else st.state}"]}
+    a = float(cmd["amps"])
+    lo, hi = _f(st.attributes.get("min")), _f(st.attributes.get("max"))
+    if lo is not None:
+        a = max(a, lo)
+    if hi is not None:
+        a = min(a, hi)
+    cur = _f(st.state)
+    if cur is not None and abs(cur - a) < 0.5:
+        return {"ev_current": a, "ev_unchanged": True}
+    try:
+        await _svc(hass, ent.split(".", 1)[0], "set_value", {"entity_id": ent, "value": a})
+    except Exception as err:          # noqa: BLE001
+        _LOGGER.warning("mpc_heating: EV current %s -> %s failed: %r", ent, a, err)
+        return {"errors": {"ev_current": repr(err)}}
+    return {"ev_current": a}
+
+
 async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg, act=None) -> dict:
     """Write the first plan step (zones, supply, master gate, boiler) — only when marker on.
 
@@ -297,12 +332,15 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
 
     Returns {"wrote": bool, "gate": ..., "boiler": ...}. Never raises.
     """
+    # EV charging is steered by its own switch ('EV charging control'), also while the heating is in
+    # shadow: the car does not depend on the heating plan
+    ev_out = await _ev_write(hass, ((plan_summary or {}).get("extras") or {}).get("ev") or {}, act)
     marker = hass.states.get(MARKER)
     if marker is None or marker.state != "on":
-        return {"wrote": False, "reason": "marker off (shadow)"}
+        return {"wrote": False, "reason": "marker off (shadow)", **ev_out}
     if plan_summary.get("error"):
         return {"wrote": False, "reason": f"plan error: {plan_summary['error']}"}
-    out = {"wrote": True}
+    out = {"wrote": True, **ev_out}
     # fallback: only the zone setpoints are written, and the engine has set them to the preference
     # (the normal setpoints) - nothing MPC-specific (supply, master gate, boiler, fan, blinds)
     fallback = plan_summary.get("fallback")

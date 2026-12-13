@@ -307,3 +307,9 @@ def test_options_advanced_clearing_a_field_removes_it():
     f._data["grid_status"] = "binary_sensor.grid"
     run(f.async_step_advanced({"backup": {"grid_status": "binary_sensor.other"}}))
     assert f._data["grid_status"] == "binary_sensor.other"
+
+
+if __name__ == "__main__":
+    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
+        fn()
+        print(f"  ok {name}")

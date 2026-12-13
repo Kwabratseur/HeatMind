@@ -224,7 +224,8 @@ SECTIONS = {
     "energy": [CONF_PRICE_FALLBACK, CONF_INTERNAL_GAINS, CONF_INTERNAL_GAINS_MAX, CONF_BATTERY_SOC,
                CONF_BATTERY_CAPACITY_KWH, "pv_policy", "feed_in_price", "feed_in_entity", "grid_power", "grid_export"],
     # power failure: an entity that shows the grid is down, its down state, the room temperature then
-    "backup": ["grid_status", "grid_down_state", "backup_setpoint", "backup_shed", "storm_warning", "storm_wind_kmh"],
+    "backup": ["grid_status", "grid_down_state", "grid_doubt_w", "backup_setpoint", "backup_shed", "storm_warning",
+               "storm_wind_kmh", "notify_entity"],
     # read-only comparison with other energy tools running next to HeatMind (HAEO, HAFO)
     "compare": ["compare_battery_soc", "compare_load", "compare_cost"],
     "water": [CONF_WATER_METER, CONF_DHW_TANK, CONF_WATER_TANK_L, CONF_WATER_COLD_C],
@@ -236,13 +237,13 @@ NUMBERS = {CONF_WATER_TANK_L: ("L", 0, 2000), CONF_WATER_COLD_C: ("°C", 0, 30),
            CONF_INTERNAL_GAINS_MAX: ("W", 0, 50000), CONF_BATTERY_CAPACITY_KWH: ("kWh", 0, 200),
            CONF_PRESENCE_AWAY_K: ("K", 0, 10), CONF_PRESENCE_AWAY_HOURS: ("h", 0, 72),
            "feed_in_price": ("€/kWh", -1, 2), "backup_setpoint": ("°C", 10, 22), "storm_wind_kmh": ("km/h", 30, 200),
-           "hp_running_w": ("W", 0, 5000)}
+           "hp_running_w": ("W", 0, 5000), "grid_doubt_w": ("W", 0, 5000)}
 # solar surplus policy (moprecont 0.17): auto = use own PV when exporting earns less than buying
 SELECTS = {"pv_policy": ["auto", "self_consume", "export_first"]}
 TEXTS = {"grid_down_state": "off"}
 EXTRA_DOMAINS = {"backup_shed": ["switch", "input_boolean", "light"], "storm_warning": ["binary_sensor", "sensor", "input_boolean"],
                  "grid_power": ["sensor"], "grid_export": ["sensor"], "compare_battery_soc": ["sensor"],
-                 "compare_load": ["sensor"], "compare_cost": ["sensor"], "grid_status": ["binary_sensor", "sensor", "switch", "input_boolean"], "holiday_calendar": "calendar", "feed_in_entity": ["sensor", "number", "input_number"]}    # optional: an event now = away
+                 "compare_load": ["sensor"], "compare_cost": ["sensor"], "grid_status": ["binary_sensor", "sensor", "switch", "input_boolean"], "holiday_calendar": "calendar", "notify_entity": ["notify"], "feed_in_entity": ["sensor", "number", "input_number"]}    # optional: an event now = away
 BOOLS = {CONF_PRESENCE_PREDICT: True, CONF_WAKE_IN_SHADOW: False}
 
 
@@ -386,7 +387,14 @@ DEVICES = {
         "hp_max_c": (55.0, "°C"), "boost": ("switch", "input_boolean", "select"),
         "boost_on": ("text", "on"), "boost_off": ("text", "off"),
     },
-    "ev": {"plan": ("sensor",), "entity": ("sensor", "switch"), "soc": ("sensor",)},
+    # EV: HeatMind steers the charger's current (A) when "current" is set (smart charging, 1.35);
+    # without it only a charge plan (HAEO) is read. The car's charge level, plug state and own limit
+    # come from the car or charger integration.
+    "ev": {"current": ("number", "input_number"), "soc": ("sensor",), "connected": ("sensor", "binary_sensor"),
+           "connected_states": ("text", ""), "power": ("sensor",), "car_target": ("sensor", "number"),
+           "capacity_kwh": (75.0, "kWh"), "phases": (3, None), "volt": (230.0, "V"), "min_a": (6.0, "A"),
+           "max_a": (16.0, "A"), "price_cap": (0.0, "€/kWh"),
+           "plan": ("sensor",), "entity": ("sensor", "switch")},
     # home battery control: a power setpoint (W) and optionally a minimum-charge number and a
     # grid-charge switch; written only while 'Battery control' is on (else the plan is shadow)
     "battery": {"power": ("number", "input_number"), "charge_positive": (True,), "min_soc": ("number", "input_number"),
@@ -444,7 +452,7 @@ def device_from_input(dev, user_input, current=None):
         else:
             out[k] = v
     main = {"fan": "entity", "blinds": "entity", "cooling": ("climate", "work_mode"), "boiler": "entity",
-            "ev": ("plan", "entity"), "price_model": "actual", "battery": ("power", "max_w", "eta")}[dev]
+            "ev": ("current", "plan", "entity"), "price_model": "actual", "battery": ("power", "max_w", "eta")}[dev]
     main = (main,) if isinstance(main, str) else main
     return out if any(out.get(m) for m in main) else None
 

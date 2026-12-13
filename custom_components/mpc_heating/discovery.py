@@ -322,9 +322,59 @@ async def async_scan(hass, cfg):
     return propose(registry, zones, attic, cfg.get("t_out"), climate_T)
 
 
-def rooms_from_scan(desc, existing_rooms):
+# the scan's review texts are written in Dutch (the description's language); English for every other
+# UI language. Ordered: longer patterns first.
+_NL_EN = [
+    (r"sensoren verschillen meer dan 1 K; kies de juiste kamertemperatuur",
+     "sensors differ by more than 1 K; pick the right room temperature"),
+    (r"CO2-sensor staat op zijn maximum of is niet beschikbaar", "CO2 sensor is at its maximum or unavailable"),
+    (r"technische ruimte \(o\.a\. (.+)\)", r"technical space (e.g. \1)"),
+    (r"technische ruimte", "technical space"),
+    (r"(.+): (.+) hangt hier, maar de engine gebruikt hem als zoldersensor",
+     r"\1: \2 is in this area, but the engine uses it as the attic sensor"),
+    (r"(.+): meer dan één thermostaat \((.+)\); de eerste is gekozen",
+     r"\1: more than one thermostat (\2); the first one was chosen"),
+    (r"geen thermostaat en geen bruikbare temperatuursensor", "no thermostat and no usable temperature sensor"),
+    (r"(.+) is nu de zoldersensor van de engine, maar hangt in deze kamer; kies voor de zolder een andere sensor of zet deze kamer op rol: ignore",
+     r"\1 is the engine's attic sensor but sits in this room; pick another attic sensor or leave this room out"),
+    (r"gekozen sensoren dragen de naam van een andere kamer \(klopt de toewijzing in HA\?\): (.+)",
+     r"chosen sensors carry another room's name (is the area right in HA?): \1"),
+    (r"sensoren overgenomen uit de engine-config; ze hangen in HA in: (.+)",
+     r"sensors taken from the engine config; in HA they are in: \1"),
+    (r"Zone (.+) \((.+)\) hangt in HA niet in een ruimte; voeg hem met de hand toe",
+     r"Zone \1 (\2) is not in an area in HA; add it by hand"),
+    (r"vul buren in: met welke kamers deelt deze ruimte een wand of vloer\?",
+     "fill in neighbours: which rooms share a wall or floor with this space?"),
+    (r"Geen ongestuurde ruimtes gevonden", "No rooms without a thermostat found"),
+]
+
+
+def translate(text, lang="en"):
+    """A scan note in the UI language: Dutch as written, English for anything else. Notes joined
+    with '; ' are translated part by part."""
+    if not text or str(lang).lower().startswith("nl"):
+        return text
+    import re
+    parts = str(text).split("; ")
+    out, i = [], 0
+    while i < len(parts):
+        for j in range(len(parts), i, -1):          # the longest run of parts that is one note
+            chunk = "; ".join(parts[i:j])
+            hit = next((re.sub(f"^{pat}$", rep, chunk) for pat, rep in _NL_EN if re.fullmatch(pat, chunk)), None)
+            if hit is not None:
+                out.append(hit)
+                i = j
+                break
+        else:
+            out.append(parts[i])
+            i += 1
+    return "; ".join(out)
+
+
+def rooms_from_scan(desc, existing_rooms, lang="nl"):
     """Scan rooms that are not in the config yet, in config-flow room format:
-    [{"name", "floor", "controlled", "climate"?, "sensor"?, "neighbours": [], "area", "note"?}].
+    [{"name", "floor", "controlled", "climate"?, "sensor"?, "humidity"?, "blinds"?, "neighbours": [],
+    "area", "note"?}] - the humidity sensor and blinds the scan found in the area come along.
     A room counts as known when its name (slug) or its climate entity is already configured."""
     known_names = {slug(r.get("name")) for r in existing_rooms or []}
     known_climate = {r.get("climate") for r in existing_rooms or [] if r.get("climate")}
@@ -340,8 +390,12 @@ def rooms_from_scan(desc, existing_rooms):
             room["climate"] = k["climate"]
         if k.get("temperatuur"):
             room["sensor"] = k["temperatuur"]
+        if k.get("vocht"):
+            room["humidity"] = k["vocht"]
+        if k.get("zonwering"):
+            room["blinds"] = list(k["zonwering"])
         note = "; ".join(x for x in (k.get("controleer"), k.get("let_op")) if x)
         if note:
-            room["note"] = note
+            room["note"] = translate(note, lang)
         out.append(room)
     return out
