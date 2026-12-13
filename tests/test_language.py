@@ -88,3 +88,9 @@ def test_incident_texts_are_english():
         assert not DUTCH.search(inc.TITLE[kind])
     for cause, t in inc.TEXT.items():
         assert not DUTCH.search(t), cause
+
+
+if __name__ == "__main__":
+    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
+        fn()
+        print(f"  ok {name}")

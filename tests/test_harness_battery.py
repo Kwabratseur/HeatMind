@@ -145,3 +145,9 @@ def test_wrong_grid_sign_is_flagged():
     res = pipeline.run(p, strict=False)
     ids = {c["id"]: c for c in res.health.get("checks") or []}
     assert ids["grid_power"]["status"] == "warn"
+
+
+if __name__ == "__main__":
+    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
+        fn()
+        print(f"  ok {name}")

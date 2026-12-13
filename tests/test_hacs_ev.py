@@ -95,3 +95,9 @@ def test_ev_entities_only_when_a_current_entity_is_set():
     on = types.SimpleNamespace(entry_id="e", data={"rooms": [], "extras": {"ev": {"current": CUR}}}, options={})
     off = types.SimpleNamespace(entry_id="e", data={"rooms": [], "extras": {"ev": {"plan": "sensor.haeo"}}}, options={})
     assert sw.ev_configured(on) and not sw.ev_configured(off)
+
+
+if __name__ == "__main__":
+    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
+        fn()
+        print(f"  ok {name}")

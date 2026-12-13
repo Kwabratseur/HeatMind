@@ -1,7 +1,11 @@
 """EV smart charging through the whole pipeline (harness L5: wallbox, car, cable sensor): the plan
 reaches mpc.json, nothing is written to the charger until 'EV charging control' is on, then the
 planned current is; a car below the minimum charges at once; unplugged means 0 A."""
-from tests.harness import houses, pipeline, stubs
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from harness import houses, pipeline, stubs  # noqa: E402
 
 CUR = "number.laadpaal_stroom"
 
@@ -59,3 +63,9 @@ def test_ev_written_while_the_heating_is_in_shadow():
     res = pipeline.run(p, marker_on=False, eng=eng, hass=hass, strict=False)
     assert _ev_writes(res)[-1]["value"] == 16.0
     assert not [x for _d, s, x in res.calls if s == "set_temperature"]
+
+
+if __name__ == "__main__":
+    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
+        fn()
+        print(f"  ok {name}")

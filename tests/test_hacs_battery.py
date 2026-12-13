@@ -282,3 +282,9 @@ def test_incident_followup_notifies_and_feeds_the_timeline():
                                                   "title": "HeatMind", "message": "Comfort safety net: x"}) in calls
     assert any(d == "notify" and x["entity_id"] == "notify.phone" for d, s, x in calls)
     assert ("persistent_notification", "dismiss", {"notification_id": "heatmind_incident_backup"}) in calls
+
+
+if __name__ == "__main__":
+    for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
+        fn()
+        print(f"  ok {name}")
