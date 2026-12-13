@@ -54,7 +54,7 @@ def test_learned_room_needs_lower_the_supply_baseline():
 def test_control_fields_and_translations():
     for fn in ("strings.json", "translations/en.json", "translations/nl.json"):
         d = json.load(open(os.path.join(PKG, fn)))
-        assert {"supply_margin_k", "supply_lowest_c"} <= set(d["options"]["step"]["control"]["data"])
+        assert {"supply_margin_k", "supply_lowest_c", "supply_above_curve_k"} <= set(d["options"]["step"]["control"]["data"])
 
 
 if __name__ == "__main__":
