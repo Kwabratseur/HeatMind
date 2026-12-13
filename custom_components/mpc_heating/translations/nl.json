@@ -730,10 +730,22 @@
       },
       "dev_ev": {
         "title": "Elektrische auto",
+        "description": "HeatMind laadt de auto zelf als je de stroom-entiteit van de laadpaal invult: klaar op de klaar-om-tijd (op de gekozen dagen), in de goedkoopste kwartieren en eerst met zonne-overschot, en meteen als hij onder het minimum zit. Er wordt niets geschreven tot 'EV charging control' aan staat. Zonder stroom-entiteit wordt alleen een laadplan (bv. HAEO) gelezen.",
         "data": {
-          "plan": "Laadplan-sensor",
-          "entity": "Laadvermogen-sensor of schakelaar",
-          "soc": "Laadtoestand-sensor"
+          "current": "Laadstroom-limiet van de laadpaal (number, A) - HeatMind schrijft hem",
+          "soc": "Laadniveau van de auto (sensor, %)",
+          "connected": "Stekker-/kabelstatus (sensor of binary sensor)",
+          "connected_states": "Toestanden die betekenen dat de auto ingeplugd is (komma's; leeg = de gebruikelijke)",
+          "power": "Vermogen van de laadpaal (sensor; leert de laadsnelheid)",
+          "car_target": "Eigen laadlimiet van de auto (optioneel; het doel gaat er nooit boven)",
+          "capacity_kwh": "Accu van de auto, bruikbaar (kWh)",
+          "phases": "Fasen",
+          "volt": "Spanning (V)",
+          "min_a": "Minimale stroom (A)",
+          "max_a": "Maximale stroom (A)",
+          "price_cap": "Nooit optioneel laden boven (€/kWh; 0 = geen grens; de klaar-om-tijd gaat altijd voor)",
+          "plan": "Laadplan-sensor (alleen zonder stroom-entiteit, bv. HAEO)",
+          "entity": "Vermogenssensor of schakelaar van de laadpaal (alleen zonder stroom-entiteit)"
         }
       },
       "dev_price_model": {

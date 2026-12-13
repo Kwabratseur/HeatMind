@@ -189,6 +189,42 @@ choose **Save**.
 | Devices | One form per device: **Fan / ventilation**, **Blinds**, **Cooling**, **Boiler (DHW)**, **Electric car**, **Price model**, **Home battery**. Leave the main entity empty to switch a device off. |
 | Suggestions from HAEO / HAFO / price & PV | Proposes measured appliance sensors as internal gains, price and gas price, presence, weather and Solcast. |
 
+### Electric car form (Devices → Electric car)
+
+HeatMind charges the car itself when you fill in the charger's **current limit** entity. It
+replaces a separate smart-charging integration: switch that integration (and any automation that sets
+the charger current) off when you switch HeatMind's control on.
+
+| Field | Meaning |
+|---|---|
+| Charger current limit (number, A) | What HeatMind writes: 0 A = pause, otherwise between the minimum and maximum current. |
+| Car charge level (sensor, %) | From the car's integration (e.g. `sensor.polestar_…_battery_charge_level`). |
+| Plug / cable state | A sensor or binary sensor. `on`, `connected`, `vehicle_connected`, `vehicle_locked`, `charging` … count as plugged in; `cable_only` (cable in the wallbox, no car) does not. Use *States that mean plugged in* for other names. |
+| Charger power (sensor) | Teaches the charging speed: kWh per % (losses included) and watts per ampere. |
+| The car's own charge limit | Optional; HeatMind's target never goes above it. |
+| Car battery, phases, voltage, min/max current | 75 kWh, 3 phases, 230 V, 6–16 A by default. |
+| Never charge optionally above | A price cap for the optional (cheap) charging; the ready-by time always wins. |
+
+After saving, these entities appear:
+
+| Entity | Use |
+|---|---|
+| `switch.mpc_heating_ev_control` | Off (default) = plan only. On = HeatMind sets the charger current every cycle, also while the heating is still in shadow mode. Switching it off hands the current back to the maximum once. |
+| `select.mpc_heating_ev_mode` | **Cheapest** (default), **Solar first** (only surplus until the latest start, then the grid), **Charge now**, **Off**. |
+| `time.mpc_heating_ev_ready` + `switch.mpc_heating_ev_day_mon … _sun` | Ready by, on the days that are on (Mon–Fri by default). |
+| `number.mpc_heating_ev_target` | Charge level at the ready-by time (90 %). |
+| `number.mpc_heating_ev_min` | Below this the car charges at full current at once (30 %). |
+| `number.mpc_heating_ev_opportunistic` + `_cheap_price` | Top up in every quarter below the cheap price, up to this level (70 %, €0.16). |
+
+How the plan works: the energy to the target (learned kWh per %) goes into the cheapest quarters
+before *ready by − 30 min*, solar surplus first. When the cheap quarters are not enough, the latest
+start wins, so the car is always done in time. The plan is also the EV load the battery plans with.
+The dashboard's Electric goals tab shows the status, the reason for this quarter and the 36 h plan.
+
+> **Wallbox failsafe:** many wallboxes fall back to a *failsafe current* when they hear nothing for a
+> while (e.g. 16 A after 20 s). That is the charger's own safety and stays as it is: if Home Assistant
+> stops, the car charges at that current.
+
 ### Home battery form (Devices → Home battery)
 
 | Field | Meaning |

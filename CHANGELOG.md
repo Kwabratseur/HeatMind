@@ -6,6 +6,7 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 
 ## v1.34
 Engine: moprecont 1.7.
+- **EV smart charging**: HeatMind sets the wallbox current itself. Done by the ready-by time on the chosen days, in the cheapest quarters and with solar surplus first, at once below a minimum, topped up in cheap quarters, never above the car's own limit; the charging speed is learned from the charger's power and the car's charge level. New entities: EV charging control (off = shadow), mode (cheapest / solar first / now / off), ready by + a switch per weekday, target, minimum, cheap top-up level and price. Written also while the heating is in shadow; switching control off hands the current back to the maximum. Dashboard: EV section on the Electric goals tab with the 36 h plan
 - Incident timeline: power cut (backup), doubtful power cut, comfort safety net, no optimised plan, rejected model fits, failed writes and a battery that stopped following, with start, end and cause. Shown as a banner above the dashboard tabs and as a list on the Health tab (14 days)
 - An incident that lasts an hour creates a persistent notification, and a message to the optional notify entity (Extra entities → Power failure); it is dismissed when the incident ends
 - Not a power cut while the grid meter still imports (default 150 W): a battery inverter in island mode or not wired to the house no longer drops the rooms to the backup temperature

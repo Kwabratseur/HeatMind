@@ -387,7 +387,14 @@ DEVICES = {
         "hp_max_c": (55.0, "°C"), "boost": ("switch", "input_boolean", "select"),
         "boost_on": ("text", "on"), "boost_off": ("text", "off"),
     },
-    "ev": {"plan": ("sensor",), "entity": ("sensor", "switch"), "soc": ("sensor",)},
+    # EV: HeatMind steers the charger's current (A) when "current" is set (smart charging, 1.35);
+    # without it only a charge plan (HAEO) is read. The car's charge level, plug state and own limit
+    # come from the car or charger integration.
+    "ev": {"current": ("number", "input_number"), "soc": ("sensor",), "connected": ("sensor", "binary_sensor"),
+           "connected_states": ("text", ""), "power": ("sensor",), "car_target": ("sensor", "number"),
+           "capacity_kwh": (75.0, "kWh"), "phases": (3, None), "volt": (230.0, "V"), "min_a": (6.0, "A"),
+           "max_a": (16.0, "A"), "price_cap": (0.0, "€/kWh"),
+           "plan": ("sensor",), "entity": ("sensor", "switch")},
     # home battery control: a power setpoint (W) and optionally a minimum-charge number and a
     # grid-charge switch; written only while 'Battery control' is on (else the plan is shadow)
     "battery": {"power": ("number", "input_number"), "charge_positive": (True,), "min_soc": ("number", "input_number"),
@@ -445,7 +452,7 @@ def device_from_input(dev, user_input, current=None):
         else:
             out[k] = v
     main = {"fan": "entity", "blinds": "entity", "cooling": ("climate", "work_mode"), "boiler": "entity",
-            "ev": ("plan", "entity"), "price_model": "actual", "battery": ("power", "max_w", "eta")}[dev]
+            "ev": ("current", "plan", "entity"), "price_model": "actual", "battery": ("power", "max_w", "eta")}[dev]
     main = (main,) if isinstance(main, str) else main
     return out if any(out.get(m) for m in main) else None
 

@@ -730,10 +730,22 @@
       },
       "dev_ev": {
         "title": "Electric car",
+        "description": "HeatMind charges the car itself when you set the charger's current entity: done by the ready-by time (EV ready by, on the chosen days), in the cheapest quarters and with solar surplus first, at once below the minimum charge. Nothing is written until 'EV charging control' is on. Without a current entity, only a charge plan (e.g. HAEO) is read.",
         "data": {
-          "plan": "Charge plan sensor",
-          "entity": "Charger power sensor or switch",
-          "soc": "State of charge sensor"
+          "current": "Charger current limit (number, A) - HeatMind writes it",
+          "soc": "Car charge level (sensor, %)",
+          "connected": "Plug / cable state (sensor or binary sensor)",
+          "connected_states": "States that mean the car is plugged in (comma separated; empty = the usual ones)",
+          "power": "Charger power (sensor; teaches the charging speed)",
+          "car_target": "The car's own charge limit (optional; the target never goes above it)",
+          "capacity_kwh": "Car battery, usable (kWh)",
+          "phases": "Phases",
+          "volt": "Voltage (V)",
+          "min_a": "Minimum current (A)",
+          "max_a": "Maximum current (A)",
+          "price_cap": "Never charge optionally above (€/kWh; 0 = no cap; the ready-by time always wins)",
+          "plan": "Charge plan sensor (only without a current entity, e.g. HAEO)",
+          "entity": "Charger power sensor or switch (only without a current entity)"
         }
       },
       "dev_price_model": {

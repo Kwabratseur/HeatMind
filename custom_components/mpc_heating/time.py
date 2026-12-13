@@ -8,7 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
-from .const import (DOMAIN, ENT_DHW_READY, ENT_DHW_READY_WE, ENT_DHW_UNTIL, ENT_DHW_UNTIL_WE, ENT_NACHT_END,
+from .const import (DOMAIN, ENT_EV_READY, ENT_DHW_READY, ENT_DHW_READY_WE, ENT_DHW_UNTIL, ENT_DHW_UNTIL_WE, ENT_NACHT_END,
                     ENT_NACHT_START)
 
 
@@ -49,3 +49,6 @@ async def async_setup_entry(
         _MPCTime(entry, ENT_DHW_READY_WE, "Warm water klaar om (weekend)", datetime.time(18, 30), "mdi:shower-head"),
         _MPCTime(entry, ENT_DHW_UNTIL_WE, "Warm water genoeg tot (weekend)", datetime.time(21, 30), "mdi:shower"),
     ])
+    from .devices import ev_configured
+    if ev_configured(entry):
+        async_add_entities([_MPCTime(entry, ENT_EV_READY, "EV ready by", datetime.time(7, 30), "mdi:car-clock")])

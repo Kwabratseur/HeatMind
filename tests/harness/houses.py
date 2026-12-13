@@ -151,6 +151,10 @@ def _profiles():
                 compare_cost="sensor.grid_net_cost")
     cfg6["extras"]["battery"] = {"power": "number.omvormer_vermogen", "min_soc": "number.omvormer_min_soc",
                                  "grid_charge": "switch.omvormer_netladen", "max_w": 8000.0}
+    # an EV HeatMind charges itself: wallbox current limit, car charge level, cable state, power
+    cfg6["extras"]["ev"] = {"current": "number.laadpaal_stroom", "soc": "sensor.auto_lading",
+                            "connected": "sensor.laadpaal_kabel", "power": "sensor.laadpaal_vermogen",
+                            "car_target": "sensor.auto_laadlimiet", "capacity_kwh": 75.0}
     sell = [dict(f, value=round(f["value"] - 0.12, 3)) for f in price_forecast()]
     st6 = {**st5, "sensor.pv_vermogen": "0", "sensor.terugleverprijs": ("0.16", {"forecast": sell}),
            "binary_sensor.net_aanwezig": "on", "sensor.batterij_soc": "60",
@@ -162,7 +166,10 @@ def _profiles():
            "sensor.battery_state_of_charge": ("60", {"unit_of_measurement": "%", "forecast": _hourly_fc([60 - (i % 24) for i in range(72)])}),
            "sensor.wp_power_forecast": ("0.5", {"unit_of_measurement": "kW", "forecast": _hourly_fc([0.5] * 72)}),
            "sensor.rest_power_forecast": ("0.25", {"unit_of_measurement": "kW", "forecast": _hourly_fc([0.25] * 72)}),
-           "sensor.grid_net_cost": ("31.2", {"unit_of_measurement": "€"})}
+           "sensor.grid_net_cost": ("31.2", {"unit_of_measurement": "€"}),
+           "number.laadpaal_stroom": ("16", {"min": 0, "max": 32, "step": 1, "unit_of_measurement": "A"}),
+           "sensor.auto_lading": ("62", {"unit_of_measurement": "%"}), "sensor.laadpaal_kabel": "vehicle_connected",
+           "sensor.laadpaal_vermogen": ("0", {"unit_of_measurement": "W"}), "sensor.auto_laadlimiet": ("90", {"unit_of_measurement": "%"})}
     P["L5"] = (cfg6, st6, 5)
     return P
 

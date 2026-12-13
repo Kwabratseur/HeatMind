@@ -10,6 +10,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
+from .const import ENT_EV_MODE
 from .const import (AIR_MODES, COMFORT_CLASSES, CV_MODES, DOMAIN, ENT_COMFORTKLASSE,
                     ENT_CV_MODUS, ENT_LUCHT, ENT_PROFIEL, ENT_PV_POLICY, PROFILES, ENT_BAT_MODE)
 from moprecont.house import effective_config
@@ -42,6 +43,10 @@ class _MPCSelect(RestoreEntity, SelectEntity):
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
+    from .devices import ev_configured
+    if ev_configured(entry):
+        async_add_entities([_MPCSelect(entry, ENT_EV_MODE, "EV charging mode", ["cheapest", "solar", "now", "off"],
+                                       "cheapest", "mdi:ev-plug-type2")])
     async_add_entities([
         _MPCSelect(entry, ENT_PROFIEL, "Profiel", PROFILES, "Balans", "mdi:tune"),
         _MPCSelect(entry, ENT_CV_MODUS, "CV-modus", CV_MODES, "Auto", "mdi:hvac"),

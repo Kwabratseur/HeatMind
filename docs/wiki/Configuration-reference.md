@@ -41,7 +41,7 @@ checks (`sensor.mpc_heating_status` attributes); a missing critical entity shows
 | Solcast day sensors | `solcast_days` (today/tomorrow feed the plan; day 3–7 feed the 7-day outlook) | — | no |
 | Master thermostat (release guard) | `master` | — | no |
 | Home battery | `battery_soc` + `battery_capacity_kwh` (`0` = no battery; island hours stay empty until capacity is set) | — | no |
-| EV charger / plan / SoC | via extras `ev` | — | no |
+| EV smart charging (≥ 1.35) | extras `ev`: `current` (charger current number), `soc`, `connected`, `connected_states`, `power`, `car_target`, `capacity_kwh`, `phases`, `volt`, `min_a`, `max_a`, `price_cap`; without `current`: `plan` / `entity` (read-only HAEO plan) | — | no |
 | Water meter | `water_meter` (+ `water_tank_l`, `water_cold_c`) | — | no |
 | Hot-water tank temperature | `dhw_tank` | — | no |
 
