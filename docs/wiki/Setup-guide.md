@@ -264,7 +264,9 @@ trade-off chart on the Electricity page first.
   supply setpoint): after a few days HeatMind knows per room which water temperature holds its
   setpoint at a given outdoor temperature. The supply then follows the room that needs the most,
   plus a margin (Control settings: *Lowest supply: margin*, default 1.5 K; *never below*, default
-  22 °C). It never goes above your heating curve. Every degree lower is roughly 2–3 % better COP.
+  22 °C). By default it never goes above your heating curve; *may go above the heating curve by*
+  (default 0 K) lets a room that needs warmer water get it, up to that many degrees above the curve
+  and never above the supply limit. Every degree lower is roughly 2–3 % better COP.
 - **Felt comfort** (`number.mpc_heating_felt_weight`, 0–1, default 0): rooms with big cold windows or
   dry air feel colder than the thermometer says. At 1 HeatMind raises the air setpoint by what the
   cold surfaces and humidity take away (at most 1.5 K). The label values in Control settings (wall Rc,

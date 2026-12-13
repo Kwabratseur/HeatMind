@@ -673,7 +673,8 @@
           "split_eer": "Split-unit EER (per room)",
           "fit_time": "Nightly fit time",
           "supply_margin_k": "Lowest supply: margin over the most demanding room (K)",
-          "supply_lowest_c": "Lowest supply: never below (°C)"
+          "supply_lowest_c": "Lowest supply: never below (°C)",
+          "supply_above_curve_k": "Lowest supply: may go above the heating curve by (K, 0 = never)"
         }
       },
       "dev_fan": {

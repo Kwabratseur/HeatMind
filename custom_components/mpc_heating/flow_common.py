@@ -334,6 +334,8 @@ CONTROL = {
     # lowest supply temperature (moprecont 1.9): margin over the most demanding room, and the floor
     "supply_margin_k": (1.5, "K", 0, 10),
     "supply_lowest_c": (22.0, "°C", 15, 45),
+    # moprecont 1.9.2: how far the supply may go above the heating curve when a room needs it (0 = never)
+    "supply_above_curve_k": (0.0, "K", 0, 10),
 }
 
 

@@ -673,7 +673,8 @@
           "split_eer": "EER van de split-unit(s)",
           "fit_time": "Tijdstip nachtelijke fit",
           "supply_margin_k": "Laagste aanvoer: marge boven de veeleisendste kamer (K)",
-          "supply_lowest_c": "Laagste aanvoer: nooit onder (°C)"
+          "supply_lowest_c": "Laagste aanvoer: nooit onder (°C)",
+          "supply_above_curve_k": "Laagste aanvoer: mag boven de stooklijn tot (K, 0 = nooit)"
         }
       },
       "dev_fan": {
