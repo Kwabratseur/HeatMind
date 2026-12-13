@@ -323,6 +323,39 @@ async def _ev_write(hass, ev, act=None):
     return {"ev_current": a}
 
 
+async def _export_cap_write(hass, blk, act=None):
+    """Write the export cap (number value or zero-export switch) while 'Export cap at negative
+    prices' is on; when it is switched off after HeatMind capped, the normal value comes back once."""
+    blk = blk or {}
+    cmd = blk.get("cmd")
+    if not cmd and act is not None and act.get("export_capped") and blk.get("entity"):
+        cmd = {"entity": blk["entity"], "value": "off" if blk["entity"].split(".")[0] in ("switch", "input_boolean")
+               else blk.get("normal")}
+        act["export_capped"] = False
+        if cmd["value"] is None:
+            return {}
+    elif cmd and act is not None:
+        act["export_capped"] = bool(blk.get("active"))
+    if not cmd:
+        return {}
+    ent, val = cmd["entity"], cmd["value"]
+    st = hass.states.get(ent)
+    if st is None or st.state in ("unavailable", "unknown"):
+        return {"skipped": [f"export cap: {ent} {'missing' if st is None else st.state}"]}
+    dom = ent.split(".", 1)[0]
+    try:
+        if dom in ("switch", "input_boolean"):
+            if st.state != val:
+                await _svc(hass, dom, "turn_on" if val == "on" else "turn_off", {"entity_id": ent})
+        else:
+            cur = _f(st.state)
+            if cur is None or abs(cur - float(val)) >= 0.5:
+                await _svc(hass, dom, "set_value", {"entity_id": ent, "value": float(val)})
+    except Exception as err:          # noqa: BLE001
+        return {"errors": {"export_cap": repr(err)}}
+    return {"export_cap": val}
+
+
 async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg, act=None) -> dict:
     """Write the first plan step (zones, supply, master gate, boiler) — only when marker on.
 
@@ -335,6 +368,12 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     # EV charging is steered by its own switch ('EV charging control'), also while the heating is in
     # shadow: the car does not depend on the heating plan
     ev_out = await _ev_write(hass, ((plan_summary or {}).get("extras") or {}).get("ev") or {}, act)
+    xo = await _export_cap_write(hass, (plan_summary or {}).get("export_cap"), act)
+    for k, v in xo.items():
+        if k in ("errors", "skipped") and k in ev_out:
+            ev_out[k] = {**ev_out[k], **v} if isinstance(v, dict) else ev_out[k] + v
+        else:
+            ev_out[k] = v
     marker = hass.states.get(MARKER)
     if marker is None or marker.state != "on":
         return {"wrote": False, "reason": "marker off (shadow)", **ev_out}

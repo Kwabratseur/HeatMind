@@ -183,7 +183,9 @@
               "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
               "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)",
               "grid_power": "Grid import power (one or more sensors, e.g. one per tariff; summed)",
-              "grid_export": "Grid export power (one or more sensors; subtracted)"
+              "grid_export": "Grid export power (one or more sensors; subtracted)",
+              "main_fuse_a": "Main fuse (A per phase; 0 = not set) - charging the battery and the car stays under it",
+              "main_phases": "Phases of the house connection"
             }
           },
           "water": {
@@ -540,7 +542,9 @@
               "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
               "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)",
               "grid_power": "Grid import power (one or more sensors, e.g. one per tariff; summed)",
-              "grid_export": "Grid export power (one or more sensors; subtracted)"
+              "grid_export": "Grid export power (one or more sensors; subtracted)",
+              "main_fuse_a": "Main fuse (A per phase; 0 = not set) - charging the battery and the car stays under it",
+              "main_phases": "Phases of the house connection"
             }
           },
           "water": {
@@ -795,7 +799,11 @@
           "actual": "Measured battery power (sensor; safety check that it follows)",
           "temp": "Battery temperature (cold = less power)",
           "ev_from_battery": "The EV may be charged from the battery",
-          "taper_pct": "Power tapers over the top/bottom (%)"
+          "taper_pct": "Power tapers over the top/bottom (%)",
+          "margin": "Forecast margin 0..1 (extra reserve for the next 3 h of forecast uncertainty; 0 = off)",
+          "export_limit": "Export limit entity (inverter export limit number, or a zero-export switch)",
+          "export_limit_on": "Its value while the sell price is negative (e.g. 0 W or 0 %)",
+          "export_limit_off": "Its normal value (e.g. the inverter's maximum)"
         }
       }
     },

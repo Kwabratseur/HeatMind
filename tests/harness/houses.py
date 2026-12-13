@@ -150,7 +150,9 @@ def _profiles():
                 compare_load=["sensor.wp_power_forecast", "sensor.rest_power_forecast"],
                 compare_cost="sensor.grid_net_cost")
     cfg6["extras"]["battery"] = {"power": "number.omvormer_vermogen", "min_soc": "number.omvormer_min_soc",
-                                 "grid_charge": "switch.omvormer_netladen", "max_w": 8000.0}
+                                 "grid_charge": "switch.omvormer_netladen", "max_w": 8000.0,
+                                 "export_limit": "number.omvormer_terugleverlimiet", "export_limit_off": 8000.0}
+    cfg6["main_fuse_a"] = 25
     # an EV HeatMind charges itself: wallbox current limit, car charge level, cable state, power
     cfg6["extras"]["ev"] = {"current": "number.laadpaal_stroom", "soc": "sensor.auto_lading",
                             "connected": "sensor.laadpaal_kabel", "power": "sensor.laadpaal_vermogen",
@@ -167,6 +169,7 @@ def _profiles():
            "sensor.wp_power_forecast": ("0.5", {"unit_of_measurement": "kW", "forecast": _hourly_fc([0.5] * 72)}),
            "sensor.rest_power_forecast": ("0.25", {"unit_of_measurement": "kW", "forecast": _hourly_fc([0.25] * 72)}),
            "sensor.grid_net_cost": ("31.2", {"unit_of_measurement": "€"}),
+           "number.omvormer_terugleverlimiet": ("8000", {"min": 0, "max": 8000, "step": 100}),
            "number.laadpaal_stroom": ("16", {"min": 0, "max": 32, "step": 1, "unit_of_measurement": "A"}),
            "sensor.auto_lading": ("62", {"unit_of_measurement": "%"}), "sensor.laadpaal_kabel": "vehicle_connected",
            "sensor.laadpaal_vermogen": ("0", {"unit_of_measurement": "W"}), "sensor.auto_laadlimiet": ("90", {"unit_of_measurement": "%"})}

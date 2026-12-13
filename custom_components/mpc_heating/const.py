@@ -67,6 +67,7 @@ from moprecont.const import (  # noqa: F401
     ENT_PREHEAT,
     ENT_BAT_MODE,
     ENT_EV_CONTROL,
+    ENT_EXPORT_CAP,
     ENT_EV_DAYS,
     ENT_EV_MIN,
     ENT_EV_MODE,

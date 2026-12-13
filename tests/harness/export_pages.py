@@ -65,6 +65,7 @@ BATTERY_OWN = {
 
 
 EV_OWN = {
+    "switch.mpc_heating_export_cap": ("off", {}),
     "switch.mpc_heating_ev_control": ("off", {}),
     "select.mpc_heating_ev_mode": ("cheapest", {"options": ["cheapest", "solar", "now", "off"]}),
     "number.mpc_heating_ev_target": ("90", {"min": 20, "max": 100, "step": 5, "unit_of_measurement": "%"}),

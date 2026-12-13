@@ -183,7 +183,9 @@
               "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
               "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)",
               "grid_power": "Netafname-vermogen (een of meer sensoren, bijv. per tarief; opgeteld)",
-              "grid_export": "Teruglever-vermogen (een of meer sensoren; afgetrokken)"
+              "grid_export": "Teruglever-vermogen (een of meer sensoren; afgetrokken)",
+              "main_fuse_a": "Hoofdzekering (A per fase; 0 = niet ingesteld) - het laden van batterij en auto blijft eronder",
+              "main_phases": "Fasen van de aansluiting"
             }
           },
           "water": {
@@ -540,7 +542,9 @@
               "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
               "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)",
               "grid_power": "Netafname-vermogen (een of meer sensoren, bijv. per tarief; opgeteld)",
-              "grid_export": "Teruglever-vermogen (een of meer sensoren; afgetrokken)"
+              "grid_export": "Teruglever-vermogen (een of meer sensoren; afgetrokken)",
+              "main_fuse_a": "Hoofdzekering (A per fase; 0 = niet ingesteld) - het laden van batterij en auto blijft eronder",
+              "main_phases": "Fasen van de aansluiting"
             }
           },
           "water": {
@@ -795,7 +799,11 @@
           "actual": "Gemeten batterijvermogen (sensor; controle dat hij volgt)",
           "temp": "Batterijtemperatuur (koud = minder vermogen)",
           "ev_from_battery": "De auto mag uit de batterij laden",
-          "taper_pct": "Vermogen loopt af boven/onder (%)"
+          "taper_pct": "Vermogen loopt af boven/onder (%)",
+          "margin": "Voorspelmarge 0..1 (extra reserve voor de onzekerheid van de komende 3 u; 0 = uit)",
+          "export_limit": "Terugleverlimiet-entiteit (number van de omvormer, of een nul-teruglever-schakelaar)",
+          "export_limit_on": "De waarde zolang de verkoopprijs negatief is (bv. 0 W of 0 %)",
+          "export_limit_off": "De normale waarde (bv. het maximum van de omvormer)"
         }
       }
     },
