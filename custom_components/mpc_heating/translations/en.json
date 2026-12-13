@@ -212,10 +212,12 @@
             "data": {
               "grid_status": "Grid status entity (shows a power failure)",
               "grid_down_state": "Its state while the grid is down (default off)",
+              "grid_doubt_w": "Not a power cut while the grid meter imports more than (W, default 150)",
               "backup_setpoint": "Room temperature on backup power (°C)",
               "backup_shed": "Loads to switch off during a power cut",
               "storm_warning": "Storm warning entity (raises the battery's safety target)",
-              "storm_wind_kmh": "Storm from forecast wind (km/h)"
+              "storm_wind_kmh": "Storm from forecast wind (km/h)",
+              "notify_entity": "Notify entity for incidents lasting over 1 h (optional; a persistent notification is always made)"
             }
           },
           "compare": {
@@ -302,6 +304,34 @@
         "predict": {
           "name": "Follow prediction",
           "description": "true = the learned presence prediction may adjust setpoints when status is unknown."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Optional; empty = all entries."
+        }
+      }
+    },
+    "outlook_now": {
+      "name": "Compute the 7-day outlook now",
+      "description": "Recompute the 7-day outlook (weather ensemble, comfort risks, battery plan) without waiting for the next scheduled run."
+    },
+    "discover_house": {
+      "name": "Scan the house",
+      "description": "Scan Home Assistant's floors, areas and entities and return the rooms that are not configured yet (with temperature/humidity sensor and blinds), skipped areas and review notes. Nothing is changed: add rooms in Configure -> Rooms -> Scan the house.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Optional; empty = all entries."
+        }
+      }
+    },
+    "import_state": {
+      "name": "Import AppDaemon state",
+      "description": "Import the AppDaemon app's state.json (fit and trust), so the integration continues where the app stopped.",
+      "fields": {
+        "path": {
+          "name": "Path",
+          "description": "Path to state.json, e.g. /config/appdaemon/apps/mpc/state.json."
         },
         "entry_id": {
           "name": "Config entry",
@@ -539,10 +569,12 @@
             "data": {
               "grid_status": "Grid status entity (shows a power failure)",
               "grid_down_state": "Its state while the grid is down (default off)",
+              "grid_doubt_w": "Not a power cut while the grid meter imports more than (W, default 150)",
               "backup_setpoint": "Room temperature on backup power (°C)",
               "backup_shed": "Loads to switch off during a power cut",
               "storm_warning": "Storm warning entity (raises the battery's safety target)",
-              "storm_wind_kmh": "Storm from forecast wind (km/h)"
+              "storm_wind_kmh": "Storm from forecast wind (km/h)",
+              "notify_entity": "Notify entity for incidents lasting over 1 h (optional; a persistent notification is always made)"
             }
           },
           "compare": {

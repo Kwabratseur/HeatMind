@@ -80,8 +80,13 @@ def test_power_cut_backup_mode():
     eng, hass = pipeline.make_engine(p, marker_on=True, fitted=True)
     t = hass.states.table
     t["binary_sensor.net_aanwezig"] = stubs.FakeState("binary_sensor.net_aanwezig", "off")
+    # a real cut: the grid meter reads nothing
+    for e in ("sensor.net_afname_t1", "sensor.net_afname_t2"):
+        t[e] = stubs.FakeState(e, "0.0", {"unit_of_measurement": "kW"})
     t["switch.mpc_heating_battery_control"] = stubs.FakeState("switch.mpc_heating_battery_control", "on")
     res = pipeline.run(p, marker_on=True, eng=eng, hass=hass, strict=False)
+    assert [i["kind"] for i in res.plan["incidents"]["open"]] == ["backup"]
+    assert any(i["kind"] == "backup" for i in res.mpc["incidents"]["open"])
     blk = res.plan.get("battery") or {}
     assert blk["backup"]["active"] and blk["cmd"] is None
     assert res.writes_to(BAT) == []
@@ -91,6 +96,23 @@ def test_power_cut_backup_mode():
     t["binary_sensor.net_aanwezig"] = stubs.FakeState("binary_sensor.net_aanwezig", "on")
     res = pipeline.run(p, marker_on=True, eng=eng, hass=hass, strict=False)
     assert not res.plan["battery"]["backup"]["active"]
+    assert res.plan["incidents"]["open"] == [] and res.plan["incidents"]["recent"][0]["end"] is not None
+
+
+def test_grid_status_down_but_meter_imports_is_not_a_power_cut():
+    """Cende 2026-12-12: a battery inverter in island mode (not wired to the house) reported 'no grid'
+    for 5 hours and HeatMind held every room at 18 °C. With the grid meter still importing, the house
+    keeps its normal plan and the timeline shows the doubt."""
+    p = houses.profile("L5")
+    eng, hass = pipeline.make_engine(p, marker_on=True, fitted=True)
+    t = hass.states.table
+    t["binary_sensor.net_aanwezig"] = stubs.FakeState("binary_sensor.net_aanwezig", "off")   # meter: 600 W import
+    res = pipeline.run(p, marker_on=True, eng=eng, hass=hass, strict=False)
+    assert not res.plan["battery"]["backup"]["active"]
+    sps = [x["temperature"] for _d, s, x in res.calls if s == "set_temperature" and x["entity_id"] != "climate.master"]
+    assert sps and max(sps) > 18.0
+    assert [i["kind"] for i in res.plan["incidents"]["open"]] == ["grid_doubt"]
+    assert res.plan["incidents"]["open"][0]["v"]["w"] == 600
 
 
 def test_tariff_meters_and_haeo_hafo_comparison():

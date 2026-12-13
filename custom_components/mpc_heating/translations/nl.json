@@ -212,10 +212,12 @@
             "data": {
               "grid_status": "Netstatus-entiteit (toont een stroomstoring)",
               "grid_down_state": "Toestand bij een storing (standaard off)",
+              "grid_doubt_w": "Geen stroomstoring zolang de netmeter meer afneemt dan (W, standaard 150)",
               "backup_setpoint": "Kamertemperatuur op noodstroom (°C)",
               "backup_shed": "Lasten die bij een stroomstoring uit gaan",
               "storm_warning": "Stormwaarschuwing (verhoogt het veiligheidsdoel)",
-              "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)"
+              "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)",
+              "notify_entity": "Notify-entiteit voor incidenten langer dan 1 u (optioneel; er komt altijd een melding in HA)"
             }
           },
           "compare": {
@@ -302,6 +304,34 @@
         "predict": {
           "name": "Predictie volgen",
           "description": "true = geleerde presence-predictie mag setpoints bijsturen bij onbekende status."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Optioneel; leeg = alle entries."
+        }
+      }
+    },
+    "outlook_now": {
+      "name": "Vooruitblik nu berekenen",
+      "description": "Bereken de 7-daagse vooruitblik (weerensemble, comfortrisico's, batterijplan) opnieuw zonder op de volgende geplande run te wachten."
+    },
+    "discover_house": {
+      "name": "Huis scannen",
+      "description": "Scan de verdiepingen, ruimtes en entiteiten in Home Assistant en geef de ruimtes die nog niet ingesteld zijn (met temperatuur-/vochtsensor en zonwering), overgeslagen ruimtes en controlepunten terug. Er verandert niets: voeg ruimtes toe via Configureren -> Kamers -> Huis scannen.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Optioneel; leeg = alle entries."
+        }
+      }
+    },
+    "import_state": {
+      "name": "AppDaemon-toestand importeren",
+      "description": "Importeer de state.json van de AppDaemon-app (fit en vertrouwen), zodat de integratie verdergaat waar de app stopte.",
+      "fields": {
+        "path": {
+          "name": "Pad",
+          "description": "Pad naar state.json, bv. /config/appdaemon/apps/mpc/state.json."
         },
         "entry_id": {
           "name": "Config entry",
@@ -539,10 +569,12 @@
             "data": {
               "grid_status": "Netstatus-entiteit (toont een stroomstoring)",
               "grid_down_state": "Toestand bij een storing (standaard off)",
+              "grid_doubt_w": "Geen stroomstoring zolang de netmeter meer afneemt dan (W, standaard 150)",
               "backup_setpoint": "Kamertemperatuur op noodstroom (°C)",
               "backup_shed": "Lasten die bij een stroomstoring uit gaan",
               "storm_warning": "Stormwaarschuwing (verhoogt het veiligheidsdoel)",
-              "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)"
+              "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)",
+              "notify_entity": "Notify-entiteit voor incidenten langer dan 1 u (optioneel; er komt altijd een melding in HA)"
             }
           },
           "compare": {

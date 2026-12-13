@@ -149,6 +149,7 @@ class MPCCoordinator(DataUpdateCoordinator):
             self.hass, self.entry, self.engine.house.get("zones", []), data["plan"],
             effective_config(self.entry), act=self.engine._act)
         self.engine._last_wrote = data["wrote"]
+        await self._incident_followup(data)
         try:   # repairs: only lasting critical problems (see repairs.py)
             if not hasattr(self, "_repairs"):
                 from .repairs import RepairTracker
@@ -233,6 +234,10 @@ class MPCCoordinator(DataUpdateCoordinator):
             data["sensors"][entity_id] = None if state is None else state.state
         return data
 
+
+    async def _incident_followup(self, data):
+        from .incident_notify import async_followup
+        await async_followup(self.hass, self.engine, effective_config(self.entry), data)
 
     def _with_hf(self, data):
         """Voeg natief berekende warmtestromen (hf) toe aan de live snapshot (voor house_gen/Sankey)."""

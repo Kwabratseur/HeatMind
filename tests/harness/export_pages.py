@@ -51,6 +51,7 @@ CASES = {
     "L4": ("L4", None),
     "L4plus_showers": ("L4+", "showers"),
     "L5_battery": ("L5", None),
+    "L5_island": ("L5", "island"),   # grid-status says down, the meter imports: a doubtful power cut
 }
 BATTERY_OWN = {
     "switch.mpc_heating_battery_control": ("off", {}),
@@ -70,6 +71,8 @@ def build(name):
         p.states["sensor.buiten"] = "unknown"
         p.states["sensor.zolder"] = "unknown"
         p.states["climate.woonkamer"] = ("heat", {"current_temperature": None, "temperature": None})
+    if variant == "island":
+        p.states["binary_sensor.net_aanwezig"] = "off"
     if variant == "showers":
         p = houses.with_shower_plan(p, showers=4, minutes=9)
     eng, hass = pipeline.make_engine(p, marker_on=True, fitted=variant != "fresh")

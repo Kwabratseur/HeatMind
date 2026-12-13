@@ -99,33 +99,34 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             plan["outlook"] = result
             coordinator.async_set_updated_data({**(coordinator.data or {}), "plan": plan})
 
-    async def _discover_house(call: ServiceCall) -> None:
-        """Scan floors/areas/entities and store the proposed house description (huis.yaml equivalent).
-
-        The proposal is merged with the previous scan (manual edits survive) and kept in HA Store;
-        the response returns the new rooms so the caller can review them. Applying the proposal to
-        the entry's rooms happens via the options flow.
-        """
+    async def _discover_house(call: ServiceCall):
+        """Scan floors/areas/entities and return the rooms that are not configured yet (with their
+        temperature/humidity sensor and blinds), skipped areas and review notes. Nothing is stored:
+        adding rooms happens in the options flow (Rooms -> Scan the house). The status sensor's
+        house_scan attribute shows the last result."""
         from . import discovery as disc
+        from .const import CONF_ROOMS
         entry_id = call.data.get("entry_id")
         coordinators = [hass.data[DOMAIN][entry_id]] if entry_id and entry_id in hass.data.get(DOMAIN, {}) \
             else list(hass.data.get(DOMAIN, {}).values())
+        lang = getattr(hass.config, "language", "en") or "en"
+        out = {}
         for coordinator in coordinators:
             entry = coordinator.entry
             cfg = effective_config(entry)
-            prop = await disc.async_scan(hass, cfg)
-            store_key = f"{DOMAIN}_{entry.entry_id}_house"
-            from homeassistant.helpers.storage import Store
-            store = Store(hass, 1, store_key)
-            existing = await store.async_load()
-            desc = disc.merge(existing, prop)
-            await store.async_save(desc)
+            desc = await disc.async_scan(hass, cfg)
+            new = disc.rooms_from_scan(desc, cfg.get(CONF_ROOMS) or [], lang)
+            res = {"new_rooms": new,
+                   "skipped": [{"area": r.get("area"), "name": r.get("naam"), "reason": disc.translate(r.get("reden"), lang)}
+                               for r in desc.get("overgeslagen") or []],
+                   "notes": [disc.translate(n, lang) for n in desc.get("opmerkingen") or []],
+                   "scanned": desc.get("gescand")}
+            out[entry.entry_id] = res
             # data + listeners only: async_set_updated_data would re-arm the 15-min cycle timer
             coordinator.data = {**(coordinator.data or {}),
-                                "house_scan": {"rooms": len(desc.get("kamers") or []),
-                                               "nieuw": [r["naam"] for r in desc.get("kamers", []) if r.get("nieuw")],
-                                               "gescand": desc.get("gescand")}}
+                                "house_scan": {"new": [r["name"] for r in new], "scanned": desc.get("gescand")}}
             coordinator.async_update_listeners()
+        return out
 
     async def _import_state(call: ServiceCall) -> None:
         """Import the AppDaemon app's state.json (fit/trust) so the HACS version continues where it stopped."""
@@ -274,7 +275,12 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.services.async_register(DOMAIN, "learn_on", _learn_on)
     hass.services.async_register(DOMAIN, "learn_off", _learn_off)
     hass.services.async_register(DOMAIN, "outlook_now", _outlook_now)
-    hass.services.async_register(DOMAIN, "discover_house", _discover_house)
+    try:
+        from homeassistant.core import SupportsResponse
+        hass.services.async_register(DOMAIN, "discover_house", _discover_house,
+                                     supports_response=SupportsResponse.OPTIONAL)
+    except ImportError:          # very old HA: no service responses
+        hass.services.async_register(DOMAIN, "discover_house", _discover_house)
     hass.services.async_register(DOMAIN, "import_state", _import_state)
     hass.services.async_register(DOMAIN, "import_appdaemon_config", _import_appdaemon_config)
     hass.services.async_register(DOMAIN, "presence_control", _presence_control)
