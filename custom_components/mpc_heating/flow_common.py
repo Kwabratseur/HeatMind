@@ -331,6 +331,9 @@ CONTROL = {
     "dhw_outlet_k": (8.0, "K", 0, 30),
     "split_cap_w": (3500.0, "W", 0, 20000),
     "split_eer": (4.0, None, 1, 10),
+    # lowest supply temperature (moprecont 1.9): margin over the most demanding room, and the floor
+    "supply_margin_k": (1.5, "K", 0, 10),
+    "supply_lowest_c": (22.0, "°C", 15, 45),
 }
 
 

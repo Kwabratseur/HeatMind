@@ -13,7 +13,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .entity import device_info
 from .const import ENT_BAT_CONTROL, ENT_EV_CONTROL, ENT_EV_DAYS
 from .devices import ev_configured, export_cap_configured
-from .const import ENT_EXPORT_CAP
+from .const import ENT_EXPORT_CAP, ENT_LOWEST_SUPPLY
 from .const import ENT_ANT_COLD, ENT_ANT_HEAT, ENT_PRECOOL, ENT_PREHEAT
 from .const import DOMAIN, ENT_BOILER, ENT_DHW_PLAN, ENT_LEER_AUTO, ENT_NACHT, ENT_PRESENCE_OVERRIDE, MARKER_SWITCH_NAME
 from moprecont.house import build_house, effective_config
@@ -35,6 +35,10 @@ async def async_setup_entry(
                         MPCControlSwitch(entry, ENT_ANT_HEAT, "Anticipate heatwaves", "mdi:weather-sunny-alert", default=True),
                         # off = the battery plan is shown but never written (shadow)
                         MPCControlSwitch(entry, ENT_BAT_CONTROL, "Battery control", "mdi:battery-sync", default=False)])
+    if (effective_config(entry) or {}).get("supply_setpoint"):
+        # lowest supply: the water the most demanding room needs, never above the weather curve
+        async_add_entities([MPCControlSwitch(entry, ENT_LOWEST_SUPPLY, "Lowest supply temperature",
+                                             "mdi:thermometer-chevron-down", default=True)])
     if export_cap_configured(entry):
         # negative sell price: HeatMind sets the inverter's export limit (off = shadow)
         async_add_entities([MPCControlSwitch(entry, ENT_EXPORT_CAP, "Export cap at negative prices",

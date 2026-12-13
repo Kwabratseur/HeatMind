@@ -8,6 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import device_info
+from .const import ENT_FELT_WEIGHT
 from .const import ENT_BAT_SAFETY, ENT_BAT_RES_EV, ENT_BAT_RES_FLEX, ENT_EV_MIN, ENT_EV_OPP, ENT_EV_OPP_PRICE, ENT_EV_TARGET
 from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_DHW_FLOOR, ENT_DHW_MAX,
                     ENT_DHW_MINUTES, ENT_DHW_SHOWERS, ENT_LEER_BUDGET, ENT_LEER_SCHAAL, ENT_NACHT_MIN,
@@ -87,6 +88,8 @@ async def async_setup_entry(
             _MPCNumber(entry, "number.mpc_heating_battery_trading", "Battery trading", 0.5, 0.0, 1.0, 0.05, None, "mdi:swap-horizontal"),
             _MPCNumber(entry, "number.mpc_heating_battery_backup_hours", "Battery backup hours", 0.0, 0.0, 72.0, 1.0, "h", "mdi:home-lightning-bolt"),
         ]
+    # comfort as felt: 0 = air temperature only, 1 = cold walls/windows and humidity count fully
+    ents.append(_MPCNumber(entry, ENT_FELT_WEIGHT, "Felt comfort weight", 0.0, 0.0, 1.0, 0.1, None, "mdi:account-heart"))
     from .devices import ev_configured
     if ev_configured(entry):
         ents += [

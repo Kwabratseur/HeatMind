@@ -671,7 +671,9 @@
           "dhw_outlet_k": "Tapwater aanvoer-sprong (K)",
           "split_cap_w": "Koelvermogen per airco split-unit (W)",
           "split_eer": "EER van de split-unit(s)",
-          "fit_time": "Tijdstip nachtelijke fit"
+          "fit_time": "Tijdstip nachtelijke fit",
+          "supply_margin_k": "Laagste aanvoer: marge boven de veeleisendste kamer (K)",
+          "supply_lowest_c": "Laagste aanvoer: nooit onder (°C)"
         }
       },
       "dev_fan": {

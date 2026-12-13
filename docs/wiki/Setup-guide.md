@@ -258,6 +258,26 @@ trade-off chart on the Electricity page first.
 
 ![Electricity page](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/electric.png)
 
+### Heating extras (HeatMind ≥ 1.36)
+
+- **Lowest supply temperature** (`switch.mpc_heating_lowest_supply`, on by default with a writable
+  supply setpoint): after a few days HeatMind knows per room which water temperature holds its
+  setpoint at a given outdoor temperature. The supply then follows the room that needs the most,
+  plus a margin (Control settings: *Lowest supply: margin*, default 1.5 K; *never below*, default
+  22 °C). It never goes above your heating curve. Every degree lower is roughly 2–3 % better COP.
+- **Felt comfort** (`number.mpc_heating_felt_weight`, 0–1, default 0): rooms with big cold windows or
+  dry air feel colder than the thermometer says. At 1 HeatMind raises the air setpoint by what the
+  cold surfaces and humidity take away (at most 1.5 K). The label values in Control settings (wall Rc,
+  window U) make it more accurate.
+
+### Dashboard cards
+
+Besides the full pages, these cards can go on any dashboard (Edit → Add card → search "HeatMind"):
+`heatmind-ev-card` (car charging: level to target, ready by, mode and days, the 36 h plan) and
+`heatmind-phone-card` (one glance: inside, outside, battery or car, the next hours, one warning).
+The overview page has quick sliders (comfort ↔ cost, trading, safety target, car target) and the
+savings per week and month.
+
 ## Step 9 — Watch, then switch on
 
 1. Open the dashboard **Health** tab. It shows the level (0–5), what passed, and *what the next level needs*.

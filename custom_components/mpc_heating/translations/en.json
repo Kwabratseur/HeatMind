@@ -671,7 +671,9 @@
           "dhw_outlet_k": "DHW supply jump (K)",
           "split_cap_w": "Split-unit cooling capacity per room (W)",
           "split_eer": "Split-unit EER (per room)",
-          "fit_time": "Nightly fit time"
+          "fit_time": "Nightly fit time",
+          "supply_margin_k": "Lowest supply: margin over the most demanding room (K)",
+          "supply_lowest_c": "Lowest supply: never below (°C)"
         }
       },
       "dev_fan": {
