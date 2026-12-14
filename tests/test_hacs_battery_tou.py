@@ -93,6 +93,105 @@ def test_follow_check_judges_direction():
     assert act.get("bat_miss") == 1
 
 
+
+# ---------------------------------------------------------------- 1.38: whole-day slots and reserve
+import time as _t
+
+SLOT_CFG = {"power": "number.inv_program_1_power", "tou_soc": "number.inv_program_1_soc",
+            "tou_charge": "select.inv_program_1_charging", "tou_time": "time.inv_program_1_time",
+            "tou_count": 6, "charge_current": "number.grid_current", "volt": "sensor.bat_v",
+            "grid_charge": "switch.inv_grid_charging", "charge_positive": False, "actual": "sensor.bat_power",
+            "max_w": 3000, "max_discharge_w": 8000}
+
+
+def _slot_table(control="on"):
+    t = _table(control=control)
+    for n, hh in enumerate(["01:00", "05:00", "09:00", "13:00", "17:00", "21:00"], start=1):
+        t[f"time.inv_program_{n}_time"] = S(hh + ":00")
+        t[f"number.inv_program_{n}_soc"] = S("80", min=0, max=100)
+        t[f"number.inv_program_{n}_power"] = S("15000", min=0, max=32000)
+        t[f"select.inv_program_{n}_charging"] = S("Disabled", options=["Disabled", "Grid", "Generator", "Both"])
+    t["switch.inv_grid_charging"] = S("off")
+    return t
+
+
+def _sched_day(t0):
+    # now hold at 60 for 3 h, discharge to 30 for 3 h, hold, grid charge 02-05 to 90, hold
+    rows = [(0, 60, 500)] * 3 + [(-2000, 50, 0), (-2000, 40, 0), (-2000, 30, 0)] + [(0, 30, 300)] * 6 + \
+           [(3000, 60, 3500), (3000, 75, 3500), (3000, 90, 3500)] + [(0, 90, 400)] * 9
+    return {"t": [t0 + 3600 * k for k in range(24)], "dt": [3600] * 24, "p": [r[0] for r in rows],
+            "soc": [r[1] for r in rows], "floor": [20.0] * 24, "grid": [r[2] for r in rows]}
+
+
+def _run_slots(table, bat, act=None):
+    eng = _engine_with(table)
+    if act is not None:
+        eng._act.update(act)
+    plan = {"zones": {"bedroom": {"sp_now": 20.0}}, "measured": {"bedroom": 20.0}, "battery": bat}
+    cfg = {"extras": {"battery": dict(SLOT_CFG)}}
+    hass = types.SimpleNamespace(states=FakeStates(table))
+    hass.services = FakeServices(hass, lambda e, v, c: None)
+    out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
+    calls = [c for c in hass.services.calls if ".inv_" in c[2].get("entity_id", "") or "grid_current" in c[2].get("entity_id", "")]
+    return out, calls, eng._act
+
+
+def test_slot_entities_derived():
+    hass = types.SimpleNamespace(states=FakeStates(_slot_table()))
+    ids = actuators.slot_entities(hass, "number.inv_program_1_soc", 6)
+    assert ids[5] == "number.inv_program_6_soc"
+    assert actuators.slot_entities(hass, "number.inv_program_1_soc", 7) is None
+    assert actuators.battery_driver({"tou_soc": "x"}) == "slots" and actuators.battery_driver({"reserve": "x"}) == "reserve"
+    assert actuators.battery_driver({"power": "x"}) == "power" and actuators.battery_driver({"driver": "power", "tou_soc": "x"}) == "power"
+
+
+def test_whole_day_slots_written_and_then_quiet():
+    t0 = _t.time() // 3600 * 3600
+    bat = {"soc_pct": 60.0, "cmd": {"power_w": 0, "schedule": _sched_day(t0), "grid_charge": True}}
+    out, calls, act = _run_slots(_slot_table(), bat)
+    times = {c[2]["entity_id"]: c[2]["time"] for c in calls if c[1] == "set_value" and "time" in c[2]}
+    assert len(times) >= 5 and sorted(times.values()) == list(times.values())   # ascending starts
+    grid = [c for c in calls if c[1] == "select_option" and c[2]["option"] == "Grid"]
+    assert len(grid) == 1                                                  # the night charge slot
+    assert ("switch", "turn_on", {"entity_id": "switch.inv_grid_charging"}) in calls   # master switch on
+    assert out["battery_preview"]["slots"] and act.get("bat_slot_cur")
+    # apply the writes to the table and run again: nothing new to write
+    tab = _slot_table()
+    for dom, svc, data in calls:
+        e = data["entity_id"]
+        if svc == "set_value" and "time" in data:
+            tab[e] = S(data["time"])
+        elif svc == "set_value":
+            tab[e] = S(str(data["value"]), **{k: v for k, v in tab[e].attributes.items()})
+        elif svc == "select_option":
+            tab[e] = S(data["option"], options=tab[e].attributes["options"])
+        elif svc in ("turn_on", "turn_off"):
+            tab[e] = S(svc[5:])
+    out2, calls2, _ = _run_slots(tab, bat, act=dict(act))
+    assert calls2 == [], calls2
+    # control off: preview only
+    out3, calls3, _ = _run_slots(_slot_table(control="off"), bat)
+    assert calls3 == [] and out3["battery_preview"]["slots"]
+
+
+def test_reserve_driver():
+    t0 = _t.time() // 3600 * 3600
+    sched = _sched_day(t0)
+    table = _table()
+    table["number.pw_reserve"] = S("20", min=0, max=100)
+    table["switch.pw_grid"] = S("on")
+    eng = _engine_with(table)
+    plan = {"zones": {"bedroom": {"sp_now": 20.0}}, "measured": {"bedroom": 20.0},
+            "battery": {"soc_pct": 60.0, "cmd": {"power_w": 0, "schedule": sched}}}
+    cfg = {"extras": {"battery": {"reserve": "number.pw_reserve", "grid_charge": "switch.pw_grid"}}}
+    hass = types.SimpleNamespace(states=FakeStates(table))
+    hass.services = FakeServices(hass, lambda e, v, c: None)
+    out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
+    calls = [c for c in hass.services.calls if ".pw_" in c[2].get("entity_id", "")]
+    assert ("number", "set_value", {"entity_id": "number.pw_reserve", "value": 60.0}) in calls     # hold
+    assert ("switch", "turn_off", {"entity_id": "switch.pw_grid"}) in calls
+    assert out["battery_preview"]["action"] == "hold"
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

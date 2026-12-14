@@ -248,31 +248,38 @@ The dashboard's Electric goals tab shows the status, the reason for this quarter
 | Time-of-use slot: target charge / charge option | For inverters without a power setpoint (Deye). See below. |
 | Grid-charge current (A) / battery voltage | The charge power is written as current = power ÷ voltage. |
 
-**Deye and other time-of-use inverters (HeatMind ≥ 1.37).** A Deye takes no charge/discharge
-setpoint, but its time-of-use slots do the job. Make program 1 span the whole day, switch
-time-of-use on, set the work mode to *Zero Export To CT* (with a grid meter), and fill in:
+**Three kinds of battery (HeatMind ≥ 1.38).** HeatMind plans the battery as a power per step and
+hands that to the battery in the shape it takes commands. *How the battery takes commands* picks
+one (auto = from the fields you fill in):
+
+| Kind | Brands | What to fill in | What HeatMind writes |
+|---|---|---|---|
+| Power setpoint | Victron, Huawei, SMA, Sungrow, GoodWe, SolarEdge, Solax, Alpha ESS, Sigenergy, Marstek | Power setpoint | The step's power, every 15 min |
+| Time slots | Deye, Sunsynk, Growatt, Fox ESS, older Solis | Slot 1's start time, target charge, grid-charge option and power (= discharge limit); the number of slots; grid-charge current and battery voltage | All slots of the next 24 h: start times, targets, discharge limits, grid-charge options |
+| Reserve % | Tesla Powerwall, Enphase | Backup reserve | The reserve: up to the target to charge or hold, down to the floor to discharge |
+
+**Time slots.** Fill in slot 1's entities; HeatMind finds slots 2..N by replacing the 1 in their
+ids (`program_1_soc` → `program_2_soc`). Every 15 minutes it compiles the plan's next 24 hours into
+the device's slots: consecutive steps with the same action form one slot (charge from the grid,
+charge from the sun, hold, discharge), the shortest are merged when there are more than slots,
+and the slots are sorted by start time. It writes only what changed, so a plan that holds
+steady writes nothing. Because the whole day is in the device, the battery keeps following the
+plan when Home Assistant is down. With a grid meter, set the inverter's work mode to *zero export
+to CT* (Deye) so a discharge covers the whole house. Deye example:
 
 | Field | Deye entity (Solarman) |
 |---|---|
-| Power setpoint | `number.<inverter>_program_1_power` (the slot's discharge limit) |
-| Time-of-use slot: target charge | `number.<inverter>_program_1_soc` |
-| Time-of-use slot: charge option | `select.<inverter>_program_1_charging` |
-| Grid-charge current | `number.<inverter>_battery_grid_charging_current` |
-| Battery voltage | `sensor.<inverter>_battery_voltage` |
-| Measured battery power | `sensor.<inverter>_battery_power`, with *Positive value = charging* **unticked** |
+| Time slot 1: start time | `time.<inverter>_program_1_time` |
+| Time slot 1: target charge | `number.<inverter>_program_1_soc` |
+| Time slot 1: grid-charge option | `select.<inverter>_program_1_charging` |
+| Power setpoint (= slot discharge limit) | `number.<inverter>_program_1_power` |
+| Grid charging switch | `switch.<inverter>_battery_grid_charging` |
+| Grid-charge current / battery voltage | `number.<inverter>_battery_grid_charging_current`, `sensor.<inverter>_battery_voltage` |
+| Measured battery power | `sensor.<inverter>_battery_power`, *Positive value = charging* **unticked** |
 
-Every 15 minutes HeatMind sets the slot to the plan's current step: *charge* = option Grid (only
-when the plan draws from the grid), target = the charge the plan wants at the end of the step,
-current = power ÷ voltage; *discharge* = option Disabled, target = where the plan ends the step
-(never below the floor), discharge limit = the planned power; *hold* = target = the charge now,
-discharge limit 0. It writes only what changed. While Battery control is off the targets it would
-write are shown as a dry run (`battery_preview` in the status sensor's `wrote`).
-
-The battery decides every 15 minutes on quarter-hour prices (the Dutch day-ahead market trades per
-15 minutes since October 2025); the 7-day plan behind it stays hourly. HeatMind also learns the
-battery's real efficiency and usable capacity from the measured power and the charge level (shown
-on the Electric goals tab once both directions were seen 3 times); the learned efficiency is used
-unless you set one in the form.
+Without slot 1's start time HeatMind drives slot 1 alone (it must then span the whole day).
+While Battery control is off the slots it would write show as a dry run (`battery_preview` in the
+status sensor's `wrote`). Switching control off leaves the last slots in the device.
 
 Nothing is written while `switch.mpc_heating_battery_control` is **off**. Tune behaviour with
 `number.mpc_heating_battery_trading` (0 own use · 0.5 lower bill · 1 arbitrage) and look at the

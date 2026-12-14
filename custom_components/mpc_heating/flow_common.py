@@ -404,7 +404,8 @@ DEVICES = {
            "plan": ("sensor",), "entity": ("sensor", "switch")},
     # home battery control: a power setpoint (W) and optionally a minimum-charge number and a
     # grid-charge switch; written only while 'Battery control' is on (else the plan is shadow)
-    "battery": {"power": ("number", "input_number"), "charge_positive": (True,), "min_soc": ("number", "input_number"),
+    "battery": {"driver": ("choice", ["auto", "power", "slots", "reserve"]),
+                "power": ("number", "input_number"), "charge_positive": (True,), "min_soc": ("number", "input_number"),
                 "grid_charge": ("switch", "input_boolean"), "max_w": (5000.0, "W"), "max_discharge_w": (5000.0, "W"),
                 "eta": (0.95, None), "wear_eur_kwh": (0.02, "€/kWh"), "grid_cap_w": (0.0, "W"),
                 # safety rails and realism: the measured battery power (follow check), its
@@ -419,8 +420,13 @@ DEVICES = {
                 # time-of-use slot driver (Deye): one slot spanning the day, HeatMind sets its target
                 # charge, its grid-charge option and the grid-charge current; 'power' is then the
                 # slot's discharge limit (W)
-                "tou_soc": ("number", "input_number"), "tou_charge": ("select", "input_select"),
-                "charge_current": ("number", "input_number"), "volt": ("sensor",)},
+                "tou_soc": ("number", "input_number"), "tou_charge": ("select", "input_select", "switch", "input_boolean"),
+                "charge_current": ("number", "input_number"), "volt": ("sensor",),
+                # 1.38: with slot 1's start time HeatMind plans all slots of the day (times included);
+                # slots 2..N are found by replacing the 1 in slot 1's entity ids
+                "tou_time": ("time", "input_datetime"), "tou_count": (6, None),
+                # reserve-style batteries (Powerwall, Enphase): the backup reserve %
+                "reserve": ("number", "input_number")},
     "price_model": {"actual": ("sensor",), "wind": ("sensor",), "train_days": (21, "d"), "ridge": (2.0, None),
                     "flat_tail_h": (6, "h")},
 }
@@ -437,6 +443,10 @@ def device_schema(dev, current, rooms=()):
                 selector.SelectSelector(selector.SelectSelectorConfig(options=opts))
         elif spec[0] == "text":
             schema[vol.Optional(k, description={"suggested_value": v or spec[1]})] = selector.TextSelector()
+        elif spec[0] == "choice":
+            schema[vol.Optional(k, default=v or spec[1][0])] = selector.SelectSelector(
+                selector.SelectSelectorConfig(options=list(spec[1]), translation_key=f"{dev}_{k}",
+                                              mode=selector.SelectSelectorMode.DROPDOWN))
         elif isinstance(spec[0], bool):
             schema[vol.Optional(k, default=bool(spec[0] if v is None else v))] = selector.BooleanSelector()
         elif isinstance(spec[0], (int, float)):
@@ -461,6 +471,12 @@ def device_from_input(dev, user_input, current=None):
         if v in (None, "", []):
             out.pop(k, None)
             continue
+        if spec[0] == "choice":
+            if v == spec[1][0]:
+                out.pop(k, None)          # the default ('auto') is not stored
+            else:
+                out[k] = v
+            continue
         if isinstance(spec[0], bool):
             out[k] = bool(v)
         elif isinstance(spec[0], (int, float)) and not isinstance(spec[0], bool):
@@ -470,7 +486,7 @@ def device_from_input(dev, user_input, current=None):
         else:
             out[k] = v
     main = {"fan": "entity", "blinds": "entity", "cooling": ("climate", "work_mode"), "boiler": "entity",
-            "ev": ("current", "plan", "entity"), "price_model": "actual", "battery": ("power", "max_w", "eta")}[dev]
+            "ev": ("current", "plan", "entity"), "price_model": "actual", "battery": ("power", "max_w", "eta", "tou_soc", "reserve")}[dev]
     main = (main,) if isinstance(main, str) else main
     return out if any(out.get(m) for m in main) else None
 
