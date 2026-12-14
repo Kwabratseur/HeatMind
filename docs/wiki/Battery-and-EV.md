@@ -2,8 +2,8 @@
 
 Health **level 5** ("all electric") unlocks when the house has a heat pump + PV + a **controllable
 battery** + an **EV charger**: heat and electricity are planned together — the battery's marginal
-price per hour feeds the heat plan, and the EV's charging plan feeds the battery plan. On Cende this
-is live since v1.37 (see the `health` attribute of `sensor.mpc_heating_status`).
+price per hour feeds the heat plan, and the EV's charging plan feeds the battery plan. The level shows in
+the `health` attribute of `sensor.mpc_heating_status`.
 
 This page collects everything battery/EV: the config forms, the three battery *drivers*, the control
 entities, safety rails, backup mode and the savings ledger. Step-by-step setup is in the
