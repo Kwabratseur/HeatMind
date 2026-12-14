@@ -4,6 +4,12 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.38
+Engine: moprecont 1.10.
+- Home battery: three kinds of battery behind one plan. *How the battery takes commands* picks a power setpoint (Victron, Huawei, SMA, Sungrow, GoodWe, SolarEdge, …), time slots (Deye, Sunsynk, Growatt, Fox ESS) or a reserve % (Tesla Powerwall, Enphase).
+- Time slots: with slot 1's start time HeatMind plans all slots of the next 24 h (start times, target charge, discharge limit, grid-charge option), writes only what changed, and the battery keeps following the plan when Home Assistant is down. Slots 2..N are found from slot 1's entity ids.
+- Reserve batteries: the reserve goes up to the plan's target to charge or hold and down to the floor to discharge.
+
 ## v1.37
 Engine: moprecont 1.9.3.
 - Home battery: a time-of-use driver for inverters without a power setpoint (Deye). HeatMind sets one day-long slot's target charge, charge option (Grid/Disabled), discharge limit and grid-charge current from the plan's current step, writes only what changed, and shows the targets as a dry run while Battery control is off. The follow check judges direction there, since a discharge only covers the house.

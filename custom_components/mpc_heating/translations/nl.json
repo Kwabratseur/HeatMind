@@ -788,7 +788,7 @@
       },
       "dev_battery": {
         "title": "Thuisbatterij",
-        "description": "Batterijsturing: HeatMind schrijft het vermogen van het huidige uur uit het plan (positief = laden tenzij uitgevinkt), het veiligheidsdoel als minimale lading en de schakelaar voor laden uit het net. Er wordt niets geschreven zolang 'Battery control' uit staat. Met een tijdslot (Deye) zet HeatMind in plaats daarvan het doel-laadniveau, de laadoptie en de netlaadstroom van dat slot, en is 'vermogen' de ontlaadgrens van het slot.",
+        "description": "Batterijsturing: HeatMind schrijft het vermogen van het huidige uur uit het plan (positief = laden tenzij uitgevinkt), het veiligheidsdoel als minimale lading en de schakelaar voor laden uit het net. Er wordt niets geschreven zolang 'Battery control' uit staat. Batterijen met tijdslots (Deye, Sunsynk, Growatt, Fox): vul de entiteiten en de starttijd van slot 1 in, dan plant HeatMind alle slots van de dag, zodat de batterij het plan ook volgt als Home Assistant uitvalt; 'vermogen' is dan de ontlaadgrens per slot. Batterijen met een reserve (Powerwall, Enphase): vul de noodreserve in.",
         "data": {
           "power": "Vermogen-setpoint (number, W)",
           "charge_positive": "Positieve waarde = laden",
@@ -807,10 +807,14 @@
           "export_limit": "Terugleverlimiet-entiteit (number van de omvormer, of een nul-teruglever-schakelaar)",
           "export_limit_on": "De waarde zolang de verkoopprijs negatief is (bv. 0 W of 0 %)",
           "export_limit_off": "De normale waarde (bv. het maximum van de omvormer)",
-          "tou_soc": "Tijdslot: doel-laadniveau (number, %) — Deye: program 1 SoC",
-          "tou_charge": "Tijdslot: laadoptie (select, Grid/Disabled) — Deye: program 1 charging",
-          "charge_current": "Netlaadstroom (number, A) — Deye: battery grid charging current",
-          "volt": "Accuspanning (sensor, voor W → A)"
+          "tou_soc": "Tijdslot 1: doel-laadniveau (number, %)",
+          "tou_charge": "Tijdslot 1: laden uit het net (select of switch)",
+          "charge_current": "Netlaadstroom (number, A)",
+          "volt": "Accuspanning (sensor, voor W → A)",
+          "driver": "Hoe de batterij opdrachten krijgt (auto = uit de velden hieronder)",
+          "tou_time": "Tijdslot 1: starttijd (time) — HeatMind plant dan alle slots van de dag",
+          "tou_count": "Aantal tijdslots",
+          "reserve": "Noodreserve (number, %) — Powerwall, Enphase"
         }
       }
     },
@@ -872,6 +876,14 @@
         "system": "Water in het cv-systeem",
         "buffer": "Buffervat",
         "combi": "Combivat (verwarming + tapwater)"
+      }
+    },
+    "battery_driver": {
+      "options": {
+        "auto": "Automatisch",
+        "power": "Vermogens-setpoint (Victron, Huawei, SMA, Sungrow, GoodWe, SolarEdge, …)",
+        "slots": "Tijdslots (Deye, Sunsynk, Growatt, Fox ESS)",
+        "reserve": "Reserve % (Tesla Powerwall, Enphase)"
       }
     }
   },

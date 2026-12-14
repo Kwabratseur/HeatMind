@@ -219,8 +219,8 @@ async def _battery_follow_check(hass, bcfg, act, out, step):
     p, t = last.get("p"), last.get("t", 0)
     if actual is None or p is None or abs(p) < FOLLOW_TOL_W or _time.time() - t < 300:
         return True
-    if bcfg.get("tou_soc"):
-        # time-of-use slot: a discharge covers the house up to the limit, so only the direction and a
+    if battery_driver(bcfg) != "power":
+        # slots / reserve: a discharge covers the house up to the limit, so only the direction and a
         # charge reaching half its power count
         miss = (p > 0 and actual < 0.5 * p) or (p < 0 and actual > FOLLOW_TOL_W / 2)
     else:
@@ -321,6 +321,129 @@ def _tou_preview(hass, bcfg, bat):
     return tou_targets(cmd, bat.get("soc_pct"), volt or 51.2, rng, pmax)
 
 
+def battery_driver(bcfg):
+    """How the battery takes commands: 'power' (a setpoint), 'slots' (time slots: Deye, Sunsynk,
+    Growatt, Fox) or 'reserve' (a backup reserve %: Powerwall, Enphase). Set in the form, else
+    from which entities are filled in."""
+    d = str(bcfg.get("driver") or "").lower()
+    if d in ("power", "slots", "reserve"):
+        return d
+    if bcfg.get("tou_soc"):
+        return "slots"
+    if bcfg.get("reserve"):
+        return "reserve"
+    return "power"
+
+
+def slot_entities(hass, first, count):
+    """The entity of slot 1 and its siblings: slot N's id is slot 1's with that one '1' replaced by
+    N (program_1_soc -> program_2_soc, slot1_time -> slot2_time). None when no such set exists."""
+    import re
+    if not first or count < 1:
+        return None
+    dom, obj = first.split(".", 1)
+    for m in re.finditer(r"(?<!\d)1(?!\d)", obj):
+        ids = [f"{dom}.{obj[:m.start()]}{n}{obj[m.end():]}" for n in range(1, count + 1)]
+        if all(hass.states.get(e) is not None for e in ids):
+            return ids
+    return [first] if count == 1 else None
+
+
+def _slot_plan(hass, bcfg, bat, act=None):
+    """The time slots HeatMind wants now (moprecont.drivers.slot_plan) or None."""
+    cmd = bat.get("cmd") or {}
+    if not cmd.get("schedule") or not bcfg.get("tou_time"):
+        return None
+    from moprecont import drivers
+    count = int(bcfg.get("tou_count") or 6)
+    return drivers.slot_plan(cmd["schedule"], count, bat.get("soc_pct") or 0.0,
+                             max_charge_w=float(bcfg.get("max_w") or 5000.0),
+                             max_discharge_w=float(bcfg.get("max_discharge_w") or 5000.0),
+                             keep=(act or {}).get("bat_slot_cur"))
+
+
+async def _charge_option(hass, ent, grid, out, step, key):
+    """Set a slot's grid-charge option: a select (the option naming the grid, else the one naming
+    off/disabled) or a switch / input_boolean."""
+    import re
+    st = hass.states.get(ent)
+    if st is None or not _writable(hass, ent, out, key):
+        return False
+    dom = ent.split(".", 1)[0]
+    if dom in ("switch", "input_boolean"):
+        want = "on" if grid else "off"
+        if st.state != want:
+            await step(key, _svc(hass, dom, f"turn_{want}", {"entity_id": ent}))
+            return True
+        return False
+    opts = [str(o) for o in (st.attributes.get("options") or [])]
+    pat = r"grid" if grid else r"disabl|^off$|none|^no$"
+    want = next((o for o in opts if re.search(pat, o, re.I)), None)
+    if want is not None and st.state != want:
+        await step(key, _svc(hass, dom, "select_option", {"entity_id": ent, "option": want}))
+        return True
+    return False
+
+
+async def _set_num(hass, ent, value, tol, out, step, key):
+    st = hass.states.get(ent) if ent else None
+    if st is None or value is None or not _writable(hass, ent, out, key):
+        return False
+    v = float(value)
+    lo, hi = _f(st.attributes.get("min")), _f(st.attributes.get("max"))
+    if lo is not None:
+        v = max(lo, v)
+    if hi is not None:
+        v = min(hi, v)
+    cur = _f(st.state)
+    if cur is None or abs(cur - v) > tol:
+        await step(key, _svc(hass, ent.split(".", 1)[0], "set_value", {"entity_id": ent, "value": v}))
+        return True
+    return False
+
+
+async def _set_time(hass, ent, hhmm, out, step, key):
+    st = hass.states.get(ent) if ent else None
+    if st is None or not _writable(hass, ent, out, key) or str(st.state)[:5] == hhmm:
+        return False
+    dom = ent.split(".", 1)[0]
+    if dom == "input_datetime":
+        await step(key, _svc(hass, dom, "set_datetime", {"entity_id": ent, "time": hhmm + ":00"}))
+    else:
+        await step(key, _svc(hass, dom, "set_value", {"entity_id": ent, "time": hhmm + ":00"}))
+    return True
+
+
+async def _slots_write(hass, bcfg, sp, out, step, act):
+    """Write the day's slots (start, target charge, discharge limit, grid-charge option) and the
+    grid-charge current for the slot running now; only what differs."""
+    count = len(sp["slots"])
+    times = slot_entities(hass, bcfg.get("tou_time"), count)
+    socs = slot_entities(hass, bcfg.get("tou_soc"), count)
+    chg = slot_entities(hass, bcfg.get("tou_charge"), count) if bcfg.get("tou_charge") else None
+    pws = slot_entities(hass, bcfg.get("power"), count) if bcfg.get("power") else None
+    if not times or not socs:
+        out.setdefault("errors", {})["battery_slots"] = "slot entities for slots 2..N not found"
+        return
+    n = 0
+    for i, sl in enumerate(sp["slots"]):
+        n += await _set_time(hass, times[i], sl["start"], out, step, f"battery_slot{i + 1}_time")
+        n += await _set_num(hass, socs[i], sl["soc"], 0.5, out, step, f"battery_slot{i + 1}_soc")
+        if pws:
+            n += await _set_num(hass, pws[i], sl["power"], 99.0, out, step, f"battery_slot{i + 1}_power")
+        if chg:
+            n += await _charge_option(hass, chg[i], sl["grid"], out, step, f"battery_slot{i + 1}_charge")
+    cur = sp["slots"][sp["now"]]
+    if bcfg.get("charge_current") and cur.get("charge_w"):
+        volt = _num(hass.states.get(bcfg["volt"])) if bcfg.get("volt") else None
+        import math
+        n += await _set_num(hass, bcfg["charge_current"], math.ceil(cur["charge_w"] / max(1.0, volt or 51.2)),
+                            0.5, out, step, "battery_charge_current")
+    if act is not None:
+        act["bat_slot_cur"] = sp["current"]
+    out["battery_slots"] = n
+
+
 async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
     """Write the battery plan's current hour: the power setpoint (W, sign per charge_positive), the
     minimum charge (safety target) and the grid-charge switch. Skipped without the control switch,
@@ -329,11 +452,24 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
     bcfg = (cfg.get("extras") or {}).get("battery") or {}
     await _backup_shed(hass, bat, out, step, act)
     cmd = bat.get("cmd") or {}
-    preview = _tou_preview(hass, bcfg, bat)
-    if preview is not None:
-        out["battery_preview"] = preview
+    drv = battery_driver(bcfg)
+    sp = _slot_plan(hass, bcfg, bat, act) if drv == "slots" else None
+    if sp is not None:
+        out["battery_preview"] = {"slots": [f"{x['start']} {x['action']} {x['soc']}% {round(x['power'])}W"
+                                            + (" grid" if x["grid"] else "") for x in sp["slots"]], "now": sp["now"]}
+        preview = None
+    elif drv == "reserve" and cmd.get("schedule"):
+        from moprecont import drivers
+        preview = drivers.reserve_target(cmd["schedule"], bat.get("soc_pct"))
+        if preview is not None:
+            out["battery_preview"] = preview
+    else:
+        preview = _tou_preview(hass, bcfg, bat)
+        if preview is not None:
+            out["battery_preview"] = preview
     ctl = hass.states.get("switch.mpc_heating_battery_control")
-    if not (bcfg.get("power") or bcfg.get("tou_soc")) or not cmd or ctl is None or ctl.state != "on" or fallback:
+    if not (bcfg.get("power") or bcfg.get("tou_soc") or bcfg.get("reserve")) or not cmd or ctl is None \
+            or ctl.state != "on" or fallback:
         return
     if not await _battery_follow_check(hass, bcfg, act, out, step):
         return
@@ -344,10 +480,18 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
         if lp is not None and abs(lp) >= 50 and abs(p) >= 50 and (lp > 0) != (p > 0) and _time.time() - lt < DWELL_S:
             out["battery_dwell"] = True          # wait before flipping direction
             p = 0.0
-    if bcfg.get("tou_soc"):
-        # time-of-use slot instead of a power setpoint (Deye): the dwell above still applies
-        tgt = preview if not out.get("battery_dwell") else _tou_preview(hass, bcfg, dict(bat, cmd=dict(cmd, power_w=0)))
-        await _tou_write(hass, bcfg, tgt, out, step)
+    if drv != "power":
+        if sp is not None:
+            # the whole day's slots (times included): the device follows the plan without us
+            if not out.get("battery_dwell"):
+                await _slots_write(hass, bcfg, sp, out, step, act)
+        elif drv == "reserve":
+            if preview is not None and not out.get("battery_dwell"):
+                await _set_num(hass, bcfg["reserve"], preview["reserve"], 0.5, out, step, "battery_reserve")
+        else:
+            # one slot spanning the day: the plan's current step (the dwell above still applies)
+            tgt = preview if not out.get("battery_dwell") else _tou_preview(hass, bcfg, dict(bat, cmd=dict(cmd, power_w=0)))
+            await _tou_write(hass, bcfg, tgt, out, step)
         out["battery"] = round(p)
         if act is not None:
             prev = act.get("bat_last") or {}
@@ -381,7 +525,13 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
                                                {"entity_id": bcfg["min_soc"], "value": float(cmd["min_soc_pct"])}))
     if bcfg.get("grid_charge"):
         gs = hass.states.get(bcfg["grid_charge"])
-        want = "on" if (cmd.get("grid_charge") and float(cmd.get("power_w") or 0) > 50) else "off"
+        if sp is not None:
+            # the device's master switch: on while any slot of the day charges from the grid
+            want = "on" if any(x["grid"] for x in sp["slots"]) else "off"
+        elif drv == "reserve" and preview is not None:
+            want = "on" if preview.get("grid") else "off"
+        else:
+            want = "on" if (cmd.get("grid_charge") and float(cmd.get("power_w") or 0) > 50) else "off"
         if gs is not None and gs.state in ("on", "off") and gs.state != want:
             dom = bcfg["grid_charge"].split(".", 1)[0]
             await step("battery_grid", _svc(hass, dom, f"turn_{want}", {"entity_id": bcfg["grid_charge"]}))
