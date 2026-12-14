@@ -26,6 +26,8 @@
 - [Known limitations](Known-limitations.md)
 - [Configuration reference](Configuration-reference.md)
 - [House & rooms (config flow)](House-description.md)
+- [Home battery & EV (level 5)](Battery-and-EV.md)
+- [Incidents & notifications](Incidents.md)
 
 **Project docs** (in the repository, not the wiki)
 - [Releasing / versioning](https://github.com/Kwabratseur/HeatMind/blob/release/docs/RELEASING.md)

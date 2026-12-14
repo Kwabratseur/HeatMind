@@ -142,16 +142,21 @@ shows the hours left. Cards: `custom:heatmind-battery-card`, `custom:heatmind-el
   gives the **current price per kWh**, ideally with a `forecast` attribute of hourly prices (e.g.
   EnergyZero / Tibber / Nord Pool / HAEO shadow price). The MPC plans against the forecast and
   shifts flexible loads into the cheap hours. A cumulative daily-cost sensor is not suitable.
-- **EV charging:** configure the `ev` block (Devices → extras JSON) with the charger power sensor
-  and, when available, the charge-plan sensor (HAEO forecast) and SoC. The MPC then avoids
-  competing with EV charging and plans around it.
+- **EV charging:** with a charger-current entity in Devices → Electric car (HeatMind ≥ 1.34) HeatMind
+  sets the wallbox current itself — see [Battery & EV (level 5)](Battery-and-EV.md#ev-smart-charging-134).
+  Without `current`, only a read-only HAEO charge plan is read and the MPC plans around it.
 - **Hot water ready on time:** `time.mpc_heating_tapwater_klaar` ("hot water ready by") sets a
   deadline: the tank is heated to its target **by that time**, preloading in the cheapest hours
   before it — e.g. set it to the end of the overnight cheap window so the tank is warm when the
   cheap hours end, not during the expensive peak.
-- **Mixed heat sources** (e.g. gas for space heating + electric DHW tank) are not yet modelled as
-  separate plants per end-use; see the roadmap. Today: one heat source for the house, DHW follows
-  the same plant unless a separate boiler/tank is configured.
+- **Mixed heat sources** (e.g. gas for space heating + electric DHW tank, ≥ 1.27): heat source per
+  end-use in the House step (`dhw_source`, boiler efficiency) — DHW no longer has to follow the
+  space-heating plant when a separate boiler/tank is configured.
+- **Incidents:** the timeline (power cut, safety net, rejected fits, failed writes, battery not
+  following) is on the Health tab and in the dashboard banner, with notifications after an hour —
+  see [Incidents & notifications](Incidents.md).
+- **Heating extras (≥ 1.36):** lowest supply temperature, felt-comfort slider, comfort-vs-cost and the
+  savings ledger — see [Setup guide → Heating extras](Setup-guide.md#heating-extras-heatmind--136).
 
 ## Learning — what the integration has
 
