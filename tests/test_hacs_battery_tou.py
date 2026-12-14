@@ -149,13 +149,9 @@ def test_whole_day_slots_written_and_then_quiet():
     t0 = _t.time() // 3600 * 3600
     bat = {"soc_pct": 60.0, "cmd": {"power_w": 0, "schedule": _sched_day(t0), "grid_charge": True}}
     out, calls, act = _run_slots(_slot_table(), bat)
-    times = {c[2]["entity_id"]: c[2]["time"] for c in calls if c[1] == "set_value" and "time" in c[2]}
-    assert len(times) >= 5 and sorted(times.values()) == list(times.values())   # ascending starts
-    grid = [c for c in calls if c[1] == "select_option" and c[2]["option"] == "Grid"]
-    assert len(grid) == 1                                                  # the night charge slot
     assert ("switch", "turn_on", {"entity_id": "switch.inv_grid_charging"}) in calls   # master switch on
     assert out["battery_preview"]["slots"] and act.get("bat_slot_cur")
-    # apply the writes to the table and run again: nothing new to write
+    # apply the writes to the table (any time zone: some starts may already match)
     tab = _slot_table()
     for dom, svc, data in calls:
         e = data["entity_id"]
@@ -167,6 +163,12 @@ def test_whole_day_slots_written_and_then_quiet():
             tab[e] = S(data["option"], options=tab[e].attributes["options"])
         elif svc in ("turn_on", "turn_off"):
             tab[e] = S(svc[5:])
+    starts = [str(tab[f"time.inv_program_{n}_time"].state)[:5] for n in range(1, 7)]
+    assert starts == sorted(starts) and len(set(starts)) == 6, starts       # ascending, distinct
+    grid = [n for n in range(1, 7) if tab[f"select.inv_program_{n}_charging"].state == "Grid"]
+    assert len(grid) == 1                                                   # the night charge slot
+    assert tab[f"number.inv_program_{grid[0]}_soc"].state in ("90", "90.0")
+    # run again: nothing new to write
     out2, calls2, _ = _run_slots(tab, bat, act=dict(act))
     assert calls2 == [], calls2
     # control off: preview only
