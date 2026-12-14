@@ -4,6 +4,10 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.37
+Engine: moprecont 1.9.3.
+- Home battery: a time-of-use driver for inverters without a power setpoint (Deye). HeatMind sets one day-long slot's target charge, charge option (Grid/Disabled), discharge limit and grid-charge current from the plan's current step, writes only what changed, and shows the targets as a dry run while Battery control is off. The follow check judges direction there, since a discharge only covers the house.
+
 ## v1.36
 Engine: moprecont 1.9 (v1.36.1: 1.9.1, v1.36.2: 1.9.2).
 - v1.36.2: the lowest supply may go above the heating curve when a room needs it, by at most *may go above the heating curve by* (Control settings, default 0 K = never) and never above the supply limit

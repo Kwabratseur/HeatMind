@@ -245,6 +245,28 @@ The dashboard's Electric goals tab shows the status, the reason for this quarter
 | Forecast margin (0..1) | Extra reserve on top of the safety target for the next 3 hours of forecast uncertainty (house use p90 − p50, solar p50 − p10). 0.5 by default; 0 switches it off. |
 | Export limit entity | The inverter's export-limit number (W or %), or a zero-export switch. With *Export cap at negative prices* on, HeatMind sets it to the capping value while the sell price is below zero, and back to the normal value afterwards. |
 | Value while capping / normal value | e.g. 0 and the inverter's maximum. |
+| Time-of-use slot: target charge / charge option | For inverters without a power setpoint (Deye). See below. |
+| Grid-charge current (A) / battery voltage | The charge power is written as current = power ÷ voltage. |
+
+**Deye and other time-of-use inverters (HeatMind ≥ 1.37).** A Deye takes no charge/discharge
+setpoint, but its time-of-use slots do the job. Make program 1 span the whole day, switch
+time-of-use on, set the work mode to *Zero Export To CT* (with a grid meter), and fill in:
+
+| Field | Deye entity (Solarman) |
+|---|---|
+| Power setpoint | `number.<inverter>_program_1_power` (the slot's discharge limit) |
+| Time-of-use slot: target charge | `number.<inverter>_program_1_soc` |
+| Time-of-use slot: charge option | `select.<inverter>_program_1_charging` |
+| Grid-charge current | `number.<inverter>_battery_grid_charging_current` |
+| Battery voltage | `sensor.<inverter>_battery_voltage` |
+| Measured battery power | `sensor.<inverter>_battery_power`, with *Positive value = charging* **unticked** |
+
+Every 15 minutes HeatMind sets the slot to the plan's current step: *charge* = option Grid (only
+when the plan draws from the grid), target = the charge the plan wants at the end of the step,
+current = power ÷ voltage; *discharge* = option Disabled, target = where the plan ends the step
+(never below the floor), discharge limit = the planned power; *hold* = target = the charge now,
+discharge limit 0. It writes only what changed. While Battery control is off the targets it would
+write are shown as a dry run (`battery_preview` in the status sensor's `wrote`).
 
 The battery decides every 15 minutes on quarter-hour prices (the Dutch day-ahead market trades per
 15 minutes since October 2025); the 7-day plan behind it stays hourly. HeatMind also learns the

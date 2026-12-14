@@ -219,7 +219,12 @@ async def _battery_follow_check(hass, bcfg, act, out, step):
     p, t = last.get("p"), last.get("t", 0)
     if actual is None or p is None or abs(p) < FOLLOW_TOL_W or _time.time() - t < 300:
         return True
-    miss = abs(actual - p) > max(FOLLOW_TOL_W, 0.3 * abs(p))
+    if bcfg.get("tou_soc"):
+        # time-of-use slot: a discharge covers the house up to the limit, so only the direction and a
+        # charge reaching half its power count
+        miss = (p > 0 and actual < 0.5 * p) or (p < 0 and actual > FOLLOW_TOL_W / 2)
+    else:
+        miss = abs(actual - p) > max(FOLLOW_TOL_W, 0.3 * abs(p))
     act["bat_miss"] = (act.get("bat_miss") or 0) + 1 if miss else 0
     out["battery_follow"] = {"setpoint": p, "actual": actual, "misses": act["bat_miss"]}
     if act["bat_miss"] >= FOLLOW_MISSES:
@@ -235,6 +240,87 @@ async def _battery_follow_check(hass, bcfg, act, out, step):
     return True
 
 
+def tou_targets(cmd, soc_pct, volt=51.2, amps_range=(0.0, 350.0), power_max=32000.0):
+    """What one Deye-style time-of-use slot should hold for the plan's current step.
+
+    charge P    -> charging "Grid" (only when the plan draws from the grid) up to the step's target
+                   charge, grid-charge current P / battery voltage;
+    discharge P -> no grid charging, target = where the plan ends this step (never below the floor),
+                   discharge limit |P| (the slot's power): it covers the house up to that;
+    hold        -> no grid charging, target = the charge now, discharge limit 0.
+    Returns {"charging", "soc", "power", "amps"} (amps None = leave as is)."""
+    import math
+    p = float(cmd.get("power_w") or 0.0)
+    soc = None if soc_pct is None else float(soc_pct)
+    nxt = cmd.get("soc_next_pct")
+    floor = cmd.get("floor_pct")
+    if floor is None:
+        floor = cmd.get("min_soc_pct") or 10.0
+    lo, hi = float(amps_range[0] or 0.0), float(amps_range[1] or 350.0)
+    if p > 50:
+        grid = cmd.get("grid_charge", True) and (cmd.get("grid_w") is None or float(cmd["grid_w"]) > 50)
+        tgt = max(float(nxt if nxt is not None else 100.0), (soc or 0.0) + 1.0)
+        amps = min(hi, max(lo, math.ceil(p / max(1.0, float(volt or 51.2)))))
+        return {"charging": "Grid" if grid else "Disabled", "soc": int(min(100, math.ceil(tgt))),
+                "power": float(power_max), "amps": float(amps)}
+    if p < -50 and soc is not None:
+        tgt = max(float(floor), float(nxt if nxt is not None else floor))
+        tgt = int(min(math.floor(tgt), math.floor(soc)))
+        return {"charging": "Disabled", "soc": max(int(math.ceil(float(floor))), tgt),
+                "power": float(min(power_max, math.ceil(-p / 100.0) * 100.0)), "amps": None}
+    return {"charging": "Disabled", "soc": int(min(100, math.ceil(soc if soc is not None else 100.0))),
+            "power": 0.0, "amps": None}
+
+
+async def _tou_write(hass, bcfg, tgt, out, step):
+    """Write the slot targets, each only when it differs (integer charge, 100 W, 1 A)."""
+    wrote = {}
+    sel = bcfg.get("tou_charge")
+    st = hass.states.get(sel) if sel else None
+    if st is not None and _writable(hass, sel, out, "battery_tou_charge"):
+        opts = list(st.attributes.get("options") or [])
+        want = next((o for o in opts if str(o).lower() == tgt["charging"].lower()), None)
+        if want is not None and st.state != want:
+            dom = sel.split(".", 1)[0]
+            await step("battery_tou_charge", _svc(hass, dom, "select_option", {"entity_id": sel, "option": want}))
+            wrote["charging"] = want
+    for key, ent_key, tol in (("soc", "tou_soc", 0.5), ("power", "power", 99.0), ("amps", "charge_current", 0.5)):
+        ent, val = bcfg.get(ent_key), tgt.get(key)
+        if not ent or val is None or not _writable(hass, ent, out, f"battery_tou_{key}"):
+            continue
+        st = hass.states.get(ent)
+        lo, hi = _f(st.attributes.get("min")), _f(st.attributes.get("max"))
+        v = float(val)
+        if lo is not None:
+            v = max(lo, v)
+        if hi is not None:
+            v = min(hi, v)
+        cur = _f(st.state)
+        if cur is None or abs(cur - v) > tol:
+            dom = ent.split(".", 1)[0]
+            await step(f"battery_tou_{key}", _svc(hass, dom, "set_value", {"entity_id": ent, "value": v}))
+            wrote[key] = v
+    if wrote:
+        out["battery_tou"] = wrote
+
+
+def _tou_preview(hass, bcfg, bat):
+    """The slot targets HeatMind would write now (also while Battery control is off: a dry run)."""
+    cmd = bat.get("cmd") or {}
+    if not bcfg.get("tou_soc") or not cmd:
+        return None
+    volt = None
+    if bcfg.get("volt"):
+        volt = _num(hass.states.get(bcfg["volt"]))
+    rng = (0.0, 350.0)
+    if bcfg.get("charge_current"):
+        st = hass.states.get(bcfg["charge_current"])
+        if st is not None:
+            rng = (_f(st.attributes.get("min")) or 0.0, _f(st.attributes.get("max")) or 350.0)
+    pmax = float(bcfg.get("max_discharge_w") or 32000.0)
+    return tou_targets(cmd, bat.get("soc_pct"), volt or 51.2, rng, pmax)
+
+
 async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
     """Write the battery plan's current hour: the power setpoint (W, sign per charge_positive), the
     minimum charge (safety target) and the grid-charge switch. Skipped without the control switch,
@@ -243,8 +329,11 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
     bcfg = (cfg.get("extras") or {}).get("battery") or {}
     await _backup_shed(hass, bat, out, step, act)
     cmd = bat.get("cmd") or {}
+    preview = _tou_preview(hass, bcfg, bat)
+    if preview is not None:
+        out["battery_preview"] = preview
     ctl = hass.states.get("switch.mpc_heating_battery_control")
-    if not bcfg.get("power") or not cmd or ctl is None or ctl.state != "on" or fallback:
+    if not (bcfg.get("power") or bcfg.get("tou_soc")) or not cmd or ctl is None or ctl.state != "on" or fallback:
         return
     if not await _battery_follow_check(hass, bcfg, act, out, step):
         return
@@ -255,9 +344,19 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
         if lp is not None and abs(lp) >= 50 and abs(p) >= 50 and (lp > 0) != (p > 0) and _time.time() - lt < DWELL_S:
             out["battery_dwell"] = True          # wait before flipping direction
             p = 0.0
-    if not bcfg.get("charge_positive", True):
+    if bcfg.get("tou_soc"):
+        # time-of-use slot instead of a power setpoint (Deye): the dwell above still applies
+        tgt = preview if not out.get("battery_dwell") else _tou_preview(hass, bcfg, dict(bat, cmd=dict(cmd, power_w=0)))
+        await _tou_write(hass, bcfg, tgt, out, step)
+        out["battery"] = round(p)
+        if act is not None:
+            prev = act.get("bat_last") or {}
+            flip = prev.get("p") is None or (abs(p) >= 50 and (p > 0) != ((prev.get("p") or 0) > 0))
+            act["bat_last"] = {"p": p, "t": _time.time() if flip or abs(p - (prev.get("p") or 0)) >= 100 else prev.get("t", 0)}
+        p = None
+    elif not bcfg.get("charge_positive", True):
         p = -p
-    st = hass.states.get(bcfg["power"])
+    st = hass.states.get(bcfg["power"]) if p is not None and bcfg.get("power") else None
     if st is not None and _writable(hass, bcfg["power"], out, "battery"):
         lo, hi = _f(st.attributes.get("min")), _f(st.attributes.get("max"))
         if lo is not None:

@@ -788,7 +788,7 @@
       },
       "dev_battery": {
         "title": "Home battery",
-        "description": "Battery control: HeatMind writes the power setpoint of the plan's current hour (positive = charge unless unticked), the safety target as minimum charge, and the grid-charge switch. Nothing is written while 'Battery control' is off.",
+        "description": "Battery control: HeatMind writes the power setpoint of the plan's current hour (positive = charge unless unticked), the safety target as minimum charge, and the grid-charge switch. Nothing is written while 'Battery control' is off. With a time-of-use slot (Deye) set instead, HeatMind sets that slot's target charge, charge option and grid-charge current, and 'power' is the slot's discharge limit.",
         "data": {
           "power": "Power setpoint (number, W)",
           "charge_positive": "Positive value = charging",
@@ -806,7 +806,11 @@
           "margin": "Forecast margin 0..1 (extra reserve for the next 3 h of forecast uncertainty; 0 = off)",
           "export_limit": "Export limit entity (inverter export limit number, or a zero-export switch)",
           "export_limit_on": "Its value while the sell price is negative (e.g. 0 W or 0 %)",
-          "export_limit_off": "Its normal value (e.g. the inverter's maximum)"
+          "export_limit_off": "Its normal value (e.g. the inverter's maximum)",
+          "tou_soc": "Time-of-use slot: target charge (number, %) — Deye: program 1 SoC",
+          "tou_charge": "Time-of-use slot: charge option (select, Grid/Disabled) — Deye: program 1 charging",
+          "charge_current": "Grid-charge current (number, A) — Deye: battery grid charging current",
+          "volt": "Battery voltage (sensor, for W → A)"
         }
       }
     },
