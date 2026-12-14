@@ -1,0 +1,96 @@
+# Home battery & EV (level 5)
+
+Health **level 5** ("all electric") unlocks when the house has a heat pump + PV + a **controllable
+battery** + an **EV charger**: heat and electricity are planned together — the battery's marginal
+price per hour feeds the heat plan, and the EV's charging plan feeds the battery plan. On Cende this
+is live since v1.37 (see the `health` attribute of `sensor.mpc_heating_status`).
+
+This page collects everything battery/EV: the config forms, the three battery *drivers*, the control
+entities, safety rails, backup mode and the savings ledger. Step-by-step setup is in the
+[Setup guide](Setup-guide.md) (Step 8 → *Electric car form* and *Home battery form*); the exact config
+keys are in the [Configuration reference](Configuration-reference.md).
+
+## The battery plan
+
+- A **7-day, hour-by-hour schedule** on buy *and* sell price, the house load (heat pump, hot water,
+  EV) and the solar forecast. Since 1.5 the next 12 h are **re-planned every 15-minute cycle** from
+  the measured charge, use and solar (since 1.8 on quarter-hour prices).
+- **Trading slider** `number.mpc_heating_battery_trading` (0 = own use … 0.5 = lower bill …
+  1 = arbitrage, continuous). The **trade-off chart** on the Electric goals tab sweeps trading ×
+  safety (savings vs energy kept for a power cut); click a point to apply it.
+- **Safety target** `number.mpc_heating_battery_safety` (%) or **backup hours**
+  `number.mpc_heating_battery_backup_hours` (>0: that many hours of the house's p90 use) — raised
+  before a cold snap and on a storm warning.
+- **Reserves**: `number.mpc_heating_battery_reserve_ev` and `..._reserve_flex` (kWh) kept until the EV
+  charges / flexible loads run.
+- Every hour gets a **reason** ("charge: 0.28 €/kWh now, up to 0.49 later"). The plan is published as
+  `battery` on `sensor.mpc_heating_plan` / `sensor.mpc_heating_status` (`next` actions, `today`'s
+  money, `backup_hours_now`, the trade-off points).
+- **Joint planning**: while *Battery control* is on, the heat plan uses the battery's marginal price
+  per hour (`heat_price_h`). Solar surplus the battery is storing is charged to the heat plan at what
+  the battery would make of it, so buffer/hot water/floor only take surplus when that is worth more.
+- **Savings ledger** (`savings` on the plan sensor): per day / week / month — heating (plan vs normal),
+  battery (measured) and car (vs charging at once). Shown on the dashboard overview.
+
+## How the battery takes commands — the three drivers (≥ 1.37/1.38)
+
+HeatMind plans the battery as a **power per step**. The option *How the battery takes commands*
+(`driver`: auto / power / slots / reserve) picks the shape your inverter understands. `auto` derives
+it from the fields you filled in.
+
+| Driver | Brands | HeatMind writes |
+|---|---|---|
+| **power** | Victron, Huawei, SMA, Sungrow, GoodWe, SolarEdge, Solax, Alpha ESS, Sigenergy, Marstek | the step's power (W), every cycle |
+| **slots** | Deye, Sunsynk, Growatt, Fox ESS, older Solis | **all slots of the next 24 h** (start times, target charge, discharge limit, grid-charge option) — the battery keeps following the plan even when Home Assistant is down. Slots 2..N are found by replacing the `1` in slot 1's entity ids |
+| **reserve** | Tesla Powerwall, Enphase | the backup reserve %: up to the plan's target to charge/hold, down to the floor to discharge |
+
+Slot drivers: fill in slot 1's start time (`tou_time`), target charge (`tou_soc`), charge option
+(`tou_charge`) and power (= discharge limit); with `tou_count` (default 6) HeatMind plans that many
+slots. Without a start time, slot 1 alone is driven and must span the whole day. Only changed values
+are written; while *Battery control* is off the slots show as a dry run. See the Setup guide for a
+full Deye/Solarman entity mapping.
+
+## Safety rails and realism
+
+- **No direction flip within 10 min**; the measured power (`actual`) is checked against the setpoint —
+  after 3 misses *Battery control* switches **off** with a notification (`battery_follow` /
+  `battery_disabled` rails and an incident).
+- **Main fuse** (`main_fuse_a` × `main_phases` × volt): battery and EV charging stay under 95 % of the
+  house connection, measured every cycle (live clamp, ≥ 1.35).
+- **Forecast margin** (`margin`, 0..1): extra floor for the next 3 h of forecast uncertainty.
+- **Export cap at negative sell prices** (`export_limit` entity + its own switch, ≥ 1.35): the
+  inverter's export limit is capped while the sell price is negative and restored afterwards.
+- Power **tapers** near full/empty (`taper_pct`) and when the battery is cold (`temp`); efficiency and
+  usable capacity are **learned** from the measured power.
+
+## Backup mode (power cut)
+
+A `grid_status` entity that reads as down (`grid_down_state`) puts HeatMind in **backup mode**: rooms
+to `backup_setpoint` (default 18 °C), boiler at its minimum, nothing written to the battery, hours of
+backup left shown. `backup_shed` switches are turned off during the cut and back on after. A "down"
+reading while the grid meter still imports ≥ `grid_doubt_w` (150 W) is **not** treated as a power cut
+(≥ 1.34) — an inverter in island mode no longer drops the rooms. See [Incidents](Incidents.md) for
+how incidents and notifications work.
+
+## EV smart charging (≥ 1.34)
+
+With a charger-current entity configured (Devices → Electric car), HeatMind sets the **wallbox
+current itself**:
+
+- `switch.mpc_heating_ev_control` — off (default) = the plan is shown but never written (shadow).
+- `select.mpc_heating_ev_mode` — cheapest / solar first / now / off.
+- `time.mpc_heating_ev_ready` + `switch.mpc_heating_ev_day_<weekday>` — ready-by time on the chosen
+  days: charging finishes in the cheapest quarters, solar surplus first; at once below a minimum,
+  opportunistic top-ups below `number.mpc_heating_ev_cheap_price`, never above the car's own limit.
+- `number.mpc_heating_ev_target` / `number.mpc_heating_ev_min` — target % and minimum.
+- The charging speed is **learned** from the charger's power and the car's charge level. Switching
+  control off hands the current back to the maximum. The 36 h charge plan shows on the Electric goals
+  tab of the dashboard (works without a battery too).
+
+## Control entities (summary)
+
+`switch.mpc_heating_battery_control`, `number.mpc_heating_battery_trading`,
+`select.mpc_heating_battery_mode`, `number.mpc_heating_battery_safety`,
+`number.mpc_heating_battery_backup_hours`, `number.mpc_heating_battery_reserve_ev`,
+`number.mpc_heating_battery_reserve_flex`, and the EV entities listed above. Full list with defaults:
+[Configuration reference](Configuration-reference.md#control-entities-created-by-the-integration).
