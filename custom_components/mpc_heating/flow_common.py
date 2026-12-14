@@ -415,7 +415,12 @@ DEVICES = {
                 # export cap at negative sell prices: an inverter export-limit number (or a zero-export
                 # switch), its value while capping and its normal value
                 "export_limit": ("number", "input_number", "switch", "input_boolean"),
-                "export_limit_on": (0.0, None), "export_limit_off": (100.0, None)},
+                "export_limit_on": (0.0, None), "export_limit_off": (100.0, None),
+                # time-of-use slot driver (Deye): one slot spanning the day, HeatMind sets its target
+                # charge, its grid-charge option and the grid-charge current; 'power' is then the
+                # slot's discharge limit (W)
+                "tou_soc": ("number", "input_number"), "tou_charge": ("select", "input_select"),
+                "charge_current": ("number", "input_number"), "volt": ("sensor",)},
     "price_model": {"actual": ("sensor",), "wind": ("sensor",), "train_days": (21, "d"), "ridge": (2.0, None),
                     "flat_tail_h": (6, "h")},
 }

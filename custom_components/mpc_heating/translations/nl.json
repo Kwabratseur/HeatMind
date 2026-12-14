@@ -788,7 +788,7 @@
       },
       "dev_battery": {
         "title": "Thuisbatterij",
-        "description": "Batterijsturing: HeatMind schrijft het vermogen van het huidige uur uit het plan (positief = laden tenzij uitgevinkt), het veiligheidsdoel als minimale lading en de schakelaar voor laden uit het net. Er wordt niets geschreven zolang 'Battery control' uit staat.",
+        "description": "Batterijsturing: HeatMind schrijft het vermogen van het huidige uur uit het plan (positief = laden tenzij uitgevinkt), het veiligheidsdoel als minimale lading en de schakelaar voor laden uit het net. Er wordt niets geschreven zolang 'Battery control' uit staat. Met een tijdslot (Deye) zet HeatMind in plaats daarvan het doel-laadniveau, de laadoptie en de netlaadstroom van dat slot, en is 'vermogen' de ontlaadgrens van het slot.",
         "data": {
           "power": "Vermogen-setpoint (number, W)",
           "charge_positive": "Positieve waarde = laden",
@@ -806,7 +806,11 @@
           "margin": "Voorspelmarge 0..1 (extra reserve voor de onzekerheid van de komende 3 u; 0 = uit)",
           "export_limit": "Terugleverlimiet-entiteit (number van de omvormer, of een nul-teruglever-schakelaar)",
           "export_limit_on": "De waarde zolang de verkoopprijs negatief is (bv. 0 W of 0 %)",
-          "export_limit_off": "De normale waarde (bv. het maximum van de omvormer)"
+          "export_limit_off": "De normale waarde (bv. het maximum van de omvormer)",
+          "tou_soc": "Tijdslot: doel-laadniveau (number, %) — Deye: program 1 SoC",
+          "tou_charge": "Tijdslot: laadoptie (select, Grid/Disabled) — Deye: program 1 charging",
+          "charge_current": "Netlaadstroom (number, A) — Deye: battery grid charging current",
+          "volt": "Accuspanning (sensor, voor W → A)"
         }
       }
     },
