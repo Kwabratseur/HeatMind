@@ -4,6 +4,11 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.41
+Engine: moprecont 1.12.2. Dashboard: heatmind-dashboard with live energy flows and the EV card controls.
+- "Charge now" is a one-off: choosing EV mode *now* remembers the mode it came from (attribute `previous`), and HeatMind switches back to it once the car reaches its target, or is unplugged after it was plugged in during *now*.
+- live.json carries `energy` (the flows of that minute and today's kWh), so the dashboard's "now" Sankey follows a car or heat pump within a minute instead of per 15-minute cycle; today's kWh are integrated per minute too.
+
 ## v1.40
 Engine: moprecont 1.12. Dashboard: heatmind-dashboard with the energy-flow view.
 - v1.40.3: moprecont 1.12.1: after a restart the outlook's band calibration ("How reliable is the band?") no longer goes blank until the next day; it is kept and redone once the measured week has loaded.

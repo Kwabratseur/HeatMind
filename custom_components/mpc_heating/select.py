@@ -40,12 +40,35 @@ class _MPCSelect(RestoreEntity, SelectEntity):
         self.async_write_ha_state()
 
 
+class _EVModeSelect(_MPCSelect):
+    """EV charging mode. 'now' is a one-off (1.41): the mode it came from is kept as the attribute
+    'previous', and HeatMind goes back to it once the car reaches its target or is unplugged."""
+
+    _previous = "cheapest"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        prev = (last.attributes.get("previous") if last is not None else None)
+        if prev in self._attr_options and prev != "now":
+            self._previous = prev
+
+    async def async_select_option(self, option: str) -> None:
+        if option == "now" and self._attr_current_option != "now":
+            self._previous = self._attr_current_option
+        await super().async_select_option(option)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"previous": self._previous}
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     from .devices import ev_configured
     if ev_configured(entry):
-        async_add_entities([_MPCSelect(entry, ENT_EV_MODE, "EV charging mode", ["cheapest", "solar", "now", "off"],
+        async_add_entities([_EVModeSelect(entry, ENT_EV_MODE, "EV charging mode", ["cheapest", "solar", "now", "off"],
                                        "cheapest", "mdi:ev-plug-type2")])
     async_add_entities([
         _MPCSelect(entry, ENT_PROFIEL, "Profiel", PROFILES, "Balans", "mdi:tune"),
