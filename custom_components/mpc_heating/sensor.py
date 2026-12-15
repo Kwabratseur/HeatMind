@@ -356,6 +356,7 @@ class MPCHouseRestPower(CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{entry.entry_id}_house_rest_power"
+        self.entity_id = "sensor.mpc_heating_house_rest_power"      # the id the docs name
         self._attr_device_info = device_info(entry)
 
     def _hl(self):
