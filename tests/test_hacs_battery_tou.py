@@ -176,6 +176,23 @@ def test_whole_day_slots_written_and_then_quiet():
     assert calls3 == [] and out3["battery_preview"]["slots"]
 
 
+def test_slot_charge_current_follows_the_fuse():
+    """A grid-charging slot writes the current for the power the fuse allows now (the engine's
+    fuse-clamped command), not the slot's planned power."""
+    t0 = _t.time() // 3600 * 3600
+    sched = _sched_day(t0 - 12 * 3600)          # now in the grid-charge hours (3000 W planned)
+    tab = _slot_table()
+    tab["number.grid_current"] = S("0", min=0, max=350)
+    bat = {"soc_pct": 60.0, "cmd": {"power_w": 3000, "schedule": sched, "grid_charge": True}}
+    out, calls, _ = _run_slots(tab, bat)
+    full = [c for c in calls if c[2]["entity_id"] == "number.grid_current"]
+    assert full and full[-1][2]["value"] == 58, full                 # 3000 W / 52 V
+    bat = {"soc_pct": 60.0, "cmd": {"power_w": 1000, "schedule": sched, "grid_charge": True}}
+    out, calls, _ = _run_slots(tab, bat)
+    cut = [c for c in calls if c[2]["entity_id"] == "number.grid_current"]
+    assert cut and cut[-1][2]["value"] == 20 and out.get("battery_fuse_w") == 1000, (cut, out)
+
+
 def test_reserve_driver():
     t0 = _t.time() // 3600 * 3600
     sched = _sched_day(t0)

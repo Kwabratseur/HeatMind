@@ -415,9 +415,11 @@ async def _set_time(hass, ent, hhmm, out, step, key):
     return True
 
 
-async def _slots_write(hass, bcfg, sp, out, step, act):
+async def _slots_write(hass, bcfg, sp, out, step, act, cap_w=None):
     """Write the day's slots (start, target charge, discharge limit, grid-charge option) and the
-    grid-charge current for the slot running now; only what differs."""
+    grid-charge current for the slot running now; only what differs. ``cap_w``: the charge power the
+    main fuse allows now (the engine's command, fuse-clamped) - the slot's grid-charge current follows
+    it every cycle, so a heat pump or car starting up lowers the battery's charging."""
     count = len(sp["slots"])
     times = slot_entities(hass, bcfg.get("tou_time"), count)
     socs = slot_entities(hass, bcfg.get("tou_soc"), count)
@@ -438,7 +440,12 @@ async def _slots_write(hass, bcfg, sp, out, step, act):
     if bcfg.get("charge_current") and cur.get("charge_w"):
         volt = _num(hass.states.get(bcfg["volt"])) if bcfg.get("volt") else None
         import math
-        n += await _set_num(hass, bcfg["charge_current"], math.ceil(cur["charge_w"] / max(1.0, volt or 51.2)),
+        cw = float(cur["charge_w"])
+        if cap_w is not None and cw > 0:
+            cw = max(0.0, min(cw, float(cap_w)))
+            if cw < float(cur["charge_w"]):
+                out["battery_fuse_w"] = round(cw)
+        n += await _set_num(hass, bcfg["charge_current"], math.ceil(cw / max(1.0, volt or 51.2)),
                             0.5, out, step, "battery_charge_current")
     if act is not None:
         act["bat_slot_cur"] = sp["current"]
@@ -485,7 +492,8 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
         if sp is not None:
             # the whole day's slots (times included): the device follows the plan without us
             if not out.get("battery_dwell"):
-                await _slots_write(hass, bcfg, sp, out, step, act)
+                await _slots_write(hass, bcfg, sp, out, step, act,
+                                   cap_w=float(cmd.get("power_w") or 0.0) if (cmd.get("power_w") or 0) > 0 else None)
         elif drv == "reserve":
             if preview is not None and not out.get("battery_dwell"):
                 await _set_num(hass, bcfg["reserve"], preview["reserve"], 0.5, out, step, "battery_reserve")
