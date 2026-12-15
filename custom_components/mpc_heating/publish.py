@@ -350,7 +350,8 @@ def live_json_payload(data, marker_on, now=None):
     return {"t": int(now), "mode": "active" if marker_on else "shadow",
             "source": "mpc_heating (HACS)",   # keep literal: this module is loaded standalone by the offline tests
             "cycle": {"next_in_s": live.get("next_cycle_in_s")},
-            "now_values": live_now_values(live)}
+            "now_values": live_now_values(live),
+            "energy": live.get("energy")}
 
 
 def network_payload(layout, measured, params=None, live=None, ring_series=None):

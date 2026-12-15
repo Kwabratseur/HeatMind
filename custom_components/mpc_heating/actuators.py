@@ -546,6 +546,31 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
             await step("battery_grid", _svc(hass, dom, f"turn_{want}", {"entity_id": bcfg["grid_charge"]}))
 
 
+async def _ev_now_done(hass, ev, act):
+    """'Charge now' is a one-off: once the car reaches its target, or is unplugged after it was
+    plugged in during 'now', the EV mode goes back to the mode it came from (its 'previous')."""
+    if act is None or not ev:
+        return {}
+    st = hass.states.get("select.mpc_heating_ev_mode")
+    if st is None or st.state != "now":
+        act.pop("ev_now_seen", None)
+        return {}
+    connected = bool(ev.get("connected"))
+    if connected:
+        act["ev_now_seen"] = True
+    reason = (ev.get("charge") or {}).get("reason")
+    if not (reason == "at target" or (not connected and act.get("ev_now_seen"))):
+        return {}
+    prev = st.attributes.get("previous") or "cheapest"
+    prev = "cheapest" if prev == "now" else prev
+    try:
+        await _svc(hass, "select", "select_option", {"entity_id": "select.mpc_heating_ev_mode", "option": prev})
+    except Exception as err:          # noqa: BLE001
+        return {"errors": {"ev_mode": repr(err)}}
+    act.pop("ev_now_seen", None)
+    return {"ev_mode_back": prev}
+
+
 async def _ev_write(hass, ev, act=None):
     """Write the EV plan's current (A) to the charger's current-limit entity when 'EV charging
     control' is on (the engine only sends a command then). Clamped to the entity's range; only when it
@@ -625,7 +650,11 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     """
     # EV charging is steered by its own switch ('EV charging control'), also while the heating is in
     # shadow: the car does not depend on the heating plan
-    ev_out = await _ev_write(hass, ((plan_summary or {}).get("extras") or {}).get("ev") or {}, act)
+    _ev_blk = ((plan_summary or {}).get("extras") or {}).get("ev") or {}
+    ev_back = await _ev_now_done(hass, _ev_blk, act)
+    ev_out = await _ev_write(hass, _ev_blk, act)
+    if ev_back.get("ev_mode_back"):
+        ev_out = {**ev_out, "ev_mode_back": ev_back["ev_mode_back"]}
     xo = await _export_cap_write(hass, (plan_summary or {}).get("export_cap"), act)
     for k, v in xo.items():
         if k in ("errors", "skipped") and k in ev_out:

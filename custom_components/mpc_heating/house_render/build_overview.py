@@ -28,6 +28,18 @@ nav .scheiding{width:1px;height:18px;background:var(--rand);margin:0 4px}
 #sankeywrap{width:100%;max-width:1600px;overflow:auto;padding:0 18px 50px}
 #secwrap>svg{display:block;width:100%;max-width:2200px;min-width:1100px;height:auto}
 #sankeywrap>svg{display:block;width:100%;min-width:1100px;height:auto}
+#sankeys{width:100%;max-width:2400px;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center}
+#sankeys>.thermal{flex:3 1 1100px;min-width:0;display:flex;flex-direction:column;align-items:center}
+#elsank{flex:1 1 420px;max-width:760px;padding:0 18px 50px}
+#elsank.leeg{display:none}
+#elsank .ekop{text-align:center;font-size:12px;color:var(--mute);letter-spacing:.4px;margin:16px 0 0;
+  padding:12px 0 2px;border-top:1px solid var(--rand)}
+#elsank .ekeuze{display:flex;gap:6px;justify-content:center;margin:6px 0}
+#elsank .ekeuze button{font:inherit;font-size:12px;color:var(--mute);background:#1B222A;border:1px solid var(--rand);
+  border-radius:14px;padding:3px 12px;cursor:pointer}
+#elsank .ekeuze button[aria-pressed=true]{color:var(--bg);background:var(--lijn);border-color:var(--lijn);font-weight:600}
+#elsank svg{display:block;width:100%;height:auto}
+#elsank .enote{font-size:11px;color:var(--dim);text-align:center;margin-top:4px}
 #coolstrip{width:100%;max-width:1600px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;
   font-size:11.5px;color:var(--mute);padding:8px 18px 0}
 #coolstrip.leeg{display:none}
@@ -86,7 +98,7 @@ nav .scheiding{width:1px;height:18px;background:var(--rand);margin:0 4px}
   <button id="knop-sankey" aria-pressed="false">Sankey</button>
 %%ZOOMS%%
 </nav>
-<div id="zone"><div id="secwrap">%%SVG%%</div><div id="coolstrip" class="leeg"><span class="naam">MPC &middot; cooling &amp; appliances</span></div><div id="sankop">Heat balance &middot; Sankey</div><div id="sankeywrap"></div></div>
+<div id="zone"><div id="secwrap">%%SVG%%</div><div id="coolstrip" class="leeg"><span class="naam">MPC &middot; cooling &amp; appliances</span></div><div id="sankeys"><div class="thermal"><div id="sankop">Heat balance &middot; Sankey</div><div id="sankeywrap"></div></div><div id="elsank" class="leeg"><div class="ekop">Electricity &middot; Sankey</div><div class="ekeuze"><button data-m="now" aria-pressed="true">now</button><button data-m="today" aria-pressed="false">today</button></div><div id="elsvg"></div><div class="enote"></div></div></div></div>
 <div id="tip"></div>
 <div class="voet">Inside Home Assistant every value updates live every 2 seconds (rooms recolour by temperature, radiator glow follows the valve, sankey redraws from the measured heat flows); outside HA the page keeps showing the snapshot. Wall arrows are the only estimated flow (priority &times; measured &Delta;T); losses are measured. Click any pill, value or room for its details: inside Home Assistant the native popup opens (like house.html), outside HA the history page (ha_url in installation.yaml).</div>
 <script>
@@ -475,6 +487,79 @@ addEventListener('resize', () => {
   }, 220);
 });
 tekenSankey();   // de sankey staat altijd onder de doorsnede
+
+// ------------------------------------------------- electricity Sankey (HeatMind energy flows)
+// sources (grid, solar, battery) to uses (rest of the house, heat pump, car, battery, export); live.json
+// carries the flows of the last minute, mpc.json/the status sensor the 15-min cycle as a fallback.
+const EL_SRC = { grid: 'Grid', solar: 'Solar', battery: 'Battery' };
+const EL_USE = { rest: 'House (rest)', heat_pump: 'Heat pump', car: 'Car', battery: 'Battery charging', export: 'Export' };
+const EL_COL = { grid: '#8A97A3', solar: '#F7C948', battery: '#43A047', rest: '#C9A0DC', heat_pump: '#FF8A3D', car: '#5B8DEF', export: '#4FB3D9' };
+let EL = null, elMode = 'now';
+function elSvg(links, unit) {
+  const L = Object.entries(links || {}).map(([k, v]) => { const [a, b] = k.split('>'); return { a, b, v: +v || 0 }; })
+    .filter(l => l.v > 0 && EL_SRC[l.a] && EL_USE[l.b]);
+  let tot = L.reduce((s, l) => s + l.v, 0);
+  if (!(tot > 0)) return '';
+  const sv = {}, uv = {};
+  L.forEach(l => { sv[l.a] = (sv[l.a] || 0) + l.v; uv[l.b] = (uv[l.b] || 0) + l.v; });
+  const S = Object.keys(EL_SRC).filter(k => sv[k] > tot * 0.01), U = Object.keys(EL_USE).filter(k => uv[k] > tot * 0.01);
+  const LL = L.filter(l => S.includes(l.a) && U.includes(l.b));
+  tot = LL.reduce((s, l) => s + l.v, 0);
+  const W = 640, H = 300, nw = 12, lab = 130, gap = 14;
+  const k = (H - 4 - gap * (Math.max(S.length, U.length) - 1)) / tot;
+  const sum = (keys, side) => { const o = {}; keys.forEach(x => o[x] = LL.filter(l => l[side] === x).reduce((s, l) => s + l.v, 0)); return o; };
+  const vs = sum(S, 'a'), vu = sum(U, 'b');
+  const place = (keys, vals) => { const p = {}; let y = 2; keys.forEach(x => { p[x] = { y, h: vals[x] * k, off: 0 }; y += vals[x] * k + gap; }); return p; };
+  const ps = place(S, vs), pu = place(U, vu);
+  const x0 = lab, x1 = W - lab, xm = (x0 + nw + x1) / 2;
+  const fmt = v => lfmt(v, unit === 'kWh' || v < 10 ? 1 : 0) + ' ' + unit;
+  let g = '';
+  S.forEach(a => U.forEach(b => {
+    const l = LL.find(q => q.a === a && q.b === b); if (!l) return;
+    const t = l.v * k, ya = ps[a].y + ps[a].off, yb = pu[b].y + pu[b].off;
+    ps[a].off += t; pu[b].off += t;
+    g += `<path d="M${x0 + nw},${ya} C${xm},${ya} ${xm},${yb} ${x1},${yb} L${x1},${yb + t} C${xm},${yb + t} ${xm},${ya + t} ${x0 + nw},${ya + t} Z" fill="${EL_COL[a]}" opacity=".4"><title>${EL_SRC[a]} \u2192 ${EL_USE[b]}: ${fmt(l.v)}</title></path>`;
+  }));
+  S.forEach(a => { const p = ps[a];
+    g += `<rect x="${x0}" y="${p.y}" width="${nw}" height="${Math.max(1, p.h)}" fill="${EL_COL[a]}"/>` +
+      `<text x="${x0 - 8}" y="${p.y + p.h / 2 - 2}" font-size="14" text-anchor="end" fill="#E6EDF3">${EL_SRC[a]}<tspan x="${x0 - 8}" dy="16" fill="#8B98A5">${fmt(vs[a])}</tspan></text>`; });
+  U.forEach(b => { const p = pu[b];
+    g += `<rect x="${x1}" y="${p.y}" width="${nw}" height="${Math.max(1, p.h)}" fill="${EL_COL[b]}"/>` +
+      `<text x="${x1 + nw + 8}" y="${p.y + p.h / 2 - 2}" font-size="14" fill="#E6EDF3">${EL_USE[b]}<tspan x="${x1 + nw + 8}" dy="16" fill="#8B98A5">${fmt(vu[b])}</tspan></text>`; });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Electricity Sankey">${g}</svg>`;
+}
+function elDraw() {
+  const box = document.getElementById('elsank');
+  if (!EL) return;
+  const links = elMode === 'today' ? ((EL.today || {}).kwh || {})
+    : Object.fromEntries(Object.entries(EL.now || {}).map(([k, v]) => [k, v / 1000]));
+  const svg = elSvg(links, elMode === 'today' ? 'kWh' : 'kW');
+  box.classList.toggle('leeg', !svg && elMode === 'now');
+  document.getElementById('elsvg').innerHTML = svg || '<div class="enote">Nothing measured yet today.</div>';
+  const t = EL.t ? new Date(EL.t * 1000) : null;
+  box.querySelector('.enote:last-child').textContent = (t ? 'measured ' + t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' \u00b7 ' : '') +
+    'each source feeds every use in proportion (the meter only sees the net balance)';
+}
+document.querySelectorAll('#elsank .ekeuze button').forEach(b => b.addEventListener('click', () => {
+  elMode = b.dataset.m;
+  document.querySelectorAll('#elsank .ekeuze button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  elDraw();
+}));
+async function elLoad() {
+  for (const c of ['/local/house/live.json', 'live.json']) {
+    try {
+      const r = await fetch(c + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (j && j.energy && j.energy.now) { EL = j.energy; elDraw(); return; }
+    } catch (e) { /* next */ }
+  }
+  const H = getHass(), st = H && H.states['sensor.mpc_heating_status'];
+  const e = st && ((st.attributes || {}).plan || {}).energy;
+  if (e && e.now) { EL = e; elDraw(); }
+}
+elLoad();
+setInterval(elLoad, 15000);
 
 // In Home Assistant de kaarthoogte zelf bepalen (als iframe_fit.js bij house.html): de kaart is
 // nooit hoger dan het zichtbare scherm, dus #zone scrolt zelf en de Sankey-knop werkt altijd.
