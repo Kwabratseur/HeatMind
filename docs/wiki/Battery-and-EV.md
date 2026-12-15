@@ -32,6 +32,16 @@ keys are in the [Configuration reference](Configuration-reference.md).
 - **Savings ledger** (`savings` on the plan sensor): per day / week / month — heating (plan vs normal),
   battery (measured) and car (vs charging at once). Shown on the dashboard overview.
 
+### The house's own use (≥ 1.39)
+
+The plan needs the house's electric use per hour. The heat pump, hot water and the car are planned
+separately; the rest (lights, cooking, appliances) is measured: house = grid meter (import − export)
+− battery (+ = charging) + own solar, minus the heat pump and the car. HeatMind learns it per hour of
+the day and uses that profile instead of the fixed 400 W once every hour has a few samples (about a
+day). The measured house use also starts each 15-minute re-plan. Needs the grid meter (Energy
+section) and the battery's measured power; `house_power` overrides the sum when you have a house
+meter. The profile shows as `house_load` in the status sensor.
+
 ## How the battery takes commands — the three drivers (≥ 1.37/1.38)
 
 HeatMind plans the battery as a **power per step**. The option *How the battery takes commands*

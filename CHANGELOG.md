@@ -4,6 +4,10 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.39
+Engine: moprecont 1.11.
+- Battery plan: the house's own electric use is measured (grid meter − battery + own solar) and the rest after the heat pump and the car is learned per hour of the day. After about a day it replaces the fixed 400 W base load, so evening discharges are planned for what the house really uses. The measured use also starts every 15-minute re-plan. Shown as `house_load` in the status sensor.
+
 ## v1.38
 Engine: moprecont 1.10 (v1.38.1: 1.10.1, v1.38.2: 1.10.2, v1.38.3: 1.10.3, v1.38.4: 1.10.4).
 - v1.38.4: a discharging time slot is no longer capped at the predicted house load; its target charge bounds the energy, so the battery covers what the house really uses instead of leaving the rest to the grid.
