@@ -54,7 +54,7 @@ def test_targets():
     assert t({"power_w": 1500, "soc_next_pct": 82, "grid_w": -300}, 80, 52.0)["charging"] == "Disabled"
     # discharge: down to where the plan ends this step, never below the floor, limited to |P|
     assert t({"power_w": -2280, "soc_next_pct": 77.6, "floor_pct": 30}, 80, 52.0) == \
-        {"charging": "Disabled", "soc": 77, "power": 2300.0, "amps": None}
+        {"charging": "Disabled", "soc": 77, "power": 32000.0, "amps": None}
     assert t({"power_w": -2280, "soc_next_pct": 20.0, "floor_pct": 30}, 31, 52.0)["soc"] == 30
     # hold: target = now, discharge limit 0
     assert t({"power_w": 0}, 83.4, 52.0) == {"charging": "Disabled", "soc": 84, "power": 0.0, "amps": None}

@@ -5,7 +5,8 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.38
-Engine: moprecont 1.10 (v1.38.1: 1.10.1, v1.38.2: 1.10.2, v1.38.3: 1.10.3).
+Engine: moprecont 1.10 (v1.38.1: 1.10.1, v1.38.2: 1.10.2, v1.38.3: 1.10.3, v1.38.4: 1.10.4).
+- v1.38.4: a discharging time slot is no longer capped at the predicted house load; its target charge bounds the energy, so the battery covers what the house really uses instead of leaving the rest to the grid.
 - v1.38.3: the sell price follows the buy prices the plan actually uses (HeatMind's own price forecast when the price entity has none), so it is no longer flat when both price entities only have a current value.
 - v1.38.2: a feed-in price entity with only a current price (EnergyZero current-hour price) now follows the buy price forecast instead of staying flat in the battery plan.
 - v1.38.1: a time slot that discharges through the evening reserve now targets the charge the plan ends at, not the reserve on the way.
