@@ -4,6 +4,11 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.40
+Engine: moprecont 1.12. Dashboard: heatmind-dashboard with the energy-flow view.
+- Where the power goes: every cycle the grid, own solar, battery, car and heat pump are split into flows from a source to a use (rest of the house, heat pump, car, battery, export); `energy` in mpc.json has the flows now, today's kWh per flow and 48 h of 15-minute history with the battery command and the planned charge next to what the battery did.
+- New sensor `sensor.mpc_heating_house_rest_power`: the rest of the house (grid − battery + solar − heat pump − car). Point *Internal gains* at it instead of a hand-made template; a template that subtracts only some meters picks up battery and car flows and makes the internal heat implausible.
+
 ## v1.39
 Engine: moprecont 1.11.
 - Battery plan: the house's own electric use is measured (grid meter − battery + own solar) and the rest after the heat pump and the car is learned per hour of the day. After about a day it replaces the fixed 400 W base load, so evening discharges are planned for what the house really uses. The measured use also starts every 15-minute re-plan. Shown as `house_load` in the status sensor.

@@ -5,7 +5,7 @@ plus the marker state as attributes, so native cards can render status without t
 mpc.json iframe (fase 3 takes over from there). State is "shadow" while the marker is
 off — this build never controls the heating itself.
 """
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -26,7 +26,7 @@ async def async_setup_entry(
             MPCApplianceCorrelations(coordinator, entry),
             MPCHfTotalSensor(coordinator, entry, "hf_total_losses", "losses"),
             MPCHfTotalSensor(coordinator, entry, "hf_total_gains", "gains"),
-            MPCHeatPumpForecast(coordinator, entry)]
+            MPCHeatPumpForecast(coordinator, entry), MPCHouseRestPower(coordinator, entry)]
     bcfg = (effective_config(entry).get("extras") or {}).get("boiler") or {}
     if bcfg.get("entity") and bcfg.get("tank"):
         ents.append(MPCHotWaterSensor(coordinator, entry))
@@ -58,6 +58,9 @@ def _slim_plan(plan):
     plan.pop("health", None)     # staat al los als 'health'-attribuut
     plan.pop("outlook", None)    # idem
     plan.pop("network", None)    # mpc.json has it; too large for an attribute
+    en = plan.get("energy")
+    if isinstance(en, dict):     # the 48 h flow history is timeline data for mpc.json
+        plan["energy"] = {k: v for k, v in en.items() if k != "hist"}
     ex = plan.get("extras")
     if isinstance(ex, dict) and isinstance(ex.get("boiler"), dict) and isinstance(ex["boiler"].get("deadline"), dict):
         b = dict(ex["boiler"])            # the hot-water forecast series lives on sensor.mpc_heating_tapwater
@@ -336,6 +339,40 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
         plan = _slim_plan((self.coordinator.data or {}).get("plan") or {})
         plan["source"] = SOURCE_LABEL
         return plan
+
+
+class MPCHouseRestPower(CoordinatorEntity, SensorEntity):
+    """The rest of the house (W): grid - battery + own solar - heat pump - car, measured each cycle.
+    Point 'internal gains' at it instead of a hand-made template that also catches battery and car
+    flows (sensor.mpc_heating_house_rest_power). Unavailable without a grid meter."""
+
+    _attr_has_entity_name = False
+    _attr_name = "MPC heating house rest power"
+    _attr_icon = "mdi:home-lightning-bolt-outline"
+    _attr_native_unit_of_measurement = "W"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_house_rest_power"
+        self._attr_device_info = device_info(entry)
+
+    def _hl(self):
+        return (((self.coordinator.data or {}).get("plan") or {}).get("house_load") or {})
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._hl().get("now_w") is not None
+
+    @property
+    def native_value(self):
+        return self._hl().get("now_w")
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        hl = self._hl()
+        return {"house_w": hl.get("house_w"), "profile_used": hl.get("used")}
 
 
 class MPCHeatPumpForecast(CoordinatorEntity, SensorEntity):

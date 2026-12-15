@@ -42,6 +42,20 @@ day). The measured house use also starts each 15-minute re-plan. Needs the grid 
 section) and the battery's measured power; `house_power` overrides the sum when you have a house
 meter. The profile shows as `house_load` in the status sensor.
 
+Since 1.40 the same rest is a sensor, `sensor.mpc_heating_house_rest_power` (W). Use it as
+*Internal gains* (Energy section) when you have no better measurement of the appliances inside the
+heated rooms: it is what the house uses apart from the heat pump, the car and the battery, so it
+never jumps with a battery or car charging. Its history starts when you install 1.40; the fits use
+the days that have it.
+
+### Where the power goes (≥ 1.40)
+
+The dashboard's overview has a *Power now* card and the Electric tab a Sankey from the sources (grid,
+solar, battery) to the uses (rest of the house, heat pump, car, battery, export), now or today in
+kWh. A net meter only shows the balance, so each source is shown feeding every use in proportion.
+Below it: the last 48 h per quarter-hour, with the power the battery plan asked for against what
+the battery did, and the charge the hourly plan expected against the measured charge.
+
 ## How the battery takes commands — the three drivers (≥ 1.37/1.38)
 
 HeatMind plans the battery as a **power per step**. The option *How the battery takes commands*
