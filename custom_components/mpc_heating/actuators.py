@@ -246,7 +246,7 @@ def tou_targets(cmd, soc_pct, volt=51.2, amps_range=(0.0, 350.0), power_max=3200
     charge P    -> charging "Grid" (only when the plan draws from the grid) up to the step's target
                    charge, grid-charge current P / battery voltage;
     discharge P -> no grid charging, target = where the plan ends this step (never below the floor),
-                   discharge limit |P| (the slot's power): it covers the house up to that;
+                   discharge limit = the battery's maximum: it covers what the house uses down to the target;
     hold        -> no grid charging, target = the charge now, discharge limit 0.
     Returns {"charging", "soc", "power", "amps"} (amps None = leave as is)."""
     import math
@@ -266,8 +266,9 @@ def tou_targets(cmd, soc_pct, volt=51.2, amps_range=(0.0, 350.0), power_max=3200
     if p < -50 and soc is not None:
         tgt = max(float(floor), float(nxt if nxt is not None else floor))
         tgt = int(min(math.floor(tgt), math.floor(soc)))
+        # the target bounds the energy; no cap at the predicted load (the house may use more)
         return {"charging": "Disabled", "soc": max(int(math.ceil(float(floor))), tgt),
-                "power": float(min(power_max, math.ceil(-p / 100.0) * 100.0)), "amps": None}
+                "power": float(power_max), "amps": None}
     return {"charging": "Disabled", "soc": int(min(100, math.ceil(soc if soc is not None else 100.0))),
             "power": 0.0, "amps": None}
 
