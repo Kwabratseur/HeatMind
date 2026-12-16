@@ -5,6 +5,7 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.41
+- v1.41.1: time-slot batteries: while HeatMind runs, the grid-charge current follows the plan's current step (fuse-clamped) instead of the slot's average power, and the follow check compares with what the running slot told the inverter. A slot merging several plan steps no longer reads as "not following" and switches battery control off.
 Engine: moprecont 1.12.2. Dashboard: heatmind-dashboard with live energy flows and the EV card controls.
 - "Charge now" is a one-off: choosing EV mode *now* remembers the mode it came from (attribute `previous`), and HeatMind switches back to it once the car reaches its target, or is unplugged after it was plugged in during *now*.
 - live.json carries `energy` (the flows of that minute and today's kWh), so the dashboard's "now" Sankey follows a car or heat pump within a minute instead of per 15-minute cycle; today's kWh are integrated per minute too.
