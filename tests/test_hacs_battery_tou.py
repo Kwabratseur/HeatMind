@@ -193,6 +193,23 @@ def test_slot_charge_current_follows_the_fuse():
     assert cut and cut[-1][2]["value"] == 20 and out.get("battery_fuse_w") == 1000, (cut, out)
 
 
+def test_slot_follows_the_plan_step_and_the_check_uses_the_slot():
+    """A grid-charge slot spanning several plan steps: the current follows the plan's step (not the
+    slot's average); with no charge in this step the current goes to 0. The follow check then
+    compares with what was written, so a merged slot no longer trips it."""
+    t0 = _t.time() // 3600 * 3600
+    sched = _sched_day(t0 - 12 * 3600)
+    tab = _slot_table()
+    tab["number.grid_current"] = S("0", min=0, max=350)
+    out, calls, act = _run_slots(tab, {"soc_pct": 60.0, "cmd": {"power_w": 5200, "schedule": sched, "grid_charge": True}})
+    cur = [c for c in calls if c[2]["entity_id"] == "number.grid_current"]
+    assert cur[-1][2]["value"] == 100 and out["battery_slot_expect"] == 5200, (cur, out)   # 5200 W / 52 V
+    assert act["bat_last"]["p"] == 5200
+    out, calls, act = _run_slots(tab, {"soc_pct": 60.0, "cmd": {"power_w": 0, "schedule": sched, "grid_charge": True}})
+    cur = [c for c in calls if c[2]["entity_id"] == "number.grid_current"]
+    assert all(c[2]["value"] == 0 for c in cur) and out["battery_slot_expect"] == 0, (cur, out)   # already 0: no write
+
+
 def test_reserve_driver():
     t0 = _t.time() // 3600 * 3600
     sched = _sched_day(t0)

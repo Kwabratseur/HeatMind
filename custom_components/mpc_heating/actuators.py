@@ -460,16 +460,24 @@ async def _slots_write(hass, bcfg, sp, out, step, act, cap_w=None):
         if chg:
             n += await _charge_option(hass, chg[i], sl["grid"], out, step, f"battery_slot{i + 1}_charge")
     cur = sp["slots"][sp["now"]]
-    if bcfg.get("charge_current") and cur.get("charge_w"):
-        volt = _num(hass.states.get(bcfg["volt"])) if bcfg.get("volt") else None
-        import math
-        cw = float(cur["charge_w"])
-        if cap_w is not None and cw > 0:
-            cw = max(0.0, min(cw, float(cap_w)))
-            if cw < float(cur["charge_w"]):
-                out["battery_fuse_w"] = round(cw)
-        n += await _set_num(hass, bcfg["charge_current"], math.ceil(cw / max(1.0, volt or 51.2)),
-                            0.5, out, step, "battery_charge_current")
+    # what the battery should do now. A slot can span several plan steps (only N slots a day), so
+    # its own charge power is an average; while HeatMind runs, the grid-charge current follows the
+    # plan's current step instead (cap_w: fuse-clamped). The slot values are the fallback for when
+    # Home Assistant is down.
+    expect = 0.0
+    if cur.get("action") == "charge_grid":
+        cw = float(cap_w) if cap_w is not None else 0.0
+        if cap_w is not None and cur.get("charge_w") and float(cap_w) < float(cur["charge_w"]):
+            out["battery_fuse_w"] = round(cw)
+        expect = cw
+        if bcfg.get("charge_current"):
+            volt = _num(hass.states.get(bcfg["volt"])) if bcfg.get("volt") else None
+            import math
+            n += await _set_num(hass, bcfg["charge_current"], math.ceil(max(0.0, cw) / max(1.0, volt or 51.2)),
+                                0.5, out, step, "battery_charge_current")
+    elif cur.get("action") == "discharge":
+        expect = -FOLLOW_TOL_W          # a discharge covers the house: only its direction is checked
+    out["battery_slot_expect"] = round(expect)
     if act is not None:
         act["bat_slot_cur"] = sp["current"]
     out["battery_slots"] = n
@@ -525,6 +533,10 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
             tgt = preview if not out.get("battery_dwell") else _tou_preview(hass, bcfg, dict(bat, cmd=dict(cmd, power_w=0)))
             await _tou_write(hass, bcfg, tgt, out, step)
         out["battery"] = round(p)
+        if "battery_slot_expect" in out:
+            # the follow check compares with what the running slot told the inverter, not with the
+            # plan step (a merged slot or a solar-only charge would look like a miss)
+            p = float(out["battery_slot_expect"])
         if act is not None:
             prev = act.get("bat_last") or {}
             flip = prev.get("p") is None or (abs(p) >= 50 and (p > 0) != ((prev.get("p") or 0) > 0))
