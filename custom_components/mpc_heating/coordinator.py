@@ -131,6 +131,13 @@ class MPCCoordinator(DataUpdateCoordinator):
                 self.hass.async_add_executor_job(self.engine.run_cycle), timeout=180)
         except Exception as err:
             data["plan"] = {"error": f"run_cycle timeout/fout: {err!r}"}
+        # 1.41.3: keep the last 3 battery schedules (ring) so the dashboard can draw the slot
+        # plans over each other on the 24 h power axis (current + 2 previous, lower opacity)
+        try:
+            from .publish import battery_sched_hist
+            battery_sched_hist(self.engine._act, ((data.get("plan") or {}).get("battery") or {}))
+        except Exception:
+            pass
         # retry de recorder-rebuild als ring/presence leeg zijn (bv. recorder nog niet ready
         # direct na een HA-restart): maximaal 1x per 5 min, tot het lukt
         try:

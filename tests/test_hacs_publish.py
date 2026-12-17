@@ -126,6 +126,31 @@ def test_mpc_json_carries_split_state():
     json.dumps(d)
 
 
+def test_battery_sched_hist_ring():
+    # 1.41.3: the last 3 battery schedules ride along in the battery block (dashboard slot overlay)
+    act = {}
+    def sched(t0, p0):
+        return {"cmd": {"schedule": {"t": [t0 + k * 900 for k in range(4)], "dt": [900] * 4,
+                                      "p": [p0] * 4, "soc": [50.0] * 4, "floor": [20.0] * 4,
+                                      "grid": [500] * 4}}}
+    for k in range(5):
+        bat = pub.battery_sched_hist(act, sched(1767200000 + k * 900, 1000 * (k + 1)), now=1767200000 + k * 900)
+    hist = bat["sched_hist"]
+    assert len(hist) == 3                                  # ring of 3, oldest dropped
+    assert [h["t0"] for h in hist] == [1767201800, 1767202700, 1767203600]
+    assert hist[-1]["p"] == [5000] * 4 and len(hist[-1]["t"]) == 4
+    assert set(hist[-1]) >= {"t0", "t", "p", "soc", "floor", "grid"}
+    # a battery block without a schedule leaves sched_hist untouched
+    bat2 = {"soc_pct": 50.0}
+    assert pub.battery_sched_hist(act, bat2) is bat2 and "sched_hist" not in bat2
+    # and it lands in mpc.json via the plan's battery block
+    data = json.loads(json.dumps(DATA))
+    data["plan"]["battery"] = pub.battery_sched_hist({}, sched(1767200000, -2000))
+    d = pub.mpc_json_payload(data, CFG, marker_on=True, now=1767200000.0)
+    assert d["battery"]["sched_hist"][-1]["p"] == [-2000] * 4
+    json.dumps(d)
+
+
 if __name__ == "__main__":
     for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
         fn()
