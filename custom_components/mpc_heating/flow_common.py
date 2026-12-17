@@ -413,9 +413,6 @@ DEVICES = {
                 "actual": ("sensor",), "temp": ("sensor",), "ev_from_battery": (True,), "taper_pct": (10.0, "%"),
                 # forecast margin 0..1 (extra floor for the next 3 h of forecast uncertainty)
                 "margin": (0.5, None),
-                # EV-coincident cap: while the EV charges above ev_coincide_w, the 60-s fuse guard
-                # caps the battery's grid charging at ev_cap_w (0 = off)
-                "ev_cap_w": (0.0, "W"), "ev_coincide_w": (1000.0, "W"),
                 # export cap at negative sell prices: an inverter export-limit number (or a zero-export
                 # switch), its value while capping and its normal value
                 "export_limit": ("number", "input_number", "switch", "input_boolean"),
@@ -427,7 +424,7 @@ DEVICES = {
                 "charge_current": ("number", "input_number"), "volt": ("sensor",),
                 # 1.41.3: work mode for selling — while a sell slot runs the inverter must allow
                 # export (e.g. Deye "Sell First"); otherwise "Zero Export To CT" clips it at the CT
-                "work_mode": ("select", "input_select"), "work_sell": ("text", "Sell First"), "work_zero": ("text", "Zero Export To CT"),
+                "work_mode": ("select", "input_select"), "work_sell": ("Sell First", None), "work_zero": ("Zero Export To CT", None),
                 # 1.38: with slot 1's start time HeatMind plans all slots of the day (times included);
                 # slots 2..N are found by replacing the 1 in slot 1's entity ids
                 "tou_time": ("time", "input_datetime"), "tou_count": (6, None),
@@ -492,7 +489,10 @@ def device_from_input(dev, user_input, current=None):
         else:
             out[k] = v
     main = {"fan": "entity", "blinds": "entity", "cooling": ("climate", "work_mode"), "boiler": "entity",
-            "ev": ("current", "plan", "entity"), "price_model": "actual", "battery": ("power", "max_w", "eta", "tou_soc", "reserve")}[dev]
+            # ev: 'power' counts too (issue B) — a measured power sensor alone keeps the block: the
+            # engine reads it for the live snapshot, the week dataset and the house-load split, and
+            # the outlook falls back to last week's pattern when there is no charge plan
+            "ev": ("current", "plan", "entity", "power"), "price_model": "actual", "battery": ("power", "max_w", "eta", "tou_soc", "reserve")}[dev]
     main = (main,) if isinstance(main, str) else main
     return out if any(out.get(m) for m in main) else None
 

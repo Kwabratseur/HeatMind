@@ -84,10 +84,26 @@ def test_ev_form_fields_and_translations():
         assert k in ev, k
     blk = fc.device_from_input("ev", {"current": CUR, "soc": "sensor.car", "max_a": 16.0, "capacity_kwh": 78})
     assert blk == {"current": CUR, "soc": "sensor.car", "capacity_kwh": 78.0}       # defaults not stored
-    assert fc.device_from_input("ev", {"soc": "sensor.car"}) is None             # no current / plan: off
+    assert fc.device_from_input("ev", {"soc": "sensor.car"}) is None             # soc alone: still off
     for fn in ("strings.json", "translations/en.json", "translations/nl.json"):
         d = json.load(open(os.path.join(rg.PKG, fn)))
         assert set(ev) <= set(d["options"]["step"]["dev_ev"]["data"]), fn
+
+
+def test_ev_form_keeps_a_power_only_block():
+    """Issue B: a measured power sensor alone must keep the EV block. The engine reads the measured
+    car power from 'power' (live snapshot, week dataset, house-load split) and the 7-day outlook
+    falls back to last week's measured pattern when there is no charge plan. Before, 'power' was not
+    a main key and device_from_input silently dropped a block with only power+soc."""
+    spec = importlib.util.spec_from_file_location("flows_for_ev_power", os.path.join(HERE, "test_hacs_flows.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    fc = m._load()[0]
+    blk = fc.device_from_input("ev", {"power": "sensor.ev_charger_power_total", "soc": "sensor.car"})
+    assert blk == {"power": "sensor.ev_charger_power_total", "soc": "sensor.car"}
+    assert fc.device_from_input("ev", {"power": "sensor.ev_charger_power_total"}) == \
+        {"power": "sensor.ev_charger_power_total"}
+    assert fc.device_from_input("ev", {"soc": "sensor.car"}) is None      # soc alone still drops it
 
 
 def test_ev_entities_only_when_a_current_entity_is_set():
