@@ -424,7 +424,7 @@ DEVICES = {
                 "charge_current": ("number", "input_number"), "volt": ("sensor",),
                 # 1.41.3: work mode for selling — while a sell slot runs the inverter must allow
                 # export (e.g. Deye "Sell First"); otherwise "Zero Export To CT" clips it at the CT
-                "work_mode": ("select", "input_select"), "work_sell": ("Sell First", None), "work_zero": ("Zero Export To CT", None),
+                "work_mode": ("select", "input_select"), "work_sell": ("text", "Sell First"), "work_zero": ("text", "Zero Export To CT"),
                 # 1.38: with slot 1's start time HeatMind plans all slots of the day (times included);
                 # slots 2..N are found by replacing the 1 in slot 1's entity ids
                 "tou_time": ("time", "input_datetime"), "tou_count": (6, None),

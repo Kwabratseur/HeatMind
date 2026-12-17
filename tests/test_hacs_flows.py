@@ -170,6 +170,44 @@ def test_device_forms():
         fc.device_schema(dev, {}, [{"name": "Woonkamer"}])
 
 
+def test_device_specs_wellformed_and_labelled():
+    """Every DEVICES spec must be one real HA selectors accept: a known kind ('room'/'text'/'choice'),
+    a bool/number default, or entity domains that are plain lower-case domain strings. A default value
+    in the domain position (e.g. ("Sell First", None)) makes device_schema build an EntitySelector
+    whose domain list contains None; real HA rejects that (vol.All(cv.ensure_list, [str])) and the
+    options form dies with an empty Error dialog. The stub above accepts any selector args, so the
+    table itself is asserted here. Every field also needs a label in strings.json and both translations."""
+    import json
+    import re
+    kinds = {"room", "text", "choice"}
+    for dev, fields in fc.DEVICES.items():
+        for k, spec in fields.items():
+            assert isinstance(spec, tuple) and spec, (dev, k)
+            head = spec[0]
+            if head in kinds:
+                if head == "choice":
+                    assert isinstance(spec[1], list) and spec[1] and \
+                        all(isinstance(o, str) for o in spec[1]), (dev, k)
+                elif head == "text":
+                    assert len(spec) > 1 and isinstance(spec[1], str), (dev, k)
+                continue
+            if isinstance(head, (bool, int, float)):
+                continue
+            for d in spec:                       # entity selector domains
+                if d == "multi":
+                    continue
+                assert isinstance(d, str) and re.fullmatch(r"[a-z][a-z0-9_]*", d), (dev, k, d)
+    root = os.path.join(ROOT, "custom_components", "mpc_heating")
+    for name in ("strings.json", os.path.join("translations", "en.json"),
+                 os.path.join("translations", "nl.json")):
+        with open(os.path.join(root, name)) as fh:
+            steps = json.load(fh)["options"]["step"]
+        for dev, fields in fc.DEVICES.items():
+            data = steps[f"dev_{dev}"]["data"]
+            for k in fields:
+                assert k in data, (name, dev, k)
+
+
 def test_options_menu_roundtrip():
     entry = ce.ConfigEntry({"rooms": [{"name": "Woonkamer", "climate": "climate.wk", "controlled": True}],
                             "extras": {"fan": {"entity": "fan.wtw"}}})
