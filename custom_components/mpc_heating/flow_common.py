@@ -422,6 +422,9 @@ DEVICES = {
                 # slot's discharge limit (W)
                 "tou_soc": ("number", "input_number"), "tou_charge": ("select", "input_select", "switch", "input_boolean"),
                 "charge_current": ("number", "input_number"), "volt": ("sensor",),
+                # 1.41.3: work mode for selling — while a sell slot runs the inverter must allow
+                # export (e.g. Deye "Sell First"); otherwise "Zero Export To CT" clips it at the CT
+                "work_mode": ("select", "input_select"), "work_sell": ("Sell First", None), "work_zero": ("Zero Export To CT", None),
                 # 1.38: with slot 1's start time HeatMind plans all slots of the day (times included);
                 # slots 2..N are found by replacing the 1 in slot 1's entity ids
                 "tou_time": ("time", "input_datetime"), "tou_count": (6, None),

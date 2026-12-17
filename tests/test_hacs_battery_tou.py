@@ -228,6 +228,76 @@ def test_reserve_driver():
     assert ("switch", "turn_off", {"entity_id": "switch.pw_grid"}) in calls
     assert out["battery_preview"]["action"] == "hold"
 
+# ---------------------------------------------------------------- 1.41.3: sell / export work mode
+
+def _sell_setup(power_w=-3000, grid0=-1500, wm_state="Zero Export To CT"):
+    t0 = _t.time() // 3600 * 3600
+    sched = _sched_day(t0)
+    sched["p"][0] = power_w
+    sched["grid"][0] = grid0
+    tab = _slot_table()
+    tab["select.inv_work_mode"] = S(wm_state, options=["Zero Export To CT", "Sell First"])
+    bcfg = dict(SLOT_CFG, work_mode="select.inv_work_mode", work_sell="Sell First", work_zero="Zero Export To CT")
+    bat = {"soc_pct": 60.0, "cmd": {"power_w": power_w, "schedule": sched, "grid_charge": False}}
+    return tab, bcfg, bat
+
+
+def test_work_mode_sell_written_on_sell_step():
+    tab, bcfg, bat = _sell_setup()
+    eng = _engine_with(tab)
+    plan = {"zones": {"bedroom": {"sp_now": 20.0}}, "measured": {"bedroom": 20.0}, "battery": bat}
+    cfg = {"extras": {"battery": bcfg}}
+    hass = types.SimpleNamespace(states=FakeStates(tab))
+    hass.services = FakeServices(hass, lambda e, v, c: None)
+    asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
+    wm = [c for c in hass.services.calls if c[2].get("entity_id") == "select.inv_work_mode"]
+    assert wm == [("select", "select_option", {"entity_id": "select.inv_work_mode", "option": "Sell First"})], wm
+
+
+def test_work_mode_zero_export_written_when_not_selling():
+    tab, bcfg, bat = _sell_setup(power_w=0, grid0=500, wm_state="Sell First")   # hold step, mode still sell
+    eng = _engine_with(tab)
+    plan = {"zones": {"bedroom": {"sp_now": 20.0}}, "measured": {"bedroom": 20.0}, "battery": bat}
+    cfg = {"extras": {"battery": bcfg}}
+    hass = types.SimpleNamespace(states=FakeStates(tab))
+    hass.services = FakeServices(hass, lambda e, v, c: None)
+    asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
+    wm = [c for c in hass.services.calls if c[2].get("entity_id") == "select.inv_work_mode"]
+    assert wm == [("select", "select_option", {"entity_id": "select.inv_work_mode", "option": "Zero Export To CT"})], wm
+
+
+def test_sell_in_zero_export_mode_is_not_a_follow_miss():
+    # anti-pingpong: a sell slot while the inverter is still in zero-export mode cannot export —
+    # the mode write is in flight, so this must not count as the battery refusing to follow
+    import time as tt
+    tab, bcfg, bat = _sell_setup()
+    eng = _engine_with(tab)
+    eng._act.update({"bat_slot_action": "sell", "bat_last": {"p": -3000, "t": tt.time() - 900}})
+    tab["sensor.bat_power"] = S("-1500")                   # told to discharge/sell, measures charging (clipped at CT)
+    plan = {"zones": {"bedroom": {"sp_now": 20.0}}, "measured": {"bedroom": 20.0}, "battery": bat}
+    cfg = {"extras": {"battery": bcfg}}
+    hass = types.SimpleNamespace(states=FakeStates(tab))
+    hass.services = FakeServices(hass, lambda e, v, c: None)
+    asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
+    assert eng._act.get("bat_miss", 0) == 0
+    # same situation without the sell flag (plain discharge miss) still counts
+    eng._act.update({"bat_slot_action": "discharge", "bat_miss": 0,
+                     "bat_last": {"p": -3000, "t": tt.time() - 900}})   # setpoint old enough to judge
+    hass2 = types.SimpleNamespace(states=FakeStates(tab))
+    hass2.services = FakeServices(hass2, lambda e, v, c: None)
+    asyncio.run(actuators.async_apply_plan(hass2, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
+    assert eng._act.get("bat_miss") == 1
+
+
+def test_slot_plan_tolerates_older_moprecont_without_uncertainty():
+    # moprecont < 1.12.4 has no uncertainty kwarg: _slot_plan must fall back, not crash
+    t0 = _t.time() // 3600 * 3600
+    bat = {"soc_pct": 60.0, "plan": {"buy_h": [0.1] * 4 + [0.45] * 4 + [0.2] * 16},
+           "cmd": {"power_w": 0, "schedule": _sched_day(t0)}}
+    sp = actuators._slot_plan(None, SLOT_CFG, bat, {})
+    assert sp and sp["slots"] and sp["slots"][sp["now"]]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
