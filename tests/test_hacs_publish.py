@@ -140,6 +140,7 @@ def test_battery_sched_hist_ring():
     assert [h["t0"] for h in hist] == [1767201800, 1767202700, 1767203600]
     assert hist[-1]["p"] == [5000] * 4 and len(hist[-1]["t"]) == 4
     assert set(hist[-1]) >= {"t0", "t", "p", "soc", "floor", "grid"}
+    assert hist[-1]["dt"] == [900] * 4    # 1.41.5: dt rides along or the dashboard slot overlay crashes on s.dt[k]
     # a battery block without a schedule leaves sched_hist untouched
     bat2 = {"soc_pct": 50.0}
     assert pub.battery_sched_hist(act, bat2) is bat2 and "sched_hist" not in bat2
