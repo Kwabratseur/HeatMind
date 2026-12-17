@@ -432,14 +432,16 @@ async def _set_num(hass, ent, value, tol, out, step, key):
 
 
 async def apply_fuse_clamp(hass: HomeAssistant, cfg: dict, clamp_w: float, act: dict = None):
-    """60-s guard tick (1.12.3): cap the battery charge power *now* when the main fuse is nearly
-    full (engine.fuse_guard_now). Only writes when the control+marker switches are on and the value
-    really changes (>=100 W), so a quiet network costs zero service calls. The next full cycle
-    replans and overwrites this."""
+    """60-s guard tick (1.12.3; slot-aware since 1.41.4): cap the battery charge power *now* when
+    the main fuse is nearly full (engine.fuse_guard_now). Only writes when the control+marker
+    switches are on and the value really changes, so a quiet network costs zero service calls.
+    Driver-aware: a power driver gets the W setpoint; a slots/TOU driver (Deye, Sunsynk, Growatt,
+    Fox) gets the grid-charge current of the running slot, floor(clamp_w / volt) A — writing
+    bcfg["power"] there would set slot 1's *discharge* limit and leave grid charging untouched.
+    A reserve driver has no charge-current entity: nothing to clamp. The next full cycle replans
+    and overwrites this."""
     bcfg = (cfg.get("extras") or {}).get("battery") or {}
-    ent = bcfg.get("power")
-    if not ent:
-        return None
+    drv = battery_driver(bcfg)
     ctl = hass.states.get("switch.mpc_heating_battery_control")
     marker = hass.states.get("switch.mpc_heating_active")
     if ctl is None or ctl.state != "on" or marker is None or marker.state != "on":
@@ -448,7 +450,21 @@ async def apply_fuse_clamp(hass: HomeAssistant, cfg: dict, clamp_w: float, act: 
     async def step(name, coro):
         await coro
         out[name] = True
-    await _set_num(hass, ent, float(clamp_w), 100.0, out, step, "fuse_clamp")
+    if drv == "power":
+        ent = bcfg.get("power")
+        if not ent:
+            return None
+        await _set_num(hass, ent, float(clamp_w), 100.0, out, step, "fuse_clamp")
+    elif drv == "slots":
+        ent = bcfg.get("charge_current")
+        if not ent:
+            return None
+        volt = _num(hass.states.get(bcfg["volt"])) if bcfg.get("volt") else None
+        import math
+        amps = math.floor(max(0.0, float(clamp_w)) / max(1.0, volt or 51.2))
+        await _set_num(hass, ent, float(amps), 0.5, out, step, "fuse_clamp_amps")
+    else:                    # reserve: no charge-current entity to cap
+        return None
     if out and act is not None:
         act["fuse_clamp_last"] = {"w": float(clamp_w), "t": _time.time()}
     return out or None

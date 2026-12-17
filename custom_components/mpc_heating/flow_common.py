@@ -413,6 +413,9 @@ DEVICES = {
                 "actual": ("sensor",), "temp": ("sensor",), "ev_from_battery": (True,), "taper_pct": (10.0, "%"),
                 # forecast margin 0..1 (extra floor for the next 3 h of forecast uncertainty)
                 "margin": (0.5, None),
+                # EV-coincident cap: while the EV charges above ev_coincide_w, the 60-s fuse guard
+                # caps the battery's grid charging at ev_cap_w (0 = off)
+                "ev_cap_w": (0.0, "W"), "ev_coincide_w": (1000.0, "W"),
                 # export cap at negative sell prices: an inverter export-limit number (or a zero-export
                 # switch), its value while capping and its normal value
                 "export_limit": ("number", "input_number", "switch", "input_boolean"),
