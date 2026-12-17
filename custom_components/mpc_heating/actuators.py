@@ -403,6 +403,29 @@ async def _set_num(hass, ent, value, tol, out, step, key):
     return False
 
 
+async def apply_fuse_clamp(hass: HomeAssistant, cfg: dict, clamp_w: float, act: dict = None):
+    """60-s guard tick (1.12.3): cap the battery charge power *now* when the main fuse is nearly
+    full (engine.fuse_guard_now). Only writes when the control+marker switches are on and the value
+    really changes (>=100 W), so a quiet network costs zero service calls. The next full cycle
+    replans and overwrites this."""
+    bcfg = (cfg.get("extras") or {}).get("battery") or {}
+    ent = bcfg.get("power")
+    if not ent:
+        return None
+    ctl = hass.states.get("switch.mpc_heating_battery_control")
+    marker = hass.states.get("switch.mpc_heating_active")
+    if ctl is None or ctl.state != "on" or marker is None or marker.state != "on":
+        return None          # shadow mode / no battery control: never write
+    out = {}
+    async def step(name, coro):
+        await coro
+        out[name] = True
+    await _set_num(hass, ent, float(clamp_w), 100.0, out, step, "fuse_clamp")
+    if out and act is not None:
+        act["fuse_clamp_last"] = {"w": float(clamp_w), "t": _time.time()}
+    return out or None
+
+
 async def _set_time(hass, ent, hhmm, out, step, key):
     st = hass.states.get(ent) if ent else None
     if st is None or not _writable(hass, ent, out, key) or str(st.state)[:5] == hhmm:

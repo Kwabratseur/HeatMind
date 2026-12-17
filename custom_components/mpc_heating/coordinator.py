@@ -298,6 +298,18 @@ class MPCCoordinator(DataUpdateCoordinator):
         except Exception as err:
             _LOGGER.debug("shower sample failed: %r", err)
         data["live"] = self._live_snapshot()
+        # 60-s fuse guard: bij een te krappe hoofdzekering direct de laad-clamp schrijven,
+        # zonder op de 15-min cyclus te wachten (engine.fuse_guard_now)
+        try:
+            g = self.engine.fuse_guard_now(effective_config(self.entry))
+            if isinstance(data.get("live"), dict):
+                data["live"]["fuse_guard"] = g
+            if g and g.get("clamp_w") is not None:
+                from .actuators import apply_fuse_clamp
+                await apply_fuse_clamp(self.hass, effective_config(self.entry), float(g["clamp_w"]),
+                                       act=self.engine._act)
+        except Exception as err:      # noqa: BLE001 - guard mag nooit de live tick breken
+            _LOGGER.debug("fuse guard failed: %r", err)
         data = self._with_hf(data)
         marker = self.hass.states.get("switch.mpc_heating_active")
         data["shadow"] = not (marker is not None and marker.state == "on")
@@ -307,6 +319,23 @@ class MPCCoordinator(DataUpdateCoordinator):
         self.async_update_listeners()
         await self._publish(data, full=False)
         self._watchdog()
+
+    async def async_apply_last(self):
+        """Re-apply the last plan's actuator commands immediately (no engine cycle): used when a
+        one-off command must not wait for the next 15-min cycle (e.g. EV 'charge now')."""
+        plan = (self.data or {}).get("plan")
+        if not plan or plan.get("error"):
+            await self.async_refresh()
+            return
+        snap = {s.entity_id: s for s in self.hass.states.async_all()}
+        self.engine.set_states(snap)
+        set_snapshot(snap)
+        data = dict(self.data or {})
+        data["wrote"] = await async_apply_plan(
+            self.hass, self.entry, self.engine.house.get("zones", []), plan,
+            effective_config(self.entry), act=self.engine._act)
+        self.data = data
+        self.async_update_listeners()
 
     def _watchdog(self):
         """Force a full cycle when none completed for WATCHDOG_S and none is running."""

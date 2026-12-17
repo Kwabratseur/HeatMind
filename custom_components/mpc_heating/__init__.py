@@ -426,6 +426,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if watched:
         entry.async_on_unload(async_track_state_change_event(hass, watched, _on_state_change))
 
+    # prijspiek -> direct herplannen (bounded: max 1x per 5 min), i.p.v. wachten op de 15-min cyclus
+    price_ent = cfg.get("price") or (cfg.get("extras") or {}).get("price", {}).get("entity")
+    if price_ent:
+        def _on_price_change(event):
+            new, old = event.data.get("new_state"), event.data.get("old_state")
+            if new is None or old is None:
+                return
+            try:
+                d = abs(float(new.state) - float(old.state))
+            except (TypeError, ValueError):
+                return
+            act = coordinator.engine._act
+            now = _time.time()
+            if d > 0.05 and now - float(act.get("replan_t") or 0.0) > 300:
+                act["replan_t"] = now
+                coordinator.engine.event(f"prijspiek {float(old.state):.3f}->{float(new.state):.3f} EUR/kWh -> herplan nu")
+                hass.async_create_task(coordinator.async_refresh())
+        entry.async_on_unload(async_track_state_change_event(hass, [price_ent], _on_price_change))
+
+    # EV 'nu laden' (one-off) -> direct het laatste plan toepassen, niet wachten op de volgende cyclus
+    def _on_ev_mode(event):
+        new = event.data.get("new_state")
+        if new is None or str(new.state).lower() != "now":
+            return
+        hass.async_create_task(coordinator.async_apply_last())
+    entry.async_on_unload(async_track_state_change_event(hass, ["select.mpc_heating_ev_mode"], _on_ev_mode))
+
     _fix_entity_ids(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _link_entities_to_device(hass, entry)
