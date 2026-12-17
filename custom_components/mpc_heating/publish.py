@@ -57,6 +57,25 @@ def _nulls(n):
 
 RING_MAX_AGE_S = 1800
 
+SCHED_HIST_MAX = 3          # 1.41.3: the last N battery schedules, for the dashboard slot overlay
+
+
+def battery_sched_hist(act, bat, now=None):
+    """Keep the last ``SCHED_HIST_MAX`` battery schedules in ``act`` and attach them to the battery
+    block as ``sched_hist``: the dashboard draws them as slot blocks over each other on the 24 h
+    power axis (current plan + previous ones at lower opacity)."""
+    sch = (bat.get("cmd") or {}).get("schedule") if isinstance(bat, dict) else None
+    if not (sch and sch.get("t")):
+        return bat
+    import time as _time
+    hist = act.setdefault("bat_sched_hist", [])
+    hist.append({"t0": int(now if now is not None else _time.time()), "t": sch.get("t") or [],
+                 "p": sch.get("p") or [], "soc": sch.get("soc") or [], "floor": sch.get("floor") or [],
+                 "grid": sch.get("grid") or []})
+    del hist[:-SCHED_HIST_MAX]
+    bat["sched_hist"] = list(hist)
+    return bat
+
 
 def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ring=None, events=None):
     """Coordinator ``data`` -> mpc.json-shaped dict (the AppDaemon dashboard contract).

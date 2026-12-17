@@ -223,6 +223,12 @@ async def _battery_follow_check(hass, bcfg, act, out, step):
         # slots / reserve: a discharge covers the house up to the limit, so only the direction and a
         # charge reaching half its power count
         miss = (p > 0 and actual < 0.5 * p) or (p < 0 and actual > FOLLOW_TOL_W / 2)
+        # 1.41.3 anti-pingpong: a sell slot while the inverter is still in zero-export mode cannot
+        # export (clipped at the CT) — that is a mode transition, not the battery refusing to follow
+        if miss and (act or {}).get("bat_slot_action") == "sell" and bcfg.get("work_mode") and bcfg.get("work_zero"):
+            wst = hass.states.get(bcfg["work_mode"])
+            if wst is not None and wst.state == bcfg["work_zero"]:
+                miss = False
     else:
         miss = abs(actual - p) > max(FOLLOW_TOL_W, 0.3 * abs(p))
     act["bat_miss"] = (act.get("bat_miss") or 0) + 1 if miss else 0
@@ -357,10 +363,21 @@ def _slot_plan(hass, bcfg, bat, act=None):
         return None
     from moprecont import drivers
     count = int(bcfg.get("tou_count") or 6)
-    return drivers.slot_plan(cmd["schedule"], count, bat.get("soc_pct") or 0.0,
-                             max_charge_w=float(bcfg.get("max_w") or 5000.0),
-                             max_discharge_w=float(bcfg.get("max_discharge_w") or 5000.0),
-                             keep=(act or {}).get("bat_slot_cur"))
+    # forecast uncertainty 0..1 for the near-term slot granularity (1.12.4): the spread of the next
+    # 24 h of buy prices — wide price swings mean the short term is re-planned in 15-min blocks
+    unc = 0.0
+    buy = ((bat.get("plan") or {}).get("buy_h") or [])[:24]
+    if buy:
+        avg = sum(buy) / len(buy)
+        if avg > 1e-9:
+            unc = min(1.0, max(0.0, (max(buy) - min(buy)) / avg))
+    kw = dict(max_charge_w=float(bcfg.get("max_w") or 5000.0),
+              max_discharge_w=float(bcfg.get("max_discharge_w") or 5000.0),
+              keep=(act or {}).get("bat_slot_cur"))
+    try:
+        return drivers.slot_plan(cmd["schedule"], count, bat.get("soc_pct") or 0.0, uncertainty=unc, **kw)
+    except TypeError:
+        return drivers.slot_plan(cmd["schedule"], count, bat.get("soc_pct") or 0.0, **kw)   # moprecont < 1.12.4
 
 
 async def _charge_option(hass, ent, grid, out, step, key):
@@ -382,6 +399,17 @@ async def _charge_option(hass, ent, grid, out, step, key):
     want = next((o for o in opts if re.search(pat, o, re.I)), None)
     if want is not None and st.state != want:
         await step(key, _svc(hass, dom, "select_option", {"entity_id": ent, "option": want}))
+        return True
+    return False
+
+
+async def _mode_option(hass, ent, want, out, step, key):
+    """Set a select (e.g. the inverter work mode) to an explicit option, only when it differs (1.41.3)."""
+    st = hass.states.get(ent) if ent else None
+    if st is None or want is None or not _writable(hass, ent, out, key):
+        return False
+    if st.state != want:
+        await step(key, _svc(hass, "select", "select_option", {"entity_id": ent, "option": want}))
         return True
     return False
 
@@ -475,11 +503,12 @@ async def _slots_write(hass, bcfg, sp, out, step, act, cap_w=None):
             import math
             n += await _set_num(hass, bcfg["charge_current"], math.ceil(max(0.0, cw) / max(1.0, volt or 51.2)),
                                 0.5, out, step, "battery_charge_current")
-    elif cur.get("action") == "discharge":
-        expect = -FOLLOW_TOL_W          # a discharge covers the house: only its direction is checked
+    elif cur.get("action") in ("discharge", "sell"):
+        expect = -FOLLOW_TOL_W          # a discharge covers the house, a sell also exports: direction only
     out["battery_slot_expect"] = round(expect)
     if act is not None:
         act["bat_slot_cur"] = sp["current"]
+        act["bat_slot_action"] = cur.get("action")     # follow-check guard: sell in zero-export mode is no miss
     out["battery_slots"] = n
 
 
@@ -510,6 +539,20 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
     if not (bcfg.get("power") or bcfg.get("tou_soc") or bcfg.get("reserve")) or not cmd or ctl is None \
             or ctl.state != "on" or fallback:
         return
+    # 1.41.3: while the current step sells to the grid, the inverter work mode must allow export
+    # (e.g. Deye "Sell First"); in zero-export mode the feed-in is clipped at the CT and the plan
+    # would never be reached
+    wm = bcfg.get("work_mode")
+    if wm:
+        # sell = discharge with planned negative grid power (export); computed inline so it also works
+        # with moprecont < 1.12.4, whose drivers._action has no sell
+        sch = cmd.get("schedule") or {}
+        g0 = sch["grid"][0] if sch.get("grid") else None
+        p0 = float(cmd.get("power_w") or 0.0)
+        a_now = "sell" if (p0 < -50 and g0 is not None and float(g0) < -50) else "hold"
+        want = (bcfg.get("work_sell") if a_now == "sell" else bcfg.get("work_zero")) or None
+        if want:
+            await _mode_option(hass, wm, want, out, step, "battery_work_mode")
     if not await _battery_follow_check(hass, bcfg, act, out, step):
         return
     p = float(cmd.get("power_w") or 0.0)
