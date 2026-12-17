@@ -492,7 +492,10 @@ def device_from_input(dev, user_input, current=None):
         else:
             out[k] = v
     main = {"fan": "entity", "blinds": "entity", "cooling": ("climate", "work_mode"), "boiler": "entity",
-            "ev": ("current", "plan", "entity"), "price_model": "actual", "battery": ("power", "max_w", "eta", "tou_soc", "reserve")}[dev]
+            # ev: 'power' counts too (issue B) — a measured power sensor alone keeps the block: the
+            # engine reads it for the live snapshot, the week dataset and the house-load split, and
+            # the outlook falls back to last week's pattern when there is no charge plan
+            "ev": ("current", "plan", "entity", "power"), "price_model": "actual", "battery": ("power", "max_w", "eta", "tou_soc", "reserve")}[dev]
     main = (main,) if isinstance(main, str) else main
     return out if any(out.get(m) for m in main) else None
 
