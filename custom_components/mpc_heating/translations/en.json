@@ -804,6 +804,8 @@
           "ev_from_battery": "The EV may be charged from the battery",
           "taper_pct": "Power tapers over the top/bottom (%)",
           "margin": "Forecast margin 0..1 (extra reserve for the next 3 h of forecast uncertainty; 0 = off)",
+          "ev_cap_w": "Cap battery grid charging while the EV charges (W, 0 = off)",
+          "ev_coincide_w": "EV power above which that cap applies (W)",
           "export_limit": "Export limit entity (inverter export limit number, or a zero-export switch)",
           "export_limit_on": "Its value while the sell price is negative (e.g. 0 W or 0 %)",
           "export_limit_off": "Its normal value (e.g. the inverter's maximum)",

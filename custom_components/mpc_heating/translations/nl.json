@@ -804,6 +804,8 @@
           "ev_from_battery": "De auto mag uit de batterij laden",
           "taper_pct": "Vermogen loopt af boven/onder (%)",
           "margin": "Voorspelmarge 0..1 (extra reserve voor de onzekerheid van de komende 3 u; 0 = uit)",
+          "ev_cap_w": "Cap batterij-laden uit het net tijdens EV-laden (W, 0 = uit)",
+          "ev_coincide_w": "EV-vermogen waarboven die cap geldt (W)",
           "export_limit": "Terugleverlimiet-entiteit (number van de omvormer, of een nul-teruglever-schakelaar)",
           "export_limit_on": "De waarde zolang de verkoopprijs negatief is (bv. 0 W of 0 %)",
           "export_limit_off": "De normale waarde (bv. het maximum van de omvormer)",
