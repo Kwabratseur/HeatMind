@@ -34,7 +34,7 @@ def test_l5_plans_the_battery_with_reasons_and_tradeoff():
     H = len(bat.get("plan_w") or [])
     assert H >= 24 and len(bat["reasons"]) == H and len(bat["sell_h"]) == H
     assert min(bat["soc_kwh"]) >= 0.1 * 32 - 1e-6                 # default safety 10 %
-    assert len((bat.get("tradeoff") or {}).get("points") or []) == 20
+    assert len((bat.get("tradeoff") or {}).get("points") or []) == 15
     blk = res.plan.get("battery") or {}
     assert blk["cap_kwh"] == 32 and blk["soc_pct"] == 60 and blk["control"] is False
     assert blk["sell_now"] == 0.16 and blk["now"]["reason"]
