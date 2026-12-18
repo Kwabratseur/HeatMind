@@ -170,6 +170,13 @@ def test_device_forms():
         fc.device_schema(dev, {}, [{"name": "Woonkamer"}])
 
 
+def test_price_model_market_entity_preserves_the_block():
+    assert fc.device_from_input("price_model", {"market": "sensor.market"}) == {"market": "sensor.market"}
+    block = fc.device_from_input("price_model", {"actual": "sensor.buy", "market": "sensor.market"})
+    assert block == {"actual": "sensor.buy", "market": "sensor.market"}
+    assert "market" in {str(k) for k in fc.device_schema("price_model", {}).schema}
+
+
 def test_device_specs_wellformed_and_labelled():
     """Every DEVICES spec must be one real HA selectors accept: a known kind ('room'/'text'/'choice'),
     a bool/number default, or entity domains that are plain lower-case domain strings. A default value

@@ -759,6 +759,7 @@
         "title": "Prijsmodel",
         "data": {
           "actual": "Actuele-prijs-sensor",
+          "market": "Day-ahead-marktsensor (prices-attribuut, excl. belastingen)",
           "wind": "Windverwachting-sensor",
           "train_days": "Trainingsdagen",
           "ridge": "Ridge (regularisatie)",

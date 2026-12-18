@@ -119,6 +119,11 @@ a room needs it), `fit_time`. The last five label values feed the performance in
 Parameters tab. The learning modes
 are driven by the entities listed above and the `learn_on`/`learn_off` services (a session runs
 0.5–14 days at full amplitude; auto-learning runs continuously within its daily budget).
-Settings without a form field go in the extras JSON (`price_model`, `temp_sources`, `weights`,
-`gate_*`/`master_*`). Everything else (cycle, horizon, comfort band, trust thresholds) is code-level
-and covered in [How it works](How-it-works.md).
+`price_model.market` is an optional sensor with timestamped day-ahead market/feed-in prices in its
+`prices` attribute. Published hours replace a flat buy-price fill; HeatMind derives the all-in buy
+price from the current difference between the buy and market sensors and uses the market series
+directly for export. Beyond the published hours the fitted ridge model still fills the forecast.
+
+Settings without a form field go in the extras JSON (`temp_sources`, `weights`, `gate_*`/`master_*`).
+Everything else (cycle, horizon, comfort band, trust thresholds) is code-level and covered in
+[How it works](How-it-works.md).
