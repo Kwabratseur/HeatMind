@@ -816,6 +816,7 @@
           "work_mode": "Work-mode select (inverter export mode, e.g. Deye Sell First / Zero Export To CT)",
           "work_sell": "Work-mode value while a sell slot runs (e.g. Sell First)",
           "work_zero": "Work-mode value with zero export (e.g. Zero Export To CT)",
+          "peak_shaving": "Grid peak-shaving switch (off while selling, on otherwise)",
           "driver": "How the battery takes commands (auto = from the fields below)",
           "tou_time": "Time slot 1: start time (time) — HeatMind then plans all slots of the day",
           "tou_count": "Number of time slots",

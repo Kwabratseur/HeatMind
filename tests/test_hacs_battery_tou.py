@@ -268,7 +268,7 @@ def test_reserve_driver():
 
 # ---------------------------------------------------------------- 1.41.3: sell / export work mode
 
-def _sell_setup(power_w=-3000, grid0=-1500, wm_state="Zero Export To CT"):
+def _sell_setup(power_w=-3000, grid0=-1500, wm_state="Zero Export To CT", peak_state=None):
     t0 = _t.time() // 3600 * 3600
     sched = _sched_day(t0)
     sched["p"][0] = power_w
@@ -276,8 +276,23 @@ def _sell_setup(power_w=-3000, grid0=-1500, wm_state="Zero Export To CT"):
     tab = _slot_table()
     tab["select.inv_work_mode"] = S(wm_state, options=["Zero Export To CT", "Sell First"])
     bcfg = dict(SLOT_CFG, work_mode="select.inv_work_mode", work_sell="Sell First", work_zero="Zero Export To CT")
+    if peak_state is not None:
+        tab["switch.inv_peak_shaving"] = S(peak_state)
+        bcfg["peak_shaving"] = "switch.inv_peak_shaving"
     bat = {"soc_pct": 60.0, "cmd": {"power_w": power_w, "schedule": sched, "grid_charge": False}}
     return tab, bcfg, bat
+
+
+def _run_sell(tab, bcfg, bat, act=None):
+    eng = _engine_with(tab)
+    if act is not None:
+        eng._act.update(act)
+    plan = {"zones": {"bedroom": {"sp_now": 20.0}}, "measured": {"bedroom": 20.0}, "battery": bat}
+    cfg = {"extras": {"battery": bcfg}}
+    hass = types.SimpleNamespace(states=FakeStates(tab))
+    hass.services = FakeServices(hass, lambda e, v, c: None)
+    out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
+    return out, hass, eng
 
 
 def test_work_mode_sell_written_on_sell_step():
@@ -302,6 +317,37 @@ def test_work_mode_zero_export_written_when_not_selling():
     asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
     wm = [c for c in hass.services.calls if c[2].get("entity_id") == "select.inv_work_mode"]
     assert wm == [("select", "select_option", {"entity_id": "select.inv_work_mode", "option": "Zero Export To CT"})], wm
+
+
+def test_peak_shaving_off_on_sell_step_and_quiet_when_unchanged():
+    tab, bcfg, bat = _sell_setup(peak_state="on")
+    _, hass, _ = _run_sell(tab, bcfg, bat)
+    ps = [c for c in hass.services.calls if c[2].get("entity_id") == "switch.inv_peak_shaving"]
+    assert ps == [("switch", "turn_off", {"entity_id": "switch.inv_peak_shaving"})], ps
+    tab["switch.inv_peak_shaving"] = S("off")
+    _, hass2, _ = _run_sell(tab, bcfg, bat)
+    ps2 = [c for c in hass2.services.calls if c[2].get("entity_id") == "switch.inv_peak_shaving"]
+    assert ps2 == [], ps2
+
+
+def test_peak_shaving_restored_when_not_selling():
+    tab, bcfg, bat = _sell_setup(power_w=0, grid0=500, peak_state="off")
+    _, hass, _ = _run_sell(tab, bcfg, bat)
+    ps = [c for c in hass.services.calls if c[2].get("entity_id") == "switch.inv_peak_shaving"]
+    assert ps == [("switch", "turn_on", {"entity_id": "switch.inv_peak_shaving"})], ps
+
+
+def test_sell_with_peak_shaving_on_is_not_a_follow_miss():
+    import time as tt
+    tab, bcfg, bat = _sell_setup(wm_state="Sell First", peak_state="on")
+    tab["sensor.bat_power"] = S("-1500")
+    act = {"bat_slot_action": "sell", "bat_last": {"p": -3000, "t": tt.time() - 900}}
+    _, _, eng = _run_sell(tab, bcfg, bat, act)
+    assert eng._act.get("bat_miss", 0) == 0
+    tab["switch.inv_peak_shaving"] = S("off")
+    act = {"bat_slot_action": "sell", "bat_last": {"p": -3000, "t": tt.time() - 900}, "bat_miss": 0}
+    _, _, eng2 = _run_sell(tab, bcfg, bat, act)
+    assert eng2._act.get("bat_miss") == 1
 
 
 def test_sell_in_zero_export_mode_is_not_a_follow_miss():

@@ -71,8 +71,10 @@ it from the fields you filled in.
 Slot drivers: fill in slot 1's start time (`tou_time`), target charge (`tou_soc`), charge option
 (`tou_charge`) and power (= discharge limit); with `tou_count` (default 6) HeatMind plans that many
 slots. Without a start time, slot 1 alone is driven and must span the whole day. Only changed values
-are written; while *Battery control* is off the slots show as a dry run. See the Setup guide for a
-full Deye/Solarman entity mapping.
+are written; while *Battery control* is off the slots show as a dry run. With the optional
+`peak_shaving` switch configured, HeatMind turns Grid Peak Shaving **off during a sell step** and **back
+on otherwise**; Deye can otherwise block the scheduled export. See the Setup guide for a full
+Deye/Solarman entity mapping.
 
 ## Safety rails and realism
 
