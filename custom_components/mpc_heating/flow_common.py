@@ -434,8 +434,8 @@ DEVICES = {
                 "tou_time": ("time", "input_datetime"), "tou_count": (6, None),
                 # reserve-style batteries (Powerwall, Enphase): the backup reserve %
                 "reserve": ("number", "input_number")},
-    "price_model": {"actual": ("sensor",), "wind": ("sensor",), "train_days": (21, "d"), "ridge": (2.0, None),
-                    "flat_tail_h": (6, "h")},
+    "price_model": {"actual": ("sensor",), "market": ("sensor",), "wind": ("sensor",),
+                    "train_days": (21, "d"), "ridge": (2.0, None), "flat_tail_h": (6, "h")},
 }
 
 
@@ -496,7 +496,8 @@ def device_from_input(dev, user_input, current=None):
             # ev: 'power' counts too (issue B) — a measured power sensor alone keeps the block: the
             # engine reads it for the live snapshot, the week dataset and the house-load split, and
             # the outlook falls back to last week's pattern when there is no charge plan
-            "ev": ("current", "plan", "entity", "power"), "price_model": "actual", "battery": ("power", "max_w", "eta", "tou_soc", "reserve")}[dev]
+            "ev": ("current", "plan", "entity", "power"), "price_model": ("actual", "market"),
+            "battery": ("power", "max_w", "eta", "tou_soc", "reserve")}[dev]
     main = (main,) if isinstance(main, str) else main
     return out if any(out.get(m) for m in main) else None
 
