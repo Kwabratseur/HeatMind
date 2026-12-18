@@ -6,9 +6,10 @@ price per hour feeds the heat plan, and the EV's charging plan feeds the battery
 the `health` attribute of `sensor.mpc_heating_status`.
 
 This page collects everything battery/EV: the config forms, the three battery *drivers*, the control
-entities, safety rails, backup mode and the savings ledger. Step-by-step setup is in the
-[Setup guide](Setup-guide.md) (Step 8 → *Electric car form* and *Home battery form*); the exact config
-keys are in the [Configuration reference](Configuration-reference.md).
+entities, safety rails, backup mode and the savings ledger. The generic and device-specific acceptance
+criteria are in [Battery control requirements](Battery-control-requirements.md). Step-by-step setup is
+in the [Setup guide](Setup-guide.md) (Step 8 → *Electric car form* and *Home battery form*); the exact
+config keys are in the [Configuration reference](Configuration-reference.md).
 
 ## The battery plan
 

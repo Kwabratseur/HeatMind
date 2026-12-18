@@ -390,10 +390,12 @@ def _slot_plan(hass, bcfg, bat, act=None):
             unc = min(1.0, max(0.0, (max(buy) - min(buy)) / avg))
     kw = dict(max_charge_w=float(bcfg.get("max_w") or 5000.0),
               max_discharge_w=float(bcfg.get("max_discharge_w") or 5000.0),
-              keep=(act or {}).get("bat_slot_cur"))
+              keep=(act or {}).get("bat_slot_cur"),
+              keep_action=(act or {}).get("bat_slot_action"))
     try:
         return drivers.slot_plan(cmd["schedule"], count, bat.get("soc_pct") or 0.0, uncertainty=unc, **kw)
     except TypeError:
+        kw.pop("keep_action", None)
         return drivers.slot_plan(cmd["schedule"], count, bat.get("soc_pct") or 0.0, **kw)   # moprecont < 1.12.4
 
 

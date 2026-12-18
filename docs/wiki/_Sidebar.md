@@ -27,6 +27,7 @@
 - [Configuration reference](Configuration-reference.md)
 - [House & rooms (config flow)](House-description.md)
 - [Home battery & EV (level 5)](Battery-and-EV.md)
+- [Battery control requirements](Battery-control-requirements.md)
 - [Incidents & notifications](Incidents.md)
 
 **Project docs** (in the repository, not the wiki)
