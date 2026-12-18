@@ -41,7 +41,8 @@ def _run(table, battery, act=None):
     hass = types.SimpleNamespace(states=FakeStates(table))
     hass.services = FakeServices(hass, lambda e, v, c: None)
     out = asyncio.run(actuators.async_apply_plan(hass, FakeEntry(), eng.house["zones"], plan, cfg, act=eng._act))
-    calls = [c for c in hass.services.calls if c[2].get("entity_id", "").split(".")[1].startswith(("p1_", "grid_"))]
+    calls = [c for c in hass.services.calls
+             if "." in c[2].get("entity_id", "") and c[2]["entity_id"].split(".")[1].startswith(("p1_", "grid_"))]
     return out, calls, eng._act
 
 
@@ -91,6 +92,43 @@ def test_follow_check_judges_direction():
     # charging while told to discharge: a miss
     out, _, act = _run(_table(**{"sensor.bat_power": S("-1500")}), bat, act=dict(old))
     assert act.get("bat_miss") == 1
+
+
+def test_follow_check_full_battery_cannot_charge_is_no_miss():
+    """Cende 2026-12-18: the planner scheduled +1207 W charge while the battery was at 99-100% SOC.
+    The Deye correctly did nothing (a full battery cannot charge), but the follow check counted 3
+    misses and switched control off. A physically impossible setpoint is not a miss."""
+    import time
+    old = {"bat_last": {"p": 1207, "t": time.time() - 900}, "bat_miss": 2}
+    # charge setpoint + full battery: no miss, control stays on, miss count cleared
+    bat = {"soc_pct": 99.5, "cmd": {"power_w": 1207, "soc_next_pct": 100, "min_soc_pct": 80}}
+    out, _, act = _run(_table(**{"sensor.bat_power": S("25")}), bat, act=dict(old))
+    assert act.get("bat_miss", 0) == 0, act
+    assert not out.get("battery_disabled")
+    assert "battery_follow" not in out       # early return: no follow evaluation at all
+    # same setpoint with room to charge: a miss when the battery does nothing -> 3rd miss -> off
+    bat2 = {"soc_pct": 50.0, "cmd": {"power_w": 1207, "soc_next_pct": 55, "min_soc_pct": 80}}
+    out2, _, act2 = _run(_table(**{"sensor.bat_power": S("25")}), bat2, act=dict(old))
+    assert out2.get("battery_disabled")
+    assert out2.get("battery_follow", {}).get("misses") == 3
+
+
+def test_follow_check_at_floor_cannot_discharge_is_no_miss():
+    """A discharge setpoint while the battery sits at its safety floor is physically impossible:
+    the inverter correctly does nothing. Not a miss."""
+    import time
+    old = {"bat_last": {"p": -3000, "t": time.time() - 900}, "bat_miss": 2}
+    # discharge setpoint + battery at floor: no miss, control stays on
+    bat = {"soc_pct": 80.5, "cmd": {"power_w": -3000, "soc_next_pct": 78, "floor_pct": 80, "min_soc_pct": 80}}
+    out, _, act = _run(_table(**{"sensor.bat_power": S("0")}), bat, act=dict(old))
+    assert act.get("bat_miss", 0) == 0, act
+    assert not out.get("battery_disabled")
+    assert "battery_follow" not in out
+    # same setpoint well above the floor: battery charges instead of discharging -> 3rd miss -> off
+    bat2 = {"soc_pct": 95.0, "cmd": {"power_w": -3000, "soc_next_pct": 90, "floor_pct": 80, "min_soc_pct": 80}}
+    out2, _, act2 = _run(_table(**{"sensor.bat_power": S("-1500")}), bat2, act=dict(old))
+    assert out2.get("battery_disabled")
+    assert out2.get("battery_follow", {}).get("misses") == 3
 
 
 
