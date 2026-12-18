@@ -239,9 +239,12 @@ async def _battery_follow_check(hass, bcfg, act, out, step, soc_pct=None, floor_
         miss = (p > 0 and actual < 0.5 * p) or (p < 0 and actual > FOLLOW_TOL_W / 2)
         # 1.41.3 anti-pingpong: a sell slot while the inverter is still in zero-export mode cannot
         # export (clipped at the CT) — that is a mode transition, not the battery refusing to follow
-        if miss and (act or {}).get("bat_slot_action") == "sell" and bcfg.get("work_mode") and bcfg.get("work_zero"):
-            wst = hass.states.get(bcfg["work_mode"])
+        if miss and (act or {}).get("bat_slot_action") == "sell":
+            wst = hass.states.get(bcfg["work_mode"]) if bcfg.get("work_mode") and bcfg.get("work_zero") else None
             if wst is not None and wst.state == bcfg["work_zero"]:
+                miss = False
+            pst = hass.states.get(bcfg["peak_shaving"]) if bcfg.get("peak_shaving") else None
+            if pst is not None and pst.state == "on":
                 miss = False
     else:
         miss = abs(actual - p) > max(FOLLOW_TOL_W, 0.3 * abs(p))
@@ -572,17 +575,22 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
     # 1.41.3: while the current step sells to the grid, the inverter work mode must allow export
     # (e.g. Deye "Sell First"); in zero-export mode the feed-in is clipped at the CT and the plan
     # would never be reached
+    sch = cmd.get("schedule") or {}
+    g0 = sch["grid"][0] if sch.get("grid") else None
+    p0 = float(cmd.get("power_w") or 0.0)
+    a_now = "sell" if (p0 < -50 and g0 is not None and float(g0) < -50) else "hold"
     wm = bcfg.get("work_mode")
     if wm:
-        # sell = discharge with planned negative grid power (export); computed inline so it also works
-        # with moprecont < 1.12.4, whose drivers._action has no sell
-        sch = cmd.get("schedule") or {}
-        g0 = sch["grid"][0] if sch.get("grid") else None
-        p0 = float(cmd.get("power_w") or 0.0)
-        a_now = "sell" if (p0 < -50 and g0 is not None and float(g0) < -50) else "hold"
         want = (bcfg.get("work_sell") if a_now == "sell" else bcfg.get("work_zero")) or None
         if want:
             await _mode_option(hass, wm, want, out, step, "battery_work_mode")
+    ps = bcfg.get("peak_shaving")
+    if ps:
+        want = "off" if a_now == "sell" else "on"
+        st = hass.states.get(ps)
+        if st is not None and st.state in ("on", "off") and st.state != want:
+            dom = ps.split(".", 1)[0]
+            await step("battery_peak_shaving", _svc(hass, dom, f"turn_{want}", {"entity_id": ps}))
     if not await _battery_follow_check(hass, bcfg, act, out, step,
                                        soc_pct=bat.get("soc_pct"),
                                        floor_pct=(cmd.get("min_soc_pct") or cmd.get("floor_pct"))):
