@@ -70,8 +70,8 @@ def battery_sched_hist(act, bat, now=None):
     import time as _time
     hist = act.setdefault("bat_sched_hist", [])
     hist.append({"t0": int(now if now is not None else _time.time()), "t": sch.get("t") or [],
-                 "p": sch.get("p") or [], "soc": sch.get("soc") or [], "floor": sch.get("floor") or [],
-                 "grid": sch.get("grid") or []})
+                 "dt": sch.get("dt") or [], "p": sch.get("p") or [], "soc": sch.get("soc") or [],
+                 "floor": sch.get("floor") or [], "grid": sch.get("grid") or []})
     del hist[:-SCHED_HIST_MAX]
     bat["sched_hist"] = list(hist)
     return bat
