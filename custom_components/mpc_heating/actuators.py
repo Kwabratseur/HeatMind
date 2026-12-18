@@ -205,10 +205,15 @@ async def _backup_shed(hass, bat, out, step, act):
         out["shed_restored"] = restore
 
 
-async def _battery_follow_check(hass, bcfg, act, out, step):
+async def _battery_follow_check(hass, bcfg, act, out, step, soc_pct=None, floor_pct=None):
     """Safety rail: with an actual battery-power sensor, compare it with the last setpoint (older than
     5 min, |setpoint| >= 500 W). After FOLLOW_MISSES misses in a row HeatMind turns 'Battery control'
-    off and leaves a notification: the battery is not doing what it is told."""
+    off and leaves a notification: the battery is not doing what it is told.
+
+    A setpoint the battery physically cannot follow is not a miss: charging a full battery
+    (soc_pct >= 99) or discharging below the floor (soc_pct <= floor + 1) is impossible, so the
+    inverter correctly does nothing. Without this guard a full battery on a charge slot trips the
+    rail after 3 cycles and switches control off (Cende 2026-12-18)."""
     if act is None or not bcfg.get("actual"):
         return True
     last = act.get("bat_last") or {}
@@ -219,6 +224,15 @@ async def _battery_follow_check(hass, bcfg, act, out, step):
     p, t = last.get("p"), last.get("t", 0)
     if actual is None or p is None or abs(p) < FOLLOW_TOL_W or _time.time() - t < 300:
         return True
+    # physically impossible setpoints are not misses: a full battery cannot charge, an empty one
+    # cannot discharge below its floor. Clear the miss count: the battery is not at fault.
+    if soc_pct is not None:
+        if p > 0 and float(soc_pct) >= 99.0:
+            act["bat_miss"] = 0
+            return True
+        if p < 0 and floor_pct is not None and float(soc_pct) <= float(floor_pct) + 1.0:
+            act["bat_miss"] = 0
+            return True
     if battery_driver(bcfg) != "power":
         # slots / reserve: a discharge covers the house up to the limit, so only the direction and a
         # charge reaching half its power count
@@ -569,7 +583,9 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
         want = (bcfg.get("work_sell") if a_now == "sell" else bcfg.get("work_zero")) or None
         if want:
             await _mode_option(hass, wm, want, out, step, "battery_work_mode")
-    if not await _battery_follow_check(hass, bcfg, act, out, step):
+    if not await _battery_follow_check(hass, bcfg, act, out, step,
+                                       soc_pct=bat.get("soc_pct"),
+                                       floor_pct=(cmd.get("min_soc_pct") or cmd.get("floor_pct"))):
         return
     p = float(cmd.get("power_w") or 0.0)
     if act is not None:
