@@ -382,6 +382,46 @@ def test_slot_plan_tolerates_older_moprecont_without_uncertainty():
     assert sp and sp["slots"] and sp["slots"][sp["now"]]
 
 
+def test_slot_plan_keep_requires_the_same_action():
+    t0 = _t.time() // 3600 * 3600
+    bat = {"soc_pct": 60.0, "plan": {"buy_h": [0.2] * 24},
+           "cmd": {"power_w": 0, "schedule": _sched_day(t0)}}
+    baseline = actuators._slot_plan(None, SLOT_CFG, bat, {})
+    action = baseline["slots"][baseline["now"]]["action"]
+    old = {"bat_slot_cur": t0 - 1800, "bat_slot_action": action}
+    kept = actuators._slot_plan(None, SLOT_CFG, bat, old)
+    assert kept["current"] == t0 - 1800
+    old["bat_slot_action"] = "discharge" if action != "discharge" else "hold"
+    changed = actuators._slot_plan(None, SLOT_CFG, bat, old)
+    assert changed == baseline
+
+
+def test_late_keep_preserves_grid_charge_and_writes_it():
+    t0 = _t.time() // 900 * 900
+    rows = []
+    for k in range(96):
+        if k == 0:
+            rows.append((-2328, 21.2, 9100))
+        elif 26 <= k < 30:
+            rows.append((7000, 36.6 + (k - 26) * 5, 8000))
+        else:
+            rows.append((0, 21.2 if k < 26 else 60.0, 500))
+    sch = {"t": [t0 + k * 900 for k in range(96)], "dt": [900] * 96,
+           "p": [r[0] for r in rows], "soc": [r[1] for r in rows],
+           "floor": [20.0] * 96, "grid": [r[2] for r in rows]}
+    bat = {"soc_pct": 23.0, "plan": {"buy_h": [0.3] * 24},
+           "cmd": {"power_w": -2328, "schedule": sch, "grid_charge": True}}
+    old = {"bat_slot_cur": t0 - 22 * 3600, "bat_slot_action": "discharge"}
+    sp = actuators._slot_plan(None, SLOT_CFG, bat, old)
+    assert any(s["grid"] for s in sp["slots"])
+    assert sp["slots"][sp["now"]]["action"] == "discharge"
+    out, calls, act = _run_slots(_slot_table(), bat, old)
+    assert any(c[0] == "select" and c[1] == "select_option" and c[2].get("option") == "Grid" for c in calls)
+    assert ("switch", "turn_on", {"entity_id": "switch.inv_grid_charging"}) in calls
+    assert out["battery_preview"]["slots"]
+    assert act["bat_slot_action"] == "discharge"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

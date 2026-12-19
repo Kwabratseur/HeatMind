@@ -234,8 +234,8 @@ The dashboard's Electric goals tab shows the status, the reason for this quarter
 | Power setpoint (number, W) | What HeatMind writes each hour. **Positive = charging** unless you untick *Positive value = charging*. |
 | Minimum charge (number, %) | HeatMind writes its safety target here. |
 | Grid charging switch | Allowed only when the plan charges from the grid. |
-| Max charge / discharge power (W) | Inverter limits. |
-| One-way efficiency (0–1) | Default 0.95. |
+| Max charge / discharge power (W) | **AC inverter limits**, not DC battery power. HeatMind converts them to stored energy with the efficiency below; grid import while charging and AC output while discharging stay within these limits. Use the inverter rating-plate values. |
+| One-way efficiency (0–1) | **AC/DC efficiency per direction**: AC → DC while charging and DC → AC while discharging. Default 0.95. |
 | Wear cost per kWh | Euro per kWh cycled; higher = fewer small cycles. |
 | Peak shaving (W) | Max grid import; 0 = off. |
 | Measured battery power | Safety check: if the battery doesn't follow for 3 cycles, control is turned off with a notification. |
