@@ -382,6 +382,20 @@ def test_slot_plan_tolerates_older_moprecont_without_uncertainty():
     assert sp and sp["slots"] and sp["slots"][sp["now"]]
 
 
+def test_slot_plan_keep_requires_the_same_action():
+    t0 = _t.time() // 3600 * 3600
+    bat = {"soc_pct": 60.0, "plan": {"buy_h": [0.2] * 24},
+           "cmd": {"power_w": 0, "schedule": _sched_day(t0)}}
+    baseline = actuators._slot_plan(None, SLOT_CFG, bat, {})
+    action = baseline["slots"][baseline["now"]]["action"]
+    old = {"bat_slot_cur": t0 - 1800, "bat_slot_action": action}
+    kept = actuators._slot_plan(None, SLOT_CFG, bat, old)
+    assert kept["current"] == t0 - 1800
+    old["bat_slot_action"] = "discharge" if action != "discharge" else "hold"
+    changed = actuators._slot_plan(None, SLOT_CFG, bat, old)
+    assert changed == baseline
+
+
 def test_late_keep_preserves_grid_charge_and_writes_it():
     t0 = _t.time() // 900 * 900
     rows = []

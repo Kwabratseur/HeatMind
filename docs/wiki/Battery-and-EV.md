@@ -33,6 +33,18 @@ config keys are in the [Configuration reference](Configuration-reference.md).
 - **Savings ledger** (`savings` on the plan sensor): per day / week / month — heating (plan vs normal),
   battery (measured) and car (vs charging at once). Shown on the dashboard overview.
 
+### AC inverter limits and efficiency (moprecont ≥ 1.15)
+
+`max_w` and `max_discharge_w` are **AC limits at the inverter**, not DC power inside the battery.
+`eta` is the one-way **AC/DC efficiency per direction**. While charging, HeatMind converts AC grid
+power to stored DC energy with `eta`; while discharging, it converts stored DC energy back to AC
+output with the same efficiency. Temperature derating and taper still apply on top of these limits.
+
+Example with 5000 W and `eta = 0.95`, before taper/derating: charging draws at most 5000 W AC and
+stores at most 4750 W DC; discharging can deliver 5000 W AC by removing about 5263 W DC from the
+battery. Limits below one 0.1 kWh planning step may produce zero power instead of being rounded up.
+Moprecont 1.18 also vectorises this optimisation; that is intended to preserve plan choices and ties.
+
 ### The house's own use (≥ 1.39)
 
 The plan needs the house's electric use per hour. The heat pump, hot water and the car are planned

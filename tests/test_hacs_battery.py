@@ -145,6 +145,23 @@ def test_engine_maps_the_battery_form_to_moprecont_keys():
     assert cfg["battery_max_w"] == 8000.0 and cfg["battery_eta"] == 0.9 and cfg["battery_grid_cap_w"] == 6000.0
 
 
+def test_engine_battery_limits_use_ac_inverter_semantics():
+    import numpy as np
+    from moprecont import battery
+    eng = _engine_with({})
+    eng.entry = types.SimpleNamespace(entry_id="e1", data={"rooms": [], "battery_capacity_kwh": 10,
+                                                           "extras": {"battery": {"power": "number.p", "max_w": 5000.0,
+                                                                                  "max_discharge_w": 3000.0, "eta": 0.95}}},
+                                      options={})
+    cfg = eng._effective_cfg()
+    c, d = battery.step_limits(battery.settings(cfg), np.array([5.0]))
+    assert c[0] == 47 and d[0] == 31
+    assert c[0] * 100 / 0.95 <= 5000 and d[0] * 100 * 0.95 <= 3000
+    tiny = dict(cfg, battery_max_w=50.0, battery_max_discharge_w=40.0, battery_taper_pct=0.0)
+    c, d = battery.step_limits(battery.settings(tiny), np.array([5.0]), dt_h=0.25)
+    assert c[0] == 0 and d[0] == 0
+
+
 def test_translations_cover_the_new_fields():
     import json
     for fn in ("strings.json", "translations/en.json", "translations/nl.json"):
