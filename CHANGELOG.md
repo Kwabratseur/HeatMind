@@ -4,6 +4,12 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.46
+Engine: moprecont 1.19.0.
+- Nightly fit: the temperature of floors and walls at the start of every fitted day follows from the hours before it instead of a guess, and the old and the new model are compared with the days before the test days as a run-up. A parameter that reached its limit could stop the whole fit; it no longer does. The mass of the house stays within a factor three of what its size and age suggest.
+- Setpoint limits use the thermostat offset measured for that room, where there is one, instead of the common 0.15 K.
+- Gas: the heat of passive radiators counts in the cost of a plan. Water storage: plans continue from the water temperature of that moment. A planned cost can be higher than before for the same heating, because heat that was left out is now included.
+
 ## v1.41
 - v1.41.1: time-slot batteries: while HeatMind runs, the grid-charge current follows the plan's current step (fuse-clamped) instead of the slot's average power, and the follow check compares with what the running slot told the inverter. A slot merging several plan steps no longer reads as "not following" and switches battery control off.
 Engine: moprecont 1.12.2. Dashboard: heatmind-dashboard with live energy flows and the EV card controls.
