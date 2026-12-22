@@ -16,7 +16,7 @@
     "mpc_heating"
   ],
   "requirements": [
-    "moprecont==1.18.0"
+    "moprecont @ git+https://github.com/Kwabratseur/moprecont@d2747b3"
   ],
   "version": "1.45.0"
 }
