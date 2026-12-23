@@ -1,5 +1,8 @@
 # Configuration reference (HACS integration)
 
+> Looking for what a field means? See [All settings](Settings.md). This page is about the keys behind
+> the fields, the health levels and the JSON block. Switches and sliders: [Entities](Entities.md).
+
 All configuration lives in the **config entry** (wizard) and **options flow** of
 `mpc_heating` — there is no `apps.yaml` anymore. Entity choices are validated by the Health
 checks (`sensor.mpc_heating_status` attributes); a missing critical entity shows up as
@@ -78,34 +81,6 @@ One free-form JSON dict in the extras step for actuator blocks:
 - The same extras JSON can also carry engine settings that have no form field yet:
   `price_model`, `temp_sources`, `weights`, gate/master thresholds (`gate_*`, `master_*`).
 
-## Control entities created by the integration
-
-Under the `mpc_heating` device: `switch.mpc_heating_active` (marker), selects for profile / CV
-mode / air quality / comfort class, night window (`time.mpc_heating_nacht_start/_end`,
-`number.mpc_heating_nacht_min`), `number.mpc_heating_offset`, `number.mpc_heating_bezoekers`,
-per-zone `number.mpc_heating_voorkeur_<zone>`, Eigen-profile weights
-(`number.mpc_heating_w_comfort/_w_air/_w_price/_w_calm/_w_sun`), `number.mpc_heating_band`,
-presence (`switch.mpc_heating_presence_override`, `number.mpc_heating_away_k`,
-`number.mpc_heating_away_hours`), `switch.mpc_heating_boiler_actief`, auto-learning
-(`switch.mpc_heating_leermodus_auto` — default on, `number.mpc_heating_leermodus_schaal` 0.25,
-`number.mpc_heating_leermodus_budget` € 0.15/day), anticipation (≥ 1.29, default on):
-`switch.mpc_heating_preheat`, `switch.mpc_heating_precool`,
-`switch.mpc_heating_anticipate_cold_snap`, `switch.mpc_heating_anticipate_heatwave`, and the solar
-surplus policy `select.mpc_heating_pv_policy`. Home battery (≥ 1.31, with a capacity set):
-`switch.mpc_heating_battery_control` (default off = plan only), `number.mpc_heating_battery_trading`
-(0 own use … 0.5 lower bill … 1 arbitrage), `select.mpc_heating_battery_mode` (presets),
-`number.mpc_heating_battery_safety` (%), `number.mpc_heating_battery_backup_hours` (>0 replaces the %),
-`number.mpc_heating_battery_reserve_ev` and `_reserve_flex` (kWh); and the solar (auto / self_consume / export_first; starts at the
-Energy option and overrides it). EV smart charging (≥ 1.34, with a charger-current entity):
-`switch.mpc_heating_ev_control` (default off = plan only, never written), `select.mpc_heating_ev_mode`
-(cheapest / solar first / now / off), `time.mpc_heating_ev_ready`, a `switch.mpc_heating_ev_day_<weekday>`
-per weekday, `number.mpc_heating_ev_target`, `number.mpc_heating_ev_min`,
-`number.mpc_heating_ev_opportunistic` (cheap top-up level) and `number.mpc_heating_ev_cheap_price`.
-Heating extras (≥ 1.36): `switch.mpc_heating_lowest_supply` (default on) and
-`number.mpc_heating_felt_weight` (0–1, default 0). Appliance-learning results show in
-`sensor.mpc_appliance_correlations` / `sensor.mpc_appliance_links`.
-Incidents (≥ 1.34) are listed on the Health tab and in the dashboard banner — see [Incidents](Incidents.md).
-
 ## Engine behaviour keys (options, not per-entity)
 
 `outlook_members` (ensemble size, default 40), plus the profile weights above.
@@ -117,7 +92,7 @@ most demanding room), `supply_lowest_c` (≥ 1.36, default 22 °C — floor for 
 `supply_above_curve_k` (≥ 1.36.2, default 0 K — how far the supply may go above the heating curve when
 a room needs it), `fit_time`. The last five label values feed the performance indicators on the
 Parameters tab. The learning modes
-are driven by the entities listed above and the `learn_on`/`learn_off` services (a session runs
+are driven by *Automatic learning* ([Entities](Entities.md)) and the `learn_on`/`learn_off` services (a session runs
 0.5–14 days at full amplitude; auto-learning runs continuously within its daily budget).
 `price_model.market` is an optional sensor with timestamped day-ahead market/feed-in prices in its
 `prices` attribute. Published hours replace a flat buy-price fill; HeatMind derives the all-in buy

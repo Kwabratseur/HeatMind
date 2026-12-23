@@ -1,8 +1,9 @@
 # HACS-transitie — plan (branch `vibe/hacs-transition-b12d9f`)
 
-> **Historical (2026-12-03):** the transition is complete — the HACS integration on `release`
-> (v1.16.2) is the only supported line and the AppDaemon apps are retired. This document remains
-> as the original design record.
+> **Historical:** the transition is complete — the HACS integration on `release` is the only supported
+> line and the AppDaemon apps are retired. This document is the original design record and is not kept
+> up to date; nothing in it is still to do. Open work is in [ROADMAP.md](ROADMAP.md), how HeatMind works
+> now is in the [wiki](https://github.com/Kwabratseur/HeatMind/wiki).
 
 Doel: dit project stapsgewijs overzetten naar een HACS-integratie, zodát de HACS-versie
 **naast de nu draaiende AppDaemon-MPC getest kan worden** zonder de werkende installatie
@@ -154,8 +155,8 @@ wijzigingen, deze branch draagt fases 2–3.
 - **Fase 2** (generalisatie) — gestart op deze branch:
   - ✅ startup-validatie: lege `zones` zonder bruikbare `house_file` → ERROR-log + fail-entry in het Health-tab (`mpc_engine.initialize`);
   - ✅ "kaal" demo-config in CI: `tests/test_minimal_config.py` — level 0/−1 detectie en `mc.configure` met alleen zones + t_out, en DEFAULTS shippert een demo-huis;
-  - ⬜ wizard-stappen 4–8 (§3), state-import uit `state.json`, demo-config bestanden compleet (`installation_demo.yaml`, `snapshot_demo.json`, `apps_mpc_demo.yaml`);
-  - ⬜ zones **verplicht** in apps.yaml (DEFAULTS-demo-huis eruit) — breaking, alleen ná migratiepad-documentatie.
+  - ✅ wizard-stappen 4–8 (§3) en state-import uit `state.json`; de demo-bestanden voor AppDaemon zijn vervallen (de testhuizen staan in `tests/harness/houses.py`);
+  - vervallen: zones verplicht in `apps.yaml` (AppDaemon is gestopt; de wizard vraagt minstens één kamer).
 - **Fase 3** (volledige integratie) — gestart: ✅ vendored pure core in `custom_components/mpc_heating/core/`
   (`mpc_core`, `mpc_learn`, `mpc_trust` — alleen de import is naar try/except relative), ✅ `plan.py`
   (pure shadow-planner: `build_model` uit de wizard-kamers → `mc.configure`, Kalman-estimator,
@@ -207,8 +208,9 @@ wijzigingen, deze branch draagt fases 2–3.
     grafieken krijgen zo echte HACS-data.
   - EV-laadplan blijft **plan-data** (net als in AppDaemon: de lader zelf wordt door HAEO aangestuurd,
     MPC schrijft er nooit naar); writes naar de lader zijn dus expres géén doel.
-  ⬜ nog te doen: pareto-front over de 36 h-planprofielen (AppDaemon `compute_pareto`), volledige
-  card-editor (presets), card in eigen HACS plugin-repo. Zie §9 voor de werkverdeling.
+  ✅ daarna ook gedaan: het pareto-front over de profielen (tabblad Doelen), de kaart-editor en de
+  kaart in een eigen repo ([heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)).
+  Vervangen: HeatMind stuurt sinds v1.34 zelf de laadpaal aan, als je dat aanzet.
 
 ## 8. Upgrades & migratie (wizard niet opnieuw nodig)
 

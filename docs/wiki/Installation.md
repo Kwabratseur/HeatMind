@@ -39,9 +39,9 @@ Settings → Devices & services → **Add integration** → "Home Heating MPC" (
 6. **extras** — one JSON dict for actuator blocks: `fan`, `blinds`, `cooling`, `boiler`, `ev`
    (see [Configuration reference](Configuration-reference.md#extras-json)).
 
-The options flow (⋮ → Configure on the entry) edits all of this later without re-running the
-wizard; a HACS code update never requires the wizard again unless the config schema version changes
-(`async_migrate_entry` handles that).
+**Configure** on the integration changes all of this later without the wizard; **⋮ → Reconfigure**
+(≥ 1.48) only asks for the outdoor, power and price sensor. An update never needs the wizard again.
+What every field means: [All settings](Settings.md).
 
 **Migrating from an old AppDaemon setup:** copy the live `apps.yaml` to `/config/apps_mpc.yaml` and
 call service `mpc_heating.import_appdaemon_config` — the options are mapped automatically and a
@@ -51,13 +51,8 @@ cycle runs at once.
 
 HACS → ⋮ → Custom repositories → `https://github.com/Kwabratseur/heatmind-dashboard`, category
 **Frontend** → Add → install → add a `custom:heatmind-page` card (`page: mpc` or `page: house`) to
-a dashboard (current companion release: **v1.6.10**). The full pages (`mpc.html`,
-`house_overview.html`) are embedded in the single JS bundle (since v1.4), so no `www/` copy or
-iframe `?v=` bump is needed anymore; after a dashboard update a browser cache clear / hard refresh
-is enough (check the source badge shows the new version — maintainers: bump
-`window.__heatmindDashV` in `heatmind-dashboard.js` at every release). Since v1.6.10 the controls
-page fills the whole card (`data-fit="fill"` in `iframe_fit.js`): its height no longer varies with
-the content, long pages scroll inside the card.
+a dashboard. The pages are part of the card, so nothing has to be copied to `www/`; after an update of
+the dashboard a hard refresh of the browser is enough. The badge on the page shows its version.
 
 ## 4. First run: shadow mode
 

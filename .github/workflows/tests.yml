@@ -59,9 +59,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {ha: "2025.1", python: "3.12", plugin: "0.13.205"}
-          - {ha: "2026.2", python: "3.13", plugin: "0.13.316", coverage: true}
-          - {ha: "2026.10", python: "3.14", plugin: "0.13.375"}
+          - {ha: "2025.1.4", python: "3.12", plugin: "0.13.205"}
+          - {ha: "2026.2.3", python: "3.13", plugin: "0.13.316", coverage: true}
+          - {ha: "2026.10.4", python: "3.14", plugin: "0.13.375"}
     name: home-assistant ${{ matrix.ha }}
     runs-on: ubuntu-latest
     steps:
@@ -75,7 +75,8 @@ jobs:
             .github/workflows/tests.yml
       - name: dependencies
         run: |
-          pip install "pytest-homeassistant-custom-component==${{ matrix.plugin }}"
+          # with the package versions this Home Assistant release prescribes itself
+          pip install -c "https://raw.githubusercontent.com/home-assistant/core/${{ matrix.ha }}/homeassistant/package_constraints.txt" "pytest-homeassistant-custom-component==${{ matrix.plugin }}"
           pip install "$(python3 -c "import json;print(json.load(open('custom_components/mpc_heating/manifest.json'))['requirements'][0])")"
       - run: >
           python3 -m pytest -c tests/ha/pytest.ini --rootdir=. tests/ha -q -p no:cacheprovider -n 4

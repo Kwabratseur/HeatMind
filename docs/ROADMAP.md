@@ -1,18 +1,45 @@
 # Roadmap — Home Heating MPC
 
-> **Status 2026-12-15 (v1.38.0 / dashboard v1.16.0):** de HACS-integratie op `release` is de
-> **enige** lijn; de AppDaemon-apps (repo-root `*.py`, `apps.yaml`) zijn gestopt en worden niet
-> meer onderhouden. Wiki/docs beschrijven exclusief de integratie en zijn bijgewerkt naar v1.38.0.
+> **Status 23 december 2026 (v1.48.0 / dashboard v1.16):** de HACS-integratie op `release` is de
+> enige lijn. De AppDaemon-apps zijn gestopt.
 
-## Nog echt open (geverifieerd tegen de code, 2026-12-15)
+## Nog open
 
-1. **Officiële HA marketplace (quality scale)** — nu alleen HACS. Vereist o.a. i18n, docs-standaarden
-   en quality-scale checks; HACS blijft de praktische route.
-2. **UI-screenshots in de docs** — expres verwijderd (privacy); alleen flowchart-SVG's, logo's en de
-   benchmark-kaarten zitten in de repos. Optioneel: neutrale demo-screenshots toevoegen.
-3. **Wiki bij elke release mee-updaten** — procesafspraak, geen code. De hiaten van v1.27–v1.38
-   (batterij/EV level 5, incident timeline, nieuwe config-keys) zijn in deze round (2026-12-15)
-   gedicht; hou dit vast per release.
+1. **Opname als officiële integratie van Home Assistant.** Alle kwaliteitseisen tot en met niveau
+   Gold zijn ingevuld of niet van toepassing (stand per eis:
+   [`quality_scale.yaml`](../custom_components/mpc_heating/quality_scale.yaml)). Open is nog:
+   - *strikte typering* (niveau Platinum): coördinator, formulieren, schrijfacties en engine, en
+     `py.typed` in moprecont;
+   - de aanvraag zelf. Die vraagt een kleine eerste versie (één platform per keer), documentatie op
+     home-assistant.io en een beheerder die de beoordeling doorloopt. HACS blijft tot die tijd de route.
+2. **Keuzelijsten met Nederlandse waarden** (profiel, verwarmingsstand, lucht). De namen zijn vertaald,
+   de keuzes niet, omdat automatiseringen en het dashboard de waarden gebruiken. Vertalen vraagt een
+   overgang voor beide.
+3. **Klok bij zomer- en wintertijd voor batterijen met tijdvakken** (eis D9 in
+   [Battery control requirements](wiki/Battery-control-requirements.md)).
+
+Verbeteringen aan de regeling zelf (comfort, voorspelling, tests tegen BOPTEST) staan bij
+[moprecont](https://github.com/Kwabratseur/moprecont/issues).
+
+## Vaste afspraken per release
+
+De controle `tests/test_docs.py` laat CI falen als dit niet gebeurt:
+
+- de versie staat in `CHANGELOG.md`, zonder gaten;
+- elke entiteit, actie en instelling staat in de wiki. De pagina *All settings* wordt gemaakt uit de
+  formulieren: `python3 tools/wiki_settings.py`;
+- alle links in de wiki kloppen.
+
+## Afgehandeld in v1.48.0
+
+- **Kwaliteitseisen van Home Assistant** — zeventien eisen stonden nog open of ten onrechte op klaar:
+  vertaalde namen en meldingen, controle van sensoren bij het instellen, foutmeldingen van acties,
+  *Opnieuw configureren*, niet beschikbaar zonder gegevens, en meer dan 95 % testdekking per onderdeel
+  op drie versies van Home Assistant.
+- **Schermafbeeldingen in de documentatie** — stonden er al sinds v1.33 (wiki *Screenshots*, namen
+  geanonimiseerd), maar bleven hier als open staan.
+- **Wiki** — bijgewerkt van v1.39 tot en met v1.48, met nieuwe pagina's voor alle entiteiten en alle
+  instellingen; de wijzigingenlijst is aangevuld met v1.41.2 tot en met v1.45.
 
 ## Afgehandeld sinds de vorige controle (v1.16.2 → v1.38.0)
 

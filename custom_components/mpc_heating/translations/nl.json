@@ -93,10 +93,10 @@
       },
       "house": {
         "title": "Huis-niveau",
-        "description": "Vloerschil, calibratie-prior en zoldersensoren. De huistekening (house_render) wordt gegenereerd uit de kamers + dit.",
+        "description": "Wat voor huis het is: grootte, dak, warmtebron en tapwater. HeatMind begint hiermee en leert de rest uit de metingen. De huistekening wordt gemaakt uit deze antwoorden en je kamers.",
         "data": {
           "floor_envelope": "Vloerschil naar kruipruimte/grond (W/K)",
-          "calibration": "Calibratie-prior (1.0 = geen correctie)",
+          "calibration": "Correctie op de eerste schatting van het warmteverlies (1,0 = geen)",
           "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)",
           "roof": "Dak",
           "heat_source": "Warmtebron",
@@ -432,10 +432,10 @@
       },
       "house": {
         "title": "Huis-niveau",
-        "description": "Vloerschil, calibratie-prior en zoldersensoren. De huistekening (house_render) wordt gegenereerd uit de kamers + dit.",
+        "description": "Wat voor huis het is: grootte, dak, warmtebron en tapwater. HeatMind begint hiermee en leert de rest uit de metingen. De huistekening wordt gemaakt uit deze antwoorden en je kamers.",
         "data": {
           "floor_envelope": "Vloerschil naar kruipruimte/grond (W/K)",
-          "calibration": "Calibratie-prior (1.0 = geen correctie)",
+          "calibration": "Correctie op de eerste schatting van het warmteverlies (1,0 = geen)",
           "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)",
           "roof": "Dak",
           "heat_source": "Warmtebron",
@@ -484,7 +484,7 @@
       },
       "extras": {
         "title": "Actuatoren (optioneel)",
-        "description": "Eén JSON-blok met optionele fan-, blinds-, cooling-, boiler- en ev-blokken — dezelfde vorm als de apps.yaml-sleutels in AppDaemon. Leeg laten = alle extra's uit. Schrijft alleen terwijl switch.mpc_heating_active aan staat.",
+        "description": "Alle instellingen van de apparaten in één JSON-blok, voor instellingen die nog geen eigen veld hebben. De formulieren onder Apparaten zijn makkelijker. Laat het leeg om alle apparaten uit te zetten. HeatMind bedient ze alleen terwijl HeatMind Actief aan staat.",
         "errors": {
           "invalid_json": "Geen geldige JSON — verwacht een object zoals {\"fan\": {...}}."
         },

@@ -93,10 +93,10 @@
       },
       "house": {
         "title": "House level",
-        "description": "Ground-floor envelope, calibration prior and attic sensors. The house picture (house_render) is generated from the rooms + this.",
+        "description": "What kind of house it is: size, roof, heat source and hot water. HeatMind starts from this and learns the rest from the measurements. The house picture is drawn from these answers and your rooms.",
         "data": {
           "floor_envelope": "Floor envelope to crawl space/ground (W/K)",
-          "calibration": "Calibration prior (1.0 = no correction)",
+          "calibration": "Correction on the first heat loss estimate (1.0 = none)",
           "attic": "Attic temperature sensors (empty = roof sees outdoor air)",
           "roof": "Roof",
           "heat_source": "Heat source",
@@ -432,10 +432,10 @@
       },
       "house": {
         "title": "House level",
-        "description": "Ground-floor envelope, calibration prior and attic sensors. The house picture (house_render) is generated from the rooms + this.",
+        "description": "What kind of house it is: size, roof, heat source and hot water. HeatMind starts from this and learns the rest from the measurements. The house picture is drawn from these answers and your rooms.",
         "data": {
           "floor_envelope": "Floor envelope to crawl space/ground (W/K)",
-          "calibration": "Calibration prior (1.0 = no correction)",
+          "calibration": "Correction on the first heat loss estimate (1.0 = none)",
           "attic": "Attic temperature sensors (empty = roof sees outdoor air)",
           "roof": "Roof",
           "heat_source": "Heat source",
@@ -484,7 +484,7 @@
       },
       "extras": {
         "title": "Actuators (optional)",
-        "description": "One JSON block with optional fan, blinds, cooling, boiler and ev blocks — same shape as the AppDaemon apps.yaml keys. Leave empty to disable all extras. Writes only happen while switch.mpc_heating_active is on.",
+        "description": "All device settings in one JSON block, for settings that have no form field yet. The forms under Devices are easier. Leave it empty to switch all devices off. HeatMind only controls them while HeatMind Active is on.",
         "errors": {
           "invalid_json": "Not valid JSON — expected an object like {\"fan\": {...}}."
         },

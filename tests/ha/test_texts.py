@@ -134,4 +134,17 @@ async def test_every_entity_has_a_name_and_an_icon(hass):
         assert key in icons[platform], f"no icon for {ent.entity_id}"
     for platform, texts in TEXTS["en"]["entity"].items():
         assert set(texts) == set(icons[platform]) == used[platform], platform
+    # and the wiki names every one of them, by its real id (rooms and pairs of rooms as <room>)
+    with open(os.path.join(PKG, "..", "..", "docs", "wiki", "Entities.md"), encoding="utf-8") as fh:
+        page = set(re.findall(r"`(\w+\.[\w<>]+)`", fh.read()))
+    ids = [ent.entity_id for ent in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)]
+    rooms = {e.removeprefix("sensor.hf_loss_") for e in ids if e.startswith("sensor.hf_loss_")}
+    rooms = "|".join(sorted(rooms, key=len, reverse=True))
+    lost = []
+    for eid in ids:
+        name = re.sub(rf"(?<=voorkeur_)({rooms})$|(?<=hf_loss_)({rooms})$", "<room>", eid)
+        name = re.sub(rf"(?<=hf_flow_)({rooms})_({rooms})$", "<room>_<room>", name)
+        if name not in page and not re.search(r"ev_day_(tue|wed|thu|fri|sat)$", name):
+            lost.append(eid)
+    assert not lost, f"not in docs/wiki/Entities.md: {sorted(lost)}"
     assert await hass.config_entries.async_unload(entry.entry_id)

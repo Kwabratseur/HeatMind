@@ -10,11 +10,6 @@
 What every integration module does. All configuration keys are in the
 [Configuration reference](Configuration-reference.md).
 
-> The Python files at the **repo root** (`mpc_engine.py`, `mpc_core.py`, `mpc_learn.py`, …) are the
-> retired AppDaemon line (stopped 2026-12-03). They are kept in history for reference only — do not
-> deploy them; the live code is under `custom_components/mpc_heating/` (with the pure core vendored
-> in `core/`).
-
 ## Integration modules
 
 - **`__init__.py`** — entry setup: coordinator, platforms, services, event listeners
@@ -30,10 +25,8 @@ What every integration module does. All configuration keys are in the
   trust gating, the master-release **gate veto**, the **persistent disturbance**, warm start after a
   restart, compressor-cycle protection and overrides, computes the outlook context, and owns the
   learning state (`learn_on`/`learn_off`, auto-learning budget).
-- **`core/mpc_core.py`** — pure numpy (no HA code, offline-testable): RC network build, equations,
+- **`moprecont.core.mpc_core`** — pure numpy (no HA code, offline-testable): RC network build, equations,
   heat-delivery layer, Levenberg–Marquardt fit, Kalman filter, coordinate-descent optimiser, `PROFILES`.
-- **`core/mpc_learn.py`** — the full learning-session logic (vendored); the integration's `learn.py`
-  implements the same two modes (session + auto) against the live engine.
 - **`learn.py`** — learning modes: `start_session`/`finish_session`/`auto_acc`, per-block excitation
   levels, thermostat `probe_zones`, `master_margin`, and `apply()` which injects the probe pattern into
   the optimised plan once per cycle. Driven by `mpc_heating.learn_on`/`learn_off` and
@@ -69,14 +62,21 @@ What every integration module does. All configuration keys are in the
 - **`trust.py`** — graded per-zone authority from prediction error and the fallback conditions.
 - **`house.py` / `house_page.py`** — house/rooms model from the config entry and the house-page data;
   `layout` attribute drives the dynamic house map. (Presence is an engine-side block, not a separate module.)
-- **`entity.py` / `sensor.py` / `switch.py` / `number.py` / `select.py` / `time.py`** — the `mpc_heating.*`
-  entities: status, plan, heat-flows, appliance sensors (`sensor.mpc_appliance_links/_correlations`),
-  the marker switch `switch.mpc_heating_active`, control entities, auto-learning entities.
-- **`services.yaml`** — `refresh`, `fit_now`, `restore_model`, `learn_on`, `learn_off`, `outlook_now`,
-  `discover_house`, `import_state`, `import_appdaemon_config`, `presence_control`.
+- **`entity.py` / `sensor.py` / `switch.py` / `number.py` / `select.py` / `time.py`** — the
+  [entities](Entities.md); `entity.py` holds the device, the fixed entity ids and the restore of old values.
+- **`services.py` / `services.yaml`** — the [actions](Actions.md) and their error messages.
+- **`actuators.py`** — everything HeatMind writes to the house, and why it did not write something.
+- **`flow_common.py`** — what the wizard and the options share: the forms and the checks on sensors.
+- **`repairs.py` / `incident_notify.py` / `diagnostics.py`** — repair issues, notices, the diagnostics file.
+- **`strings.json` / `translations/`** — every text in English and Dutch; `icons.json` the icons.
 
 ## Tests
 
-`tests/test_hacs_*.py` — integration offline tests (imports, config flow, coordinator, plan,
-forecast, house, HA-compat shims); `tests/test_network.py` etc. cover the vendored core. Full suite
-runs in CI (`tests.yml`).
+- `tests/ha/` — the integration in a real Home Assistant: forms, actions, entities, writes, learning from
+  the recorder, reload and removal.
+- `tests/test_harness_*.py` — simulated houses from one room to all-electric, with sensors that fail.
+- `tests/test_hacs_*.py` — single parts without Home Assistant. `tests/test_docs.py` — this wiki and the
+  changelog keep up with the code.
+
+All run in CI (`tests.yml`) on every push; the engine has its own tests in
+[moprecont](https://github.com/Kwabratseur/moprecont).

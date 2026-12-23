@@ -1,8 +1,8 @@
 # House & rooms (config flow)
 
-In the HACS integration the house is described entirely in the **config-flow wizard / options
-flow** — there is no `huis.yaml` and no discovery scan anymore (the AppDaemon-era
-`house_discovery.py` is retired).
+You describe the house in the wizard, or later with **Configure → Rooms** and **House**. **Rooms → Scan
+the house** proposes rooms from your Home Assistant floors and areas. What every field means:
+[All settings](Settings.md).
 
 ## Rooms (zones)
 
