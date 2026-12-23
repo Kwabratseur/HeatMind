@@ -144,13 +144,36 @@ def sync_room_blinds(data, rooms):
             z = old.get("zone")
             for r in rooms:
                 if z and slug(r.get(ROOM_NAME)) == z:
-                    ent = old["entity"]
-                    r[ROOM_BLINDS] = [ent] if isinstance(ent, str) else list(ent)
+                    r[ROOM_BLINDS] = covers_of(old)
         return data
     r0 = withb[0]
-    ents = list(r0[ROOM_BLINDS])
-    ex["blinds"] = {**old, "entity": ents[0] if len(ents) == 1 else ents, "zone": slug(r0.get(ROOM_NAME))}
+    ex["blinds"] = blinds_block(old, r0[ROOM_BLINDS], zone=slug(r0.get(ROOM_NAME)))
     return {**data, "extras": ex}
+
+
+def covers_of(block):
+    """Every cover entity of a blinds block."""
+    return _as_list((block or {}).get("covers") or (block or {}).get("entity"))
+
+
+def blinds_block(old, covers, **more):
+    """The blinds block for one or more covers. The engine reads one position, so ``entity`` is the first
+    cover; ``covers`` has them all when there are more, and they all get the planned position."""
+    block = {k: v for k, v in (old or {}).items() if k != "covers"}
+    return {**block, "entity": covers[0], **({"covers": list(covers)} if len(covers) > 1 else {}), **more}
+
+
+def repair_blinds(stored):
+    """Up to 1.47 several covers were stored as a list in ``entity``. The engine cannot read that and
+    every cycle failed: the corrected entry data (or options), or None when nothing is wrong."""
+    extras = stored.get("extras")
+    block = extras.get("blinds") if isinstance(extras, dict) else None
+    if not isinstance((block or {}).get("entity"), list):
+        return None
+    covers = covers_of(block)
+    fixed = {**extras, "blinds": blinds_block(block, covers)} if covers else \
+        {k: v for k, v in extras.items() if k != "blinds"}
+    return {**stored, "extras": fixed}
 
 
 def room_from_input(user_input):

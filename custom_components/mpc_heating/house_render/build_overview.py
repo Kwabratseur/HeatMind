@@ -1,3 +1,6 @@
+"""The page around the generated house picture: live values, zoom buttons and the heat-flow chart."""
+import json
+
 # ------------------------------------------------------------------ interactive page
 HTML_TEMPLATE = """<!doctype html>
 <html lang="en">
@@ -620,35 +623,3 @@ def build_html(svg, snap, sankey, ha_url="", slots=None, zones=None, zooms=None)
             .replace("%%SLOTD%%", json.dumps(slots or [], ensure_ascii=False))
             .replace("%%ZONES%%", json.dumps(zones or {}, ensure_ascii=False)))
     return html
-
-
-import json
-import os
-import sys
-
-from .house_render import mini_yaml
-from .house_render_v2 import doorsnede, sankey_data, SLOTS, ZONES
-
-
-def main(argv):
-    """Usage: build_overview.py [house.yaml] [installation.yaml] [snapshot.json] [out.html]
-
-    Defaults: huis.yaml, installatie.yaml, snapshot.json, house_overview.html.
-    Also writes the bare section SVG next to the HTML (house_section.svg)."""
-    huis_pad = argv[1] if len(argv) > 1 else "huis.yaml"
-    inst_pad = argv[2] if len(argv) > 2 else "installatie.yaml"
-    snap_pad = argv[3] if len(argv) > 3 else "snapshot.json"
-    uit_pad = argv[4] if len(argv) > 4 else "house_overview.html"
-    huis = mini_yaml(open(huis_pad, encoding="utf-8").read())
-    inst = mini_yaml(open(inst_pad, encoding="utf-8").read())
-    snap = json.loads(open(snap_pad, encoding="utf-8").read())
-    svg = doorsnede(huis, inst, snap)
-    svg_pad = os.path.join(os.path.dirname(uit_pad) or ".", "house_section.svg")
-    open(svg_pad, "w", encoding="utf-8").write(svg)
-    html = build_html(svg, snap, sankey_data(snap), inst.get("ha_url", ""), SLOTS, ZONES)
-    open(uit_pad, "w", encoding="utf-8").write(html)
-    print(f"SVG {len(svg)} bytes -> {svg_pad}; HTML {len(html)} bytes -> {uit_pad}")
-
-
-if __name__ == "__main__":
-    main(sys.argv)

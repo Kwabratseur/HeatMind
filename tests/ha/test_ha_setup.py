@@ -191,7 +191,7 @@ async def test_fix_entity_ids_only_renames_own_entities(hass):
     # a registry entry with our unique_id but NOT on our device / entry: left alone
     other = MockConfigEntry(domain=DOMAIN, title="other", data=prof.cfg, options={}, version=1)
     other.add_to_hass(hass)
-    foreign = reg.async_update_entity(
+    reg.async_update_entity(
         reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_hf_data_quality"),
         new_entity_id="sensor.heatmind_hf_data_quality")
     reg.async_update_entity("sensor.heatmind_hf_data_quality", config_entry_id=other.entry_id, device_id=None)

@@ -169,7 +169,7 @@ def _plant_from_config(cfg, huis, inst):
     if not nblind and bl.get("entity"):
         for k in huis.get("kamers", []):
             if k.get("id") == bl.get("zone") or k.get("naam") == bl.get("zone"):
-                k["blinds"] = [bl["entity"]] if isinstance(bl["entity"], str) else list(bl["entity"])
+                k["blinds"] = list(bl.get("covers") or [bl["entity"]])
                 nblind = 1
     src_space = hcfg.get("heat_source") or "monoblock"
     space_lab = {"monoblock": "heat pump (monoblock)", "split": "heat pump (split)",
@@ -232,13 +232,8 @@ def render_house_page(hass, entry, data, states=None):
         inst["ent_buffer"] = buffer_entity(cfg)
     _plant_from_config(cfg, huis, inst)
     snap = build_snapshot(hass, cfg, data, states)
-    try:
-        src = states if states is not None else hass.states
-        ids = [s.entity_id for s in src.async_all()]
-        hrv2.EXISTING.clear()
-        hrv2.EXISTING.update(ids)
-    except Exception:
-        hrv2.EXISTING.clear()
+    hrv2.EXISTING.clear()
+    hrv2.EXISTING.update(s.entity_id for s in (states if states is not None else hass.states).async_all())
     hrv2.SLOTS.clear()
     hrv2.ZONES.clear()
     svg = hrv2.doorsnede(huis, inst, snap)

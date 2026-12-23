@@ -383,7 +383,7 @@ def network_payload(layout, measured, params=None, live=None, ring_series=None):
               else r.get("temp"), "controlled": bool(r.get("controlled")), "floor": r.get("floor")}
              for r in layout]
     flows = ((live or {}).get("hf") or {}).get("flows") or {}
-    if params is not None and isinstance(params.get("g"), (list, tuple)):
+    if params is not None and params.get("g") is not None:
         # learned per-room solar gains: g[i] = share of the global solar input (basis = solcast PV,
         # global factor = plant sol_ratio); config-flow "solar" share is only the prior.
         g = list(params["g"])
@@ -404,11 +404,12 @@ def network_payload(layout, measured, params=None, live=None, ring_series=None):
     if params is not None:
         try:
             from moprecont.core import mpc_core as mc
-            edges = []
+            fitted = []
             for a, b, G, kind in mc.network_edges(params):
                 na = params["rooms"][a]["name"] if isinstance(a, int) and a < len(params.get("rooms", [])) else a
                 nb = params["rooms"][b]["name"] if isinstance(b, int) and b < len(params.get("rooms", [])) else b
-                edges.append({"a": na, "b": nb, "G": round(float(G), 1), "kind": kind, "flow": None})
+                fitted.append({"a": na, "b": nb, "G": round(float(G), 1), "kind": kind, "flow": None})
+            edges = fitted
         except Exception:
             pass
     # live warmtestroom per edge (uit compute_hf; sleutels zijn gesorteerde naam-paren)

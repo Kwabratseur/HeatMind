@@ -148,18 +148,12 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
             battery_sched_hist(self.engine._act, ((data.get("plan") or {}).get("battery") or {}))
         except Exception:
             pass
-        # retry de recorder-rebuild als ring/presence leeg zijn (bv. recorder nog niet ready
-        # direct na een HA-restart): maximaal 1x per 5 min, tot het lukt
-        try:
-            eng = self.engine
-            now = time.time()
-            if now - float(eng._act.get("rebuild_t") or 0.0) > 300:
-                if not eng._act.get("presence_hist"):
-                    eng._act["rebuild_t"] = now
-                    if not eng._act.get("presence_hist"):
-                        await eng._rebuild_presence_hist()
-        except Exception:
-            pass
+        # who was home the past week, when that is not known yet (the recorder was not ready at the start):
+        # try again, at most once per 5 minutes
+        act = self.engine._act
+        if not self.engine.presence_known and time.time() - float(act.get("rebuild_t") or 0.0) > 300:
+            act["rebuild_t"] = time.time()
+            await self.engine._rebuild_presence_hist()
         await self.engine.async_save_if_dirty()  # engine ran in a worker thread; save on the loop
         # actuator writes ONLY when the marker switch is on (AppDaemon then sits in shadow)
         data["wrote"] = await async_apply_plan(
@@ -364,6 +358,12 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
                 import json as _json
                 import os
 
+                from homeassistant.util.file import write_utf8_file
+
+                def _put(name, text):
+                    """Whole file or nothing: a dashboard that reads during the write never gets half a file."""
+                    write_utf8_file(os.path.join(base, name), text)
+
                 def _safe(o):
                     """NaN/Inf -> None: json.dump schrijft anders het ongeldige literal NaN en
                     breekt daarmee JSON.parse in het dashboard."""
@@ -377,26 +377,20 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
 
                 os.makedirs(base, exist_ok=True)
                 if full:
-                    with open(os.path.join(base, "mpc.json"), "w") as fh:
-                        _json.dump(_safe(pub.mpc_json_payload(data, cfg, marker_on,
-                                                              params=self.engine._p,
-                                                              track=self.engine._track,
-                                                              ring=self.engine._act.get("past_ring"),
-                                                              events=self.engine._act.get("events"))), fh)
+                    _put("mpc.json", _json.dumps(_safe(pub.mpc_json_payload(
+                        data, cfg, marker_on, params=self.engine._p, track=self.engine._track,
+                        ring=self.engine._act.get("past_ring"), events=self.engine._act.get("events")))))
                     try:
                         from .house_page import render_house_page
                         html = render_house_page(self.hass, self.entry, data,
                                                  states=self.engine._states)
-                        with open(os.path.join(base, "house_gen.html"), "w") as fh:
-                            fh.write(html)
-                        with open(os.path.join(base, "house_gen.js"), "w") as fh:
-                            fh.write("window.__HEATMIND_HOUSE_GEN = " + _json.dumps(html) + ";\n")
+                        _put("house_gen.html", html)
+                        _put("house_gen.js", "window.__HEATMIND_HOUSE_GEN = " + _json.dumps(html) + ";\n")
                     except Exception as err:
                         _LOGGER.warning("house_gen renderen mislukt: %r", err)
                     else:
                         _LOGGER.info("house_gen.html/.js geschreven (%d bytes)", len(html))
-                with open(os.path.join(base, "live.json"), "w") as fh:
-                    _json.dump(_safe(pub.live_json_payload(data, marker_on)), fh)
+                _put("live.json", _json.dumps(_safe(pub.live_json_payload(data, marker_on))))
 
             await self.hass.async_add_executor_job(_write)
         except Exception as err:

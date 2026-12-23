@@ -15,15 +15,10 @@ import time as _time
 import logging
 import time
 
-from homeassistant.core import HomeAssistant
-
-try:
-    from homeassistant.core import Context
-except ImportError:      # offline test stubs without Context
-    Context = None
+from homeassistant.core import Context, HomeAssistant
 
 from moprecont import control
-from .const import DOMAIN, ENT_BOILER
+from .const import ENT_BOILER
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,7 +37,7 @@ async def _svc(hass, domain, service, data, context=None):
 
 def _own_context():
     """HA Context for our own writes: the state listener recognises them by context id."""
-    return Context() if Context is not None else None
+    return Context()
 
 
 def _num(state):
@@ -392,11 +387,7 @@ def _slot_plan(hass, bcfg, bat, act=None):
               max_discharge_w=float(bcfg.get("max_discharge_w") or 5000.0),
               keep=(act or {}).get("bat_slot_cur"),
               keep_action=(act or {}).get("bat_slot_action"))
-    try:
-        return drivers.slot_plan(cmd["schedule"], count, bat.get("soc_pct") or 0.0, uncertainty=unc, **kw)
-    except TypeError:
-        kw.pop("keep_action", None)
-        return drivers.slot_plan(cmd["schedule"], count, bat.get("soc_pct") or 0.0, **kw)   # moprecont < 1.12.4
+    return drivers.slot_plan(cmd["schedule"], count, bat.get("soc_pct") or 0.0, uncertainty=unc, **kw)
 
 
 async def _charge_option(hass, ent, grid, out, step, key):
@@ -908,12 +899,12 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     # blinds (fixed night/day transitions at once, free moves throttled in the decision)
     bex = extras.get("blinds") or {}
     bcfg = (cfg.get("extras") or {}).get("blinds") or {}
-    if bex.get("position") is not None and bex.get("reason") != "handmatig bediend" and bcfg.get("entity") \
-            and _writable(hass, bcfg["entity"], out, "blinds"):
+    if bex.get("position") is not None and bex.get("reason") != "handmatig bediend" and bcfg.get("entity"):
         cur = bex.get("current")
-        if cur is None or abs(float(cur) - float(bex["position"])) >= 5:
+        covers = [e for e in bcfg.get("covers") or [bcfg["entity"]] if _writable(hass, e, out, "blinds")]
+        if covers and (cur is None or abs(float(cur) - float(bex["position"])) >= 5):
             await step("blinds", _svc(hass, "cover", "set_cover_position",
-                                      {"entity_id": bcfg["entity"], "position": int(round(float(bex["position"])))}) )
+                                      {"entity_id": covers, "position": int(round(float(bex["position"])))}))
             out["blinds"] = bex["position"]
     # home battery: only with 'Battery control' on (default off = the plan is shadow), never in fallback
     await _battery_write(hass, cfg, plan_summary.get("battery") or {}, out, step, fallback, act)

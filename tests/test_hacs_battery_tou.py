@@ -373,8 +373,7 @@ def test_sell_in_zero_export_mode_is_not_a_follow_miss():
     assert eng._act.get("bat_miss") == 1
 
 
-def test_slot_plan_tolerates_older_moprecont_without_uncertainty():
-    # moprecont < 1.12.4 has no uncertainty kwarg: _slot_plan must fall back, not crash
+def test_slot_plan_follows_the_schedule():
     t0 = _t.time() // 3600 * 3600
     bat = {"soc_pct": 60.0, "plan": {"buy_h": [0.1] * 4 + [0.45] * 4 + [0.2] * 16},
            "cmd": {"power_w": 0, "schedule": _sched_day(t0)}}

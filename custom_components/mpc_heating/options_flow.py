@@ -289,7 +289,7 @@ class MPCOptionsFlow(fc.CheckedFlow, config_entries.OptionsFlow):
         if user_input is not None:
             block = fc.device_from_input(dev, user_input, cur)
             if dev == "blinds" and cur and cur.get("entity"):
-                block = {**(block or {}), "entity": cur["entity"], "zone": cur.get("zone")}   # covers live in the rooms
+                block = fc.blinds_block(block, fc.covers_of(cur), zone=cur.get("zone"))   # covers live in the rooms
             if dev == "price_model":
                 self._data.pop("price_model", None)
             if block:

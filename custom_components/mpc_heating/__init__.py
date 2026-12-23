@@ -28,6 +28,7 @@ from .const import DOMAIN, ENT_EV_MODE, LIVE_INTERVAL
 from .coordinator import HeatMindConfigEntry, MPCCoordinator
 from .devices import configured_entities
 from .entity import device_info
+from .flow_common import repair_blinds
 from .services import async_setup_services, loaded_coordinators
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -135,6 +136,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeatMindConfigEntry) -> 
     if not build_house(effective_config(entry)).get("rooms"):
         # nothing to plan for, and waiting does not help: the user has to add a room
         raise ConfigEntryError(translation_domain=DOMAIN, translation_key="no_rooms")
+    for part in ("data", "options"):
+        if fixed := repair_blinds(getattr(entry, part)):
+            hass.config_entries.async_update_entry(entry, **{part: fixed})
     coordinator = MPCCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator

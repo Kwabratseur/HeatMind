@@ -1,24 +1,7 @@
-"""Recorder history for the HACS integration (fase 3).
-
-The HA side (async_fetch_rows) pulls state rows from the recorder; the pure part
-(series_from_rows / build_fit_data) turns rows into the DT-grid arrays mpc_core expects
-for fitting (Tz, T_o, T_att, S, I, Qv, Qrad). Pure functions take plain rows
-(ts_epoch, state, attributes) so the offline tests need no Home Assistant.
-"""
-import time
-
-import numpy as np
-
-from moprecont.core import mpc_core as mc
-
-DT = mc.DT
-MAX_AGE_S = 2 * 3600          # a sample older than this no longer counts for a grid point
-FIT_MAX_AGE_S = 6 * 3600      # for fitting: climate entities only report on change (gaps up to ~8 h),
-                              # so 2 h would leave too many NaN rows to form a 24 h fit segment
-
-
+"""Recorder history: state rows and 5-minute statistics as plain rows (epoch, state, attributes).
+Turning rows into the grid the model needs is done by moprecont.series."""
 # the pure part (rows -> grid series) lives in moprecont.series; re-exported for the callers here
-from moprecont.series import (  # noqa: E402,F401
+from moprecont.series import (  # noqa: F401
     _sum_series, _to_float, build_fit_data, fit_grid, series_from_rows)
 
 
@@ -28,13 +11,9 @@ async def async_fetch_rows(hass, entity_ids, start, end):
 
     Uses get_significant_states (one call, stable entity_ids-list API) with
     significant_changes_only=False so attribute updates of climate entities (the
-    current_temperature we need) are included. Falls back per-entity to
-    state_changes_during_period, whose 4th arg changed from entity_ids=[...] to a
-    singular entity_id='...' in HA 2026.x (a positional list crashes with
-    "'list' object has no attribute 'lower'"), picking the keyword by signature.
+    current_temperature we need) are included. When that query fails, the entities are read one
+    by one with state_changes_during_period.
     """
-    import inspect
-
     from homeassistant.components.recorder import get_instance
     from homeassistant.util import dt as dt_util
 
@@ -56,14 +35,8 @@ async def async_fetch_rows(hass, entity_ids, start, end):
             return out
         except Exception:
             from homeassistant.components.recorder.history import state_changes_during_period
-            params = inspect.signature(state_changes_during_period).parameters
             for eid in ids:
-                if "entity_ids" in params:
-                    r = state_changes_during_period(hass, s_dt, e_dt, entity_ids=[eid])
-                elif "entity_id" in params:
-                    r = state_changes_during_period(hass, s_dt, e_dt, entity_id=eid)
-                else:
-                    r = state_changes_during_period(hass, s_dt, e_dt, [eid])
+                r = state_changes_during_period(hass, s_dt, e_dt, entity_id=eid)
                 out[eid] = [(s.last_updated.timestamp(), s.state, dict(s.attributes))
                             for s in (r.get(eid) or [])]
             return out
@@ -71,47 +44,7 @@ async def async_fetch_rows(hass, entity_ids, start, end):
     return await get_instance(hass).async_add_executor_job(_fetch)
 
 
-async def async_fetch_fit_data(hass, cfg, house, days=8):
-    """Convenience: fetch all configured entities and build the fit dataset (or None)."""
-    zones = house.get("zones", [])
-    unc = house.get("uncontrolled", [])
-    # solar: the measured window gain only (solar_gain). The optimiser's forecast S is not yet on
-    # a matching basis (solcast_now has no forecast attribute on BJReplay Solcast), so the PV power
-    # is deliberately NOT used here; the 7-day outlook release builds S from solcast_days.
-    # internal gains: all configured sensors, summed in build_fit_data
-    ig = cfg.get("internal_gains")
-    internal = [ig] if isinstance(ig, str) else [e for e in (ig or []) if e]
-    ids = {"t_out": cfg.get("t_out"), "solar": cfg.get("solar_gain"),
-           "ventilation": cfg.get("ventilation")}
-    for i, e in enumerate(internal):
-        ids[f"internal#{i}"] = e
-    for z in zones:
-        ids[z["climate"]] = z["climate"]
-    for u in unc:
-        if u.get("sensor"):
-            ids[u["sensor"]] = u["sensor"]
-    t_att_ids = cfg.get("t_attic") or (cfg.get("house") or {}).get("attic") or []
-    if isinstance(t_att_ids, str):
-        t_att_ids = [t_att_ids]
-    attic = t_att_ids[0] if t_att_ids else None
-    if attic:
-        ids["t_att"] = attic
-    end = int(time.time())
-    start = end - days * 86400
-    rows = await async_fetch_rows(hass, list(ids.values()), start, end)
-    # remap entity-id keys to logical keys
-    logical = {v: k for k, v in ids.items()}
-    rows_by_entity = {}
-    for eid, rws in rows.items():
-        key = logical.get(eid, eid)
-        rows_by_entity[key] = rws
-        rows_by_entity[eid] = rws
-    grid = fit_grid(end, days)
-    return build_fit_data(rows_by_entity, grid, zones, unc,
-                          t_att_default=None if attic else (rows and 10.0))
-
-
-from moprecont.series import _stat_rows  # noqa: E402,F401
+from moprecont.series import _stat_rows  # noqa: E402
 
 
 ATTR_DOMAINS = ("fan", "cover")

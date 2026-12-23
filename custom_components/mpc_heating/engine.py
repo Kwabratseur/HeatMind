@@ -4,6 +4,7 @@ moprecont.engine.EngineCore does the cycle (measure, estimate, plan, decide), th
 bookkeeping. ShadowEngine adds what needs Home Assistant: the config entry, storage, recorder
 history (week dataset, presence, appliance scan, cycles, price fit), weather service calls.
 """
+import bisect
 import logging
 import time
 
@@ -152,52 +153,34 @@ class ShadowEngine(EngineCore):
         if d and d.get("act"):
             self._act.update(d["act"])
         migrate_act(self._act, self.house)
-        if not (self._act.get("presence_hist")):
+        self.presence_known = bool(self._act.get("presence_hist"))
+        if not self.presence_known:
             await self._rebuild_presence_hist()
+
     async def _rebuild_presence_hist(self):
-        """Herbouw presence_hist uit de recorder-geschiedenis van person.* (bv. na een restart
-        waarbij de historie nog niet persisted was): per kwartier van de afgelopen week."""
+        """presence_hist from the recorder history of person.* (e.g. after a restart before it was
+        saved): who was home, per quarter of an hour of the past week."""
+        persons = sorted(s.entity_id for s in self.hass.states.async_all("person"))
+        if not persons:
+            return
+        now = time.time()
+        start = now - 7 * 86400
         try:
-            from datetime import datetime, timedelta, timezone
-            from homeassistant.components.recorder.history import get_significant_states
-            persons = sorted(s.entity_id for s in self.hass.states.async_all("person"))
-            if not persons:
-                return
-            now = time.time()
-            start = datetime.fromtimestamp(now - 7 * 86400, timezone.utc)
-            # entity_ids als keyword: in HA 2026+ zijn de params na end_time keyword-only,
-            # een positionele aanroep zet de lijst in 'filters' en faalt stil
-            try:
-                res = await self.hass.async_add_executor_job(
-                    get_significant_states, self.hass, start, None, entity_ids=persons, no_attributes=False)
-            except TypeError:
-                res = await self.hass.async_add_executor_job(
-                    get_significant_states, self.hass, start, None, entity_ids=persons)
-            now_dt = datetime.fromtimestamp(now, timezone.utc)
-            hist = []
-            t = now - 7 * 86400
-            while t <= now:
-                present = None
-                for p in persons:
-                    seg = None
-                    for st in (res.get(p) or []):
-                        if st.last_updated <= datetime.fromtimestamp(t, timezone.utc):
-                            seg = st
-                        else:
-                            break
-                    if seg is not None and seg.state == "home":
-                        present = True
-                        break
-                    if seg is not None:
-                        present = False
-                if present is not None:
-                    hist.append({"t": int(t), "present": present})
-                t += 900
-            if hist:
-                self._act["presence_hist"] = hist[-24 * 7 * 4:]
-                self._dirty = True
+            rows = await hist.async_fetch_rows(self.hass, persons, start, now)
         except Exception as err:
             _LOGGER.warning("mpc_heating: presence_hist rebuild gefaald (retry volgt): %r", err)
+            return
+        self.presence_known = True
+        known = [[(r[0], r[1]) for r in rows[p]] for p in persons]
+        out = []
+        for t in np.arange(start, now, 900.0):
+            seen = [who[i - 1][1] for who in known if (i := bisect.bisect_right(who, t, key=lambda r: r[0]))]
+            if seen:
+                out.append({"t": int(t), "present": "home" in seen})
+        if out:
+            self._act["presence_hist"] = out[-24 * 7 * 4:]
+            self._dirty = True
+
     async def async_refresh_week(self, force=False):
         """(Re)build the 8-day measured dataset from the recorder, at most every WEEK_REFRESH_S.
 
@@ -238,9 +221,6 @@ class ShadowEngine(EngineCore):
             self._dirty = True
             self.event(f"historie aangevuld uit de recorder ({added} punten)", now)
         return True
-    async def _rebuild_ring(self):
-        """Na een restart / lege ring: historie uit het weekdataset (recorder) aanvullen."""
-        await self.async_refresh_week(force=True)
     async def _save(self, extra=None):
         from moprecont.core import mpc_core as mc
         d = {"track": self._track, "act": self._act, "plant": fitpipe_mod.plant_to_json(self._plant)}
