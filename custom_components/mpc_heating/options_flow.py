@@ -19,21 +19,14 @@ from . import flow_common as fc
 from .const import (ADVANCED_BOOLS, ADVANCED_ENTITIES, ADVANCED_MULTI, ADVANCED_NUMBERS, CONF_ATTIC,
                     CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER, CONF_PRICE, CONF_ROOMS,
                     CONF_T_OUT, OUTLOOK_BOOLS, OUTLOOK_NUMBERS, ROOM_NAME)
+from . import discovery as disc
+from .plant_sources import DHW_SOURCES
+from moprecont import companions as cp
 from moprecont.house import slug
 
-# kept for imports elsewhere (config_flow, tests)
-clean_multi = None
-
-
-def _clean_multi(value):
-    if not value:
-        return None
-    vals = [value] if isinstance(value, str) else list(value)
-    vals = [v for v in vals if isinstance(v, str) and v.strip()]
-    return vals or None
-
-
-clean_multi = _clean_multi
+CORE_SENSORS = (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)
+COMPANION_KEYS = ("internal_gains", "price", "price_gas", "price_gas_ratio", "price_fallback", "presence", "weather",
+                  "solcast_days")
 
 
 def outlook_schema(current: dict) -> vol.Schema:
@@ -51,7 +44,6 @@ def outlook_schema(current: dict) -> vol.Schema:
 
 HEAT_SOURCES = ["monoblock", "split", "gas_boiler", "electric_boiler", "district", "ventilation_hp"]
 OUTDOOR_CAPABLE = ("monoblock", "split")   # only these have a part that can stand outside
-from .plant_sources import DHW_SOURCES, sources_from_house  # noqa: F401
 STORAGE_KINDS = ["system", "buffer", "combi"]
 TYPOLOGIES = ["tussenwoning", "hoekwoning", "twee_onder_een", "vrijstaand", "appartement"]
 
@@ -137,7 +129,7 @@ def house_from_input(user_input: dict) -> dict:
             "collector_m2": float(user_input["collector_m2"]) if user_input.get("collector_m2") else None}
 
 
-class MPCOptionsFlow(config_entries.OptionsFlow):
+class MPCOptionsFlow(fc.CheckedFlow, config_entries.OptionsFlow):
     """Menu-driven options."""
 
     def __init__(self, entry: config_entries.ConfigEntry) -> None:
@@ -150,8 +142,10 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
 
     # ------------------------------------------------------------ menu
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=[
-            "rooms_menu", "house", "sensors", "advanced", "control", "outlook", "devices", "companions", "save"])
+        menu = ["rooms_menu", "house", "sensors", "advanced", "control", "outlook", "devices", "companions"]
+        if self._rooms:                 # like the wizard: without a room there is nothing to save
+            menu.append("save")
+        return self.async_show_menu(step_id="init", menu_options=menu)
 
     async def async_step_save(self, user_input=None):
         data = dict(self._data)
@@ -184,7 +178,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
         current = next((r for r in self._rooms if r[ROOM_NAME] == self._editing), None)
         if user_input is not None:
             room = fc.room_from_input(user_input)
-            errors = fc.validate_room(self.hass, room, self._rooms, editing=self._editing)
+            errors = {**self._entity_errors(room, current), **fc.validate_room(self.hass, room, self._rooms, self._editing)}
             if errors:
                 return self.async_show_form(step_id="room", data_schema=fc.room_schema(self._rooms, room), errors=errors)
             old = slug(self._editing or room[ROOM_NAME])
@@ -218,30 +212,36 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                                                                               self._rooms))
 
     async def async_step_sensors(self, user_input=None):
-        if user_input is not None:
-            for key in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE):
-                if user_input.get(key):
-                    self._data[key] = user_input[key]
-                else:
-                    self._data.pop(key, None)
-            return await self.async_step_init()
+        errors = {}
         cur, sug = fc.with_suggestions(self.hass, self._data)
-        return self.async_show_form(step_id="sensors", data_schema=sensors_schema(cur),
+        if user_input is not None:
+            if not (errors := self._entity_errors(user_input, self._data)):
+                for key in CORE_SENSORS:
+                    self._data.pop(key, None)
+                self._data.update({k: v for k, v in user_input.items() if v})
+                return await self.async_step_init()
+            cur, sug = user_input, {}
+        return self.async_show_form(step_id="sensors", data_schema=sensors_schema(cur), errors=errors,
                                     description_placeholders={"suggested": fc.suggestion_text(
-                                        {k: v for k, v in sug.items() if k in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)})})
+                                        {k: v for k, v in sug.items() if k in CORE_SENSORS})})
 
     async def async_step_advanced(self, user_input=None):
-        if user_input is not None:
-            # every field on this form: an emptied field must clear the stored value (HA leaves it out)
-            for key in {*ADVANCED_ENTITIES, *ADVANCED_MULTI, *ADVANCED_NUMBERS, *ADVANCED_BOOLS,
-                        *(k for keys in fc.SECTIONS.values() for k in keys)}:
-                self._data.pop(key, None)
-            self._data.update(fc.advanced_from_input(user_input))
-            return await self.async_step_init()
+        errors, where = {}, {}
         cur, sug = fc.with_suggestions(self.hass, self._data)
-        return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema(cur),
-                                    description_placeholders={"suggested": fc.suggestion_text(
-                                        {k: v for k, v in sug.items() if k not in (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)})})
+        if user_input is not None:
+            values = fc.advanced_from_input(user_input)
+            errors, where = self._section_errors(values, self._data)
+            if not errors:
+                # every field on this form: an emptied field must clear the stored value (HA leaves it out)
+                for key in {*ADVANCED_ENTITIES, *ADVANCED_MULTI, *ADVANCED_NUMBERS, *ADVANCED_BOOLS,
+                            *(k for keys in fc.SECTIONS.values() for k in keys)}:
+                    self._data.pop(key, None)
+                self._data.update(values)
+                return await self.async_step_init()
+            cur, sug = values, {}
+        return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema(cur), errors=errors,
+                                    description_placeholders={**where, "suggested": fc.suggestion_text(
+                                        {k: v for k, v in sug.items() if k not in CORE_SENSORS})})
 
     # ------------------------------------------------------------ control / outlook
     async def async_step_control(self, user_input=None):
@@ -282,12 +282,14 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
             "dev_fan", "dev_blinds", "dev_cooling", "dev_boiler", "dev_ev", "dev_battery", "dev_price_model", "extras", "init"])
 
     async def _device(self, dev, user_input):
+        if dev == "blinds":             # covers just picked in a room: without them the settings have no block
+            self._data = fc.sync_room_blinds(self._data, self._rooms)
         ex = self._extras()
         cur = (self._data.get("price_model") or ex.get("price_model")) if dev == "price_model" else ex.get(dev)
         if user_input is not None:
             block = fc.device_from_input(dev, user_input, cur)
             if dev == "blinds" and cur and cur.get("entity"):
-                block = {**(block or {}), "entity": cur["entity"], "zone": cur.get("zone")}   # covers live in the rooms
+                block = fc.blinds_block(block, fc.covers_of(cur), zone=cur.get("zone"))   # covers live in the rooms
             if dev == "price_model":
                 self._data.pop("price_model", None)
             if block:
@@ -296,7 +298,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
                 ex.pop(dev, None)
             self._data["extras"] = ex
             return await self.async_step_devices()
-        return self.async_show_form(step_id=f"dev_{dev}", data_schema=fc.device_schema(dev, cur, self._rooms))
+        return self.async_show_form(step_id=f"dev_{dev}", data_schema=fc.device_schema(dev, cur))
 
     async def async_step_dev_fan(self, user_input=None):
         return await self._device("fan", user_input)
@@ -328,26 +330,25 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_extras(self, user_input=None):
         """All device blocks and settings without a field, as one JSON object."""
+        errors = {}
         if user_input is not None:
             raw = (user_input.get("extras") or "").strip()
-            if raw:
-                try:
-                    parsed = json.loads(raw)
-                except ValueError:
-                    parsed = None
-                if not isinstance(parsed, dict):
-                    return self.async_show_form(step_id="extras", data_schema=self._extras_schema(),
-                                                errors={"extras": "invalid_json"})
-                self._data["extras"] = parsed
-            else:
+            try:
+                parsed = json.loads(raw) if raw else {}
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
                 self._data.pop("extras", None)
-            return await self.async_step_devices()
-        return self.async_show_form(step_id="extras", data_schema=self._extras_schema())
+                if parsed:
+                    self._data["extras"] = parsed
+                return await self.async_step_devices()
+            errors["extras"] = "invalid_json"
+        return self.async_show_form(step_id="extras", data_schema=self._extras_schema(), errors=errors,
+                                    description_placeholders={"example": '{"fan": {"entity": "fan.ventilation"}}'})
 
     # ------------------------------------------------------------ scan the house (areas & floors)
     async def async_step_scan_house(self, user_input=None):
         """Scan HA floors/areas/entities and offer the rooms that are not configured yet."""
-        from . import discovery as disc
         if user_input is not None:
             pick = set(user_input.get("add") or [])
             for r in self._scan or []:
@@ -363,7 +364,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
             return self.async_show_form(step_id="scan_house", data_schema=vol.Schema({}),
                                         errors={"base": "scan_failed"},
                                         description_placeholders={"found": "-", "notes": repr(err)[:200]})
-        lang = getattr(self.hass.config, "language", "en") or "en"
+        lang = self.hass.config.language or "en"
         self._scan = disc.rooms_from_scan(desc, self._rooms, lang)
         nl = str(lang).lower().startswith("nl")
         lines = []
@@ -386,8 +387,7 @@ class MPCOptionsFlow(config_entries.OptionsFlow):
     async def async_step_companions(self, user_input=None):
         """Review what HAEO / HAFO / price / PV integrations can fill in: measured appliance sensors
         (the fit) whose HAFO forecasts drive the plan, HAEO's marginal price, fallbacks, presence."""
-        from moprecont import companions as cp
-        keys = ("internal_gains", "price", "price_gas", "price_gas_ratio", "price_fallback", "presence", "weather", "solcast_days")
+        keys = COMPANION_KEYS
         if user_input is not None:
             for k in keys:
                 v = user_input.get(k)

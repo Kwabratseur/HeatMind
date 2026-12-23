@@ -42,5 +42,6 @@ These are boundaries of the design, not bugs. Bugs go to the
   a heat pump.
 - The full dashboard pages are separate HTML pages inside an iframe card; the native Lovelace
   cards cover the main controls and status.
-- The integration interface is Dutch-first; entity names and some options are Dutch. The dashboard
-  follows your Home Assistant language (English or Dutch).
+- Names, forms and messages follow your Home Assistant language (English or Dutch). The choices of
+  *Profile*, *Heating mode* and *Air quality* are Dutch words, and some entity ids are Dutch too:
+  automations and the dashboard depend on them.

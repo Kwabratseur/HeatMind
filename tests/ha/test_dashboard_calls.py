@@ -40,7 +40,7 @@ async def test_dashboard_service_calls_are_accepted(hass):
     await hass.async_block_till_done()
     assert hass.states.get("time.mpc_heating_tapwater_klaar").state == "19:00:00"
     assert float(hass.states.get("number.mpc_heating_away_k").state) == 2.5
-    coord = hass.data["mpc_heating"][entry.entry_id]
+    coord = entry.runtime_data
     assert coord.engine._act.get("presence_predict") is False
     assert await hass.config_entries.async_unload(entry.entry_id)
 
@@ -56,7 +56,7 @@ async def test_presence_buttons_do_not_reload_the_integration(hass):
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    coord = hass.data["mpc_heating"][entry.entry_id]
+    coord = entry.runtime_data
     went = []
     hass.bus.async_listen("state_changed", lambda ev: went.append(ev.data["entity_id"])
                           if ev.data.get("new_state") is not None and ev.data["new_state"].state == "unavailable"
@@ -64,7 +64,7 @@ async def test_presence_buttons_do_not_reload_the_integration(hass):
     for data in ({"away_k": 3.0}, {"predict": False}, {"away_k": 1.5}):
         await hass.services.async_call("mpc_heating", "presence_control", data, blocking=True)
         await hass.async_block_till_done()
-    assert hass.data["mpc_heating"][entry.entry_id] is coord, "the integration was reloaded"
+    assert entry.runtime_data is coord, "the integration was reloaded"
     assert not went, went
     assert entry.options == {}
     assert float(hass.states.get("number.mpc_heating_away_k").state) == 1.5

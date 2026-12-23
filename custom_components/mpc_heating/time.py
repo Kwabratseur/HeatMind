@@ -1,30 +1,29 @@
-"""Time-entities voor het nachtvenster (start/eind). Onderdeel van het mpc_heating-device."""
+"""Time entities: the night window, hot water ready-by times and the EV's ready-by time."""
 import datetime
 
 from homeassistant.components.time import TimeEntity
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .entity import device_info
-from .const import (DOMAIN, ENT_EV_READY, ENT_DHW_READY, ENT_DHW_READY_WE, ENT_DHW_UNTIL, ENT_DHW_UNTIL_WE, ENT_NACHT_END,
+from .const import (ENT_DHW_READY, ENT_DHW_READY_WE, ENT_DHW_UNTIL, ENT_DHW_UNTIL_WE, ENT_EV_READY, ENT_NACHT_END,
                     ENT_NACHT_START)
+from .coordinator import HeatMindConfigEntry
+from .devices import ev_configured
+from .entity import HeatMindEntity
+
+PARALLEL_UPDATES = 0        # a new time only changes this entity; nothing is sent to a device
 
 
-class _MPCTime(RestoreEntity, TimeEntity):
-    _attr_has_entity_name = False
+class _MPCTime(HeatMindEntity, RestoreEntity, TimeEntity):
+    _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, entry, entity_id, name, default, icon):
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
-        self._attr_device_info = device_info(entry)
-        self.entity_id = entity_id
-        self._attr_name = name
+    def __init__(self, entry: HeatMindConfigEntry, entity_id: str, key: str, default: datetime.time) -> None:
+        super().__init__(entry, entity_id, key)
         self._attr_native_value = default
-        self._attr_icon = icon
 
-    async def async_added_to_hass(self):
+    async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
         if last is not None:
@@ -39,16 +38,16 @@ class _MPCTime(RestoreEntity, TimeEntity):
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: HeatMindConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
+    """The time settings; the EV's only with a car charger HeatMind can steer."""
     async_add_entities([
-        _MPCTime(entry, ENT_NACHT_START, "Nachtverlaging vanaf", datetime.time(23, 0), "mdi:weather-night"),
-        _MPCTime(entry, ENT_NACHT_END, "Nachtverlaging tot", datetime.time(7, 0), "mdi:weather-sunset-up"),
-        _MPCTime(entry, ENT_DHW_READY, "Warm water klaar om", datetime.time(18, 30), "mdi:shower-head"),
-        _MPCTime(entry, ENT_DHW_UNTIL, "Warm water genoeg tot", datetime.time(21, 30), "mdi:shower"),
-        _MPCTime(entry, ENT_DHW_READY_WE, "Warm water klaar om (weekend)", datetime.time(18, 30), "mdi:shower-head"),
-        _MPCTime(entry, ENT_DHW_UNTIL_WE, "Warm water genoeg tot (weekend)", datetime.time(21, 30), "mdi:shower"),
+        _MPCTime(entry, ENT_NACHT_START, "night_start", datetime.time(23, 0)),
+        _MPCTime(entry, ENT_NACHT_END, "night_end", datetime.time(7, 0)),
+        _MPCTime(entry, ENT_DHW_READY, "hot_water_ready", datetime.time(18, 30)),
+        _MPCTime(entry, ENT_DHW_UNTIL, "hot_water_until", datetime.time(21, 30)),
+        _MPCTime(entry, ENT_DHW_READY_WE, "hot_water_ready_weekend", datetime.time(18, 30)),
+        _MPCTime(entry, ENT_DHW_UNTIL_WE, "hot_water_until_weekend", datetime.time(21, 30)),
     ])
-    from .devices import ev_configured
     if ev_configured(entry):
-        async_add_entities([_MPCTime(entry, ENT_EV_READY, "EV ready by", datetime.time(7, 30), "mdi:car-clock")])
+        async_add_entities([_MPCTime(entry, ENT_EV_READY, "ev_ready", datetime.time(7, 30))])

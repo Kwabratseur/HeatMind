@@ -1,9 +1,8 @@
-"""Shadow-mode data coordinator for the HACS transition skeleton.
+"""The data coordinator: a full planning cycle every 15 minutes, a live tick every minute.
 
-Polls the configured climate zones and sensors into a small diagnostic snapshot
-(``coordinator.data``, visible via the marker switch's attributes). It never writes
-to climate/number entities: control is a later phase, and until then the marker
-switch decides who is in charge (docs/HACS.md, coexistence protocol).
+A cycle reads the house, runs the engine and keeps the result in ``coordinator.data`` (what the
+entities show). Only while the marker switch is on does ``async_apply_plan`` write the plan to the
+thermostats, the heat pump and the other devices (docs/HACS.md, coexistence protocol).
 """
 import asyncio
 import logging
@@ -11,12 +10,15 @@ import time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from . import publish as pub
-from .actuators import async_apply_plan
+from .actuators import MARKER, async_apply_plan
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
+from .devices import configured_entities
 from .engine import ShadowEngine
+from .repairs import RepairTracker
 from moprecont.house import build_house, effective_config, entities_ready, set_snapshot
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,16 +30,17 @@ CYCLE_TIMEOUT_S = 600          # a full cycle normally takes seconds; run_cycle 
 WATCHDOG_S = 2 * 15 * 60 + 300  # no completed cycle for this long -> force one
 FOLLOWUP_S = 20 * 60     # after a restart: keep refreshing every RETRY_S while configured entities are missing
 
+type HeatMindConfigEntry = ConfigEntry[MPCCoordinator]
 
 
+class MPCCoordinator(DataUpdateCoordinator[dict]):
+    """Runs the engine and holds what it found: plan, live values, what was written."""
 
-class MPCCoordinator(DataUpdateCoordinator):
-    """Keeps a shadow-mode snapshot of the configured zones and sensors."""
-
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: HeatMindConfigEntry) -> None:
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=f"{DOMAIN} ({entry.data.get('name', DOMAIN)})",
             update_interval=SCAN_INTERVAL,
         )
@@ -49,6 +52,12 @@ class MPCCoordinator(DataUpdateCoordinator):
         self._started = time.time()
         self._retry_cancel = None
         self._followups = 0
+        self._repairs = RepairTracker(hass, entry.entry_id)
+
+    @property
+    def last_cycle(self) -> float | None:
+        """When the last full cycle finished (epoch seconds); None before the first one."""
+        return self._last_cycle
 
     def _startup_followup(self, plan):
         """After a restart integrations (Tuya, tado) come up one by one: the first cycles plan and
@@ -74,7 +83,6 @@ class MPCCoordinator(DataUpdateCoordinator):
         """Eén extra cyclus over RETRY_S (niet stapelen)."""
         if self._retry_cancel is not None:
             return
-        from homeassistant.helpers.event import async_call_later
 
         async def _retry(_now):
             self._retry_cancel = None
@@ -94,7 +102,9 @@ class MPCCoordinator(DataUpdateCoordinator):
                 self.engine.event(f"cyclus afgebroken na {CYCLE_TIMEOUT_S} s (hing)")
             except Exception:
                 pass
-            prev = dict(self.data or {})
+            if not self.data:            # nothing to show yet: Home Assistant tries the setup again later
+                raise UpdateFailed(translation_domain=DOMAIN, translation_key="cycle_timeout") from None
+            prev = dict(self.data)
             prev["wrote"] = {"wrote": False, "reason": "cycle timeout"}
             return prev
         finally:
@@ -138,18 +148,12 @@ class MPCCoordinator(DataUpdateCoordinator):
             battery_sched_hist(self.engine._act, ((data.get("plan") or {}).get("battery") or {}))
         except Exception:
             pass
-        # retry de recorder-rebuild als ring/presence leeg zijn (bv. recorder nog niet ready
-        # direct na een HA-restart): maximaal 1x per 5 min, tot het lukt
-        try:
-            eng = self.engine
-            now = time.time()
-            if now - float(eng._act.get("rebuild_t") or 0.0) > 300:
-                if not eng._act.get("presence_hist"):
-                    eng._act["rebuild_t"] = now
-                    if not eng._act.get("presence_hist"):
-                        await eng._rebuild_presence_hist()
-        except Exception:
-            pass
+        # who was home the past week, when that is not known yet (the recorder was not ready at the start):
+        # try again, at most once per 5 minutes
+        act = self.engine._act
+        if not self.engine.presence_known and time.time() - float(act.get("rebuild_t") or 0.0) > 300:
+            act["rebuild_t"] = time.time()
+            await self.engine._rebuild_presence_hist()
         await self.engine.async_save_if_dirty()  # engine ran in a worker thread; save on the loop
         # actuator writes ONLY when the marker switch is on (AppDaemon then sits in shadow)
         data["wrote"] = await async_apply_plan(
@@ -158,12 +162,8 @@ class MPCCoordinator(DataUpdateCoordinator):
         self.engine._last_wrote = data["wrote"]
         await self._incident_followup(data)
         try:   # repairs: only lasting critical problems (see repairs.py)
-            if not hasattr(self, "_repairs"):
-                from .repairs import RepairTracker
-                self._repairs = RepairTracker(self.hass, self.entry.entry_id)
             pl = data.get("plan") or {}
-            from . import _mpc_entity_ids   # local import: __init__ imports this module
-            missing = [e for e in _mpc_entity_ids(effective_config(self.entry))
+            missing = [e for e in configured_entities(effective_config(self.entry))
                        if self.hass.states.get(e) is None]
             self._repairs.update(((pl.get("health") or {}).get("entities")) or [], pl.get("error"),
                                 checks=((pl.get("health") or {}).get("checks")) or [], missing=missing)
@@ -184,26 +184,17 @@ class MPCCoordinator(DataUpdateCoordinator):
         _cyc.count_mode(self.engine._act.setdefault("mode_days", {}), bool((data.get("wrote") or {}).get("wrote")),
                         time.time())
         data["cycles"] = self.engine._act.get("cycles")
-        try:
-            self.hass.async_create_background_task(self.engine.async_compute_cycles(), "mpc_heating cycles")
-        except Exception:
-            pass
+        self.hass.async_create_background_task(self.engine.async_compute_cycles(), "mpc_heating cycles")
         # 8-day dataset + ring backfill: background, after the plan was written (never delays control)
-        try:
-            self.hass.async_create_background_task(self.engine.async_refresh_week(), "mpc_heating week dataset")
-        except AttributeError:
-            self.hass.async_create_task(self.engine.async_refresh_week())
+        self.hass.async_create_background_task(self.engine.async_refresh_week(), "mpc_heating week dataset")
         # a learning session ended (time up / stopped): the refit that follows it, in the background
         reason = getattr(self.engine, "_refit_pending", None)
         if reason:
             self.engine._refit_pending = None
-            try:
-                self.hass.async_create_background_task(self.engine.run_fit(reason=reason), "mpc_heating refit")
-            except AttributeError:
-                self.hass.async_create_task(self.engine.run_fit(reason=reason))
+            self.hass.async_create_background_task(self.engine.run_fit(reason=reason), "mpc_heating refit")
         try:
             from .actuators import wake_heat_pump
-            marker_on = (self.hass.states.get("switch.mpc_heating_active") or None)
+            marker_on = self.hass.states.get(MARKER)
             await wake_heat_pump(self.hass, effective_config(self.entry), self.engine._act,
                                  force=bool(marker_on and marker_on.state == "on"))
         except Exception:
@@ -281,7 +272,7 @@ class MPCCoordinator(DataUpdateCoordinator):
 
     def _live_snapshot(self):
         """Near-realtime snapshot (live.json equivalent) on the status sensor's live attribute."""
-        marker = self.hass.states.get("switch.mpc_heating_active")
+        marker = self.hass.states.get(MARKER)
         next_in = None
         if getattr(self, "_last_cycle", None):
             next_in = max(0, int(self.update_interval.total_seconds() - (time.time() - self._last_cycle)))
@@ -318,7 +309,7 @@ class MPCCoordinator(DataUpdateCoordinator):
         except Exception as err:      # noqa: BLE001 - guard mag nooit de live tick breken
             _LOGGER.debug("fuse guard failed: %r", err)
         data = self._with_hf(data)
-        marker = self.hass.states.get("switch.mpc_heating_active")
+        marker = self.hass.states.get(MARKER)
         data["shadow"] = not (marker is not None and marker.state == "on")
         # NOT async_set_updated_data(): that cancels and re-arms the 15-min cycle timer, so a
         # 60-s live tick could keep pushing the full cycle away. Only update data + listeners.
@@ -358,15 +349,20 @@ class MPCCoordinator(DataUpdateCoordinator):
         """Write www/house/mpc.json (per cycle) and live.json (per live tick) — the dashboard
         contract the AppDaemon app used, now fed by this integration. Best effort, never fatal."""
         try:
-            marker = self.hass.states.get("switch.mpc_heating_active")
+            marker = self.hass.states.get(MARKER)
             marker_on = marker is not None and marker.state == "on"
             cfg = effective_config(self.entry)
             base = self.hass.config.path("www", "house")
 
             def _write():
                 import json as _json
-                import math as _math
                 import os
+
+                from homeassistant.util.file import write_utf8_file
+
+                def _put(name, text):
+                    """Whole file or nothing: a dashboard that reads during the write never gets half a file."""
+                    write_utf8_file(os.path.join(base, name), text)
 
                 def _safe(o):
                     """NaN/Inf -> None: json.dump schrijft anders het ongeldige literal NaN en
@@ -381,26 +377,20 @@ class MPCCoordinator(DataUpdateCoordinator):
 
                 os.makedirs(base, exist_ok=True)
                 if full:
-                    with open(os.path.join(base, "mpc.json"), "w") as fh:
-                        _json.dump(_safe(pub.mpc_json_payload(data, cfg, marker_on,
-                                                              params=self.engine._p,
-                                                              track=self.engine._track,
-                                                              ring=self.engine._act.get("past_ring"),
-                                                              events=self.engine._act.get("events"))), fh)
+                    _put("mpc.json", _json.dumps(_safe(pub.mpc_json_payload(
+                        data, cfg, marker_on, params=self.engine._p, track=self.engine._track,
+                        ring=self.engine._act.get("past_ring"), events=self.engine._act.get("events")))))
                     try:
                         from .house_page import render_house_page
                         html = render_house_page(self.hass, self.entry, data,
                                                  states=self.engine._states)
-                        with open(os.path.join(base, "house_gen.html"), "w") as fh:
-                            fh.write(html)
-                        with open(os.path.join(base, "house_gen.js"), "w") as fh:
-                            fh.write("window.__HEATMIND_HOUSE_GEN = " + _json.dumps(html) + ";\n")
+                        _put("house_gen.html", html)
+                        _put("house_gen.js", "window.__HEATMIND_HOUSE_GEN = " + _json.dumps(html) + ";\n")
                     except Exception as err:
                         _LOGGER.warning("house_gen renderen mislukt: %r", err)
                     else:
                         _LOGGER.info("house_gen.html/.js geschreven (%d bytes)", len(html))
-                with open(os.path.join(base, "live.json"), "w") as fh:
-                    _json.dump(_safe(pub.live_json_payload(data, marker_on)), fh)
+                _put("live.json", _json.dumps(_safe(pub.live_json_payload(data, marker_on))))
 
             await self.hass.async_add_executor_job(_write)
         except Exception as err:

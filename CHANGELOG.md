@@ -4,6 +4,29 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.48
+Engine: moprecont 1.19.1, as before. The plan itself is the same; what changed in the control is under *Fixed*. Entity ids and settings stay the same.
+
+Fixed
+- *Charge now* and a jump of the energy price are acted on at once. Since v1.41.2 they were meant to be, but the plan only followed at the next quarter of an hour.
+- Two or more covers in one room made every planning cycle fail, so HeatMind controlled nothing. All covers of the room now move together; a setting stored by an older version is repaired at the start.
+- Choosing covers in the *Blinds* form and changing its other fields at the same time lost those fields.
+- The nightly fit and the search for appliances run at the time you set, in local time. They used that hour in UTC.
+- Heat-flow sensors of some room pairs were always unknown.
+- A dashboard never reads half a file any more: mpc.json, live.json and the house picture are replaced in one go.
+- Who was home is read again from the history when that failed at the start.
+
+New
+- Names, forms, messages and icons in English and Dutch, following Home Assistant. Every field has an explanation.
+- The forms check your choice: a sensor that gives no number, reports °F or gives an impossible temperature is refused with the reason. One that does not exist or has no value now gives a warning first; submit again to use it anyway.
+- *Reconfigure* in the menu of the integration: pick another outdoor, power or price sensor without going through all forms.
+- Actions answer with a clear message when something is wrong instead of only writing to the log, and work on one entry when you pick it.
+- Sensors without data are *unavailable* instead of keeping an old value. New installations start with the heat loss per room switched off.
+- Wiki: [all settings](https://github.com/Kwabratseur/HeatMind/wiki/Settings) (made from the forms) and [all entities](https://github.com/Kwabratseur/HeatMind/wiki/Entities).
+
+Behind the scenes
+- Every module is tested for more than 95 % (72 % before), in a real Home Assistant 2025.1, 2026.2 and 2026.10. All rules of Home Assistant's quality scale up to and including Gold are met; strict typing (Platinum) is open.
+
 ## v1.47
 - v1.47.1: moprecont 1.19.1. With this hour's price in the price field and the day-ahead prices on the market sensor of the price model, the health page no longer says "no price forecast" and the house keeps its level. The optimiser and the hot-water plan calculate faster; the plans are the same.
 Engine: moprecont 1.19.0.
@@ -15,7 +38,29 @@ Engine: moprecont 1.19.0.
 - Setpoint limits use the thermostat offset measured for that room, where there is one, instead of the common 0.15 K.
 - Gas: the heat of passive radiators counts in the cost of a plan. Water storage: plans continue from the water temperature of that moment. A planned cost can be higher than before for the same heating, because heat that was left out is now included.
 
+## v1.45
+Engine: moprecont 1.18.
+- Time-slot batteries: grid charging planned after midnight is no longer lost. An earlier start time is only kept while its slot still does the same. What a battery must support, and how that is tested, is on the new wiki page [Battery control requirements](https://github.com/Kwabratseur/HeatMind/wiki/Battery-control-requirements).
+- The battery limits (charge, discharge) are what the inverter takes or gives on the AC side; the efficiency counts in each direction. The form says so.
+
+## v1.44
+Engine: moprecont 1.14 (v1.44.1: no change, a repeated release).
+- Price model: an optional sensor with day-ahead market prices (*Day-ahead market sensor*). Its published hours replace a flat price when the price sensor only gives the current hour, and are used directly for the selling price.
+- The battery's savings are calculated correctly.
+
+## v1.43
+- Home battery: an optional switch for the inverter's own peak shaving. HeatMind turns it off while selling and on again afterwards, because it can block the export (Deye).
+
+## v1.42
+Engine: moprecont 1.13.
+- Home battery: the learned efficiency is at most 97 % and needs five measurements, so one lucky measurement no longer makes the plan too optimistic. The trade-off chart has more points.
+
 ## v1.41
+- v1.41.6: a battery that is full or empty is no longer blamed for not following an order it cannot follow; *Battery control* stays on.
+- v1.41.5: the dashboard's overlay of battery slots no longer fails on older history.
+- v1.41.4: the battery form opens again (it failed on the work-mode values). The main-fuse guard also works for time-slot batteries, with a separate limit while the car charges. A car with only a power sensor is kept.
+- v1.41.3: while selling, the inverter is put in a work mode that allows export, and back afterwards. Limits of the inverter are no longer counted as "not following".
+- v1.41.2: the main fuse is watched every minute instead of every quarter of an hour.
 - v1.41.1: time-slot batteries: while HeatMind runs, the grid-charge current follows the plan's current step (fuse-clamped) instead of the slot's average power, and the follow check compares with what the running slot told the inverter. A slot merging several plan steps no longer reads as "not following" and switches battery control off.
 Engine: moprecont 1.12.2. Dashboard: heatmind-dashboard with live energy flows and the EV card controls.
 - "Charge now" is a one-off: choosing EV mode *now* remembers the mode it came from (attribute `previous`), and HeatMind switches back to it once the car reaches its target, or is unplugged after it was plugged in during *now*.

@@ -16,8 +16,10 @@ if ROOT not in sys.path:
 
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(recorder_mock, enable_custom_integrations):
-    """A real recorder (HeatMind reads history from it) set up before hass, then our integration."""
+def auto_enable_custom_integrations(recorder_mock, enable_custom_integrations, hass, tmp_path):
+    """A real recorder (HeatMind reads history from it) set up before hass, then our integration.
+    Every test has its own folder for the files HeatMind writes."""
+    hass.config.config_dir = str(tmp_path)
     yield
 
 # pytest-homeassistant-custom-component brings its own `custom_components` package (its testing

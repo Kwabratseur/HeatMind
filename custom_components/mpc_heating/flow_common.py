@@ -6,30 +6,31 @@
 - the extended entities in collapsible sections (heat pump, weather & sun, energy, presence);
 - the "control" settings that had no form (master thermostat, gate veto, fit, tap-water detection);
 - small forms per device (fan, blinds, cooling, boiler, EV, price model) instead of one JSON block;
-- validation helpers that check what can be checked when saving.
+- validation: what a picked entity has to report before it is stored (``CheckedFlow``).
 
 Everything here builds voluptuous schemas and converts the submitted values; the flows own the
 navigation.
 """
+import logging
+import math
+
 import voluptuous as vol
 
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
-
-try:
-    from homeassistant.data_entry_flow import section
-except ImportError:  # HA without sections: plain nested schema keys are flattened the same way
-    section = None
 
 from .const import (ADVANCED_DOMAINS, CONF_CV_FLOW, CONF_BATTERY_CAPACITY_KWH, CONF_BATTERY_SOC, CONF_DHW, CONF_HP_CAPACITY_KW,
                     CONF_HP_COMPRESSOR, CONF_HP_OUTLET, CONF_WATER_METER, CONF_DHW_TANK, CONF_WATER_TANK_L, CONF_WATER_COLD_C, CONF_INTERNAL_GAINS, CONF_INTERNAL_GAINS_MAX, CONF_MASTER,
                     CONF_PRESENCE, CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K, CONF_PRESENCE_OVERRIDE,
                     CONF_PRESENCE_PREDICT, CONF_PRICE_FALLBACK, CONF_SOLAR_GAIN, CONF_SOLCAST_DAYS,
-                    CONF_SOLCAST_NOW, CONF_SUPPLY_BASELINE, CONF_SUPPLY_SETPOINT, CONF_T_OUT_FALLBACK,
+                    CONF_SOLCAST_NOW, CONF_SUPPLY_BASELINE, CONF_SUPPLY_SETPOINT, CONF_T_OUT, CONF_T_OUT_FALLBACK, CONF_HP_POWER, CONF_PRICE,
                     CONF_VENTILATION, CONF_WAKE_ENTITY, CONF_WAKE_IN_SHADOW, CONF_WEATHER, ROOM_CLIMATE,
                     ROOM_CONTROLLED, ROOM_EMITTER, ROOM_EMITTER_TYPES, EMITTER_TYPE_OPTIONS, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL, ROOM_NAME,
                     ROOM_NEIGHBOURS, ROOM_SENSOR, ROOM_SOLAR)
+from moprecont.companions import suggest
 from moprecont.house import slug
 
+_LOGGER = logging.getLogger(__name__)
 MAX_FLOOR = 6
 
 # device classes that make the pickers short and unambiguous (domain sensor)
@@ -114,8 +115,7 @@ def room_schema(rooms, current=None):
         vol.Optional(ROOM_EMITTER_TYPES,
                      default=[t for t in cur.get(ROOM_EMITTER_TYPES, ["radiator"]) if t in EMITTER_TYPE_OPTIONS] or ["radiator"]):
             selector.SelectSelector(selector.SelectSelectorConfig(
-                options=[selector.SelectOptionDict(value=t, label=t.replace("_", " ").capitalize()) for t in EMITTER_TYPE_OPTIONS],
-                multiple=True)),
+                options=list(EMITTER_TYPE_OPTIONS), translation_key="emitter_types", multiple=True)),
     }
     has_split = "hvac_split" in (cur.get(ROOM_EMITTER_TYPES) or [])
     groups = (("room_devices", devices, not (blinds or cur.get(ROOM_HUMIDITY))),
@@ -123,10 +123,7 @@ def room_schema(rooms, current=None):
               ("room_layout", layout, bool(cur)),
               ("starting_values", starting, True))
     for key, fields, collapsed in groups:
-        if section is not None:
-            schema[vol.Required(key)] = section(vol.Schema(fields), {"collapsed": collapsed})
-        else:
-            schema.update(fields)
+        schema[vol.Required(key)] = section(vol.Schema(fields), {"collapsed": collapsed})
     return vol.Schema(schema)
 
 
@@ -147,13 +144,36 @@ def sync_room_blinds(data, rooms):
             z = old.get("zone")
             for r in rooms:
                 if z and slug(r.get(ROOM_NAME)) == z:
-                    ent = old["entity"]
-                    r[ROOM_BLINDS] = [ent] if isinstance(ent, str) else list(ent)
+                    r[ROOM_BLINDS] = covers_of(old)
         return data
     r0 = withb[0]
-    ents = list(r0[ROOM_BLINDS])
-    ex["blinds"] = {**old, "entity": ents[0] if len(ents) == 1 else ents, "zone": slug(r0.get(ROOM_NAME))}
+    ex["blinds"] = blinds_block(old, r0[ROOM_BLINDS], zone=slug(r0.get(ROOM_NAME)))
     return {**data, "extras": ex}
+
+
+def covers_of(block):
+    """Every cover entity of a blinds block."""
+    return _as_list((block or {}).get("covers") or (block or {}).get("entity"))
+
+
+def blinds_block(old, covers, **more):
+    """The blinds block for one or more covers. The engine reads one position, so ``entity`` is the first
+    cover; ``covers`` has them all when there are more, and they all get the planned position."""
+    block = {k: v for k, v in (old or {}).items() if k != "covers"}
+    return {**block, "entity": covers[0], **({"covers": list(covers)} if len(covers) > 1 else {}), **more}
+
+
+def repair_blinds(stored):
+    """Up to 1.47 several covers were stored as a list in ``entity``. The engine cannot read that and
+    every cycle failed: the corrected entry data (or options), or None when nothing is wrong."""
+    extras = stored.get("extras")
+    block = extras.get("blinds") if isinstance(extras, dict) else None
+    if not isinstance((block or {}).get("entity"), list):
+        return None
+    covers = covers_of(block)
+    fixed = {**extras, "blinds": blinds_block(block, covers)} if covers else \
+        {k: v for k, v in extras.items() if k != "blinds"}
+    return {**stored, "extras": fixed}
 
 
 def room_from_input(user_input):
@@ -184,6 +204,86 @@ def room_from_input(user_input):
     return room
 
 
+# ------------------------------------------------------------------ is a picked entity usable?
+# °C, with the lowest and highest value that can be true; the engine reads the state as it is
+TEMPERATURE_RANGE = {CONF_T_OUT: (-50, 60), CONF_T_OUT_FALLBACK: (-50, 60), ROOM_SENSOR: (-10, 50),
+                     CONF_HP_OUTLET: (-30, 110), CONF_SUPPLY_BASELINE: (-30, 110), CONF_DHW_TANK: (-30, 110)}
+# a number is needed; other fields (a weather or presence entity, a tap-water signal) can hold any state
+NUMERIC = {CONF_HP_POWER, CONF_PRICE, CONF_PRICE_FALLBACK, CONF_HP_COMPRESSOR, CONF_SUPPLY_SETPOINT, CONF_SOLCAST_NOW,
+           CONF_SOLCAST_DAYS, CONF_SOLAR_GAIN, CONF_VENTILATION, CONF_INTERNAL_GAINS, CONF_BATTERY_SOC, CONF_HP_CAPACITY_KW,
+           CONF_WATER_METER, "price_gas", "feed_in_entity", "grid_power", "grid_export", "compare_battery_soc",
+           "compare_load", "compare_cost"}
+CHECKED = (ROOM_CLIMATE, *TEMPERATURE_RANGE, *sorted(NUMERIC), CONF_WEATHER, CONF_DHW, CONF_CV_FLOW, CONF_WAKE_ENTITY, CONF_MASTER,
+           CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, "grid_status")
+MISSING, NO_VALUE = "entity_missing", "entity_no_value"
+TEMPORARY = (MISSING, NO_VALUE)       # can pass by itself (a device that is off): a warning, not a refusal
+
+
+def entity_problem(hass, field, entity_id):
+    """Why this entity cannot be used for this field (an error key), or None."""
+    state = hass.states.get(entity_id)
+    if state is None:
+        return MISSING
+    if state.state in ("unavailable", "unknown", ""):
+        return NO_VALUE
+    if field not in NUMERIC and field not in TEMPERATURE_RANGE or entity_id.startswith("climate."):
+        return None
+    try:
+        value = float(state.state)
+    except ValueError:
+        return "not_a_number"
+    if not math.isfinite(value):
+        return "not_a_number"
+    if field in TEMPERATURE_RANGE:
+        if state.attributes.get("unit_of_measurement") == "°F":
+            return "needs_celsius"
+        low, high = TEMPERATURE_RANGE[field]
+        if not low <= value <= high:
+            return "not_a_temperature"
+    return None
+
+
+class CheckedFlow:
+    """Both flows look at what a picked entity reports before it is stored. An entity that can never
+    work (a text, °F, an impossible temperature) is refused. One that has no value at the moment gives
+    a warning: submitting the same choice again accepts it."""
+
+    _warned = frozenset()
+
+    def _entity_problems(self, values, stored=None):
+        """[(field, entity, error key)] of the fields that differ from what is stored already, without
+        the warnings that were shown before."""
+        found = []
+        for field in CHECKED:
+            if (stored or {}).get(field) == values.get(field):
+                continue
+            for entity_id in _as_list(values.get(field)):
+                problem = entity_problem(self.hass, field, entity_id)
+                if problem and (field, entity_id, problem) not in self._warned:
+                    found.append((field, entity_id, problem))
+        return found
+
+    def _shown(self, problems):
+        self._warned |= {p for p in problems if p[2] in TEMPORARY}
+
+    def _entity_errors(self, values, stored=None):
+        """{field: error key} for a plain form."""
+        found = self._entity_problems(values, stored)
+        self._shown(found)
+        return {field: problem for field, _entity, problem in reversed(found)}
+
+    def _section_errors(self, values, stored=None):
+        """(errors, placeholders) for a form with sections. Home Assistant shows no error at a field
+        inside a section, so these go to the top of the form with the entities in the text."""
+        found = self._entity_problems(values, stored)
+        if not found:
+            return {}, {}
+        kind = next((p for _f, _e, p in found if p not in TEMPORARY), found[0][2])
+        found = [f for f in found if f[2] == kind]
+        self._shown(found)
+        return {"base": f"section_{kind}"}, {"entities": ", ".join(dict.fromkeys(e for _f, e, _p in found))}
+
+
 def validate_room(hass, room, rooms, editing=None):
     """{field: error key} for a room before it is stored."""
     errors = {}
@@ -195,11 +295,13 @@ def validate_room(hass, room, rooms, editing=None):
     if room.get(ROOM_CONTROLLED) and not room.get(ROOM_CLIMATE):
         errors[ROOM_CLIMATE] = "climate_required"
     if not room.get(ROOM_CONTROLLED) and not room.get(ROOM_SENSOR) and not room.get(ROOM_NEIGHBOURS):
-        # a room without a sensor is estimated from its neighbours: it needs at least one
-        errors[ROOM_NEIGHBOURS] = "neighbours_required_unmeasured"
+        # a room without a sensor is estimated from its neighbours: it needs at least one. That field is
+        # inside a section, where Home Assistant shows no error, so it goes to the top of the form
+        errors["base"] = "neighbours_required_unmeasured"
     clim = room.get(ROOM_CLIMATE)
     st = hass.states.get(clim) if clim and hass is not None else None
-    if clim and st is not None and st.attributes.get("current_temperature") is None and not room.get(ROOM_SENSOR):
+    if st is not None and st.state != "unavailable" and st.attributes.get("current_temperature") is None \
+            and not room.get(ROOM_SENSOR):
         errors[ROOM_SENSOR] = "climate_no_temperature"
     return errors
 
@@ -276,11 +378,8 @@ def advanced_schema(current):
     schema = {}
     for name, keys in SECTIONS.items():
         inner = dict(_field(k, current) for k in keys)
-        if section is not None:
-            filled = any(current.get(k) not in (None, "", []) for k in keys if k not in BOOLS)
-            schema[vol.Required(name)] = section(vol.Schema(inner), {"collapsed": not filled})
-        else:
-            schema.update(inner)
+        filled = any(current.get(k) not in (None, "", []) for k in keys if k not in BOOLS)
+        schema[vol.Required(name)] = section(vol.Schema(inner), {"collapsed": not filled})
     return vol.Schema(schema)
 
 
@@ -439,16 +538,12 @@ DEVICES = {
 }
 
 
-def device_schema(dev, current, rooms=()):
+def device_schema(dev, current):
     current = current or {}
     schema = {}
     for k, spec in DEVICES[dev].items():
         v = current.get(k)
-        if spec[0] == "room":
-            opts = [selector.SelectOptionDict(value=slug(r[ROOM_NAME]), label=r[ROOM_NAME]) for r in rooms]
-            schema[vol.Optional(k, description={"suggested_value": v} if v else None)] = \
-                selector.SelectSelector(selector.SelectSelectorConfig(options=opts))
-        elif spec[0] == "text":
+        if spec[0] == "text":
             schema[vol.Optional(k, description={"suggested_value": v or spec[1]})] = selector.TextSelector()
         elif spec[0] == "choice":
             schema[vol.Optional(k, default=v or spec[1][0])] = selector.SelectSelector(
@@ -508,10 +603,10 @@ def with_suggestions(hass, current):
     HAEO / HAFO / price / PV / person entities (companions.suggest); a filled field is never touched.
     The form shows them pre-filled: keep, change or clear them before submitting."""
     current = dict(current or {})
-    try:
-        from moprecont.companions import suggest
+    try:                    # reads the attributes of every entity in the house: never let one break the form
         sug = suggest(hass.states.async_all()) if hass is not None else {}
     except Exception:
+        _LOGGER.warning("no suggestions for the form", exc_info=True)
         sug = {}
     sug = {k: v for k, v in sug.items() if current.get(k) in (None, "", [])}
     return {**current, **sug}, sug

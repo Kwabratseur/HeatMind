@@ -63,7 +63,9 @@ stays seconds. The flowcharts in `docs/flowcharts/` depict this same core.
 - **[How it works](How-it-works.md)** — the model, the quarter cycle, the optimiser, trust, the 7-day outlook.
 - **[HACS integration](HACS-integration.md)** — entities, services, marker switch, Lovelace, releases.
 - **[Module reference](Module-reference.md)** — what every integration module does.
-- **[Configuration reference](Configuration-reference.md)** — every config-flow/options/extras key.
+- **[Entities](Entities.md)** — every switch, slider and sensor.
+- **[All settings](Settings.md)** — every form field with its explanation, made from the forms themselves.
+- **[Configuration reference](Configuration-reference.md)** — the keys behind the settings, the health levels and the JSON block.
 - **[House & rooms](House-description.md)** — how rooms, floors and sensors are configured.
 - **[Troubleshooting](Troubleshooting.md)** — health checks, levels, and what to do when something is off.
 

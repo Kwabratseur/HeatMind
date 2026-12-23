@@ -34,6 +34,27 @@ Logs filtered on `mpc_heating` (errors/warnings; empty = healthy) and the HA **R
   `mpc_heating.learn_on`; run `mpc_heating.fit_now` after a big change (new room, new radiator).
 - A fit is accepted only if it validates clearly better; use *Previous model* to compare directly.
 
+## Messages in Home Assistant
+
+**Repairs** (Settings → System → Repairs) disappear by themselves when the cause is gone:
+
+| Repair | What to do |
+|---|---|
+| A critical sensor is unavailable | The outdoor sensor or a room thermostat is gone for an hour. Check the device, or pick another one: **⋮ → Reconfigure** for the outdoor sensor, **Configure → Rooms** for a room. |
+| A configured entity no longer exists | It was renamed or removed. Pick the new one in the form where you chose it. |
+| Planning keeps failing | The error is in the repair. HeatMind keeps the last plan. Open an issue with the diagnostics file (entry → ⋮ → *Download diagnostics*). |
+| Possible water leak | The water meter keeps running. Check taps, the cistern and the pipes. |
+
+**A form refuses a sensor** (≥ 1.48): the form says why, under the field or at the top. An entity that does not
+exist or has no value right now is a warning: submit the form again to use it anyway, for example when the
+device is off. A sensor that gives no number, reports °F, or gives a value that cannot be the temperature
+that is asked for, is always refused.
+
+**An action stops with a message** (≥ 1.48): see [Actions](Actions.md).
+
+**An entity is unavailable**: HeatMind has no value for it now, for example a forecast before the first
+plan. An old number is not shown.
+
 ## Comfort problems
 
 - A zone back on its normal setpoint: it was **held** (too cold while MPC gave less heat) or its
@@ -46,17 +67,16 @@ Logs filtered on `mpc_heating` (errors/warnings; empty = healthy) and the HA **R
 ## Updates and versions
 
 - **No HACS update offered**: HACS compares the installed version with the latest release **tag**;
-  releases are made with `bash tools/release.sh <version>` (manifest bump alone does nothing) —
-  see [Releasing](https://github.com/Kwabratseur/HeatMind/blob/release/docs/RELEASING.md).
+  a version in the manifest alone does nothing. How releases are made: [Releasing](https://github.com/Kwabratseur/HeatMind/blob/release/docs/RELEASING.md).
 - Install with an explicit version if HACS' poll is stale: `update.install` with
   `data: {"version": "vX.Y.Z"}` on `update.heatmind_moprecont_home_heating_mpc`.
 - **After every integration update: restart HA** (`homeassistant.restart`). A config-entry reload
-  does not reload Python code — without a restart the old code keeps running (tell-tale: missing
-  `source: "mpc_heating (HACS)"` attribute). During the restart the HA connection briefly 502s.
-- Verify after restart: `source` attribute present, health level back to normal after one cycle,
-  clean `mpc_heating` log, dashboard health card shows the HACS badge and the new version.
-- Dashboard (frontend-only) needs no restart — a hard browser refresh / cache clear; check the
-  source badge (`window.__heatmindDashV`) shows the new version.
+  does not reload Python code — without a restart the old code keeps running (tell-tale: Settings → Devices &
+  services → HeatMind still shows the old version). During the restart the HA connection briefly 502s.
+- Verify after restart: the new version under Settings → Devices & services → HeatMind, health level back to normal after one cycle,
+  and nothing from `mpc_heating` in the log.
+- Dashboard (frontend-only) needs no restart — a hard browser refresh / cache clear; the badge on
+  the page shows the new version.
 
 ## Known non-issues (by design / false positives)
 
@@ -71,9 +91,6 @@ Logs filtered on `mpc_heating` (errors/warnings; empty = healthy) and the HA **R
 - `cal.factor` empty until ≥ 3 measured days per lead; `battery: null` / empty island hours until
   `battery_capacity_kwh` is set; `ev_windows` empty while HAEO has no charge plan.
 
-## Tests (offline sanity check)
+## Tests
 
-```
-for t in tests/test_*.py; do python3 "$t" || break; done   # full suite; also in CI (tests.yml)
-python3 tests/test_hacs_imports.py     # integration import smoke test
-```
+What is tested, and how: [Module reference](Module-reference.md#tests).

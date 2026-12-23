@@ -29,6 +29,7 @@ import types
 '''
 FLOW = '''
 class _Flow:
+    hass = None
     def __init_subclass__(cls, **kw): super().__init_subclass__(); cls.handler = kw.get("domain")
     def async_show_menu(self, step_id, menu_options, description_placeholders=None):
         return {"type": "menu", "step_id": step_id, "menu_options": menu_options}
@@ -41,6 +42,7 @@ class _Flow:
     def _abort_if_unique_id_configured(self): return None
 class ConfigEntry:
     def __init__(self, data=None, options=None): self.data, self.options = data or {}, options or {}
+class ConfigEntryState: LOADED = "loaded"
 class ConfigFlow(_Flow): pass
 class OptionsFlow(_Flow): pass
 '''
@@ -103,12 +105,19 @@ fc, of, cf, ce = _load()
 
 
 class _St:
-    def __init__(self, attrs): self.attributes = attrs
+    def __init__(self, attrs, state="20"): self.attributes, self.state = attrs, state
 
 
 class _Hass:
+    """Every entity exists with a number, unless given (tests/ha/test_flows.py tests the checks themselves)."""
+
     def __init__(self, states=None):
-        self.states = types.SimpleNamespace(get=lambda e: (states or {}).get(e))
+        self.states = types.SimpleNamespace(
+            get=lambda e: (states or {}).get(e) or _St({"current_temperature": 20.0} if e.startswith("climate.") else {}),
+            async_all=lambda: [])
+
+
+of.MPCOptionsFlow.hass = _Hass()
 
 
 def run(c):
@@ -123,7 +132,7 @@ def test_validate_room():
                             editing="Woonkamer") == {}
     assert fc.validate_room(None, {"name": "Hal", "controlled": True}, rooms)["climate"] == "climate_required"
     # no sensor: allowed as an unmeasured room, but it needs a neighbour to be estimated from
-    assert fc.validate_room(None, {"name": "Hal", "controlled": False}, rooms)["neighbours"] == "neighbours_required_unmeasured"
+    assert fc.validate_room(None, {"name": "Hal", "controlled": False}, rooms)["base"] == "neighbours_required_unmeasured"
     assert fc.validate_room(None, {"name": "Hal", "controlled": False, "neighbours": ["Woonkamer"]}, rooms) == {}
     r = fc.room_from_input({"name": "Hal", "controlled": False, "passive": True, "neighbours": ["Woonkamer"]})
     assert r["passive"] is True
@@ -167,7 +176,7 @@ def test_device_forms():
     block = fc.device_from_input("fan", {"entity": "fan.wtw", "volume": 300, "co2_guard_ppm": 1200}, cur)
     assert block["volume"] == 300.0 and "co2_guard_ppm" not in block and block["custom_key"] == 1
     for dev in fc.DEVICES:
-        fc.device_schema(dev, {}, [{"name": "Woonkamer"}])
+        fc.device_schema(dev, {})
 
 
 def test_price_model_market_entity_preserves_the_block():
@@ -345,7 +354,7 @@ def test_options_advanced_clearing_a_field_removes_it():
     stored = {k: (["sensor.x"] if k in fc.MULTI else 1.0 if k in fc.NUMBERS else True if k in fc.BOOLS
                   else "sensor.x") for k in keys}
     f = of.MPCOptionsFlow(ce.ConfigEntry({**stored, "rooms": []}))
-    f.hass = None
+    f.hass = _Hass()
     run(f.async_step_advanced({s: {} for s in fc.SECTIONS}))
     left = [k for k in keys if k in f._data and k not in fc.BOOLS]
     assert left == [], left

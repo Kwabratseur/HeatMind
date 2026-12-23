@@ -152,6 +152,22 @@ def test_battery_sched_hist_ring():
     json.dumps(d)
 
 
+def test_network_without_and_with_a_model():
+    """Neighbours count once; with a fitted model (numpy arrays) every room shows its learned sun share."""
+    import numpy as np
+    layout = [{"name": "Living", "controlled": True, "neighbours": ["Bed"]}, {"name": "Hall", "temp": 18.0},
+              {"name": "Bed", "controlled": True, "neighbours": ["Living"]}]
+    net = pub.network_payload(layout, {"Living": 20.4})
+    assert [(e["a"], e["b"]) for e in net["edges"]] == [("Living", "Bed")]
+    net = pub.network_payload(layout, {}, params={"g": np.array([0.12345, 0.3]), "rooms": []})
+    assert [n.get("solar_share_learned") for n in net["nodes"]] == [0.1235, None, 0.3]
+    assert net["edges"], "a model that cannot be read leaves the neighbours"
+
+
+def test_arr_of_nothing():
+    assert pub._arr([1, 2], 0) == [] and pub._arr([1, None, 3], 3) == [1, None, 3]
+
+
 if __name__ == "__main__":
     for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
         fn()

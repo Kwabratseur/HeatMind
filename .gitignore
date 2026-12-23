@@ -4,3 +4,9 @@ backup_*/
 docs/index.html
 docs/handleiding/
 tools/.mastodon_monitor_state.json
+
+# test coverage data
+.coverage
+.coverage.*
+coverage.json
+log/

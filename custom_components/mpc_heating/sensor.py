@@ -1,48 +1,53 @@
-"""Sensors: expose the shadow-mode snapshot and the marker state to Lovelace.
+"""Sensors: status, plan, forecasts and the heat balance, for Lovelace and other integrations.
 
-``sensor.mpc_heating_status`` carries the coordinator snapshot (zones, sensors, rooms)
-plus the marker state as attributes, so native cards can render status without the
-mpc.json iframe (fase 3 takes over from there). State is "shadow" while the marker is
-off — this build never controls the heating itself.
+``sensor.mpc_heating_status`` carries the coordinator snapshot (zones, sensors, rooms) plus the marker
+state as attributes; its state is "shadow" while the marker switch is off and "active" while it is on.
+A sensor whose value cannot be computed (a source is gone, no plan yet) is unavailable, not frozen.
 """
 from datetime import datetime, timezone
+from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import EntityCategory, UnitOfPower, UnitOfTemperature
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.event import async_track_state_change_event
 
-from .entity import device_info
-from .const import DOMAIN, ENT_DHW_STATUS, MARKER_SWITCH_NAME, SOURCE_LABEL, API_VERSION
+from moprecont import appliances as appl_mod
+from moprecont import heatflows as hf_mod
+from moprecont.companions import hp_forecast
+from moprecont.core import mpc_core as mc
 from moprecont.house import build_house, effective_config
+
+from .actuators import MARKER
+from .const import API_VERSION, ENT_DHW_STATUS, SOURCE_LABEL
+from .coordinator import HeatMindConfigEntry, MPCCoordinator
+from .entity import HeatMindCoordinatorEntity
+
+PARALLEL_UPDATES = 0        # the coordinator does all the reading
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: HeatMindConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    """Add the status sensor for this config entry."""
-    coordinator = hass.data[DOMAIN][entry.entry_id]
-    ents = [MPCStatusSensor(coordinator, entry), MPCPlanSensor(coordinator, entry),
-            MPCHfDataQuality(coordinator, entry), MPCApplianceLinks(coordinator, entry),
-            MPCApplianceCorrelations(coordinator, entry),
-            MPCHfTotalSensor(coordinator, entry, "hf_total_losses", "losses"),
-            MPCHfTotalSensor(coordinator, entry, "hf_total_gains", "gains"),
-            MPCHeatPumpForecast(coordinator, entry), MPCHouseRestPower(coordinator, entry),
-            MPCPriceForecast(coordinator, entry, "buy"), MPCPriceForecast(coordinator, entry, "sell")]
-    bcfg = (effective_config(entry).get("extras") or {}).get("boiler") or {}
+    """The sensors of this config entry, with a heat loss per room and a heat flow per pair of rooms."""
+    coordinator = entry.runtime_data
+    cfg = effective_config(entry)
+    rooms = build_house(cfg).get("rooms", [])
+    names = {r["id"]: r["name"] for r in rooms}
+    ents: list[SensorEntity] = [
+        MPCStatusSensor(coordinator, entry), MPCPlanSensor(coordinator, entry),
+        MPCHfDataQuality(coordinator, entry), MPCApplianceLinks(coordinator, entry),
+        MPCApplianceCorrelations(coordinator, entry),
+        MPCHfTotalSensor(coordinator, entry, "losses"), MPCHfTotalSensor(coordinator, entry, "gains"),
+        MPCHeatPumpForecast(coordinator, entry), MPCHouseRestPower(coordinator, entry),
+        MPCPriceForecast(coordinator, entry, "buy"), MPCPriceForecast(coordinator, entry, "sell")]
+    bcfg = (cfg.get("extras") or {}).get("boiler") or {}
     if bcfg.get("entity") and bcfg.get("tank"):
         ents.append(MPCHotWaterSensor(coordinator, entry))
-    for r in build_house(effective_config(entry)).get("rooms", []):
-        ents.append(MPCHfLossSensor(coordinator, entry, r["id"]))
-    seen = set()
-    for r in build_house(effective_config(entry)).get("rooms", []):
-        for n in r.get("neighbours") or []:
-            pair = tuple(sorted((r["id"], n)))
-            if pair in seen or pair[0] == pair[1]:
-                continue
-            seen.add(pair)
-            ents.append(MPCHfFlowSensor(coordinator, entry, pair[0], pair[1]))
+    ents += [MPCHfLossSensor(coordinator, entry, r["id"], r["name"]) for r in rooms]
+    pairs = sorted({tuple(sorted((r["id"], n))) for r in rooms for n in r.get("neighbours") or [] if n != r["id"]})
+    ents += [MPCHfFlowSensor(coordinator, entry, a, b, names) for a, b in pairs]
     async_add_entities(ents)
 
 
@@ -87,26 +92,47 @@ def _slim_plan(plan):
     return plan
 
 
-class MPCStatusSensor(CoordinatorEntity, SensorEntity):
-    """Status of the HACS integration: shadow/active + diagnostic attributes."""
+class _HeatMindSensor(HeatMindCoordinatorEntity, SensorEntity):
+    """A sensor on the coordinator. ``_needs_value``: without a value it is unavailable (its source is
+    gone or there is no plan), so a dashboard or automation never mistakes it for a measurement."""
 
-    _attr_has_entity_name = False          # keep the entity id predictable: sensor.mpc_heating_status
-    _attr_name = "MPC heating status"
-    _attr_icon = "mdi:brain"
+    _needs_value = False
+
+    @property
+    def available(self) -> bool:
+        return super().available and (not self._needs_value or self.native_value is not None)
+
+    @property
+    def _plan(self) -> dict[str, Any]:
+        return (self.coordinator.data or {}).get("plan") or {}
+
+
+class MPCStatusSensor(_HeatMindSensor):
+    """Status of the integration: shadow/active + diagnostic attributes."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["shadow", "active"]
     # grote diagnostiek-attributen niet in de recorder (16 kB-limiet, waarschuwing elke minuut);
     # de live state houdt ze wel, en mpc.json/live.json hebben de volledige data
     _unrecorded_attributes = frozenset({"plan", "battery", "live", "layout", "outlook", "health", "presence",
                                         "zones", "sensors", "wrote", "fit_result", "house_scan"})
 
-    def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_status"
-        self._attr_device_info = device_info(entry)
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry) -> None:
+        super().__init__(coordinator, entry, "sensor.mpc_heating_status", "status", unique="status")
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the marker switch, so the status changes at once and not at the next live tick."""
+        await super().async_added_to_hass()
+
+        @callback
+        def _marker_changed(_event: Event) -> None:
+            self.async_write_ha_state()
+
+        self.async_on_remove(async_track_state_change_event(self.hass, [MARKER], _marker_changed))
 
     @property
     def native_value(self) -> str:
-        marker = self.hass.states.get("switch.mpc_heating_active")
+        marker = self.hass.states.get(MARKER)
         if marker is not None and marker.state == "on":
             return "active"
         return "shadow"
@@ -152,7 +178,7 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
             "source": SOURCE_LABEL,
             "api": API_VERSION,
             "presence": plan.get("presence") if isinstance(plan, dict) else None,
-            "marker_entity": "switch.mpc_heating_active",
+            "marker_entity": MARKER,
             "marker_on": self.native_value == "active",
             "rooms": [z["name"] for z in house.get("zones", [])],
             "uncontrolled": [u["name"] for u in house.get("uncontrolled", [])],
@@ -174,61 +200,45 @@ class MPCStatusSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class MPCHfDataQuality(CoordinatorEntity, SensorEntity):
-    """Datakwaliteit van de warmtestromen: heeft elke zone een temperatuurbron? (vervangt AppDaemon heat_flows)."""
+class MPCHfDataQuality(_HeatMindSensor):
+    """Datakwaliteit van de warmtestromen: heeft elke zone een temperatuurbron?"""
 
-    _attr_has_entity_name = False
-    _attr_name = "hf_data_quality"          # -> sensor.hf_data_quality (zelfde id als de dashboard-leest)
-    _attr_icon = "mdi:thermometer-check"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_hf_data_quality"
-        self.entity_id = "sensor.hf_data_quality"
-        self._attr_device_info = device_info(entry)
-        self._entry = entry
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry) -> None:
+        super().__init__(coordinator, entry, "sensor.hf_data_quality", "heat_flow_data_quality")
 
     @property
-    def native_value(self):
-        from moprecont import heatflows as hf_mod
+    def native_value(self) -> str:
         eng = self.coordinator.engine
-        from moprecont.core import mpc_core as mc
         worst, attrs = hf_mod.data_quality(getattr(eng, "_temp_sources", None) or {}, eng._p, mc,
                                            eng.house.get("rooms", []))
         self._attr_extra_state_attributes = attrs
         return worst
 
 
-class _MPCApplianceBase(CoordinatorEntity, SensorEntity):
+class _MPCApplianceBase(_HeatMindSensor):
     """Appliance learning mode (appliances.py); state from the engine, refreshed every cycle."""
 
-    _attr_has_entity_name = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, coordinator, entry: ConfigEntry, oid: str, uid: str) -> None:
-        super().__init__(coordinator)
-        self.entity_id = f"sensor.{oid}"               # the id the dashboard reads
-        self._attr_name = oid
-        self._attr_unique_id = f"{entry.entry_id}_{uid}"
-        self._attr_device_info = device_info(entry)
+    def _payload(self) -> tuple:
+        st = self.coordinator.engine._act.get("appl") or {}
 
-    def _payload(self):
-        from moprecont import appliances as appl_mod
-        eng = self.coordinator.engine
-        st = eng._act.get("appl") or {}
-        get = lambda e: (lambda x: x.state if x is not None else None)(self.coordinator.hass.states.get(e))
+        def get(entity_id: str) -> str | None:
+            state = self.coordinator.hass.states.get(entity_id)
+            return state.state if state is not None else None
         return appl_mod.payload(st, appl_mod.links(st, get))
 
 
 class MPCApplianceLinks(_MPCApplianceBase):
     """Accepted appliance-room links, live, plus the fan-band analysis."""
 
-    _attr_icon = "mdi:link-variant"
-
-    def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator, entry, "mpc_appliance_links", "appliance_links")
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry) -> None:
+        super().__init__(coordinator, entry, "sensor.mpc_appliance_links", "appliance_links", unique="appliance_links")
 
     @property
-    def native_value(self):
+    def native_value(self) -> Any:
         _cs, _c, ls, lk = self._payload()
         self._attr_extra_state_attributes = lk
         return ls
@@ -237,109 +247,99 @@ class MPCApplianceLinks(_MPCApplianceBase):
 class MPCApplianceCorrelations(_MPCApplianceBase):
     """Appliance-room correlations: proposals, accepted links, learning progress."""
 
-    _attr_icon = "mdi:lightning-bolt-circle"
-
-    def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator, entry, "mpc_appliance_correlations", "appliance_correlations")
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry) -> None:
+        super().__init__(coordinator, entry, "sensor.mpc_appliance_correlations", "appliance_correlations",
+                         unique="appliance_correlations")
 
     @property
-    def native_value(self):
+    def native_value(self) -> Any:
         cs, corr, _ls, _l = self._payload()
         self._attr_extra_state_attributes = corr
         return cs
 
 
-class MPCHfLossSensor(CoordinatorEntity, SensorEntity):
-    """Warmteverlies per zone (W) uit compute_hf — entity-id sensor.hf_loss_<zone> (huis-plaatje)."""
+class _HeatFlowBase(_HeatMindSensor):
+    """A part of the live heat balance (W); unavailable while the balance cannot be computed."""
 
-    _attr_has_entity_name = False
-    _attr_icon = "mdi:heat-wave"
-    _attr_native_unit_of_measurement = "W"
-
-    def __init__(self, coordinator, entry: ConfigEntry, zone: str) -> None:
-        super().__init__(coordinator)
-        self._zone = zone
-        self._attr_name = f"hf_loss_{zone}"
-        self._attr_unique_id = f"{entry.entry_id}_hf_loss_{zone}"
-        self._attr_device_info = device_info(entry)
+    _needs_value = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
 
     @property
-    def native_value(self):
-        hf = ((self.coordinator.data or {}).get("live") or {}).get("hf") or {}
-        return (hf.get("per_zone") or {}).get(self._zone)
+    def _hf(self) -> dict[str, Any]:
+        return ((self.coordinator.data or {}).get("live") or {}).get("hf") or {}
 
 
-class MPCHfTotalSensor(CoordinatorEntity, SensorEntity):
+class MPCHfLossSensor(_HeatFlowBase):
+    """Warmteverlies per zone (W) uit compute_hf — sensor.hf_loss_<zone>. One per room, updated every
+    minute and also on the house page, so off by default in a new installation."""
+
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry, zone: str, name: str) -> None:
+        super().__init__(coordinator, entry, f"sensor.hf_loss_{zone}", "room_heat_loss", placeholders={"room": name})
+        self._zone = zone
+
+    @property
+    def native_value(self) -> float | None:
+        return (self._hf.get("per_zone") or {}).get(self._zone)
+
+
+class MPCHfTotalSensor(_HeatFlowBase):
     """Totaal warmteverlies/-winst (W) — sensor.hf_total_losses / sensor.hf_total_gains."""
 
-    _attr_has_entity_name = False
-    _attr_icon = "mdi:heat-wave"
-    _attr_native_unit_of_measurement = "W"
-
-    def __init__(self, coordinator, entry: ConfigEntry, name: str, key: str) -> None:
-        super().__init__(coordinator)
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry, key: str) -> None:
+        super().__init__(coordinator, entry, f"sensor.hf_total_{key}", f"total_heat_{key}")
         self._key = key
-        self._attr_name = name
-        self._attr_unique_id = f"{entry.entry_id}_{name}"
-        self._attr_device_info = device_info(entry)
 
     @property
-    def native_value(self):
-        hf = ((self.coordinator.data or {}).get("live") or {}).get("hf") or {}
-        return hf.get(self._key)
+    def native_value(self) -> float | None:
+        return self._hf.get(self._key)
 
 
-class MPCHfFlowSensor(CoordinatorEntity, SensorEntity):
-    """Inter-room heat flow (W, prior UA x dT) for one neighbour pair; feeds the house-page pills."""
+class MPCHfFlowSensor(_HeatFlowBase):
+    """Inter-room heat flow (W, UA x dT) for one pair of rooms; feeds the house-page pills. Positive =
+    from the first to the second room of the entity id."""
 
-    _attr_has_entity_name = False
-    _attr_device_class = "power"
-    _attr_native_unit_of_measurement = "W"
-    _attr_state_class = "measurement"
-    _attr_icon = "mdi:swap-horizontal"
-
-    def __init__(self, coordinator, entry: ConfigEntry, a: str, b: str) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry, a: str, b: str,
+                 names: dict[str, str]) -> None:
+        super().__init__(coordinator, entry, f"sensor.mpc_heating_hf_flow_{a}_{b}", "heat_flow", unique=f"hf_flow_{a}_{b}",
+                         placeholders={"from_room": names[a], "to_room": names[b]})
         self._a, self._b = a, b
-        self._attr_unique_id = f"{entry.entry_id}_hf_flow_{a}_{b}"
-        self._attr_device_info = device_info(entry)
-        self.entity_id = f"sensor.mpc_heating_hf_flow_{a}_{b}"
-        self._attr_name = f"MPC heating hf flow {a} {b}"
 
     @property
-    def native_value(self):
-        hf = ((self.coordinator.data or {}).get("live") or {}).get("hf") or {}
-        v = (hf.get("flows") or {}).get(f"{self._a}>{self._b}")
-        return round(float(v), 1) if v is not None else None
+    def native_value(self) -> float | None:
+        flows = self._hf.get("flows") or {}
+        if (v := flows.get(f"{self._a}>{self._b}")) is not None:
+            return round(float(v), 1)
+        # the model lists a pair in its own room order: the same flow, seen from the other room
+        v = flows.get(f"{self._b}>{self._a}")
+        return round(-float(v), 1) if v is not None else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         return {"source": SOURCE_LABEL, "pair": f"{self._a}>{self._b}"}
 
 
-class MPCPlanSensor(CoordinatorEntity, SensorEntity):
-    """The shadow MPC plan: per-zone planned setpoints + energy/cost of the plan."""
+class MPCPlanSensor(_HeatMindSensor):
+    """The plan: per-zone planned setpoints + energy/cost of the plan."""
 
-    _attr_has_entity_name = False
-    _attr_name = "MPC heating plan"
-    _attr_icon = "mdi:chart-timeline-variant"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["ok", "baseline", "fallback", "waiting", "error"]
     _unrecorded_attributes = frozenset({"goals", "extras", "presence", "trust", "fit", "zones",
                                         "measured", "setpoints", "overrides", "model", "kpi",
                                         "no_reading", "no_pref", "network"})
 
-    def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_plan"
-        self._attr_device_info = device_info(entry)
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry) -> None:
+        super().__init__(coordinator, entry, "sensor.mpc_heating_plan", "plan", unique="plan")
 
     @property
     def native_value(self) -> str:
-        data = self.coordinator.data or {}
-        if data.get("waiting_for_entities"):
+        if (self.coordinator.data or {}).get("waiting_for_entities"):
             return "waiting"
-        plan = data.get("plan") or {}
+        plan = self._plan
         if plan.get("error"):
             return "error"
         if plan.get("fallback"):
@@ -347,144 +347,113 @@ class MPCPlanSensor(CoordinatorEntity, SensorEntity):
         return "ok" if plan.get("optimised") else "baseline"
 
     @property
-    def extra_state_attributes(self) -> dict:
-        plan = _slim_plan((self.coordinator.data or {}).get("plan") or {})
+    def extra_state_attributes(self) -> dict[str, Any]:
+        plan = _slim_plan(self._plan)
         plan["source"] = SOURCE_LABEL
         return plan
 
 
-class MPCHouseRestPower(CoordinatorEntity, SensorEntity):
+class MPCHouseRestPower(_HeatMindSensor):
     """The rest of the house (W): grid - battery + own solar - heat pump - car, measured each cycle.
     Point 'internal gains' at it instead of a hand-made template that also catches battery and car
     flows (sensor.mpc_heating_house_rest_power). Unavailable without a grid meter."""
 
-    _attr_has_entity_name = False
-    _attr_name = "MPC heating house rest power"
-    _attr_icon = "mdi:home-lightning-bolt-outline"
-    _attr_native_unit_of_measurement = "W"
+    _needs_value = True
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
     _attr_device_class = SensorDeviceClass.POWER
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_house_rest_power"
-        self.entity_id = "sensor.mpc_heating_house_rest_power"      # the id the docs name
-        self._attr_device_info = device_info(entry)
-
-    def _hl(self):
-        return (((self.coordinator.data or {}).get("plan") or {}).get("house_load") or {})
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry) -> None:
+        super().__init__(coordinator, entry, "sensor.mpc_heating_house_rest_power", "house_rest_power",
+                         unique="house_rest_power")
 
     @property
-    def available(self) -> bool:
-        return super().available and self._hl().get("now_w") is not None
+    def native_value(self) -> float | None:
+        return (self._plan.get("house_load") or {}).get("now_w")
 
     @property
-    def native_value(self):
-        return self._hl().get("now_w")
-
-    @property
-    def extra_state_attributes(self) -> dict:
-        hl = self._hl()
+    def extra_state_attributes(self) -> dict[str, Any]:
+        hl = self._plan.get("house_load") or {}
         return {"house_w": hl.get("house_w"), "profile_used": hl.get("used")}
 
 
-class MPCHeatPumpForecast(CoordinatorEntity, SensorEntity):
+class MPCHeatPumpForecast(_HeatMindSensor):
     """Planned electrical power of the heat pump (kW) with a ``forecast`` attribute of {time, value}:
     the format HAEO reads, so HAEO can take the heat pump as a known Load (companions.py)."""
 
-    _attr_has_entity_name = False
-    _attr_name = "MPC heating heat pump power forecast"
-    _attr_icon = "mdi:heat-pump-outline"
-    _attr_native_unit_of_measurement = "kW"
-    _attr_device_class = "power"
-    _attr_state_class = "measurement"
+    _needs_value = True
+    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
     _unrecorded_attributes = frozenset({"forecast"})
 
-    def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self.entity_id = "sensor.mpc_heating_heat_pump_power_forecast"
-        self._attr_unique_id = f"{entry.entry_id}_hp_power_forecast"
-        self._attr_device_info = device_info(entry)
-
-    def _fc(self):
-        from moprecont.companions import hp_forecast
-        plan = (self.coordinator.data or {}).get("plan") or {}
-        return hp_forecast(plan.get("series"))
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry) -> None:
+        super().__init__(coordinator, entry, "sensor.mpc_heating_heat_pump_power_forecast", "heat_pump_power_forecast",
+                         unique="hp_power_forecast")
 
     @property
-    def native_value(self):
-        return self._fc()[0]
+    def native_value(self) -> float | None:
+        return hp_forecast(self._plan.get("series"))[0]
 
     @property
-    def extra_state_attributes(self) -> dict:
-        return {"forecast": self._fc()[1], "source": SOURCE_LABEL}
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"forecast": hp_forecast(self._plan.get("series"))[1], "source": SOURCE_LABEL}
 
 
-class MPCPriceForecast(CoordinatorEntity, SensorEntity):
+class MPCPriceForecast(_HeatMindSensor):
     """The buying or selling price HeatMind plans with (EUR/kWh), 7 days ahead: published day-ahead prices,
     then HeatMind's own prediction. ``forecast`` is a list of {time, value} in the format HAEO reads. Only
     for reading. Unavailable without a price sensor, or when that sensor is HAEO's own."""
 
-    _attr_has_entity_name = False
-    _attr_icon = "mdi:cash-clock"
+    _needs_value = True
     _attr_native_unit_of_measurement = "€/kWh"
     _unrecorded_attributes = frozenset({"forecast"})
 
-    def __init__(self, coordinator, entry: ConfigEntry, kind: str) -> None:
-        super().__init__(coordinator)
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry, kind: str) -> None:
+        super().__init__(coordinator, entry, f"sensor.mpc_heating_{kind}_price_forecast", f"{kind}_price_forecast",
+                         unique=f"{kind}_price_forecast")
         self._kind = kind
-        self._attr_name = f"MPC heating {kind} price forecast"
-        self.entity_id = f"sensor.mpc_heating_{kind}_price_forecast"
-        self._attr_unique_id = f"{entry.entry_id}_{kind}_price_forecast"
-        self._attr_device_info = device_info(entry)
 
-    def _series(self):
+    def _series(self) -> tuple[list, list]:
         pf = getattr(self.coordinator.engine, "price_forecasts", None) or {}
         return (pf.get("t") or [], pf.get(self._kind) or [])
 
     @property
-    def available(self) -> bool:
-        return super().available and bool(self._series()[1])
-
-    @property
-    def native_value(self):
+    def native_value(self) -> float | None:
         values = self._series()[1]
         return round(values[0], 4) if values else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         return {"forecast": step_forecast(*self._series()), "interpolation_mode": "previous", "source": SOURCE_LABEL}
 
 
-class MPCHotWaterSensor(CoordinatorEntity, SensorEntity):
-    """Hot water for the evening showers: state = expected tank temperature at 'ready by';
-    attributes = the plan (preload, window, boost) and what was learned about the showers."""
+class MPCHotWaterSensor(_HeatMindSensor):
+    """Hot water for the evening showers: state = expected tank temperature at 'ready by'; attributes =
+    the plan (preload, window, boost) and what was learned about the showers. Unavailable while the tank
+    sensor gives no temperature."""
 
-    _attr_has_entity_name = False
-    _attr_icon = "mdi:water-boiler"
-    _attr_native_unit_of_measurement = "°C"
-    _attr_device_class = "temperature"
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
 
-    def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self.entity_id = ENT_DHW_STATUS
-        self._attr_name = "Warm water om te douchen"
-        self._attr_unique_id = f"{entry.entry_id}_tapwater"
-        self._attr_device_info = device_info(entry)
-
-    def _boiler(self):
-        plan = (self.coordinator.data or {}).get("plan") or {}
-        return ((plan.get("extras") or {}).get("boiler")) or {}
+    def __init__(self, coordinator: MPCCoordinator, entry: HeatMindConfigEntry) -> None:
+        super().__init__(coordinator, entry, ENT_DHW_STATUS, "hot_water", unique="tapwater")
 
     @property
-    def native_value(self):
-        dl = self._boiler().get("deadline") or {}
-        return dl.get("tank_at_ready")
+    def _boiler(self) -> dict[str, Any]:
+        return (self._plan.get("extras") or {}).get("boiler") or {}
 
     @property
-    def extra_state_attributes(self) -> dict:
-        b = self._boiler()
+    def available(self) -> bool:
+        return super().available and self._boiler.get("tank") is not None
+
+    @property
+    def native_value(self) -> float | None:
+        return (self._boiler.get("deadline") or {}).get("tank_at_ready")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        b = self._boiler
         dl = dict(b.get("deadline") or {})
         if dl.get("tank_pred"):
             dl["tank_pred"] = dl["tank_pred"][:64]

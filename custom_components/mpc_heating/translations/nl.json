@@ -2,63 +2,63 @@
   "config": {
     "step": {
       "user": {
-        "title": "HeatMind (MoPreCont)",
-        "description": "Shadow-mode instellingen naast (of in plaats van) de AppDaemon-MPC. Er wordt niets naar de verwarming geschreven tot je de marker-schakelaar aanzet.",
+        "title": "HeatMind",
+        "description": "HeatMind begint in schaduwmodus: het plant en leert, maar schrijft niets naar je verwarming tot je HeatMind Actief aanzet.",
         "data": {
           "name": "Naam"
+        },
+        "data_description": {
+          "name": "De naam van het apparaat in Home Assistant."
         }
       },
       "rooms_menu": {
         "title": "Kamers",
         "description": "Voeg de kamers van je huis één voor één toe (herhaalbaar). De huistekening wordt uit deze lijst gegenereerd.",
         "menu_options": {
-          "add_room": "Kamer toevoegen / bewerken",
+          "add_room": "Kamer toevoegen",
           "finish_rooms": "Klaar met kamers, doorgaan"
         }
       },
       "room": {
         "title": "Kamer",
-        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer). Een climate-entiteit geeft al de kamertemperatuur door — vul alleen een temperatuursensor in als de climate-entiteit die niet heeft. Zonwering kies je nu per ruimte (Apparaten in deze ruimte).",
+        "description": "Geregelde kamers hebben een thermostaat die HeatMind instelt; andere kamers worden alleen voorspeld, zoals een gang of zolder. Een climate-entiteit geeft de temperatuur al, dus een aparte temperatuursensor is niet verplicht. De startwaarden mogen ruw zijn: HeatMind leert ze.",
         "data": {
           "name": "Kamernaam",
           "floor": "Verdieping",
           "controlled": "Geregeld (heeft thermostaat)",
           "climate": "Climate-entiteit (thermostaat)",
           "sensor": "Temperatuursensor (alleen nodig als de climate-entiteit geen kamertemperatuur heeft)",
-          "envelope": "Schilverlies (W/K naar buiten)",
-          "solar": "Zonnewinst-aandeel (0-1)",
-          "internal": "Interne winst-aandeel (0-1)",
-          "emitter": "Emissiecapaciteit (W/K)",
-          "emitter_types": "Verwarmingstype(s) in deze kamer (vink alles aan wat van toepassing is)",
-          "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)",
-          "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)",
-          "shower": "De douche zit in deze kamer (warm water verwarmt de kamer)",
-          "humidity": "Vochtsensor (bij voorkeur absoluut, g/m³; bevestigt een douchebeurt)",
-          "split_cap_w": "Koelvermogen split-unit (W, alleen bij Hvac split)",
-          "split_eer": "EER split-unit (alleen bij Hvac split)"
+          "emitter_types": "Verwarmingstype(s) in deze kamer (vink alles aan wat van toepassing is)"
+        },
+        "data_description": {
+          "name": "Komt op het dashboard en in de namen van de entiteiten van de kamer.",
+          "floor": "0 is de begane grond. Bepaalt waar de kamer getekend wordt en welke kamers boven elkaar liggen.",
+          "controlled": "Aan: HeatMind stelt de thermostaat van deze kamer in. Uit: de kamer wordt alleen voorspeld, bijvoorbeeld een gang of zolder.",
+          "climate": "De thermostaat die HeatMind leest en, zolang het actief is, instelt.",
+          "sensor": "In °C. Bij een geregelde kamer alleen nodig als de thermostaat geen kamertemperatuur doorgeeft. Een kamer zonder sensor wordt uit de buurkamers geschat.",
+          "emitter_types": "Vloerverwarming reageert traag en radiatoren snel; het plan houdt daar rekening mee. Vink de splitunit aan voor een kamer met een eigen airco."
         },
         "sections": {
-          "starting_values": {
-            "name": "Startwaarden (later geleerd)",
-            "data": {
-              "envelope": "Schilverlies (W/K naar buiten)",
-              "solar": "Zonnewinst-aandeel (0-1)",
-              "internal": "Interne winst-aandeel (0-1)",
-              "emitter": "Emissiecapaciteit (W/K)"
-            }
-          },
           "room_devices": {
             "name": "Apparaten in deze ruimte",
             "data": {
               "blinds": "Zonwering (covers) in deze ruimte",
               "humidity": "Vochtsensor (absoluut g/m³ bij voorkeur; bevestigt een douche)"
+            },
+            "data_description": {
+              "blinds": "HeatMind sluit deze op zonnige warme dagen, als je zonwering aanzet bij Apparaten.",
+              "humidity": "Bevestigt dat er gedoucht is en waarschuwt voor vocht. Absolute vochtigheid in g/m³ werkt het best."
             }
           },
           "room_cooling": {
-            "name": "Airco-splitunit (alleen bij Hvac split)",
+            "name": "Airco-splitunit (alleen als die hierboven is aangevinkt)",
             "data": {
               "split_cap_w": "Koelvermogen (W)",
               "split_eer": "EER"
+            },
+            "data_description": {
+              "split_cap_w": "Koelvermogen van de airco in deze kamer. Leeg gebruikt de waarde bij Regeling.",
+              "split_eer": "Geleverde koeling per eenheid stroom. Leeg gebruikt de waarde bij Regeling."
             }
           },
           "room_layout": {
@@ -67,29 +67,66 @@
               "neighbours": "Aangrenzende ruimtes (gedeelde wand/vloer/plafond)",
               "passive": "Radiator zonder thermostaat (volgt het cv-water; alleen ongeregelde ruimtes)",
               "shower": "De douche is in deze ruimte (tapwater verwarmt haar)"
+            },
+            "data_description": {
+              "neighbours": "Kamers die een muur, vloer of plafond met deze delen; daartussen stroomt warmte. De andere kamer krijgt dezelfde koppeling vanzelf.",
+              "passive": "De radiator staat altijd open: de kamer warmt op zodra het cv-water warm is.",
+              "shower": "Warm water dat hier gebruikt wordt verwarmt de kamer, dus het plan stookt er minder."
+            }
+          },
+          "starting_values": {
+            "name": "Startwaarden (later geleerd)",
+            "data": {
+              "envelope": "Schilverlies (W/K naar buiten)",
+              "solar": "Zonnewinst-aandeel (0-1)",
+              "internal": "Interne winst-aandeel (0-1)",
+              "emitter": "Emissiecapaciteit (W/K)"
+            },
+            "data_description": {
+              "envelope": "Warmte die de kamer per graad verschil aan buiten verliest. Een ruwe schatting is genoeg: de nachtelijke fit verbetert die.",
+              "solar": "Het deel van de zon op het huis dat in deze kamer terechtkomt. Meer glas op het zuiden geeft een hoger aandeel.",
+              "internal": "Het deel van de warmte van mensen en apparaten dat in deze kamer terechtkomt.",
+              "emitter": "Warmte die de radiator of vloer afgeeft per graad verschil tussen het water en de kamer."
             }
           }
         }
       },
       "house": {
         "title": "Huis-niveau",
-        "description": "Vloerschil, calibratie-prior en zoldersensoren. De huistekening (house_render) wordt gegenereerd uit de kamers + dit.",
+        "description": "Wat voor huis het is: grootte, dak, warmtebron en tapwater. HeatMind begint hiermee en leert de rest uit de metingen. De huistekening wordt gemaakt uit deze antwoorden en je kamers.",
         "data": {
           "floor_envelope": "Vloerschil naar kruipruimte/grond (W/K)",
-          "calibration": "Calibratie-prior (1.0 = geen correctie)",
+          "calibration": "Correctie op de eerste schatting van het warmteverlies (1,0 = geen)",
           "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)",
           "roof": "Dak",
           "heat_source": "Warmtebron",
           "construction_year": "Bouwjaar (voor de thermische-massa schatting)",
           "typology": "Woningtype (voor de thermische-massa schatting)",
-          "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
-          "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)",
           "dhw_source": "Tapwater verwarmd door",
           "boiler_eta": "Rendement ketel (gas / stadsverwarming, bijv. 0.92)",
+          "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
+          "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)",
           "storage_volume_l": "Warmteopslag: watervolume (buffer + leidingen + afgifte, liter; leeg = geen)",
           "storage_kind": "Soort warmteopslag",
           "storage_sensor": "Temperatuursensor van de opslag (optioneel)",
           "collector_m2": "Zonnecollector op de opslag (m², optioneel)"
+        },
+        "data_description": {
+          "floor_envelope": "Warmte die de begane grond per graad aan de kruipruimte of grond verliest. De nachtelijke fit verbetert die.",
+          "calibration": "Vermenigvuldigt alle startwaarden voor warmteverlies. Laat op 1 staan, tenzij je weet dat het huis meer of minder verliest dan ingevuld.",
+          "attic": "Met een sensor verliezen de bovenste kamers warmte aan de zolder in plaats van aan de buitenlucht. Meerdere sensoren worden gemiddeld.",
+          "roof": "Alleen gebruikt om het huis te tekenen.",
+          "heat_source": "Wat de kamers verwarmt. Bepaalt hoe de kosten berekend worden en wat de huistekening laat zien.",
+          "construction_year": "Een eerste schatting van hoeveel warmte het gebouw vasthoudt.",
+          "typology": "Een eerste schatting van hoeveel warmte het gebouw vasthoudt.",
+          "dhw_source": "Kies een andere bron als het tapwater niet door de bron van de kamers verwarmd wordt.",
+          "boiler_eta": "Deel van het gas of de stadswarmte dat in huis terechtkomt. Niet gebruikt bij een warmtepomp.",
+          "plant_room": "De warmte die het vat en de leidingen verliezen verwarmt deze kamer.",
+          "outdoor_unit": "Aan: de huistekening toont de unit buiten. Alleen bij een monoblock of split.",
+          "storage_volume_l": "Extra water waarin het plan in goedkope uren warmte kan opslaan.",
+          "storage_kind": "Bij een combivat komt het tapwater uit hetzelfde vat als de verwarming.",
+          "storage_sensor": "In °C. Zonder sensor wordt de temperatuur van de opslag geschat.",
+          "collector_m2": "Thermische collectoren die de opslag verwarmen. Laat leeg bij zonnepanelen die stroom maken."
         }
       },
       "sensors": {
@@ -99,47 +136,16 @@
           "t_out": "Buitentemperatuursensor",
           "hp_power": "Vermogenssensor warmtepomp",
           "price": "Energieprijssensor (actuele prijs per kWh)"
+        },
+        "data_description": {
+          "t_out": "In °C, liefst uit de zon. Zonder deze sensor kan HeatMind niet plannen.",
+          "hp_power": "De stroom die de warmtepomp nu gebruikt (W of kW). Leert hoeveel warmte die maakt en wat dat kost.",
+          "price": "De prijs per kWh van dit moment. Staan de komende prijzen er ook in, dan verschuift het plan het stoken naar goedkope uren."
         }
       },
       "advanced": {
         "title": "Geavanceerd (optioneel)",
         "description": "Extra entiteiten voor de hogere niveaus: interne warmtepompdata, aanvoersturing, tapwater, weers-/PV-verwachting, accu, masterthermostaat. Laat leeg wat je niet hebt; later ook in te vullen via Opties.\n\nVoorgevuld vanuit HAEO / HAFO / prijs- en PV-integraties (houden, wijzigen of leegmaken): {suggested}",
-        "data": {
-          "t_out_fallback": "Reserve-buitentemperatuur (meerdere: de eerste die werkt wordt gebruikt)",
-          "weather": "Weer-entiteit (uurlijkse verwachting)",
-          "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
-          "hp_outlet": "Aanvoertemperatuursensor",
-          "hp_compressor": "Compressorfrequentiesensor",
-          "supply_setpoint": "Schrijfbare aanvoer-setpoint (number)",
-          "supply_baseline": "Weersafhankelijke baseline-sensor",
-          "dhw": "Tapwater-signaal",
-          "solcast_now": "PV-voorspellingssensor (bijv. solcast)",
-          "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
-          "master": "Masterthermostaat",
-          "battery_soc": "Accu-SoC-sensor",
-          "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
-          "battery_capacity_kwh": "Accucapaciteit (kWh)",
-          "price_fallback": "Reserve-prijssensoren (meerdere: de eerste die werkt wordt gebruikt)",
-          "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
-          "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
-          "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
-          "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
-          "ventilation": "Ventilatiedebiet-sensor (m³/u)",
-          "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
-          "presence_away_hours": "Duur weg (uren)",
-          "presence_predict": "Presence-predictie volgen",
-          "wake_entity": "Wake-entity (warmtepomp)",
-          "wake_in_shadow": "Ook wakker in shadow-modus",
-          "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)",
-          "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
-          "dhw_tank": "Temperatuursensor boilervat",
-          "water_tank_l": "Inhoud boilervat (L)",
-          "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)",
-          "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
-          "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
-          "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)",
-          "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)"
-        },
         "sections": {
           "heat_pump": {
             "name": "Warmtepomp",
@@ -147,17 +153,25 @@
               "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
               "hp_outlet": "Aanvoertemperatuursensor",
               "hp_compressor": "Compressorfrequentiesensor (optioneel)",
+              "hp_running_w": "Warmtepomp draait boven dit vermogen (W; gebruikt zonder compressorfrequentie)",
               "supply_setpoint": "Schrijfbare aanvoer-setpoint (number)",
               "supply_baseline": "Weersafhankelijke baseline-sensor",
               "dhw": "Tapwater-signaal",
-              "wake_entity": "Wake-entity (warmtepomp)",
-              "wake_in_shadow": "Ook wakker in shadow-modus",
               "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)",
-              "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
-              "dhw_tank": "Temperatuursensor boilervat",
-              "water_tank_l": "Inhoud boilervat (L)",
-              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)",
-              "hp_running_w": "Warmtepomp draait boven dit vermogen (W; gebruikt zonder compressorfrequentie)"
+              "wake_entity": "Wake-entity (warmtepomp)",
+              "wake_in_shadow": "Ook wakker in shadow-modus"
+            },
+            "data_description": {
+              "hp_capacity_kw": "De warmte die de warmtepomp nu levert, in kW, zoals hij zelf meldt. De beste bron om het huis van te leren.",
+              "hp_outlet": "Temperatuur van het water dat de warmtepomp verlaat, in °C.",
+              "hp_compressor": "Laat zien dat de warmtepomp draait en hoe hard. Zonder deze sensor wordt het elektrisch vermogen gebruikt.",
+              "hp_running_w": "Boven dit elektrisch vermogen telt de warmtepomp als draaiend. Alleen gebruikt zonder compressorsensor.",
+              "supply_setpoint": "HeatMind schrijft hier de watertemperatuur zolang het actief is. Laat leeg om de warmtepomp te laten kiezen.",
+              "supply_baseline": "De watertemperatuur die je stooklijn nu vraagt. Het plan wordt als verschil daarmee geschreven.",
+              "dhw": "Aan zolang de warmtepomp tapwater maakt; de kamers krijgen dan geen warmte.",
+              "cv_flow": "Laat zien of er water door de verwarming stroomt. Zonder stroming zegt de watertemperatuur niets over de kamers.",
+              "wake_entity": "Sommige warmtepompen reageren na een tijd niet meer. HeatMind verandert dit getal dan even met 1 om hem wakker te maken.",
+              "wake_in_shadow": "Maak de warmtepomp ook wakker als HeatMind niet stuurt."
             }
           },
           "weather_sun": {
@@ -169,6 +183,14 @@
               "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
               "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
               "ventilation": "Ventilatiedebiet-sensor (m³/u)"
+            },
+            "data_description": {
+              "t_out_fallback": "Gebruikt als de buitensensor geen waarde geeft. De eerste die werkt wordt genomen.",
+              "weather": "Met de verwachting per uur kijkt het plan 24 uur vooruit en de vooruitblik 7 dagen.",
+              "solcast_now": "Verwacht zonnevermogen, met een voorspelling. Gebruikt voor de zon op de ramen en voor je eigen stroom.",
+              "solcast_days": "Eén sensor per dag, vandaag eerst. Verlengt de zonverwachting tot 7 dagen.",
+              "solar_gain": "Warmte van de zon door de ramen, in W, als je die zelf meet of berekent.",
+              "ventilation": "Hoeveel lucht de ventilatie verplaatst, in m³/u. Gebruikt voor de warmte die met de lucht verdwijnt."
             }
           },
           "energy": {
@@ -186,27 +208,20 @@
               "grid_export": "Teruglever-vermogen (een of meer sensoren; afgetrokken)",
               "main_fuse_a": "Hoofdzekering (A per fase; 0 = niet ingesteld) - het laden van batterij en auto blijft eronder",
               "main_phases": "Fasen van de aansluiting"
-            }
-          },
-          "water": {
-            "name": "Watermeter & boilervat",
-            "data": {
-              "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
-              "dhw_tank": "Temperatuursensor boilervat",
-              "water_tank_l": "Inhoud boilervat (L)",
-              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
-            }
-          },
-          "presence": {
-            "name": "Aanwezigheid & hoofdthermostaat",
-            "data": {
-              "master": "Masterthermostaat",
-              "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
-              "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
-              "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
-              "presence_away_hours": "Duur weg (uren)",
-              "presence_predict": "Presence-predictie volgen",
-              "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
+            },
+            "data_description": {
+              "price_fallback": "Gebruikt als de prijsentiteit geen waarde geeft. De eerste die werkt wordt genomen.",
+              "internal_gains": "Vermogen van apparaten waarvan de warmte in huis blijft. Laat de warmtepomp, de auto en meters van het hele huis weg.",
+              "internal_gains_max": "Pieken boven deze waarde worden afgekapt, zodat een oven of waterkoker het plan niet verstoort.",
+              "battery_soc": "Hoe vol de thuisbatterij is, in %.",
+              "battery_capacity_kwh": "Bruikbare capaciteit. 0 of leeg betekent geen thuisbatterij, en geen batterij-entiteiten.",
+              "pv_policy": "De beginkeuze; later aan te passen met de entiteit Zonne-overschot.",
+              "feed_in_price": "Wat je per geleverde kWh krijgt, als dat een vast bedrag is.",
+              "feed_in_entity": "Wat je per geleverde kWh krijgt, als dat over de dag wisselt. Gaat voor de vaste prijs.",
+              "grid_power": "Vermogen van het net; afname telt als positief. Meerdere sensoren worden opgeteld.",
+              "grid_export": "Alleen voor meters die teruglevering apart melden. Wordt van de afname afgetrokken.",
+              "main_fuse_a": "Het laden van thuisbatterij en auto wordt verlaagd voordat deze zekering overbelast raakt.",
+              "main_phases": "1 of 3. Geeft samen met de hoofdzekering het grootste vermogen."
             }
           },
           "backup": {
@@ -220,6 +235,16 @@
               "storm_warning": "Stormwaarschuwing (verhoogt het veiligheidsdoel)",
               "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)",
               "notify_entity": "Notify-entiteit voor incidenten langer dan 1 u (optioneel; er komt altijd een melding in HA)"
+            },
+            "data_description": {
+              "grid_status": "Laat zien dat de stroom is uitgevallen. HeatMind bespaart dan energie met de thuisbatterij.",
+              "grid_down_state": "De toestand van die entiteit tijdens een stroomstoring.",
+              "grid_doubt_w": "De netmeter bewijst dat er stroom is: boven deze afname wordt een gemelde storing genegeerd.",
+              "backup_setpoint": "Alle kamers blijven tijdens een stroomstoring op deze temperatuur. Leeg betekent 18 °C.",
+              "backup_shed": "Gaan uit als de stroom uitvalt en daarna weer aan.",
+              "storm_warning": "Zolang dit aan staat, houdt de thuisbatterij meer in reserve.",
+              "storm_wind_kmh": "Hetzelfde, als het weerbericht binnen 48 uur zoveel wind verwacht. Leeg betekent 75 km/u.",
+              "notify_entity": "Krijgt een bericht bij een incident dat langer dan een uur duurt, naast de melding in Home Assistant."
             }
           },
           "compare": {
@@ -228,8 +253,63 @@
               "compare_battery_soc": "HAEO geplande batterijlading (sensor met voorspelling)",
               "compare_load": "HAFO verbruiksvoorspellingen (een of meer; opgeteld)",
               "compare_cost": "HAEO verwachte kosten (sensor)"
+            },
+            "data_description": {
+              "compare_battery_soc": "Wordt naast het batterijplan van HeatMind getekend. Er wordt niets mee gestuurd.",
+              "compare_load": "Wordt naast de huisvoorspelling van HeatMind getekend. Meerdere voorspellingen worden opgeteld.",
+              "compare_cost": "Wordt naast de kosten getoond die HeatMind verwacht."
+            }
+          },
+          "water": {
+            "name": "Watermeter & boilervat",
+            "data": {
+              "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
+              "dhw_tank": "Temperatuursensor boilervat",
+              "water_tank_l": "Inhoud boilervat (L)",
+              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
+            },
+            "data_description": {
+              "water_meter": "Laat zien wanneer en hoe lang er gedoucht wordt en waarschuwt voor een lek.",
+              "dhw_tank": "Temperatuur in het boilervat, in °C. Nodig om de douchebeurten te leren en het vat te plannen.",
+              "water_tank_l": "Gebruikt om de energie in het vat te berekenen. Leeg betekent 200 liter.",
+              "water_cold_c": "Temperatuur van het water dat het vat vult. Leeg betekent 10 °C."
+            }
+          },
+          "presence": {
+            "name": "Aanwezigheid & hoofdthermostaat",
+            "data": {
+              "master": "Masterthermostaat",
+              "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
+              "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
+              "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
+              "presence_away_hours": "Duur weg (uren)",
+              "presence_predict": "Presence-predictie volgen",
+              "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
+            },
+            "data_description": {
+              "master": "Een thermostaat die de verwarming als geheel schakelt. HeatMind zet hem hoog als het plan warmte nodig heeft en laag als dat niet zo is.",
+              "presence": "Er is iemand thuis als er minstens één thuis is. Leeg gebruikt alle personen in Home Assistant.",
+              "presence_override": "Zolang dit aan staat, gaat HeatMind ervan uit dat er iemand thuis is.",
+              "presence_away_k": "Hoeveel de kamers mogen afkoelen als er niemand thuis is. Minder in een huis met zware vloeren.",
+              "presence_away_hours": "Hoe lang 'Ik ben weg' duurt als je geen tijd opgeeft.",
+              "presence_predict": "Gebruikt je gewone patroon zolang de aanwezigheidsentiteiten geen waarde geven.",
+              "holiday_calendar": "Een afspraak die nu loopt telt als niemand thuis."
             }
           }
+        }
+      },
+      "reconfigure": {
+        "title": "Andere sensoren kiezen",
+        "description": "Kies andere hoofdsensoren, bijvoorbeeld na het vervangen van een sensor of een nieuw energiecontract. Al het andere staat bij Configureren.",
+        "data": {
+          "t_out": "Buitentemperatuursensor",
+          "hp_power": "Vermogenssensor warmtepomp",
+          "price": "Energieprijssensor (actuele prijs per kWh)"
+        },
+        "data_description": {
+          "t_out": "In °C, liefst uit de zon. Zonder deze sensor kan HeatMind niet plannen.",
+          "hp_power": "De stroom die de warmtepomp nu gebruikt (W of kW). Leert hoeveel warmte die maakt en wat dat kost.",
+          "price": "De prijs per kWh van dit moment. Staan de komende prijzen er ook in, dan verschuift het plan het stoken naar goedkope uren."
         }
       }
     },
@@ -237,109 +317,22 @@
       "name_required": "Een naam is verplicht.",
       "name_taken": "Er is al een kamer met deze naam.",
       "climate_required": "Een geregelde kamer heeft een climate-entiteit nodig.",
-      "sensor_required": "Een niet-geregelde kamer heeft een temperatuursensor nodig.",
       "climate_no_temperature": "Deze climate-entiteit meldt geen temperatuur; kies een temperatuursensor.",
-      "invalid_json": "Geen geldig JSON-object.",
-      "neighbours_required_unmeasured": "Een kamer zonder temperatuursensor wordt geschat uit zijn buren: kies minstens één buur (of voeg een sensor toe)."
+      "neighbours_required_unmeasured": "Een kamer zonder temperatuursensor wordt geschat uit de kamers ernaast: kies minstens één buurkamer bij Indeling en gebruik, of voeg een sensor toe.",
+      "entity_missing": "Deze entiteit bestaat niet in Home Assistant. Kies een andere, of verstuur nog een keer om hem toch te gebruiken.",
+      "entity_no_value": "Deze entiteit heeft nu geen waarde. Kies een andere, of verstuur nog een keer om hem toch te gebruiken.",
+      "not_a_number": "Deze entiteit geeft geen getal.",
+      "needs_celsius": "HeatMind werkt in °C en deze sensor meet in °F. Kies een sensor in °C.",
+      "not_a_temperature": "Deze waarde kan niet de temperatuur zijn die hier gevraagd wordt.",
+      "section_entity_missing": "Deze entiteiten bestaan niet in Home Assistant: {entities}. Kies andere, of verstuur nog een keer om ze toch te gebruiken.",
+      "section_entity_no_value": "Deze entiteiten hebben nu geen waarde: {entities}. Kies andere, of verstuur nog een keer om ze toch te gebruiken.",
+      "section_not_a_number": "Deze entiteiten geven geen getal: {entities}.",
+      "section_needs_celsius": "HeatMind werkt in °C en deze sensoren meten in °F: {entities}.",
+      "section_not_a_temperature": "De waarde van deze sensoren kan niet de gevraagde temperatuur zijn: {entities}."
     },
     "abort": {
-      "already_configured": "Er bestaat al een integratie met deze naam."
-    }
-  },
-  "services": {
-    "refresh": {
-      "name": "Verversen",
-      "description": "Forceer een verversing van de MPC-cyclus (plan + snapshot) van alle HeatMind entries."
-    },
-    "fit_now": {
-      "name": "Model nu fitten",
-      "description": "Fit het thermische huismodel op de laatste dagen recorder-geschiedenis en bewaar het."
-    },
-    "restore_model": {
-      "name": "Vorig model herstellen",
-      "description": "Zet het huismodel terug naar de versie van voor de laatste overgenomen fit (nog een keer aanroepen maakt het herstel ongedaan)."
-    },
-    "learn_on": {
-      "name": "Leermodus starten",
-      "description": "Varieer een aantal dagen bewust de setpoints, de aanvoer en de master thermostaat (binnen de comfortband) zodat de fit het huis en de warmtepomp beter leert. Werkt alleen als MPC stuurt.",
-      "fields": {
-        "days": {
-          "name": "Dagen",
-          "description": "Duur van de leermodus (0,5 tot 14 dagen)."
-        }
-      }
-    },
-    "learn_off": {
-      "name": "Leermodus stoppen",
-      "description": "Stop de lopende leermodus; daarna volgt een fit."
-    },
-    "import_appdaemon_config": {
-      "name": "Importeer AppDaemon-config",
-      "description": "Scan de AppDaemon apps.yaml (mpc_engine-blok) en vul de integratie-opties hier automatisch mee in (t_out, prijs, warmtepomp-internals, master, accu, EV, fan/boiler-extras). Daarna automatisch reload + directe MPC-cyclus.",
-      "fields": {
-        "path": {
-          "name": "Pad naar apps.yaml",
-          "description": "Relatief t.o.v. de HA-configmap."
-        },
-        "entry_id": {
-          "name": "Config entry",
-          "description": "Optioneel; leeg = alle entries."
-        }
-      }
-    },
-    "presence_control": {
-      "name": "Presence bedienen",
-      "description": "Presence-actie vanuit de dashboard-pagina's: \"ik ben weg\" starten/stoppen (timer in uren), verlaging bij afwezigheid (away_k) wijzigen of geleerde presence-predictie aan/uit.",
-      "fields": {
-        "away": {
-          "name": "Nu weg",
-          "description": "true = start de weg-timer, false = terug naar automatische detectie."
-        },
-        "away_hours": {
-          "name": "Duur (uren)",
-          "description": "Hoe lang de weg-timer loopt (alleen bij away=true; leeg = ingestelde standaard)."
-        },
-        "away_k": {
-          "name": "Verlaging bij afwezig (K)",
-          "description": "Hoeveel K de setpoints zakken als niemand thuis is. Wordt als optie opgeslagen."
-        },
-        "predict": {
-          "name": "Predictie volgen",
-          "description": "true = geleerde presence-predictie mag setpoints bijsturen bij onbekende status."
-        },
-        "entry_id": {
-          "name": "Config entry",
-          "description": "Optioneel; leeg = alle entries."
-        }
-      }
-    },
-    "outlook_now": {
-      "name": "Vooruitblik nu berekenen",
-      "description": "Bereken de 7-daagse vooruitblik (weerensemble, comfortrisico's, batterijplan) opnieuw zonder op de volgende geplande run te wachten."
-    },
-    "discover_house": {
-      "name": "Huis scannen",
-      "description": "Scan de verdiepingen, ruimtes en entiteiten in Home Assistant en geef de ruimtes die nog niet ingesteld zijn (met temperatuur-/vochtsensor en zonwering), overgeslagen ruimtes en controlepunten terug. Er verandert niets: voeg ruimtes toe via Configureren -> Kamers -> Huis scannen.",
-      "fields": {
-        "entry_id": {
-          "name": "Config entry",
-          "description": "Optioneel; leeg = alle entries."
-        }
-      }
-    },
-    "import_state": {
-      "name": "AppDaemon-toestand importeren",
-      "description": "Importeer de state.json van de AppDaemon-app (fit en vertrouwen), zodat de integratie verdergaat waar de app stopte.",
-      "fields": {
-        "path": {
-          "name": "Pad",
-          "description": "Pad naar state.json, bv. /config/appdaemon/apps/mpc/state.json."
-        },
-        "entry_id": {
-          "name": "Config entry",
-          "description": "Optioneel; leeg = alle entries."
-        }
-      }
+      "already_configured": "Er bestaat al een integratie met deze naam.",
+      "reconfigure_successful": "De sensoren zijn gewijzigd."
     }
   },
   "options": {
@@ -357,47 +350,44 @@
       },
       "room": {
         "title": "Kamer",
-        "description": "Opnieuw toevoegen met dezelfde naam bewerkt de kamer. Geregeld = heeft een thermostaat die de MPC aanstuurt; ongeregeld = wordt alleen voorspeld (bijv. zolder, badkamer). Een climate-entiteit geeft al de kamertemperatuur door — vul alleen een temperatuursensor in als de climate-entiteit die niet heeft. Zonwering kies je nu per ruimte (Apparaten in deze ruimte).",
+        "description": "Geregelde kamers hebben een thermostaat die HeatMind instelt; andere kamers worden alleen voorspeld, zoals een gang of zolder. Een climate-entiteit geeft de temperatuur al, dus een aparte temperatuursensor is niet verplicht. De startwaarden mogen ruw zijn: HeatMind leert ze.",
         "data": {
           "name": "Kamernaam",
           "floor": "Verdieping",
           "controlled": "Geregeld (heeft thermostaat)",
           "climate": "Climate-entiteit (thermostaat)",
           "sensor": "Temperatuursensor (alleen nodig als de climate-entiteit geen kamertemperatuur heeft)",
-          "envelope": "Schilverlies (W/K naar buiten)",
-          "solar": "Zonnewinst-aandeel (0-1)",
-          "internal": "Interne winst-aandeel (0-1)",
-          "emitter": "Emissiecapaciteit (W/K)",
-          "emitter_types": "Verwarmingstype(s) in deze kamer (vink alles aan wat van toepassing is)",
-          "neighbours": "Burenkamers (gedeelde muur/vloer/plafond)",
-          "passive": "Radiator zonder thermostaat (volgt het CV-water; alleen ongestuurde kamers)",
-          "shower": "De douche zit in deze kamer (warm water verwarmt de kamer)",
-          "humidity": "Vochtsensor (bij voorkeur absoluut, g/m³; bevestigt een douchebeurt)",
-          "split_cap_w": "Koelvermogen split-unit (W, alleen bij Hvac split)",
-          "split_eer": "EER split-unit (alleen bij Hvac split)"
+          "emitter_types": "Verwarmingstype(s) in deze kamer (vink alles aan wat van toepassing is)"
+        },
+        "data_description": {
+          "name": "Komt op het dashboard en in de namen van de entiteiten van de kamer.",
+          "floor": "0 is de begane grond. Bepaalt waar de kamer getekend wordt en welke kamers boven elkaar liggen.",
+          "controlled": "Aan: HeatMind stelt de thermostaat van deze kamer in. Uit: de kamer wordt alleen voorspeld, bijvoorbeeld een gang of zolder.",
+          "climate": "De thermostaat die HeatMind leest en, zolang het actief is, instelt.",
+          "sensor": "In °C. Bij een geregelde kamer alleen nodig als de thermostaat geen kamertemperatuur doorgeeft. Een kamer zonder sensor wordt uit de buurkamers geschat.",
+          "emitter_types": "Vloerverwarming reageert traag en radiatoren snel; het plan houdt daar rekening mee. Vink de splitunit aan voor een kamer met een eigen airco."
         },
         "sections": {
-          "starting_values": {
-            "name": "Startwaarden (later geleerd)",
-            "data": {
-              "envelope": "Schilverlies (W/K naar buiten)",
-              "solar": "Zonnewinst-aandeel (0-1)",
-              "internal": "Interne winst-aandeel (0-1)",
-              "emitter": "Emissiecapaciteit (W/K)"
-            }
-          },
           "room_devices": {
             "name": "Apparaten in deze ruimte",
             "data": {
               "blinds": "Zonwering (covers) in deze ruimte",
               "humidity": "Vochtsensor (absoluut g/m³ bij voorkeur; bevestigt een douche)"
+            },
+            "data_description": {
+              "blinds": "HeatMind sluit deze op zonnige warme dagen, als je zonwering aanzet bij Apparaten.",
+              "humidity": "Bevestigt dat er gedoucht is en waarschuwt voor vocht. Absolute vochtigheid in g/m³ werkt het best."
             }
           },
           "room_cooling": {
-            "name": "Airco-splitunit (alleen bij Hvac split)",
+            "name": "Airco-splitunit (alleen als die hierboven is aangevinkt)",
             "data": {
               "split_cap_w": "Koelvermogen (W)",
               "split_eer": "EER"
+            },
+            "data_description": {
+              "split_cap_w": "Koelvermogen van de airco in deze kamer. Leeg gebruikt de waarde bij Regeling.",
+              "split_eer": "Geleverde koeling per eenheid stroom. Leeg gebruikt de waarde bij Regeling."
             }
           },
           "room_layout": {
@@ -406,6 +396,26 @@
               "neighbours": "Aangrenzende ruimtes (gedeelde wand/vloer/plafond)",
               "passive": "Radiator zonder thermostaat (volgt het cv-water; alleen ongeregelde ruimtes)",
               "shower": "De douche is in deze ruimte (tapwater verwarmt haar)"
+            },
+            "data_description": {
+              "neighbours": "Kamers die een muur, vloer of plafond met deze delen; daartussen stroomt warmte. De andere kamer krijgt dezelfde koppeling vanzelf.",
+              "passive": "De radiator staat altijd open: de kamer warmt op zodra het cv-water warm is.",
+              "shower": "Warm water dat hier gebruikt wordt verwarmt de kamer, dus het plan stookt er minder."
+            }
+          },
+          "starting_values": {
+            "name": "Startwaarden (later geleerd)",
+            "data": {
+              "envelope": "Schilverlies (W/K naar buiten)",
+              "solar": "Zonnewinst-aandeel (0-1)",
+              "internal": "Interne winst-aandeel (0-1)",
+              "emitter": "Emissiecapaciteit (W/K)"
+            },
+            "data_description": {
+              "envelope": "Warmte die de kamer per graad verschil aan buiten verliest. Een ruwe schatting is genoeg: de nachtelijke fit verbetert die.",
+              "solar": "Het deel van de zon op het huis dat in deze kamer terechtkomt. Meer glas op het zuiden geeft een hoger aandeel.",
+              "internal": "Het deel van de warmte van mensen en apparaten dat in deze kamer terechtkomt.",
+              "emitter": "Warmte die de radiator of vloer afgeeft per graad verschil tussen het water en de kamer."
             }
           }
         }
@@ -415,27 +425,47 @@
         "description": "Welke kamer moet weg?",
         "data": {
           "room": "Kamer"
+        },
+        "data_description": {
+          "room": "De entiteiten van de kamer verdwijnen en andere kamers verliezen de koppeling ermee."
         }
       },
       "house": {
         "title": "Huis-niveau",
-        "description": "Vloerschil, calibratie-prior en zoldersensoren. De huistekening (house_render) wordt gegenereerd uit de kamers + dit.",
+        "description": "Wat voor huis het is: grootte, dak, warmtebron en tapwater. HeatMind begint hiermee en leert de rest uit de metingen. De huistekening wordt gemaakt uit deze antwoorden en je kamers.",
         "data": {
           "floor_envelope": "Vloerschil naar kruipruimte/grond (W/K)",
-          "calibration": "Calibratie-prior (1.0 = geen correctie)",
+          "calibration": "Correctie op de eerste schatting van het warmteverlies (1,0 = geen)",
           "attic": "Zolder-temperatuursensoren (leeg = dak ziet buitenlucht)",
           "roof": "Dak",
           "heat_source": "Warmtebron",
           "construction_year": "Bouwjaar (voor de thermische-massa schatting)",
           "typology": "Woningtype (voor de thermische-massa schatting)",
-          "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
-          "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)",
           "dhw_source": "Tapwater verwarmd door",
           "boiler_eta": "Rendement ketel (gas / stadsverwarming, bijv. 0.92)",
+          "plant_room": "Installatieruimte (waar boilervat, buffer en binnendeel staan)",
+          "outdoor_unit": "Buitendeel buiten (alleen monoblock / split)",
           "storage_volume_l": "Warmteopslag: watervolume (buffer + leidingen + afgifte, liter; leeg = geen)",
           "storage_kind": "Soort warmteopslag",
           "storage_sensor": "Temperatuursensor van de opslag (optioneel)",
           "collector_m2": "Zonnecollector op de opslag (m², optioneel)"
+        },
+        "data_description": {
+          "floor_envelope": "Warmte die de begane grond per graad aan de kruipruimte of grond verliest. De nachtelijke fit verbetert die.",
+          "calibration": "Vermenigvuldigt alle startwaarden voor warmteverlies. Laat op 1 staan, tenzij je weet dat het huis meer of minder verliest dan ingevuld.",
+          "attic": "Met een sensor verliezen de bovenste kamers warmte aan de zolder in plaats van aan de buitenlucht. Meerdere sensoren worden gemiddeld.",
+          "roof": "Alleen gebruikt om het huis te tekenen.",
+          "heat_source": "Wat de kamers verwarmt. Bepaalt hoe de kosten berekend worden en wat de huistekening laat zien.",
+          "construction_year": "Een eerste schatting van hoeveel warmte het gebouw vasthoudt.",
+          "typology": "Een eerste schatting van hoeveel warmte het gebouw vasthoudt.",
+          "dhw_source": "Kies een andere bron als het tapwater niet door de bron van de kamers verwarmd wordt.",
+          "boiler_eta": "Deel van het gas of de stadswarmte dat in huis terechtkomt. Niet gebruikt bij een warmtepomp.",
+          "plant_room": "De warmte die het vat en de leidingen verliezen verwarmt deze kamer.",
+          "outdoor_unit": "Aan: de huistekening toont de unit buiten. Alleen bij een monoblock of split.",
+          "storage_volume_l": "Extra water waarin het plan in goedkope uren warmte kan opslaan.",
+          "storage_kind": "Bij een combivat komt het tapwater uit hetzelfde vat als de verwarming.",
+          "storage_sensor": "In °C. Zonder sensor wordt de temperatuur van de opslag geschat.",
+          "collector_m2": "Thermische collectoren die de opslag verwarmen. Laat leeg bij zonnepanelen die stroom maken."
         }
       },
       "sensors": {
@@ -445,60 +475,29 @@
           "t_out": "Buitentemperatuursensor",
           "hp_power": "Vermogenssensor warmtepomp",
           "price": "Energieprijssensor (actuele prijs per kWh)"
+        },
+        "data_description": {
+          "t_out": "In °C, liefst uit de zon. Zonder deze sensor kan HeatMind niet plannen.",
+          "hp_power": "De stroom die de warmtepomp nu gebruikt (W of kW). Leert hoeveel warmte die maakt en wat dat kost.",
+          "price": "De prijs per kWh van dit moment. Staan de komende prijzen er ook in, dan verschuift het plan het stoken naar goedkope uren."
         }
       },
       "extras": {
         "title": "Actuatoren (optioneel)",
-        "description": "Eén JSON-blok met optionele fan-, blinds-, cooling-, boiler- en ev-blokken — dezelfde vorm als de apps.yaml-sleutels in AppDaemon. Leeg laten = alle extra's uit. Schrijft alleen terwijl switch.mpc_heating_active aan staat.",
+        "description": "Alle instellingen van de apparaten in één JSON-blok, voor instellingen die nog geen eigen veld hebben. De formulieren onder Apparaten zijn makkelijker. Laat het leeg om alle apparaten uit te zetten. HeatMind bedient ze alleen terwijl HeatMind Actief aan staat.",
+        "errors": {
+          "invalid_json": "Geen geldige JSON — verwacht een object zoals {\"fan\": {...}}."
+        },
         "data": {
           "extras": "Extras JSON (fan / blinds / cooling / boiler / ev)"
         },
         "data_description": {
-          "extras": "Voorbeeld: {\"fan\": {\"entity\": \"fan.x\", \"co2\": \"sensor.co2\"}, \"blinds\": {\"entity\": \"cover.y\"}, \"cooling\": {\"climate\": \"climate.wp\"}, \"boiler\": {\"entity\": \"number.dhw\", \"tank\": \"sensor.tank\"}, \"ev\": {\"plan\": \"sensor.ev\"}}"
-        },
-        "errors": {
-          "invalid_json": "Geen geldige JSON — verwacht een object zoals {\"fan\": {...}}."
+          "extras": "Eén JSON-object met een blok per apparaat, bijvoorbeeld {example}. Alleen nodig voor instellingen zonder veld."
         }
       },
       "advanced": {
         "title": "Geavanceerd (optioneel)",
         "description": "Extra entiteiten voor de hogere niveaus: interne warmtepompdata, aanvoersturing, tapwater, weers-/PV-verwachting, accu, masterthermostaat. Laat leeg wat je niet hebt; later ook in te vullen via Opties.\n\nVoorgevuld vanuit HAEO / HAFO / prijs- en PV-integraties (houden, wijzigen of leegmaken): {suggested}",
-        "data": {
-          "t_out_fallback": "Reserve-buitentemperatuur (meerdere: de eerste die werkt wordt gebruikt)",
-          "weather": "Weer-entiteit (uurlijkse verwachting)",
-          "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
-          "hp_outlet": "Aanvoertemperatuursensor",
-          "hp_compressor": "Compressorfrequentiesensor",
-          "supply_setpoint": "Schrijfbare aanvoer-setpoint (number)",
-          "supply_baseline": "Weersafhankelijke baseline-sensor",
-          "dhw": "Tapwater-signaal",
-          "solcast_now": "PV-voorspellingssensor (bijv. solcast)",
-          "internal_gains": "Interne-winstsensoren (W, meerdere worden opgeteld)",
-          "master": "Masterthermostaat",
-          "battery_soc": "Accu-SoC-sensor",
-          "internal_gains_max": "Maximum interne warmte (W; hogere waarden worden afgekapt, standaard 2000)",
-          "battery_capacity_kwh": "Accucapaciteit (kWh)",
-          "price_fallback": "Reserve-prijssensoren (meerdere: de eerste die werkt wordt gebruikt)",
-          "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
-          "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
-          "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
-          "presence_away_hours": "Duur weg (uren)",
-          "presence_predict": "Presence-predictie volgen",
-          "wake_entity": "Wake-entity (warmtepomp)",
-          "wake_in_shadow": "Ook wakker in shadow-modus",
-          "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
-          "ventilation": "Ventilatiedebiet-sensor (m³/u)",
-          "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
-          "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)",
-          "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
-          "dhw_tank": "Temperatuursensor boilervat",
-          "water_tank_l": "Inhoud boilervat (L)",
-          "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)",
-          "pv_policy": "Zonne-overschot: hoe eigen PV te gebruiken",
-          "feed_in_price": "Terugleververgoeding (€/kWh, leeg = 0)",
-          "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)",
-          "feed_in_entity": "Teruglever-/verkoopprijs entiteit (dynamisch; gaat voor de vaste prijs)"
-        },
         "sections": {
           "heat_pump": {
             "name": "Warmtepomp",
@@ -506,17 +505,25 @@
               "hp_capacity_kw": "Thermisch vermogen warmtepomp (kW)",
               "hp_outlet": "Aanvoertemperatuursensor",
               "hp_compressor": "Compressorfrequentiesensor (optioneel)",
+              "hp_running_w": "Warmtepomp draait boven dit vermogen (W; gebruikt zonder compressorfrequentie)",
               "supply_setpoint": "Schrijfbare aanvoer-setpoint (number)",
               "supply_baseline": "Weersafhankelijke baseline-sensor",
               "dhw": "Tapwater-signaal",
-              "wake_entity": "Wake-entity (warmtepomp)",
-              "wake_in_shadow": "Ook wakker in shadow-modus",
               "cv_flow": "CV-waterstroom (pomp aan/uit of debiet; optioneel)",
-              "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
-              "dhw_tank": "Temperatuursensor boilervat",
-              "water_tank_l": "Inhoud boilervat (L)",
-              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)",
-              "hp_running_w": "Warmtepomp draait boven dit vermogen (W; gebruikt zonder compressorfrequentie)"
+              "wake_entity": "Wake-entity (warmtepomp)",
+              "wake_in_shadow": "Ook wakker in shadow-modus"
+            },
+            "data_description": {
+              "hp_capacity_kw": "De warmte die de warmtepomp nu levert, in kW, zoals hij zelf meldt. De beste bron om het huis van te leren.",
+              "hp_outlet": "Temperatuur van het water dat de warmtepomp verlaat, in °C.",
+              "hp_compressor": "Laat zien dat de warmtepomp draait en hoe hard. Zonder deze sensor wordt het elektrisch vermogen gebruikt.",
+              "hp_running_w": "Boven dit elektrisch vermogen telt de warmtepomp als draaiend. Alleen gebruikt zonder compressorsensor.",
+              "supply_setpoint": "HeatMind schrijft hier de watertemperatuur zolang het actief is. Laat leeg om de warmtepomp te laten kiezen.",
+              "supply_baseline": "De watertemperatuur die je stooklijn nu vraagt. Het plan wordt als verschil daarmee geschreven.",
+              "dhw": "Aan zolang de warmtepomp tapwater maakt; de kamers krijgen dan geen warmte.",
+              "cv_flow": "Laat zien of er water door de verwarming stroomt. Zonder stroming zegt de watertemperatuur niets over de kamers.",
+              "wake_entity": "Sommige warmtepompen reageren na een tijd niet meer. HeatMind verandert dit getal dan even met 1 om hem wakker te maken.",
+              "wake_in_shadow": "Maak de warmtepomp ook wakker als HeatMind niet stuurt."
             }
           },
           "weather_sun": {
@@ -528,6 +535,14 @@
               "solcast_days": "Solcast-dagsensoren met p10/p90 (vandaag, morgen, dag 3 … — 7-daagse vooruitblik)",
               "solar_gain": "Gemeten zonnewinst door de ramen (W, optioneel; warmtestromen-weergave)",
               "ventilation": "Ventilatiedebiet-sensor (m³/u)"
+            },
+            "data_description": {
+              "t_out_fallback": "Gebruikt als de buitensensor geen waarde geeft. De eerste die werkt wordt genomen.",
+              "weather": "Met de verwachting per uur kijkt het plan 24 uur vooruit en de vooruitblik 7 dagen.",
+              "solcast_now": "Verwacht zonnevermogen, met een voorspelling. Gebruikt voor de zon op de ramen en voor je eigen stroom.",
+              "solcast_days": "Eén sensor per dag, vandaag eerst. Verlengt de zonverwachting tot 7 dagen.",
+              "solar_gain": "Warmte van de zon door de ramen, in W, als je die zelf meet of berekent.",
+              "ventilation": "Hoeveel lucht de ventilatie verplaatst, in m³/u. Gebruikt voor de warmte die met de lucht verdwijnt."
             }
           },
           "energy": {
@@ -545,27 +560,20 @@
               "grid_export": "Teruglever-vermogen (een of meer sensoren; afgetrokken)",
               "main_fuse_a": "Hoofdzekering (A per fase; 0 = niet ingesteld) - het laden van batterij en auto blijft eronder",
               "main_phases": "Fasen van de aansluiting"
-            }
-          },
-          "water": {
-            "name": "Watermeter & boilervat",
-            "data": {
-              "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
-              "dhw_tank": "Temperatuursensor boilervat",
-              "water_tank_l": "Inhoud boilervat (L)",
-              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
-            }
-          },
-          "presence": {
-            "name": "Aanwezigheid & hoofdthermostaat",
-            "data": {
-              "master": "Masterthermostaat",
-              "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
-              "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
-              "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
-              "presence_away_hours": "Duur weg (uren)",
-              "presence_predict": "Presence-predictie volgen",
-              "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
+            },
+            "data_description": {
+              "price_fallback": "Gebruikt als de prijsentiteit geen waarde geeft. De eerste die werkt wordt genomen.",
+              "internal_gains": "Vermogen van apparaten waarvan de warmte in huis blijft. Laat de warmtepomp, de auto en meters van het hele huis weg.",
+              "internal_gains_max": "Pieken boven deze waarde worden afgekapt, zodat een oven of waterkoker het plan niet verstoort.",
+              "battery_soc": "Hoe vol de thuisbatterij is, in %.",
+              "battery_capacity_kwh": "Bruikbare capaciteit. 0 of leeg betekent geen thuisbatterij, en geen batterij-entiteiten.",
+              "pv_policy": "De beginkeuze; later aan te passen met de entiteit Zonne-overschot.",
+              "feed_in_price": "Wat je per geleverde kWh krijgt, als dat een vast bedrag is.",
+              "feed_in_entity": "Wat je per geleverde kWh krijgt, als dat over de dag wisselt. Gaat voor de vaste prijs.",
+              "grid_power": "Vermogen van het net; afname telt als positief. Meerdere sensoren worden opgeteld.",
+              "grid_export": "Alleen voor meters die teruglevering apart melden. Wordt van de afname afgetrokken.",
+              "main_fuse_a": "Het laden van thuisbatterij en auto wordt verlaagd voordat deze zekering overbelast raakt.",
+              "main_phases": "1 of 3. Geeft samen met de hoofdzekering het grootste vermogen."
             }
           },
           "backup": {
@@ -579,6 +587,16 @@
               "storm_warning": "Stormwaarschuwing (verhoogt het veiligheidsdoel)",
               "storm_wind_kmh": "Storm vanaf voorspelde wind (km/h)",
               "notify_entity": "Notify-entiteit voor incidenten langer dan 1 u (optioneel; er komt altijd een melding in HA)"
+            },
+            "data_description": {
+              "grid_status": "Laat zien dat de stroom is uitgevallen. HeatMind bespaart dan energie met de thuisbatterij.",
+              "grid_down_state": "De toestand van die entiteit tijdens een stroomstoring.",
+              "grid_doubt_w": "De netmeter bewijst dat er stroom is: boven deze afname wordt een gemelde storing genegeerd.",
+              "backup_setpoint": "Alle kamers blijven tijdens een stroomstoring op deze temperatuur. Leeg betekent 18 °C.",
+              "backup_shed": "Gaan uit als de stroom uitvalt en daarna weer aan.",
+              "storm_warning": "Zolang dit aan staat, houdt de thuisbatterij meer in reserve.",
+              "storm_wind_kmh": "Hetzelfde, als het weerbericht binnen 48 uur zoveel wind verwacht. Leeg betekent 75 km/u.",
+              "notify_entity": "Krijgt een bericht bij een incident dat langer dan een uur duurt, naast de melding in Home Assistant."
             }
           },
           "compare": {
@@ -587,6 +605,47 @@
               "compare_battery_soc": "HAEO geplande batterijlading (sensor met voorspelling)",
               "compare_load": "HAFO verbruiksvoorspellingen (een of meer; opgeteld)",
               "compare_cost": "HAEO verwachte kosten (sensor)"
+            },
+            "data_description": {
+              "compare_battery_soc": "Wordt naast het batterijplan van HeatMind getekend. Er wordt niets mee gestuurd.",
+              "compare_load": "Wordt naast de huisvoorspelling van HeatMind getekend. Meerdere voorspellingen worden opgeteld.",
+              "compare_cost": "Wordt naast de kosten getoond die HeatMind verwacht."
+            }
+          },
+          "water": {
+            "name": "Watermeter & boilervat",
+            "data": {
+              "water_meter": "Watermeter hele huis (m³/L totaal of L/min debiet)",
+              "dhw_tank": "Temperatuursensor boilervat",
+              "water_tank_l": "Inhoud boilervat (L)",
+              "water_cold_c": "Temperatuur leidingwater (°C, standaard 10)"
+            },
+            "data_description": {
+              "water_meter": "Laat zien wanneer en hoe lang er gedoucht wordt en waarschuwt voor een lek.",
+              "dhw_tank": "Temperatuur in het boilervat, in °C. Nodig om de douchebeurten te leren en het vat te plannen.",
+              "water_tank_l": "Gebruikt om de energie in het vat te berekenen. Leeg betekent 200 liter.",
+              "water_cold_c": "Temperatuur van het water dat het vat vult. Leeg betekent 10 °C."
+            }
+          },
+          "presence": {
+            "name": "Aanwezigheid & hoofdthermostaat",
+            "data": {
+              "master": "Masterthermostaat",
+              "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
+              "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
+              "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
+              "presence_away_hours": "Duur weg (uren)",
+              "presence_predict": "Presence-predictie volgen",
+              "holiday_calendar": "Vakantiekalender (optioneel: een afspraak = weg)"
+            },
+            "data_description": {
+              "master": "Een thermostaat die de verwarming als geheel schakelt. HeatMind zet hem hoog als het plan warmte nodig heeft en laag als dat niet zo is.",
+              "presence": "Er is iemand thuis als er minstens één thuis is. Leeg gebruikt alle personen in Home Assistant.",
+              "presence_override": "Zolang dit aan staat, gaat HeatMind ervan uit dat er iemand thuis is.",
+              "presence_away_k": "Hoeveel de kamers mogen afkoelen als er niemand thuis is. Minder in een huis met zware vloeren.",
+              "presence_away_hours": "Hoe lang 'Ik ben weg' duurt als je geen tijd opgeeft.",
+              "presence_predict": "Gebruikt je gewone patroon zolang de aanwezigheidsentiteiten geen waarde geven.",
+              "holiday_calendar": "Een afspraak die nu loopt telt als niemand thuis."
             }
           }
         }
@@ -597,7 +656,6 @@
         "data": {
           "outlook_members": "Ensemble-leden",
           "base_load_w": "Basislast huishouden (W)",
-          "dhw_shift": "Tapwater naar de goedkoopste uren schuiven",
           "dhw_max_w": "Max tapwatervermogen (W)",
           "ev_max_w": "Max laadvermogen EV (W)",
           "ev_daily_kwh": "EV-energie per dag zonder plan (kWh)",
@@ -609,12 +667,30 @@
           "comfort_alert_margin": "Comfortwaarschuwing onder setpoint (K)",
           "snap_delta_k": "Koudegolf: K kouder dan nu",
           "snap_boost": "Koudegolf: extra eindgewicht",
-          "snap_horizon_h": "Koudegolf: planhorizon (u)"
+          "snap_horizon_h": "Koudegolf: planhorizon (u)",
+          "dhw_shift": "Tapwater naar de goedkoopste uren schuiven"
+        },
+        "data_description": {
+          "outlook_members": "Hoeveel varianten van het weer berekend worden. Meer geeft een gladdere band en duurt langer.",
+          "base_load_w": "Wat het huis altijd gebruikt. Alleen gebruikt tot HeatMind het verbruik van een netmeter geleerd heeft.",
+          "dhw_max_w": "Grootste elektrisch vermogen voor warm water in de vooruitblik.",
+          "ev_max_w": "Grootste vermogen van de laadpaal in de vooruitblik.",
+          "ev_daily_kwh": "Wat de auto op een gemiddelde dag gebruikt, als er geen laadplan is.",
+          "ev_heat_penalty": "Een hogere waarde houdt het laden van de auto weg van uren waarin de warmtepomp hard werkt.",
+          "battery_max_w": "Grootste laadvermogen van de thuisbatterij in de vooruitblik.",
+          "battery_reserve": "Het deel van de batterij dat de vooruitblik voor een stroomstoring bewaart.",
+          "essential_load_w": "Wat bij een stroomstoring aan moet blijven. Bepaalt hoe lang de batterij het volhoudt.",
+          "survival_temp": "Onder deze temperatuur geldt het huis bij een stroomstoring als te koud.",
+          "comfort_alert_margin": "Waarschuwt als een kamer naar verwachting zoveel onder zijn instelling komt.",
+          "snap_delta_k": "Een daling van de buitentemperatuur van deze grootte telt als koudegolf.",
+          "snap_boost": "Een hogere waarde slaat voor een koudegolf meer warmte op.",
+          "snap_horizon_h": "Hoe ver het plan vooruitkijkt als er een koudegolf komt.",
+          "dhw_shift": "De vooruitblik plant het warme water dan in de goedkoopste uren."
         }
       },
       "init": {
         "title": "HeatMind instellingen",
-        "description": "Kies een onderdeel; wijzigingen blijven bewaard tot je Opslaan kiest.",
+        "description": "Kies een onderdeel; wijzigingen blijven bewaard tot je Opslaan kiest. Opslaan verschijnt zodra er minstens één kamer is.",
         "menu_options": {
           "rooms_menu": "Kamers",
           "house": "Huis",
@@ -632,6 +708,9 @@
         "description": "Welke kamer?",
         "data": {
           "room": "Kamer"
+        },
+        "data_description": {
+          "room": "De kamer waarvan je de instellingen wilt wijzigen."
         }
       },
       "devices": {
@@ -671,14 +750,39 @@
           "dhw_outlet_k": "Tapwater aanvoer-sprong (K)",
           "split_cap_w": "Koelvermogen per airco split-unit (W)",
           "split_eer": "EER van de split-unit(s)",
-          "fit_time": "Tijdstip nachtelijke fit",
           "supply_margin_k": "Laagste aanvoer: marge boven de veeleisendste kamer (K)",
           "supply_lowest_c": "Laagste aanvoer: nooit onder (°C)",
-          "supply_above_curve_k": "Laagste aanvoer: mag boven de stooklijn tot (K, 0 = nooit)"
+          "supply_above_curve_k": "Laagste aanvoer: mag boven de stooklijn tot (K, 0 = nooit)",
+          "fit_time": "Tijdstip nachtelijke fit"
+        },
+        "data_description": {
+          "master_offset": "Hoeveel boven zijn eigen temperatuur de hoofdthermostaat gezet wordt om de verwarming te starten. Gebruikt tot HeatMind dit geleerd heeft.",
+          "master_max_writes": "Beschermt thermostaten waarvan de clouddienst een beperkt aantal opdrachten per dag toestaat.",
+          "gate_warm_k": "De warmtepomp blijft uit zolang het huis gemiddeld zoveel boven je voorkeur zit.",
+          "gate_hot_k": "De warmtepomp blijft ook uit zolang één kamer zoveel boven zijn bovengrens zit.",
+          "gate_cold_k": "Een kamer die zoveel onder zijn ondergrens zit telt als echt koud: die krijgt warmte, ook als een andere kamer te warm is.",
+          "gate_sun_w": "Met zoveel zon op de ramen in het komende uur wacht de warmtepomp, tenzij een kamer koud is.",
+          "heat_nominal_w": "De warmte waar HeatMind van uitgaat zolang een thermostaat warmte vraagt, als de warmtepomp geen sensoren heeft.",
+          "h_reference": "Warmteverlies van het huis volgens een rapport of label. De nachtelijke fit neigt ernaar.",
+          "floor_area": "Alleen voor de kentallen per m², zoals de warmtevraag.",
+          "wall_rc": "Van het energielabel. Wordt naast de meting van HeatMind getoond.",
+          "roof_rc": "Van het energielabel. Wordt naast de meting van HeatMind getoond.",
+          "floor_rc": "Van het energielabel. Wordt naast de meting van HeatMind getoond.",
+          "window_u": "Van het energielabel. Wordt naast de meting van HeatMind getoond.",
+          "export_price": "Gebruikt als er bij Extra entiteiten geen terugleverprijs staat.",
+          "dhw_threshold": "Een vat dat sneller dan dit opwarmt wordt verwarmd. Heeft de vattemperatuur nodig.",
+          "dhw_outlet_k": "Een sprong van de aanvoertemperatuur van deze grootte betekent dat de warmtepomp op tapwater is overgegaan.",
+          "split_cap_w": "Voor kamers met een airco zonder eigen waarde.",
+          "split_eer": "Voor kamers met een airco zonder eigen waarde.",
+          "supply_margin_k": "Extra graden bovenop de watertemperatuur die de veeleisendste kamer nodig heeft.",
+          "supply_lowest_c": "Het water wordt bij het stoken nooit kouder dan dit.",
+          "supply_above_curve_k": "Laat HeatMind boven je stooklijn gaan als een kamer te koud blijft.",
+          "fit_time": "Elke nacht leert HeatMind op dit tijdstip van de laatste 8 dagen."
         }
       },
       "dev_fan": {
         "title": "Ventilatie",
+        "description": "HeatMind stelt de ventilatie in: genoeg voor de luchtkwaliteit die je wilt, en meer als een kamer bedompt of vochtig wordt.",
         "data": {
           "entity": "Ventilator-entiteit",
           "toggle": "Aan/uit-helper",
@@ -690,19 +794,39 @@
           "rh_guard_delta": "Vochtstijging-grens (%)",
           "volume": "Geventileerd volume (m³)",
           "infiltration": "Infiltratie (m³/h)"
+        },
+        "data_description": {
+          "entity": "De ventilatie die HeatMind instelt. Laat leeg om dit apparaat uit te zetten.",
+          "toggle": "Zolang dit uit staat, laat HeatMind het apparaat met rust. Leeg betekent altijd aan.",
+          "co2": "Het plan kiest de ventilatie zo dat deze waarde onder het doel van je luchtkwaliteit blijft.",
+          "co2_guard": "Kamers die bewaakt worden: de ventilatie gaat naar 100 % als er een over de grens komt.",
+          "demand": "De stand die je eigen ventilatieregeling vraagt, in %. Vraagt die 100 %, dan volgt HeatMind.",
+          "rh_guard": "Vochtigheid in de badkamer min de vochtigheid in huis, in %.",
+          "co2_guard_ppm": "Boven deze waarde gaat de ventilatie naar 100 %, wat het plan ook zegt.",
+          "rh_guard_delta": "Boven dit verschil gaat de ventilatie naar 100 %, wat het plan ook zegt.",
+          "volume": "De lucht in de kamers die de ventilatie bedient. Gebruikt om CO₂ te voorspellen.",
+          "infiltration": "Verse lucht die door kieren binnenkomt, zonder ventilatie."
         }
       },
       "dev_blinds": {
         "title": "Screens",
+        "description": "De zonwering zelf kies je per kamer. HeatMind sluit die op warme zonnige dagen en 's nachts.",
         "data": {
           "toggle": "Aan/uit-helper",
           "shade_tout": "Zonwering boven buitentemperatuur (°C)",
           "min_move_minutes": "Min. minuten tussen bewegingen",
           "night_closed": "'s Nachts dicht"
+        },
+        "data_description": {
+          "toggle": "Zolang dit uit staat, laat HeatMind het apparaat met rust. Leeg betekent altijd aan.",
+          "shade_tout": "De zonwering wordt alleen gebruikt op dagen die warmer worden dan dit; op andere dagen mag de zon helpen verwarmen.",
+          "min_move_minutes": "Voorkomt dat de zonwering steeds op en neer gaat.",
+          "night_closed": "Dicht van zonsondergang tot zonsopkomst."
         }
       },
       "dev_cooling": {
         "title": "Koeling",
+        "description": "HeatMind koelt met een warmtepomp die ook koud water kan maken. Het water blijft boven het dauwpunt, zodat vloeren droog blijven.",
         "data": {
           "climate": "Warmtepomp climate-entiteit",
           "work_mode": "Werkmodus-select",
@@ -716,10 +840,25 @@
           "work_off": "Werkmodus: uit",
           "supply_min": "Min. koelaanvoer (°C)",
           "supply_max": "Max. koelaanvoer (°C)"
+        },
+        "data_description": {
+          "climate": "De warmtepomp die ook koelt. Laat leeg om dit apparaat uit te zetten.",
+          "work_mode": "De select die de warmtepomp tussen verwarmen en koelen omzet.",
+          "setpoint": "HeatMind schrijft hier de temperatuur van het koelwater.",
+          "t_indoor": "In °C. Geeft samen met de vochtigheid het dauwpunt: kouder water zou de vloer nat maken.",
+          "rh_indoor": "In %. Geeft samen met de temperatuur het dauwpunt.",
+          "fans": "Ventilo's met waterafvoer. Het water mag alleen kouder zijn dan het dauwpunt zolang die draaien.",
+          "sub_dew_helper": "Alleen zolang dit aan staat mag het water kouder zijn dan het dauwpunt.",
+          "work_heat": "De optie van de werkmodus voor verwarmen, precies zoals Home Assistant die toont.",
+          "work_cool": "De optie van de werkmodus voor koelen, precies zoals Home Assistant die toont.",
+          "work_off": "De optie van de werkmodus zonder verwarmen of koelen.",
+          "supply_min": "Het koelwater wordt nooit kouder dan dit.",
+          "supply_max": "Als water van deze temperatuur de vloer nog nat zou maken, stopt het koelen."
         }
       },
       "dev_boiler": {
         "title": "Boiler (tapwater)",
+        "description": "HeatMind verwarmt het vat in de goedkoopste uren en zorgt dat het warm is als er gedoucht wordt.",
         "data": {
           "entity": "Boiler-setpoint-entiteit",
           "tank": "Tanktemperatuur-sensor",
@@ -733,6 +872,20 @@
           "boost": "Boost / 'krachtig'-stand (optioneel)",
           "boost_on": "Boost-optie om te kiezen (select-entiteiten)",
           "boost_off": "Normale optie om te kiezen (select-entiteiten)"
+        },
+        "data_description": {
+          "entity": "HeatMind schrijft hier de temperatuur van het vat. Laat leeg om dit apparaat uit te zetten.",
+          "tank": "De temperatuur in het vat, in °C.",
+          "toggle": "Zolang dit uit staat, laat HeatMind het apparaat met rust. Leeg betekent altijd aan.",
+          "min": "Het vat blijft minstens zo warm.",
+          "max": "Het plan verwarmt het vat nooit boven deze waarde.",
+          "comfort_floor_c": "Onder deze temperatuur wordt het vat tot minstens deze waarde verwarmd, wat de prijs ook is.",
+          "very_cheap": "Op of onder deze prijs wordt het vat tot het maximum verwarmd.",
+          "window_h": "De prijs van nu wordt met zoveel uren vooruit vergeleken.",
+          "hp_max_c": "Boven deze temperatuur neemt het elektrisch element het over, en dat is duurder.",
+          "boost": "Verwarmt het vat sneller als het warme water anders te laat komt.",
+          "boost_on": "Alleen bij een select: de optie die de boost start.",
+          "boost_off": "Alleen bij een select: de optie voor normaal gebruik."
         }
       },
       "dev_ev": {
@@ -753,10 +906,27 @@
           "price_cap": "Nooit optioneel laden boven (€/kWh; 0 = geen grens; de klaar-om-tijd gaat altijd voor)",
           "plan": "Laadplan-sensor (alleen zonder stroom-entiteit, bv. HAEO)",
           "entity": "Vermogenssensor of schakelaar van de laadpaal (alleen zonder stroom-entiteit)"
+        },
+        "data_description": {
+          "current": "Vul dit in om HeatMind de auto te laten laden. Het schrijft deze stroom; 0 stopt het laden.",
+          "soc": "Hoe vol de auto is. Zonder deze sensor weet HeatMind niet wanneer de auto klaar is.",
+          "connected": "Er wordt alleen gepland zolang de auto is ingeplugd.",
+          "connected_states": "Alleen nodig als je laadpaal ongewone woorden gebruikt.",
+          "power": "Wat de auto nu afneemt, in W of kW. Wordt ook buiten het verbruik van het huis gehouden.",
+          "car_target": "De grens die in de auto zelf is ingesteld, in %.",
+          "capacity_kwh": "Gebruikt om te berekenen hoeveel uur laden nodig is.",
+          "phases": "Hoeveel fasen de auto gebruikt: 1, 2 of 3.",
+          "volt": "Spanning per fase, om vermogen in stroom om te rekenen.",
+          "min_a": "Onder deze stroom stoppen de meeste auto's met laden.",
+          "max_a": "De grootste stroom die de laadpaal of de kabel toestaat.",
+          "price_cap": "Laden dat niet nodig is voor de klaar-om-tijd wacht zolang de prijs hoger is.",
+          "plan": "Een sensor met een voorspelling van het laadvermogen. Wordt alleen gelezen, voor de vooruitblik.",
+          "entity": "Laat zien of de auto laadt. Alleen gebruikt zonder stroom-entiteit."
         }
       },
       "dev_price_model": {
         "title": "Prijsmodel",
+        "description": "Energieprijzen zijn één dag vooruit bekend. HeatMind voorspelt de dagen erna uit wind, zon en temperatuur.",
         "data": {
           "actual": "Actuele-prijs-sensor",
           "market": "Day-ahead-marktsensor (prices-attribuut, excl. belastingen)",
@@ -764,6 +934,14 @@
           "train_days": "Trainingsdagen",
           "ridge": "Ridge (regularisatie)",
           "flat_tail_h": "Vlakke staart (h)"
+        },
+        "data_description": {
+          "actual": "De prijs die je betaalt, om van te leren. Leeg gebruikt de energieprijssensor.",
+          "market": "Prijzen van de komende dag zonder belastingen. HeatMind telt de belastingen er zelf bij.",
+          "wind": "Verwachte wind. Veel wind betekent meestal lage prijzen.",
+          "train_days": "Van hoeveel dagen historie de voorspelling leert.",
+          "ridge": "Een hogere waarde maakt de voorspelling voorzichtiger.",
+          "flat_tail_h": "Prijzen die zoveel uur precies gelijk blijven worden als opvulling gezien en niet als echte prijzen."
         }
       },
       "scan_house": {
@@ -771,6 +949,9 @@
         "description": "Ruimtes uit je Home Assistant-verdiepingen en -ruimtes die nog niet ingesteld zijn. Aangevinkte ruimtes worden toegevoegd; stel daarna de buren in via Kamer bewerken.\n\n{found}\n\nOpmerkingen:\n{notes}",
         "data": {
           "add": "Deze ruimtes toevoegen"
+        },
+        "data_description": {
+          "add": "Vink uit wat geen verwarmde of voorspelde kamer is, zoals een tuin."
         }
       },
       "companions": {
@@ -785,12 +966,23 @@
           "presence": "Aanwezigheid",
           "weather": "Weersverwachting",
           "solcast_days": "Solcast-dagsensoren"
+        },
+        "data_description": {
+          "internal_gains": "Vermogen van apparaten waarvan de warmte in huis blijft. Laat de warmtepomp, de auto en meters van het hele huis weg.",
+          "price": "De prijs per kWh van dit moment. Staan de komende prijzen er ook in, dan verschuift het plan het stoken naar goedkope uren.",
+          "price_gas": "Alleen voor een huis met een gasketel: de gasprijs per kWh of m³.",
+          "price_gas_ratio": "Schat de gasprijs uit de stroomprijs, bijvoorbeeld 0,4. Alleen gebruikt zonder gasprijssensor.",
+          "price_fallback": "Gebruikt als de prijsentiteit geen waarde geeft. De eerste die werkt wordt genomen.",
+          "presence": "Er is iemand thuis als er minstens één thuis is. Leeg gebruikt alle personen in Home Assistant.",
+          "weather": "Met de verwachting per uur kijkt het plan 24 uur vooruit en de vooruitblik 7 dagen.",
+          "solcast_days": "Eén sensor per dag, vandaag eerst. Verlengt de zonverwachting tot 7 dagen."
         }
       },
       "dev_battery": {
         "title": "Thuisbatterij",
         "description": "Batterijsturing: HeatMind schrijft het vermogen van het huidige uur uit het plan (positief = laden tenzij uitgevinkt), het veiligheidsdoel als minimale lading en de schakelaar voor laden uit het net. Er wordt niets geschreven zolang 'Battery control' uit staat. Batterijen met tijdslots (Deye, Sunsynk, Growatt, Fox): vul de entiteiten en de starttijd van slot 1 in, dan plant HeatMind alle slots van de dag, zodat de batterij het plan ook volgt als Home Assistant uitvalt; 'vermogen' is dan de ontlaadgrens per slot. Batterijen met een reserve (Powerwall, Enphase): vul de noodreserve in.",
         "data": {
+          "driver": "Hoe de batterij opdrachten krijgt (auto = uit de velden hieronder)",
           "power": "Vermogen-setpoint (number, W)",
           "charge_positive": "Positieve waarde = laden",
           "min_soc": "Minimale lading (number, %)",
@@ -818,10 +1010,42 @@
           "work_sell": "Werkmodus-waarde tijdens een verkoopslot (bv. Sell First)",
           "work_zero": "Werkmodus-waarde bij zero export (bv. Zero Export To CT)",
           "peak_shaving": "Schakelaar net-piekbegrenzing (uit tijdens verkopen, aan bij normaal bedrijf)",
-          "driver": "Hoe de batterij opdrachten krijgt (auto = uit de velden hieronder)",
           "tou_time": "Tijdslot 1: starttijd (time) — HeatMind plant dan alle slots van de dag",
           "tou_count": "Aantal tijdslots",
           "reserve": "Noodreserve (number, %) — Powerwall, Enphase"
+        },
+        "data_description": {
+          "driver": "Automatisch kiest de manier uit de velden die je hieronder invult.",
+          "power": "HeatMind schrijft hier het laad- en ontlaadvermogen.",
+          "charge_positive": "Uit als je omvormer een negatief getal voor laden gebruikt.",
+          "min_soc": "De batterij wordt niet verder ontladen dan dit. HeatMind schrijft hier het veiligheidsdoel.",
+          "grid_charge": "Gaat aan in de uren waarin het plan uit het net laadt.",
+          "max_w": "Het grootste laadvermogen dat het plan mag vragen.",
+          "max_discharge_w": "Het grootste ontlaadvermogen dat het plan mag vragen.",
+          "eta": "0,95 betekent dat er bij het laden 5 % verloren gaat, en bij het ontladen nog eens.",
+          "wear_eur_kwh": "Het plan gebruikt de batterij alleen als dat meer oplevert dan dit.",
+          "grid_cap_w": "De batterij helpt als het huis meer dan dit van het net zou afnemen.",
+          "actual": "Volgt de batterij de opdrachten niet, dan stopt HeatMind met sturen en meldt dat.",
+          "temp": "In °C. Een koude batterij laadt trager; het plan houdt daar rekening mee.",
+          "ev_from_battery": "Uit: de thuisbatterij wacht zolang de auto laadt.",
+          "taper_pct": "Bijna vol of leeg laden en ontladen batterijen trager.",
+          "margin": "Een hogere waarde houdt meer in de batterij voor het geval de voorspelling niet klopt.",
+          "ev_cap_w": "Voorkomt dat batterij en auto samen de hoofdzekering belasten.",
+          "ev_coincide_w": "Boven dit vermogen telt de auto als ladend.",
+          "export_limit": "Laat HeatMind stoppen met terugleveren zolang de verkoopprijs negatief is.",
+          "export_limit_on": "Alleen bij een getal: wat er geschreven wordt zolang terugleveren geld kost.",
+          "export_limit_off": "Alleen bij een getal: wat er de rest van de tijd geschreven wordt.",
+          "tou_soc": "Het laadniveau van het eerste tijdslot van de omvormer. HeatMind vindt de andere slots zelf.",
+          "tou_charge": "Staat laden uit het net toe in het eerste tijdslot.",
+          "charge_current": "Bepaalt hoe snel de batterij uit het net laadt.",
+          "volt": "Nodig om het geplande vermogen in stroom om te rekenen.",
+          "work_mode": "Alleen nodig als de omvormer eerst in een andere stand moet om te kunnen verkopen.",
+          "work_sell": "Precies zoals Home Assistant de optie toont.",
+          "work_zero": "Precies zoals Home Assistant de optie toont.",
+          "peak_shaving": "Gaat uit tijdens het verkopen, omdat piekbegrenzing dat zou afremmen.",
+          "tou_time": "Wanneer het eerste tijdslot begint. Vul dit in om alle slots van de dag te plannen.",
+          "tou_count": "Hoeveel tijdslots de omvormer heeft.",
+          "reserve": "HeatMind verhoogt dit om te laden of energie te bewaren, en verlaagt het om de batterij te gebruiken."
         }
       }
     },
@@ -829,11 +1053,485 @@
       "name_required": "Een naam is verplicht.",
       "name_taken": "Er is al een kamer met deze naam.",
       "climate_required": "Een geregelde kamer heeft een climate-entiteit nodig.",
-      "sensor_required": "Een niet-geregelde kamer heeft een temperatuursensor nodig.",
       "climate_no_temperature": "Deze climate-entiteit meldt geen temperatuur; kies een temperatuursensor.",
       "invalid_json": "Geen geldig JSON-object.",
       "scan_failed": "De scan is mislukt (template-engine of register); zie de opmerkingen.",
-      "neighbours_required_unmeasured": "Een kamer zonder temperatuursensor wordt geschat uit zijn buren: kies minstens één buur (of voeg een sensor toe)."
+      "neighbours_required_unmeasured": "Een kamer zonder temperatuursensor wordt geschat uit de kamers ernaast: kies minstens één buurkamer bij Indeling en gebruik, of voeg een sensor toe.",
+      "entity_missing": "Deze entiteit bestaat niet in Home Assistant. Kies een andere, of verstuur nog een keer om hem toch te gebruiken.",
+      "entity_no_value": "Deze entiteit heeft nu geen waarde. Kies een andere, of verstuur nog een keer om hem toch te gebruiken.",
+      "not_a_number": "Deze entiteit geeft geen getal.",
+      "needs_celsius": "HeatMind werkt in °C en deze sensor meet in °F. Kies een sensor in °C.",
+      "not_a_temperature": "Deze waarde kan niet de temperatuur zijn die hier gevraagd wordt.",
+      "section_entity_missing": "Deze entiteiten bestaan niet in Home Assistant: {entities}. Kies andere, of verstuur nog een keer om ze toch te gebruiken.",
+      "section_entity_no_value": "Deze entiteiten hebben nu geen waarde: {entities}. Kies andere, of verstuur nog een keer om ze toch te gebruiken.",
+      "section_not_a_number": "Deze entiteiten geven geen getal: {entities}.",
+      "section_needs_celsius": "HeatMind werkt in °C en deze sensoren meten in °F: {entities}.",
+      "section_not_a_temperature": "De waarde van deze sensoren kan niet de gevraagde temperatuur zijn: {entities}."
+    }
+  },
+  "entity": {
+    "switch": {
+      "active": {
+        "name": "Actief"
+      },
+      "night_setback": {
+        "name": "Nachtverlaging"
+      },
+      "presence_override": {
+        "name": "Aanwezigheid afdwingen"
+      },
+      "boiler_control": {
+        "name": "Boilersturing"
+      },
+      "hot_water_plan": {
+        "name": "Tapwaterplan"
+      },
+      "auto_learning": {
+        "name": "Automatisch leren"
+      },
+      "preheat": {
+        "name": "Voorverwarmen voor koude of dure uren"
+      },
+      "precool": {
+        "name": "Voorkoelen voor een hittegolf"
+      },
+      "anticipate_cold_snap": {
+        "name": "Voorbereiden op een koudegolf"
+      },
+      "anticipate_heatwave": {
+        "name": "Voorbereiden op een hittegolf"
+      },
+      "battery_control": {
+        "name": "Batterijsturing"
+      },
+      "lowest_supply": {
+        "name": "Laagste aanvoertemperatuur"
+      },
+      "export_cap": {
+        "name": "Terugleverstop bij negatieve prijzen"
+      },
+      "ev_control": {
+        "name": "Laadsturing auto"
+      },
+      "ev_day_monday": {
+        "name": "Auto klaar op maandag"
+      },
+      "ev_day_tuesday": {
+        "name": "Auto klaar op dinsdag"
+      },
+      "ev_day_wednesday": {
+        "name": "Auto klaar op woensdag"
+      },
+      "ev_day_thursday": {
+        "name": "Auto klaar op donderdag"
+      },
+      "ev_day_friday": {
+        "name": "Auto klaar op vrijdag"
+      },
+      "ev_day_saturday": {
+        "name": "Auto klaar op zaterdag"
+      },
+      "ev_day_sunday": {
+        "name": "Auto klaar op zondag"
+      }
+    },
+    "select": {
+      "ev_mode": {
+        "name": "Laadmodus auto",
+        "state": {
+          "cheapest": "Goedkoopste uren",
+          "solar": "Eerst zon",
+          "now": "Nu laden",
+          "off": "Uit"
+        }
+      },
+      "profile": {
+        "name": "Profiel"
+      },
+      "cv_mode": {
+        "name": "CV-modus"
+      },
+      "air_quality": {
+        "name": "Luchtkwaliteit"
+      },
+      "comfort_class": {
+        "name": "Comfortklasse"
+      },
+      "battery_mode": {
+        "name": "Batterijmodus",
+        "state": {
+          "own_use": "Eigen gebruik",
+          "bill": "Laagste rekening",
+          "arbitrage": "Handelen"
+        }
+      },
+      "pv_policy": {
+        "name": "Zonne-overschot",
+        "state": {
+          "auto": "Automatisch",
+          "self_consume": "Eerst zelf gebruiken",
+          "export_first": "Alleen de netprijs"
+        }
+      }
+    },
+    "number": {
+      "offset": {
+        "name": "Offset"
+      },
+      "visitors": {
+        "name": "Bezoekers"
+      },
+      "away_setback": {
+        "name": "Verlaging bij afwezigheid"
+      },
+      "away_hours": {
+        "name": "Duur van afwezigheid"
+      },
+      "night_minimum": {
+        "name": "Nachtminimum"
+      },
+      "comfort_band": {
+        "name": "Comfortband"
+      },
+      "weight_comfort": {
+        "name": "Gewicht comfort"
+      },
+      "weight_air": {
+        "name": "Gewicht luchtkwaliteit"
+      },
+      "weight_price": {
+        "name": "Gewicht prijs"
+      },
+      "weight_calm": {
+        "name": "Gewicht rust"
+      },
+      "weight_sun": {
+        "name": "Gewicht zon"
+      },
+      "learning_amplitude": {
+        "name": "Leeramplitude"
+      },
+      "learning_budget": {
+        "name": "Leerbudget per dag"
+      },
+      "showers": {
+        "name": "Douchebeurten per avond"
+      },
+      "shower_minutes": {
+        "name": "Minuten per douchebeurt"
+      },
+      "hot_water_max": {
+        "name": "Heetste vat"
+      },
+      "hot_water_lukewarm": {
+        "name": "Grens voor lauw water"
+      },
+      "felt_weight": {
+        "name": "Gewicht gevoelstemperatuur"
+      },
+      "battery_safety": {
+        "name": "Veiligheidsdoel batterij"
+      },
+      "battery_reserve_ev": {
+        "name": "Batterijreserve voor de auto"
+      },
+      "battery_reserve_flex": {
+        "name": "Batterijreserve voor flexibel verbruik"
+      },
+      "battery_trading": {
+        "name": "Handelen met de batterij"
+      },
+      "battery_backup_hours": {
+        "name": "Noodstroomuren batterij"
+      },
+      "ev_target": {
+        "name": "Laaddoel auto"
+      },
+      "ev_minimum": {
+        "name": "Minimale lading auto"
+      },
+      "ev_opportunistic": {
+        "name": "Goedkoop laadniveau auto"
+      },
+      "ev_cheap_price": {
+        "name": "Goedkope laadprijs auto"
+      },
+      "room_preference": {
+        "name": "Voorkeur {room}"
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "Begin nacht"
+      },
+      "night_end": {
+        "name": "Einde nacht"
+      },
+      "hot_water_ready": {
+        "name": "Tapwater klaar"
+      },
+      "hot_water_until": {
+        "name": "Tapwater tot"
+      },
+      "hot_water_ready_weekend": {
+        "name": "Tapwater klaar in het weekend"
+      },
+      "hot_water_until_weekend": {
+        "name": "Tapwater tot in het weekend"
+      },
+      "ev_ready": {
+        "name": "Auto klaar om"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "shadow": "Schaduw",
+          "active": "Actief"
+        }
+      },
+      "plan": {
+        "name": "Plan",
+        "state": {
+          "ok": "Goed",
+          "baseline": "Basisplan",
+          "fallback": "Terugval",
+          "waiting": "Wacht op entiteiten",
+          "error": "Fout"
+        }
+      },
+      "heat_flow_data_quality": {
+        "name": "Datakwaliteit warmtestromen"
+      },
+      "appliance_links": {
+        "name": "Apparaatkoppelingen"
+      },
+      "appliance_correlations": {
+        "name": "Apparaatcorrelaties"
+      },
+      "room_heat_loss": {
+        "name": "Warmteverlies {room}"
+      },
+      "total_heat_losses": {
+        "name": "Totaal warmteverlies"
+      },
+      "total_heat_gains": {
+        "name": "Totale warmtewinst"
+      },
+      "heat_flow": {
+        "name": "Warmtestroom van {from_room} naar {to_room}"
+      },
+      "house_rest_power": {
+        "name": "Rest van het huis"
+      },
+      "heat_pump_power_forecast": {
+        "name": "Verwacht vermogen warmtepomp"
+      },
+      "buy_price_forecast": {
+        "name": "Verwachte inkoopprijs"
+      },
+      "sell_price_forecast": {
+        "name": "Verwachte verkoopprijs"
+      },
+      "hot_water": {
+        "name": "Tapwater"
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Opnieuw plannen",
+      "description": "Voer nu een volledige planningsronde uit in plaats van op het volgende kwartier te wachten.",
+      "fields": {
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
+    "fit_now": {
+      "name": "Nu leren",
+      "description": "Fit het huismodel en het prijsmodel nu op de historie van de recorder in plaats van vannacht. Dit duurt een paar minuten.",
+      "fields": {
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
+    "restore_model": {
+      "name": "Vorig model herstellen",
+      "description": "Ga terug naar het huismodel van voor de laatste overgenomen fit. Nog een keer aanroepen maakt het herstel ongedaan.",
+      "fields": {
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
+    "learn_on": {
+      "name": "Leermodus starten",
+      "description": "Varieer de kamertemperaturen, de aanvoertemperatuur en de hoofdthermostaat een aantal dagen bewust, binnen de comfortband, zodat de fit het huis en de warmtepomp beter leert. Werkt alleen zolang HeatMind stuurt.",
+      "fields": {
+        "days": {
+          "name": "Dagen",
+          "description": "Hoe lang de leermodus duurt."
+        },
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
+    "learn_off": {
+      "name": "Leermodus stoppen",
+      "description": "Stop de lopende leermodus; daarna volgt een fit. Doet niets als er geen leermodus loopt.",
+      "fields": {
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
+    "outlook_now": {
+      "name": "Vooruitblik van 7 dagen nu berekenen",
+      "description": "Bereken de vooruitblik van 7 dagen (weer, comfortrisico's, laadvensters, batterij) zonder op de volgende uurlijkse ronde te wachten.",
+      "fields": {
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
+    "discover_house": {
+      "name": "Huis scannen",
+      "description": "Scan de verdiepingen, ruimtes en entiteiten van Home Assistant en geef de kamers terug die nog niet zijn ingesteld, de overgeslagen ruimtes en opmerkingen. Er wordt niets gewijzigd; kamers toevoegen gaat met Configureren > Kamers > Huis scannen.",
+      "fields": {
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
+    "import_state": {
+      "name": "AppDaemon-toestand importeren",
+      "description": "Neem over wat de AppDaemon-app geleerd heeft (het bestand state.json), zodat HeatMind verdergaat waar de app stopte.",
+      "fields": {
+        "path": {
+          "name": "Pad naar state.json",
+          "description": "Ten opzichte van de configuratiemap van Home Assistant; een volledig pad werkt ook."
+        },
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
+    "import_appdaemon_config": {
+      "name": "AppDaemon-configuratie importeren",
+      "description": "Vul de opties vanuit het mpc_engine-blok van apps.yaml van AppDaemon: sensoren, prijzen, warmtepomp, hoofdthermostaat, batterij en apparaten. HeatMind herlaadt daarna en plant opnieuw.",
+      "fields": {
+        "path": {
+          "name": "Pad naar apps.yaml",
+          "description": "Ten opzichte van de configuratiemap van Home Assistant; een volledig pad werkt ook."
+        },
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
+    "presence_control": {
+      "name": "Aanwezigheid instellen",
+      "description": "Vertel HeatMind dat iedereen weggaat of terug is, pas aan hoeveel de kamers bij afwezigheid afkoelen, of gebruik het geleerde aanwezigheidspatroon. Daarna plant HeatMind opnieuw.",
+      "fields": {
+        "away": {
+          "name": "Weg",
+          "description": "Aan: vanaf nu is er niemand thuis. Uit: terug naar de aanwezigheidsentiteiten."
+        },
+        "away_hours": {
+          "name": "Duur",
+          "description": "Hoe lang iedereen weg is. Leeg gebruikt de duur van afwezigheid van HeatMind."
+        },
+        "away_k": {
+          "name": "Verlaging",
+          "description": "Hoeveel de kamers mogen afkoelen als er niemand thuis is."
+        },
+        "predict": {
+          "name": "Geleerd patroon gebruiken",
+          "description": "Gebruik het gewone patroon zolang de aanwezigheidsentiteiten geen waarde geven."
+        },
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_rooms": {
+      "message": "Er zijn geen kamers ingesteld. Voeg minstens één kamer toe bij Configureren > Kamers en sla op."
+    },
+    "cycle_timeout": {
+      "message": "De eerste planningsronde duurde te lang en is gestopt."
+    },
+    "entry_not_found": {
+      "message": "Er is geen HeatMind-configuratie met ID {entry_id}."
+    },
+    "entry_not_loaded": {
+      "message": "{title} is niet geladen. Kijk bij Instellingen > Apparaten en diensten."
+    },
+    "no_entry_loaded": {
+      "message": "HeatMind is niet geladen. Kijk bij Instellingen > Apparaten en diensten."
+    },
+    "cycle_failed": {
+      "message": "De planningsronde is mislukt: {error}"
+    },
+    "fit_running": {
+      "message": "Er loopt al een fit. Probeer het over een paar minuten opnieuw."
+    },
+    "fit_no_history": {
+      "message": "Er is nog te weinig historie om het huismodel te fitten. HeatMind heeft een paar dagen recordergegevens en de buitentemperatuur nodig."
+    },
+    "fit_failed": {
+      "message": "De fit is mislukt: {error}"
+    },
+    "no_previous_model": {
+      "message": "Er is geen vorig model om naar terug te gaan."
+    },
+    "outlook_failed": {
+      "message": "De vooruitblik van 7 dagen kon niet berekend worden: {error}"
+    },
+    "scan_failed": {
+      "message": "Het scannen van het huis is mislukt: {error}"
+    },
+    "file_not_found": {
+      "message": "Het bestand {path} bestaat niet."
+    },
+    "file_invalid": {
+      "message": "Het bestand {path} is niet bruikbaar: {error}"
+    },
+    "no_engine_block": {
+      "message": "Het bestand {path} heeft geen mpc_engine-blok."
+    }
+  },
+  "issues": {
+    "entity_unavailable": {
+      "title": "HeatMind: een essentiële sensor is niet beschikbaar",
+      "description": "Deze entiteiten ontbreken of zijn al meer dan een uur niet beschikbaar: {entities}. Zonder buitentemperatuur of kamerthermostaat kan HeatMind niet plannen of die kamer niet regelen. Controleer het apparaat of de integratie, of kies een andere entiteit in de opties van HeatMind. Deze melding verdwijnt vanzelf zodra de entiteiten terug zijn."
+    },
+    "cycle_failing": {
+      "title": "HeatMind: plannen mislukt steeds",
+      "description": "De plancyclus mislukt al een uur achter elkaar: {error}. HeatMind houdt het laatste plan aan. Kijk in het HeatMind-logboek (logger mpc_heating) en open een issue met het diagnosebestand als het blijft. Deze melding verdwijnt vanzelf na een geslaagde cyclus."
+    },
+    "water_leak": {
+      "title": "HeatMind: mogelijk waterlek",
+      "description": "De watermeter ziet een mogelijk lek: {detail}. Controleer kranen, de toiletspoeling en leidingen; sluit de hoofdkraan als je het niet vindt. Deze melding verdwijnt vanzelf zodra het water stopt."
+    },
+    "configured_entity_missing": {
+      "title": "HeatMind: een geconfigureerde entiteit bestaat niet meer",
+      "description": "Deze entiteiten staan in HeatMind geconfigureerd maar hebben geen status meer in Home Assistant (hernoemd, verwijderd of hun integratie is weg): {entities}. HeatMind hernoemt of verwijdert je entiteiten zelf nooit. Kies een vervanger in de opties van HeatMind (Sensoren / kamers) of herstel de entiteit. Deze reparatie verdwijnt vanzelf zodra elke geconfigureerde entiteit weer een status heeft."
     }
   },
   "selector": {
@@ -892,24 +1590,15 @@
         "slots": "Tijdslots (Deye, Sunsynk, Growatt, Fox ESS)",
         "reserve": "Reserve % (Tesla Powerwall, Enphase)"
       }
-    }
-  },
-  "issues": {
-    "entity_unavailable": {
-      "title": "HeatMind: een essentiële sensor is niet beschikbaar",
-      "description": "Deze entiteiten ontbreken of zijn al meer dan een uur niet beschikbaar: {entities}. Zonder buitentemperatuur of kamerthermostaat kan HeatMind niet plannen of die kamer niet regelen. Controleer het apparaat of de integratie, of kies een andere entiteit in de opties van HeatMind. Deze melding verdwijnt vanzelf zodra de entiteiten terug zijn."
     },
-    "cycle_failing": {
-      "title": "HeatMind: plannen mislukt steeds",
-      "description": "De plancyclus mislukt al een uur achter elkaar: {error}. HeatMind houdt het laatste plan aan. Kijk in het HeatMind-logboek (logger mpc_heating) en open een issue met het diagnosebestand als het blijft. Deze melding verdwijnt vanzelf na een geslaagde cyclus."
-    },
-    "water_leak": {
-      "title": "HeatMind: mogelijk waterlek",
-      "description": "De watermeter ziet een mogelijk lek: {detail}. Controleer kranen, de toiletspoeling en leidingen; sluit de hoofdkraan als je het niet vindt. Deze melding verdwijnt vanzelf zodra het water stopt."
-    },
-    "configured_entity_missing": {
-      "title": "HeatMind: een geconfigureerde entiteit bestaat niet meer",
-      "description": "Deze entiteiten staan in HeatMind geconfigureerd maar hebben geen status meer in Home Assistant (hernoemd, verwijderd of hun integratie is weg): {entities}. HeatMind hernoemt of verwijdert je entiteiten zelf nooit. Kies een vervanger in de opties van HeatMind (Sensoren / kamers) of herstel de entiteit. Deze reparatie verdwijnt vanzelf zodra elke geconfigureerde entiteit weer een status heeft."
+    "emitter_types": {
+      "options": {
+        "radiator": "Radiator",
+        "convector": "Convector",
+        "floor": "Vloerverwarming",
+        "hvac_split": "Airco (splitunit)",
+        "hvac_water": "Ventilo op het cv-water"
+      }
     }
   }
 }

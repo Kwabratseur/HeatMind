@@ -163,7 +163,7 @@ async def test_discover_house_service_runs(hass, caplog):
     await hass.async_block_till_done()
     res = resp[entry.entry_id]
     assert set(res) == {"new_rooms", "skipped", "notes", "scanned"}
-    scan = (hass.data[DOMAIN][entry.entry_id].data or {}).get("house_scan")
+    scan = (entry.runtime_data.data or {}).get("house_scan")
     assert scan is not None and scan.get("new") is not None and scan.get("scanned")
     # without a response the service still runs (automations call it like that)
     await hass.services.async_call(DOMAIN, "discover_house", {}, blocking=True)
@@ -191,7 +191,7 @@ async def test_fix_entity_ids_only_renames_own_entities(hass):
     # a registry entry with our unique_id but NOT on our device / entry: left alone
     other = MockConfigEntry(domain=DOMAIN, title="other", data=prof.cfg, options={}, version=1)
     other.add_to_hass(hass)
-    foreign = reg.async_update_entity(
+    reg.async_update_entity(
         reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_hf_data_quality"),
         new_entity_id="sensor.heatmind_hf_data_quality")
     reg.async_update_entity("sensor.heatmind_hf_data_quality", config_entry_id=other.entry_id, device_id=None)
@@ -215,7 +215,7 @@ async def test_repair_raised_when_a_configured_entity_vanishes(hass):
     from homeassistant.helpers import issue_registry as ir
     prof = houses.profile("L2")
     entry = await _setup(hass, prof)
-    coord = hass.data[DOMAIN][entry.entry_id]
+    coord = entry.runtime_data
     price = prof.cfg.get("price") or "sensor.price_gone"
     key = (DOMAIN, f"configured_entity_missing_{entry.entry_id}")
     t0 = _t.time()

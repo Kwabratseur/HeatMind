@@ -1,9 +1,9 @@
 """HA-version compat for history.async_fetch_rows.
 
-Primary path: get_significant_states(hass, start, end, entity_ids=[...]) — one call, stable
-list API on both old and new HA. Fallback: per-entity state_changes_during_period, whose 4th
-arg changed from entity_ids=[...] (list) to entity_id='...' (str) in HA 2026.x — passing a list
-positionally crashes with "'list' object has no attribute 'lower'" (seen live on fit_now).
+Primary path: get_significant_states(hass, start, end, entity_ids=[...]) — one call. Fallback:
+per-entity state_changes_during_period(entity_id='...'), the same on every supported version
+(2025.1 and later); passing a list there crashes with "'list' object has no attribute 'lower'"
+(seen live on fit_now).
 
 Run:  python3 tests/test_hacs_history_compat.py   (needs numpy)
 """
@@ -31,8 +31,8 @@ FAKE = types.ModuleType("fake_states")
 
 
 def _import_history(variant):
-    """variant: 'modern' (get_significant_states list API), 'legacy_list' or 'ha2026_str'
-    (only the per-entity state_changes_during_period, with the old/new 4th arg)."""
+    """variant: 'modern' (get_significant_states list API) or 'per_entity' (only
+    state_changes_during_period, one entity at a time)."""
     tmp = tempfile.mkdtemp()
     stubs = {
         "homeassistant/__init__.py": "",
@@ -50,11 +50,7 @@ def _import_history(variant):
         hist_mod = (
             "def get_significant_states(hass, start, end, entity_ids=None, **kw):\n"
             "    return {e: [__import__('sys').modules['fake_states'].S] for e in (entity_ids or [])}\n")
-    elif variant == "legacy_list":
-        hist_mod = (
-            "def state_changes_during_period(hass, start, end, entity_ids=None):\n"
-            "    return {e: [__import__('sys').modules['fake_states'].S] for e in (entity_ids or [])}\n")
-    else:  # ha2026_str: get_significant_states gone, singular entity_id str
+    else:
         hist_mod = (
             "def state_changes_during_period(hass, start, end, entity_id=None):\n"
             "    e = entity_id.lower()\n"   # HA 2026.x behaviour: str expected, list crashes
@@ -91,15 +87,9 @@ def test_fetch_rows_modern_significant_states():
     assert rows["sensor.t_out"][0][1] == "20.5", rows
 
 
-def test_fetch_rows_legacy_list_signature():
-    hist = _import_history("legacy_list")
-    rows = asyncio.run(hist.async_fetch_rows(FakeHass(), ["sensor.t_out"], 1700000000, 1700003600))
-    assert rows["sensor.t_out"][0][1] == "20.5", rows
-
-
-def test_fetch_rows_ha2026_str_signature_fallback():
+def test_fetch_rows_per_entity_fallback():
     # live bug: positional [eid] on the 2026.x signature -> AttributeError 'list' has no 'lower'
-    hist = _import_history("ha2026_str")
+    hist = _import_history("per_entity")
     rows = asyncio.run(hist.async_fetch_rows(FakeHass(), ["sensor.t_out"], 1700000000, 1700003600))
     assert rows["sensor.t_out"][0][1] == "20.5", rows
 

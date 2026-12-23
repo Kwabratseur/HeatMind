@@ -16,7 +16,7 @@ The integration ([HACS integration](HACS-integration.md)) exposes:
 - Services `mpc_heating.refresh` (force a new plan cycle), `mpc_heating.fit_now` (fit the model
   now), `mpc_heating.presence_control`. Call them from Developer tools → Actions or an automation.
 - Control entities under the `mpc_heating` device (see
-  [Configuration reference](Configuration-reference.md#control-entities-created-by-the-integration)).
+  [Entities](Entities.md)).
 
 ## Two pages, one product
 
@@ -143,7 +143,7 @@ shows the hours left. Cards: `custom:heatmind-battery-card`, `custom:heatmind-el
   EnergyZero / Tibber / Nord Pool / HAEO shadow price). The MPC plans against the forecast and
   shifts flexible loads into the cheap hours. A cumulative daily-cost sensor is not suitable.
 - **EV charging:** with a charger-current entity in Devices → Electric car (HeatMind ≥ 1.34) HeatMind
-  sets the wallbox current itself — see [Battery & EV (level 5)](Battery-and-EV.md#ev-smart-charging-134).
+  sets the wallbox current itself — see [Battery & EV (level 5)](Battery-and-EV.md#ev-smart-charging--134).
   Without `current`, only a read-only HAEO charge plan is read and the MPC plans around it.
 - **Hot water ready on time:** `time.mpc_heating_tapwater_klaar` ("hot water ready by") sets a
   deadline: the tank is heated to its target **by that time**, preloading in the cheapest hours

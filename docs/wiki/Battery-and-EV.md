@@ -99,6 +99,11 @@ Deye/Solarman entity mapping.
 - **Forecast margin** (`margin`, 0..1): extra floor for the next 3 h of forecast uncertainty.
 - **Export cap at negative sell prices** (`export_limit` entity + its own switch, ≥ 1.35): the
   inverter's export limit is capped while the sell price is negative and restored afterwards.
+- **Export cap entity:** `switch.mpc_heating_export_cap`. Off (default): HeatMind only shows when it would cap.
+  For a number, fill in both values (capped and normal), otherwise the normal value cannot be put back.
+- **Prices with a forecast** (≥ 1.47): `sensor.mpc_heating_buy_price_forecast` and
+  `sensor.mpc_heating_sell_price_forecast` show the prices this plan uses, 7 days ahead, for HAEO or your
+  own cards. See [Entities](Entities.md#prices-for-other-integrations--147).
 - Power **tapers** near full/empty (`taper_pct`) and when the battery is cold (`temp`); efficiency and
   usable capacity are **learned** from the measured power.
 
@@ -123,7 +128,8 @@ current itself**:
   opportunistic top-ups below `number.mpc_heating_ev_cheap_price`, never above the car's own limit.
 - `number.mpc_heating_ev_target` / `number.mpc_heating_ev_min` — target % and minimum.
 - The charging speed is **learned** from the charger's power and the car's charge level. Switching
-  control off hands the current back to the maximum. The 36 h charge plan shows on the Electric goals
+  control off hands the current back to the maximum. *Charge now* starts at once (up to 1.47 it waited for
+  the next quarter of an hour). The 36 h charge plan shows on the Electric goals
   tab of the dashboard (works without a battery too).
 
 ## Control entities (summary)
@@ -132,4 +138,4 @@ current itself**:
 `select.mpc_heating_battery_mode`, `number.mpc_heating_battery_safety`,
 `number.mpc_heating_battery_backup_hours`, `number.mpc_heating_battery_reserve_ev`,
 `number.mpc_heating_battery_reserve_flex`, and the EV entities listed above. Full list with defaults:
-[Configuration reference](Configuration-reference.md#control-entities-created-by-the-integration).
+[Entities](Entities.md).

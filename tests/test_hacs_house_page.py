@@ -28,7 +28,6 @@ def test_sankey_drops_unmodelled_lanes():
 
 
 def test_render_smoke():
-    import importlib.util
     import types
     pkg = types.ModuleType("mpcpkg")
     pkg.__path__ = [os.path.join(os.path.dirname(hrv2.__file__), "..")]
@@ -47,7 +46,6 @@ def test_render_smoke():
 
 
 def test_first_available_fallback():
-    import importlib.util
     from moprecont import house  # moved to the moprecont library
 
     class S:
@@ -66,7 +64,6 @@ def test_first_available_fallback():
 
 
 def _render(rooms, T, flows):
-    import importlib.util
     from moprecont import house  # moved to the moprecont library
     huis = house.to_house_yaml({"rooms": rooms, "t_out": "sensor.t"})
     inst = {"dak": "punt", "warmtepomp": "tuin", "boilervat": True, "buffer": True, "ventilatie": "mechanisch"}
@@ -80,7 +77,6 @@ def test_vertical_flow_arrow_on_shared_floor_and_direction():
              {"name": "Top", "floor": 2, "controlled": False, "sensor": "sensor.t2", "neighbours": ["Office"]}]
     svg = _render(rooms, {"kitchen": 20, "office": 19, "top": 18, "buiten": 5}, {"office>kitchen": -40.0})
     # kitchen (floor 0) -> office (floor 1) heat goes UP across the floor between them (y of the kitchen top)
-    bands = {v: (top, bot) for v, top, bot in []}
     paths = _re.findall(r'stroke="#C9A0DC" stroke-width="[\d.]+" stroke-dasharray="0 999" marker-end="url\(#pijl\)"', svg)
     assert paths, "internal flow arrows drawn"
     assert "Ground floor" in [z[0] for z in hrv2.ZOOMS] and "First floor" in [z[0] for z in hrv2.ZOOMS]
@@ -97,7 +93,6 @@ def test_many_floors_stay_on_canvas():
 
 def test_distribution_pipes_follow_flow_not_heat_pump():
     rooms = [{"name": "Kitchen", "floor": 0, "controlled": True, "climate": "climate.k"}]
-    import importlib.util
     from moprecont import house  # moved to the moprecont library
     huis = house.to_house_yaml({"rooms": rooms, "t_out": "sensor.t"})
     inst = {"dak": "punt", "warmtepomp": "tuin", "boilervat": True, "buffer": True, "ventilatie": "mechanisch"}
@@ -190,6 +185,63 @@ def test_plant_follows_config():
     assert huis["kamers"][0]["blinds"] == ["cover.a"]
     svg = hrv2.doorsnede(huis, {**inst, "dak": "punt"}, {})
     assert "underfloor heating" in svg and "split unit" in svg and "<title>blinds</title>" in svg
+
+
+def _house(rooms, inst, snap):
+    from moprecont import house
+    huis = house.to_house_yaml({"rooms": rooms, "t_out": "sensor.t"})
+    for k in huis["kamers"]:
+        src = next(r for r in rooms if r["name"] == k["naam"])
+        k.update({q: src[q] for q in ("emitter_types", "vocht", "co2") if q in src})
+    base = {"dak": "punt", "warmtepomp": "tuin", "boilervat": True, "buffer": True, "ventilatie": "mechanisch"}
+    return hrv2.doorsnede(huis, {**base, **inst}, {"wp": {}, **snap})
+
+
+def test_air_quality_emitters_and_estimated_flows():
+    """Humidity and CO2 of a room, every emitter type, and the flow between rooms without a value."""
+    rooms = [{"name": "Kitchen", "floor": 0, "controlled": True, "climate": "climate.k", "neighbours": ["Living", "Bed"],
+              "emitter_types": ["convector", "hvac_water"], "vocht": "sensor.rh", "co2": "sensor.co2"},
+             {"name": "Living", "floor": 0, "controlled": True, "climate": "climate.l",
+              "emitter_types": ["radiator", "convector"]},
+             {"name": "Bed", "floor": 1, "controlled": True, "climate": "climate.b"}]
+    snap = {"T": {"kitchen": 20, "living": 22, "bed": 17, "buiten": 5},
+            "rh": {"kitchen": 55}, "co2": {"kitchen": 900}}
+    svg = _house(rooms, {}, {**snap, "hf": {}})
+    assert "fan coil" in svg and "RH 55%" in svg and "900 ppm" in svg
+    up = _house(rooms, {}, {**snap, "hf": {"flows": {"kitchen>living": -80.0, "bed>kitchen": -60.0}}})
+    down = _house(rooms, {}, {**snap, "hf": {"flows": {"kitchen>living": 80.0, "bed>kitchen": 60.0}}})
+    assert len({svg, up, down}) == 3, "the direction of a flow shows"
+
+
+def test_kitchen_hood_panels_and_hot_water():
+    rooms = [{"name": "Kitchen", "floor": 0, "controlled": True, "climate": "climate.k", "neighbours": ["Living"]},
+             {"name": "Living", "floor": 0, "controlled": True, "climate": "climate.l"}]
+    snap = {"T": {"kitchen": 20, "living": 20, "buiten": 5}, "hf": {"dhw": 1800}}
+    pitched = _house(rooms, {"keukenafzuig": "buiten", "pv": "dak"}, snap)
+    flat = _house(rooms, {"keukenafzuig": "buiten", "pv": "dak", "dak": "plat"}, snap)
+    for svg in (pitched, flat):
+        assert "kitchen hood" in svg and "hot water 1800 W" in svg and "solar panels" in svg
+    assert "kitchen hood" not in _house(rooms, {}, snap)
+
+
+def test_pill_opens_the_entity_of_its_live_value():
+    assert 'data-entity="sensor.a"' in hrv2.pill(0, 0, "1", live={"e": "sensor.a"})
+    assert "data-entity" not in hrv2.pill(0, 0, "1", live={"e": "sensor.a", "m": "x"})
+
+
+def test_order_of_the_rooms_on_a_floor():
+    """Neighbours get a shared wall where that is possible; no room is lost where it is not."""
+    from house_render.house_render import ordenen
+    rooms = lambda *ids: [{"id": i} for i in ids]
+    assert ordenen([], {}) == []
+    row = ordenen(rooms("a", "b", "c"), {"a": ["b"], "b": ["a", "c"], "c": ["b"]})
+    assert row in (["a", "b", "c"], ["c", "b", "a"]), row
+    # b touches three rooms and has only two sides: the third one stands at the end
+    star = ordenen(rooms("a", "b", "c", "d"), {"b": ["a", "c", "d"], "a": ["b"], "c": ["b"], "d": ["b"]})
+    assert sorted(star) == ["a", "b", "c", "d"], star
+    assert abs(star.index("a") - star.index("b")) == 1 and star[-1] != "b", star
+    # a room that touches nothing is still drawn
+    assert sorted(ordenen(rooms("a", "b", "c"), {"a": ["b"], "b": ["a"]})) == ["a", "b", "c"]
 
 
 if __name__ == "__main__":

@@ -261,25 +261,6 @@ def _lw(q):
 
 
 # ------------------------------------------------------------------ de doorsnede
-# Rc-typologie per bouwjaar (m²K/W): schatting wanneer installatie.yaml geen rc_* geeft.
-_RC_TYPO = ((0, 0.6, 0.3, 0.4), (1946, 1.0, 0.6, 0.6), (1965, 1.5, 0.8, 0.9),
-            (1980, 2.5, 1.2, 1.3), (1992, 3.0, 2.0, 2.0), (2006, 4.5, 3.5, 3.0),
-            (2015, 6.0, 5.0, 4.0))
-
-
-def _rc_en_mark(inst, sleutel, index):
-    """Rc per vlak: gegeven in installatie.yaml, anders typologie-schatting uit bouwjaar."""
-    if inst.get(sleutel) is not None:
-        return float(inst[sleutel]), ""
-    bj = inst.get("bouwjaar")
-    rij = list(_RC_TYPO[2][1:])
-    if bj is not None:
-        for van, *w in _RC_TYPO:
-            if float(bj) >= van:
-                rij = w
-    return rij[index], "~"
-
-
 STATUS_ENT = "sensor.mpc_heating_status"   # HeatMind's own status sensor: the heat balance lives there
 
 
@@ -947,7 +928,7 @@ def doorsnede(huis, inst, snap):
         el.append(f'<rect x="{bx}" y="{by - 150}" width="90" height="140" rx="10" fill="{BG}" stroke="{GREEN}" stroke-width="3"/>')
         fcx, fcy0 = bx + 45, by - 85
         el.append(f'<circle cx="{fcx}" cy="{fcy0}" r="32" fill="none" stroke="{GREEN}" stroke-width="2.5"/>')
-        el.append(f'<g class="wiek">')            # three curved fan blades, spinning together
+        el.append('<g class="wiek">')            # three curved fan blades, spinning together
         for a in (0, 120, 240):
             el.append(f'<path d="M{fcx} {fcy0} C{fcx + 6} {fcy0 - 14} {fcx + 22} {fcy0 - 20} {fcx + 26} {fcy0 - 8} '
                       f'C{fcx + 18} {fcy0 - 4} {fcx + 8} {fcy0} {fcx} {fcy0}Z" fill="{GREEN}" opacity=".75" '

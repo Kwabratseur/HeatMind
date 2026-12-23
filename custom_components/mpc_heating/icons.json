@@ -1,13 +1,283 @@
 {
-  "services": {
-    "refresh": { "service": "mdi:refresh" },
-    "fit_now": { "service": "mdi:brain" }
-  },
   "entity": {
-    "switch": { "mpc_heating_active": { "default": "mdi:heat-pump" } },
+    "switch": {
+      "active": {
+        "default": "mdi:heat-pump",
+        "state": {
+          "off": "mdi:heat-pump-outline"
+        }
+      },
+      "night_setback": {
+        "default": "mdi:weather-night"
+      },
+      "presence_override": {
+        "default": "mdi:account-check"
+      },
+      "boiler_control": {
+        "default": "mdi:water-boiler"
+      },
+      "hot_water_plan": {
+        "default": "mdi:shower-head"
+      },
+      "auto_learning": {
+        "default": "mdi:school"
+      },
+      "preheat": {
+        "default": "mdi:fire-circle"
+      },
+      "precool": {
+        "default": "mdi:snowflake"
+      },
+      "anticipate_cold_snap": {
+        "default": "mdi:snowflake-alert"
+      },
+      "anticipate_heatwave": {
+        "default": "mdi:sun-thermometer"
+      },
+      "battery_control": {
+        "default": "mdi:home-battery",
+        "state": {
+          "off": "mdi:home-battery-outline"
+        }
+      },
+      "lowest_supply": {
+        "default": "mdi:thermometer-low"
+      },
+      "export_cap": {
+        "default": "mdi:transmission-tower-off"
+      },
+      "ev_control": {
+        "default": "mdi:car-electric"
+      },
+      "ev_day_monday": {
+        "default": "mdi:calendar"
+      },
+      "ev_day_tuesday": {
+        "default": "mdi:calendar"
+      },
+      "ev_day_wednesday": {
+        "default": "mdi:calendar"
+      },
+      "ev_day_thursday": {
+        "default": "mdi:calendar"
+      },
+      "ev_day_friday": {
+        "default": "mdi:calendar"
+      },
+      "ev_day_saturday": {
+        "default": "mdi:calendar"
+      },
+      "ev_day_sunday": {
+        "default": "mdi:calendar"
+      }
+    },
+    "select": {
+      "ev_mode": {
+        "default": "mdi:car-electric"
+      },
+      "profile": {
+        "default": "mdi:tune"
+      },
+      "cv_mode": {
+        "default": "mdi:hvac"
+      },
+      "air_quality": {
+        "default": "mdi:air-filter"
+      },
+      "comfort_class": {
+        "default": "mdi:sofa"
+      },
+      "battery_mode": {
+        "default": "mdi:home-battery"
+      },
+      "pv_policy": {
+        "default": "mdi:solar-power"
+      }
+    },
+    "number": {
+      "offset": {
+        "default": "mdi:thermometer-plus"
+      },
+      "visitors": {
+        "default": "mdi:account-group"
+      },
+      "away_setback": {
+        "default": "mdi:home-export-outline"
+      },
+      "away_hours": {
+        "default": "mdi:timer-outline"
+      },
+      "night_minimum": {
+        "default": "mdi:weather-night"
+      },
+      "comfort_band": {
+        "default": "mdi:arrow-expand-vertical"
+      },
+      "weight_comfort": {
+        "default": "mdi:scale-balance"
+      },
+      "weight_air": {
+        "default": "mdi:scale-balance"
+      },
+      "weight_price": {
+        "default": "mdi:scale-balance"
+      },
+      "weight_calm": {
+        "default": "mdi:scale-balance"
+      },
+      "weight_sun": {
+        "default": "mdi:scale-balance"
+      },
+      "learning_amplitude": {
+        "default": "mdi:sine-wave"
+      },
+      "learning_budget": {
+        "default": "mdi:currency-eur"
+      },
+      "showers": {
+        "default": "mdi:shower"
+      },
+      "shower_minutes": {
+        "default": "mdi:timer-outline"
+      },
+      "hot_water_max": {
+        "default": "mdi:thermometer-high"
+      },
+      "hot_water_lukewarm": {
+        "default": "mdi:thermometer-low"
+      },
+      "felt_weight": {
+        "default": "mdi:thermometer-lines"
+      },
+      "battery_safety": {
+        "default": "mdi:battery-lock"
+      },
+      "battery_reserve_ev": {
+        "default": "mdi:car-electric"
+      },
+      "battery_reserve_flex": {
+        "default": "mdi:battery-clock"
+      },
+      "battery_trading": {
+        "default": "mdi:swap-vertical"
+      },
+      "battery_backup_hours": {
+        "default": "mdi:battery-clock"
+      },
+      "ev_target": {
+        "default": "mdi:battery-charging-90"
+      },
+      "ev_minimum": {
+        "default": "mdi:battery-charging-30"
+      },
+      "ev_opportunistic": {
+        "default": "mdi:battery-charging-70"
+      },
+      "ev_cheap_price": {
+        "default": "mdi:currency-eur"
+      },
+      "room_preference": {
+        "default": "mdi:home-thermometer"
+      }
+    },
+    "time": {
+      "night_start": {
+        "default": "mdi:weather-night"
+      },
+      "night_end": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "hot_water_ready": {
+        "default": "mdi:shower-head"
+      },
+      "hot_water_until": {
+        "default": "mdi:shower-head"
+      },
+      "hot_water_ready_weekend": {
+        "default": "mdi:shower-head"
+      },
+      "hot_water_until_weekend": {
+        "default": "mdi:shower-head"
+      },
+      "ev_ready": {
+        "default": "mdi:car-clock"
+      }
+    },
     "sensor": {
-      "mpc_heating_status": { "default": "mdi:brain" },
-      "mpc_heating_plan": { "default": "mdi:chart-timeline-variant" }
+      "status": {
+        "default": "mdi:brain"
+      },
+      "plan": {
+        "default": "mdi:chart-timeline-variant"
+      },
+      "heat_flow_data_quality": {
+        "default": "mdi:clipboard-check-outline"
+      },
+      "appliance_links": {
+        "default": "mdi:link-variant"
+      },
+      "appliance_correlations": {
+        "default": "mdi:chart-scatter-plot"
+      },
+      "room_heat_loss": {
+        "default": "mdi:heat-wave"
+      },
+      "total_heat_losses": {
+        "default": "mdi:heat-wave"
+      },
+      "total_heat_gains": {
+        "default": "mdi:heat-wave"
+      },
+      "heat_flow": {
+        "default": "mdi:swap-horizontal"
+      },
+      "house_rest_power": {
+        "default": "mdi:home-lightning-bolt"
+      },
+      "heat_pump_power_forecast": {
+        "default": "mdi:heat-pump-outline"
+      },
+      "buy_price_forecast": {
+        "default": "mdi:cash-minus"
+      },
+      "sell_price_forecast": {
+        "default": "mdi:cash-plus"
+      },
+      "hot_water": {
+        "default": "mdi:shower-head"
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "service": "mdi:refresh"
+    },
+    "fit_now": {
+      "service": "mdi:brain"
+    },
+    "restore_model": {
+      "service": "mdi:history"
+    },
+    "learn_on": {
+      "service": "mdi:school"
+    },
+    "learn_off": {
+      "service": "mdi:school-outline"
+    },
+    "outlook_now": {
+      "service": "mdi:crystal-ball"
+    },
+    "discover_house": {
+      "service": "mdi:home-search"
+    },
+    "import_state": {
+      "service": "mdi:import"
+    },
+    "import_appdaemon_config": {
+      "service": "mdi:file-import"
+    },
+    "presence_control": {
+      "service": "mdi:home-account"
     }
   }
 }

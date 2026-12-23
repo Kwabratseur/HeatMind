@@ -90,6 +90,57 @@ def test_merge_keeps_existing_and_adds_new():
     assert "kitchen" not in {r["area"] for r in merged2["kamers"]} or "kitchen" in merged2.get("verdwenen", [])
 
 
+def _area(area, *entities, floor="ground_floor", name=None):
+    return {"floor": floor, "floor_name": None, "area": area, "name": name or area.replace("_", " ").title(),
+            "entities": [list(e) for e in entities]}
+
+
+def _temp(entity_id, value="20.0"):
+    return (entity_id, "temperature", "", value)
+
+
+def test_what_the_user_has_to_check_is_reported():
+    """Doubtful choices are made, but always with a note."""
+    reg = [
+        _area("living_room", ("climate.living", "", "", "heat"), ("climate.living_airco", "", "", "off"),
+              _temp("sensor.living_a", "20.0"), _temp("sensor.living_b", "22.5"), ("switch.living_radiator", "", "Radiator", "on")),
+        _area("office", _temp("sensor.bedroom_temperature"), ("sensor.office_co2", "carbon_dioxide", "", "2000")),
+        _area("office_2", _temp("sensor.o2_temperature"), ("sensor.o2_co2", "carbon_dioxide", "", "640"), name="Office"),
+        _area("landing", _temp("sensor.landing_temperature")),
+        _area("hall", ("sensor.hall_humidity", "humidity", "", "50")),
+        _area("server_room", _temp("sensor.rack_temperature", "28")),
+    ]
+    zones = [{"id": "living", "name": "Living", "climate": "climate.living", "neighbours": ["landing", "nowhere"]},
+             {"id": "lost", "name": "Lost", "climate": "climate.lost"}]
+    desc = d.propose(reg, zones=zones, attic_sensors=["sensor.landing_temperature", "sensor.rack_temperature"])
+    rooms = {r["area"]: r for r in desc["kamers"]}
+    assert "meer dan 1 K" in rooms["living_room"]["controleer"] and rooms["living_room"]["klep"] == "switch.living_radiator"
+    assert "CO2-sensor" in rooms["office"]["controleer"] and "sensor.bedroom_temperature" in rooms["office"]["let_op"]
+    assert rooms["office_2"]["co2"] == "sensor.o2_co2" and rooms["office_2"]["id"] == "office_2"
+    assert "zoldersensor" in rooms["landing"]["let_op"]
+    assert rooms["living_room"]["buren"] == ["landing"] and rooms["landing"]["buren"] == ["living"], "both ways"
+    skipped = {a["area"]: a["reden"] for a in desc["overgeslagen"]}
+    assert skipped["hall"].startswith("geen thermostaat") and skipped["server_room"].startswith("technische ruimte")
+    text = " | ".join(desc["opmerkingen"] if "opmerkingen" in desc else [str(desc)])
+    for part in ("meer dan één thermostaat", "Lost (climate.lost)", "hangt hier"):
+        assert part in text, (part, text)
+
+
+def test_floor_order():
+    assert [d.floor_level(*f) for f in (("ground_floor", "x"), ("kelder", None), ("floor_4", ""), ("x", None))] == [0, -1, 4, 5]
+
+
+def test_merge_without_removed_rooms_has_no_note():
+    prop = d.propose(_reg())
+    assert "verdwenen" not in d.merge(d.merge(None, prop), prop)
+
+
+def test_notes_in_english():
+    note = "geen thermostaat en geen bruikbare temperatuursensor"
+    assert d.translate(note, "nl") == note and d.translate(None) is None
+    assert d.translate(f"{note}; something else") == "no thermostat and no usable temperature sensor; something else"
+
+
 def test_dump_is_yaml_with_header():
     desc = d.propose(_reg())
     txt = d.dump(desc)

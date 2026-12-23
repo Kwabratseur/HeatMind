@@ -2,63 +2,63 @@
   "config": {
     "step": {
       "user": {
-        "title": "HeatMind (MoPreCont)",
-        "description": "Shadow-mode setup next to (or instead of) the AppDaemon MPC. Nothing is written to the heating until you turn on the marker switch.",
+        "title": "HeatMind",
+        "description": "HeatMind starts in shadow mode: it plans and learns, but nothing is written to your heating until you switch on HeatMind Active.",
         "data": {
           "name": "Name"
+        },
+        "data_description": {
+          "name": "Shown as the name of the device in Home Assistant."
         }
       },
       "rooms_menu": {
         "title": "Rooms",
         "description": "Add the rooms of your house one by one (repeatable). The house picture is generated from this list.",
         "menu_options": {
-          "add_room": "Add / edit a room",
+          "add_room": "Add a room",
           "finish_rooms": "Done with rooms, continue"
         }
       },
       "room": {
         "title": "Room",
-        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom). A climate entity already provides the current temperature — add a temperature sensor only if the climate entity has none. Blinds are now picked per room (Devices in this room).",
+        "description": "Controlled rooms have a thermostat that HeatMind sets; other rooms are only predicted, such as a hall or an attic. A climate entity already gives the temperature, so a separate temperature sensor is optional. The starting values may be rough: HeatMind learns them.",
         "data": {
           "name": "Room name",
           "floor": "Floor",
           "controlled": "Controlled (has thermostat)",
           "climate": "Climate entity (thermostat)",
           "sensor": "Temperature sensor (only needed when the climate entity has no current temperature)",
-          "envelope": "Envelope loss (W/K to outdoors)",
-          "solar": "Solar gain share (0-1)",
-          "internal": "Internal gain share (0-1)",
-          "emitter": "Emitter capacity (W/K)",
-          "emitter_types": "Emitter type(s) in this room (tick all that apply)",
-          "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
-          "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
-          "shower": "The shower is in this room (hot water drawn warms it)",
-          "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)",
-          "split_cap_w": "Split unit cooling capacity (W, only with Hvac split)",
-          "split_eer": "Split unit EER (only with Hvac split)"
+          "emitter_types": "Emitter type(s) in this room (tick all that apply)"
+        },
+        "data_description": {
+          "name": "Used on the dashboard and in the names of the room's entities.",
+          "floor": "0 is the ground floor. Decides where the room is drawn and which rooms lie above each other.",
+          "controlled": "On: HeatMind sets the thermostat of this room. Off: the room is only predicted, for example a hall or an attic.",
+          "climate": "The thermostat HeatMind reads and, while it is active, sets.",
+          "sensor": "In °C. For a controlled room only needed when the thermostat reports no room temperature. A room without a sensor is estimated from its neighbours.",
+          "emitter_types": "Floor heating reacts slowly and radiators fast; the plan takes that into account. Tick the split unit for a room with its own airco."
         },
         "sections": {
-          "starting_values": {
-            "name": "Starting values (learned later)",
-            "data": {
-              "envelope": "Envelope loss (W/K to outdoors)",
-              "solar": "Solar gain share (0-1)",
-              "internal": "Internal gain share (0-1)",
-              "emitter": "Emitter capacity (W/K)"
-            }
-          },
           "room_devices": {
             "name": "Devices in this room",
             "data": {
               "blinds": "Blinds / sun screens (covers) in this room",
               "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)"
+            },
+            "data_description": {
+              "blinds": "HeatMind closes these on sunny warm days, if you switch blinds on under Devices.",
+              "humidity": "Confirms that somebody took a shower and warns about moisture. Absolute humidity in g/m³ works best."
             }
           },
           "room_cooling": {
-            "name": "Airco split unit (only with Hvac split)",
+            "name": "Airco split unit (only when ticked above)",
             "data": {
               "split_cap_w": "Cooling capacity (W)",
               "split_eer": "EER"
+            },
+            "data_description": {
+              "split_cap_w": "Cooling power of this room's airco. Empty uses the value under Control settings.",
+              "split_eer": "Cooling delivered per unit of electricity. Empty uses the value under Control settings."
             }
           },
           "room_layout": {
@@ -67,29 +67,66 @@
               "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
               "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
               "shower": "The shower is in this room (hot water drawn warms it)"
+            },
+            "data_description": {
+              "neighbours": "Rooms that share a wall, floor or ceiling with this one; heat flows between them. The other room gets the same link by itself.",
+              "passive": "The radiator is always open: the room warms whenever the heating water does.",
+              "shower": "Hot water used here warms the room, so the plan heats it less."
+            }
+          },
+          "starting_values": {
+            "name": "Starting values (learned later)",
+            "data": {
+              "envelope": "Envelope loss (W/K to outdoors)",
+              "solar": "Solar gain share (0-1)",
+              "internal": "Internal gain share (0-1)",
+              "emitter": "Emitter capacity (W/K)"
+            },
+            "data_description": {
+              "envelope": "Heat the room loses to outdoors per degree difference. A rough guess is enough: the nightly fit corrects it.",
+              "solar": "The share of the sun on the house that ends up in this room. More glass on the south side means a higher share.",
+              "internal": "The share of the heat of people and appliances that ends up in this room.",
+              "emitter": "Heat the radiator or floor gives per degree between the water and the room."
             }
           }
         }
       },
       "house": {
         "title": "House level",
-        "description": "Ground-floor envelope, calibration prior and attic sensors. The house picture (house_render) is generated from the rooms + this.",
+        "description": "What kind of house it is: size, roof, heat source and hot water. HeatMind starts from this and learns the rest from the measurements. The house picture is drawn from these answers and your rooms.",
         "data": {
           "floor_envelope": "Floor envelope to crawl space/ground (W/K)",
-          "calibration": "Calibration prior (1.0 = no correction)",
+          "calibration": "Correction on the first heat loss estimate (1.0 = none)",
           "attic": "Attic temperature sensors (empty = roof sees outdoor air)",
           "roof": "Roof",
           "heat_source": "Heat source",
           "construction_year": "Construction year (for the thermal-mass estimate)",
           "typology": "Dwelling type (for the thermal-mass estimate)",
-          "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
-          "outdoor_unit": "Outdoor unit outside (monoblock / split only)",
           "dhw_source": "Hot water heated by",
           "boiler_eta": "Boiler efficiency (gas / district, e.g. 0.92)",
+          "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
+          "outdoor_unit": "Outdoor unit outside (monoblock / split only)",
           "storage_volume_l": "Heat storage: water volume (buffer + pipes + emitters, litres; empty = none)",
           "storage_kind": "Heat storage type",
           "storage_sensor": "Heat storage temperature sensor (optional)",
           "collector_m2": "Solar collector area charging the storage (m², optional)"
+        },
+        "data_description": {
+          "floor_envelope": "Heat the ground floor loses to the crawl space or the ground per degree. The nightly fit corrects it.",
+          "calibration": "Multiplies all starting values for heat loss. Leave it at 1 unless you know the house loses more or less than you entered.",
+          "attic": "With a sensor the top rooms lose heat to the attic instead of to the outdoor air. Several sensors are averaged.",
+          "roof": "Only used to draw the house.",
+          "heat_source": "What heats the rooms. Decides how the running costs are computed and what the house picture shows.",
+          "construction_year": "A first guess of how much heat the building holds.",
+          "typology": "A first guess of how much heat the building holds.",
+          "dhw_source": "Choose another source when the tap water is not heated by the source of the rooms.",
+          "boiler_eta": "Share of the gas or district heat that reaches the house. Not used with a heat pump.",
+          "plant_room": "The heat the tank and pipes lose warms this room.",
+          "outdoor_unit": "On: the house picture shows the unit outside. Only for a monoblock or split.",
+          "storage_volume_l": "Extra water the plan can use to store heat in cheap hours.",
+          "storage_kind": "With a combi tank the tap water comes from the same tank as the heating.",
+          "storage_sensor": "In °C. Without it the temperature of the storage is estimated.",
+          "collector_m2": "Thermal collectors that heat the storage. Leave empty for solar panels that make electricity."
         }
       },
       "sensors": {
@@ -99,47 +136,16 @@
           "t_out": "Outdoor temperature sensor",
           "hp_power": "Heat-pump power sensor",
           "price": "Energy price sensor (current price per kWh)"
+        },
+        "data_description": {
+          "t_out": "In °C, preferably out of the sun. Without it HeatMind cannot plan.",
+          "hp_power": "The electricity the heat pump uses now (W or kW). Teaches how much heat it makes and what it costs.",
+          "price": "The current price per kWh. If the entity also has the coming prices, the plan shifts heating to cheap hours."
         }
       },
       "advanced": {
         "title": "Advanced (optional)",
         "description": "Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.\n\nPre-filled from HAEO / HAFO / price and PV integrations (keep, change or clear): {suggested}",
-        "data": {
-          "t_out_fallback": "Outdoor temperature fallbacks (several: the first that works is used)",
-          "weather": "Weather entity (hourly forecast)",
-          "hp_capacity_kw": "Heat-pump thermal capacity (kW)",
-          "hp_outlet": "Supply temperature sensor",
-          "hp_compressor": "Compressor frequency sensor",
-          "supply_setpoint": "Writable supply setpoint (number)",
-          "supply_baseline": "Weather-dependent baseline sensor",
-          "dhw": "Tap-water signal",
-          "solcast_now": "PV forecast sensor (e.g. solcast)",
-          "internal_gains": "Internal gain sensors (W, several are summed)",
-          "master": "Master thermostat",
-          "battery_soc": "Battery SoC sensor",
-          "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
-          "battery_capacity_kwh": "Battery capacity (kWh)",
-          "price_fallback": "Price fallbacks (several: the first that works is used)",
-          "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
-          "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
-          "presence_override": "Presence override (input_boolean/switch; 'on' = at home — wins over the person entity)",
-          "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
-          "ventilation": "Ventilation airflow sensor (m³/h)",
-          "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
-          "presence_away_hours": "Away duration (h)",
-          "presence_predict": "Follow presence prediction",
-          "wake_entity": "Wake entity (heat pump)",
-          "wake_in_shadow": "Wake also in shadow",
-          "cv_flow": "CV water flow (pump on/off or flow rate; optional)",
-          "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
-          "dhw_tank": "Hot-water tank temperature sensor",
-          "water_tank_l": "Hot-water tank volume (L)",
-          "water_cold_c": "Inlet water temperature (°C, default 10)",
-          "pv_policy": "Solar surplus: how to use own PV",
-          "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
-          "holiday_calendar": "Holiday calendar (optional: an event = away)",
-          "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)"
-        },
         "sections": {
           "heat_pump": {
             "name": "Heat pump",
@@ -147,17 +153,25 @@
               "hp_capacity_kw": "Heat-pump thermal capacity (kW)",
               "hp_outlet": "Supply temperature sensor",
               "hp_compressor": "Compressor frequency sensor (optional)",
+              "hp_running_w": "Heat pump runs above this electric power (W; used when there is no compressor frequency)",
               "supply_setpoint": "Writable supply setpoint (number)",
               "supply_baseline": "Weather-dependent baseline sensor",
               "dhw": "Tap-water signal",
-              "wake_entity": "Wake entity (heat pump)",
-              "wake_in_shadow": "Wake also in shadow",
               "cv_flow": "CV water flow (pump on/off or flow rate; optional)",
-              "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
-              "dhw_tank": "Hot-water tank temperature sensor",
-              "water_tank_l": "Hot-water tank volume (L)",
-              "water_cold_c": "Inlet water temperature (°C, default 10)",
-              "hp_running_w": "Heat pump runs above this electric power (W; used when there is no compressor frequency)"
+              "wake_entity": "Wake entity (heat pump)",
+              "wake_in_shadow": "Wake also in shadow"
+            },
+            "data_description": {
+              "hp_capacity_kw": "The heat the heat pump delivers now, in kW, as it reports itself. The best source to learn the house from.",
+              "hp_outlet": "Temperature of the water that leaves the heat pump, in °C.",
+              "hp_compressor": "Shows that the heat pump runs and how hard. Without it the electric power is used.",
+              "hp_running_w": "Above this electric power the heat pump counts as running. Only used without a compressor sensor.",
+              "supply_setpoint": "HeatMind writes the water temperature here while it is active. Leave empty to let the heat pump choose.",
+              "supply_baseline": "The water temperature your heating curve asks for now. The plan is written as a difference from it.",
+              "dhw": "On while the heat pump heats tap water; the rooms then get no heat.",
+              "cv_flow": "Shows whether water flows through the heating. Without flow the water temperature says nothing about the rooms.",
+              "wake_entity": "Some heat pumps stop answering after a while. HeatMind then changes this number by 1 for a moment to wake it up.",
+              "wake_in_shadow": "Also wake the heat pump while HeatMind is not in control."
             }
           },
           "weather_sun": {
@@ -169,6 +183,14 @@
               "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
               "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
               "ventilation": "Ventilation airflow sensor (m³/h)"
+            },
+            "data_description": {
+              "t_out_fallback": "Used when the outdoor sensor gives no value. The first one that works is taken.",
+              "weather": "Its hourly forecast lets the plan look ahead 24 hours and the outlook 7 days.",
+              "solcast_now": "Expected solar power, with a forecast. Used for the sun on the windows and for your own electricity.",
+              "solcast_days": "One sensor per day, today first. Extends the solar forecast to 7 days.",
+              "solar_gain": "Heat of the sun through the windows, in W, if you measure or compute it yourself.",
+              "ventilation": "How much air the ventilation moves, in m³/h. Used for the heat lost with the air."
             }
           },
           "energy": {
@@ -186,27 +208,20 @@
               "grid_export": "Grid export power (one or more sensors; subtracted)",
               "main_fuse_a": "Main fuse (A per phase; 0 = not set) - charging the battery and the car stays under it",
               "main_phases": "Phases of the house connection"
-            }
-          },
-          "water": {
-            "name": "Water meter & hot-water tank",
-            "data": {
-              "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
-              "dhw_tank": "Hot-water tank temperature sensor",
-              "water_tank_l": "Hot-water tank volume (L)",
-              "water_cold_c": "Inlet water temperature (°C, default 10)"
-            }
-          },
-          "presence": {
-            "name": "Presence & master thermostat",
-            "data": {
-              "master": "Master thermostat",
-              "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
-              "presence_override": "Presence override (input_boolean/switch; 'on' = at home — wins over the person entity)",
-              "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
-              "presence_away_hours": "Away duration (h)",
-              "presence_predict": "Follow presence prediction",
-              "holiday_calendar": "Holiday calendar (optional: an event = away)"
+            },
+            "data_description": {
+              "price_fallback": "Used when the price entity gives no value. The first one that works is taken.",
+              "internal_gains": "Power of appliances whose heat stays in the house. Leave out the heat pump, the car and whole-house meters.",
+              "internal_gains_max": "Peaks above this value are cut off, so an oven or kettle does not disturb the plan.",
+              "battery_soc": "How full the home battery is, in %.",
+              "battery_capacity_kwh": "Usable capacity. 0 or empty means no home battery, and no battery entities.",
+              "pv_policy": "The starting choice; you can change it later with the entity Solar surplus.",
+              "feed_in_price": "What you get per kWh you deliver, if that is a fixed amount.",
+              "feed_in_entity": "What you get per kWh you deliver, if that changes during the day. Goes before the fixed price.",
+              "grid_power": "Power from the grid; import counts as positive. Several sensors are added up.",
+              "grid_export": "Only for meters that report delivery separately. Subtracted from the import.",
+              "main_fuse_a": "Charging of the home battery and the car is lowered before this fuse is overloaded.",
+              "main_phases": "1 or 3. Together with the main fuse this gives the largest power."
             }
           },
           "backup": {
@@ -220,6 +235,16 @@
               "storm_warning": "Storm warning entity (raises the battery's safety target)",
               "storm_wind_kmh": "Storm from forecast wind (km/h)",
               "notify_entity": "Notify entity for incidents lasting over 1 h (optional; a persistent notification is always made)"
+            },
+            "data_description": {
+              "grid_status": "Shows that the power is out. HeatMind then saves energy with the home battery.",
+              "grid_down_state": "The state of that entity during a power cut.",
+              "grid_doubt_w": "The grid meter proves that there is power: above this import a reported power cut is ignored.",
+              "backup_setpoint": "All rooms are kept at this temperature during a power cut. Empty means 18 °C.",
+              "backup_shed": "Switched off when the power fails and on again afterwards.",
+              "storm_warning": "While this is on, the home battery keeps more in reserve.",
+              "storm_wind_kmh": "The same, when the forecast expects this much wind within 48 hours. Empty means 75 km/h.",
+              "notify_entity": "Gets a message about an incident that lasts longer than an hour, besides the notice in Home Assistant."
             }
           },
           "compare": {
@@ -228,8 +253,63 @@
               "compare_battery_soc": "HAEO planned battery charge (sensor with a forecast)",
               "compare_load": "HAFO load forecasts (one or more; summed)",
               "compare_cost": "HAEO expected cost (sensor)"
+            },
+            "data_description": {
+              "compare_battery_soc": "Drawn next to HeatMind's own battery plan. Nothing is controlled with it.",
+              "compare_load": "Drawn next to HeatMind's own forecast of the house. Several forecasts are added up.",
+              "compare_cost": "Shown next to the costs HeatMind expects."
+            }
+          },
+          "water": {
+            "name": "Water meter & hot-water tank",
+            "data": {
+              "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
+              "dhw_tank": "Hot-water tank temperature sensor",
+              "water_tank_l": "Hot-water tank volume (L)",
+              "water_cold_c": "Inlet water temperature (°C, default 10)"
+            },
+            "data_description": {
+              "water_meter": "Tells when and how long somebody showers, and warns about a leak.",
+              "dhw_tank": "Temperature in the hot-water tank, in °C. Needed to learn the showers and to plan the tank.",
+              "water_tank_l": "Used to compute the energy in the tank. Empty means 200 litres.",
+              "water_cold_c": "Temperature of the water that fills the tank. Empty means 10 °C."
+            }
+          },
+          "presence": {
+            "name": "Presence & master thermostat",
+            "data": {
+              "master": "Master thermostat",
+              "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
+              "presence_override": "Presence override (input_boolean/switch; 'on' = at home — wins over the person entity)",
+              "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
+              "presence_away_hours": "Away duration (h)",
+              "presence_predict": "Follow presence prediction",
+              "holiday_calendar": "Holiday calendar (optional: an event = away)"
+            },
+            "data_description": {
+              "master": "A thermostat that switches the heating as a whole. HeatMind sets it high when the plan needs heat and low when it does not.",
+              "presence": "Somebody home when at least one is home. Empty uses all persons in Home Assistant.",
+              "presence_override": "While this is on, HeatMind assumes somebody is home.",
+              "presence_away_k": "How far the rooms may cool down while nobody is home. Less in a house with heavy floors.",
+              "presence_away_hours": "How long 'I am away' lasts if you give no time.",
+              "presence_predict": "Uses your usual pattern while the presence entities give no value.",
+              "holiday_calendar": "An event that is running now counts as nobody home."
             }
           }
+        }
+      },
+      "reconfigure": {
+        "title": "Choose other sensors",
+        "description": "Pick other core sensors, for example after replacing a sensor or changing your energy contract. Everything else is under Configure.",
+        "data": {
+          "t_out": "Outdoor temperature sensor",
+          "hp_power": "Heat-pump power sensor",
+          "price": "Energy price sensor (current price per kWh)"
+        },
+        "data_description": {
+          "t_out": "In °C, preferably out of the sun. Without it HeatMind cannot plan.",
+          "hp_power": "The electricity the heat pump uses now (W or kW). Teaches how much heat it makes and what it costs.",
+          "price": "The current price per kWh. If the entity also has the coming prices, the plan shifts heating to cheap hours."
         }
       }
     },
@@ -237,109 +317,22 @@
       "name_required": "A name is required.",
       "name_taken": "A room with this name already exists.",
       "climate_required": "A controlled room needs a climate entity.",
-      "sensor_required": "A room that is not controlled needs a temperature sensor.",
       "climate_no_temperature": "This climate entity reports no temperature; pick a temperature sensor.",
-      "invalid_json": "Not a valid JSON object.",
-      "neighbours_required_unmeasured": "A room without a temperature sensor is estimated from its neighbours: pick at least one neighbour (or add a sensor)."
+      "neighbours_required_unmeasured": "A room without a temperature sensor is estimated from the rooms next to it: pick at least one neighbour under Layout and use, or add a sensor.",
+      "entity_missing": "This entity does not exist in Home Assistant. Pick another one, or submit again to use it anyway.",
+      "entity_no_value": "This entity has no value right now. Pick another one, or submit again to use it anyway.",
+      "not_a_number": "This entity does not give a number.",
+      "needs_celsius": "HeatMind works in °C and this sensor reports °F. Pick a sensor in °C.",
+      "not_a_temperature": "This value cannot be the temperature that is asked for here.",
+      "section_entity_missing": "These entities do not exist in Home Assistant: {entities}. Pick others, or submit again to use them anyway.",
+      "section_entity_no_value": "These entities have no value right now: {entities}. Pick others, or submit again to use them anyway.",
+      "section_not_a_number": "These entities do not give a number: {entities}.",
+      "section_needs_celsius": "HeatMind works in °C and these sensors report °F: {entities}.",
+      "section_not_a_temperature": "The value of these sensors cannot be the temperature that is asked for: {entities}."
     },
     "abort": {
-      "already_configured": "An integration with this name already exists."
-    }
-  },
-  "services": {
-    "refresh": {
-      "name": "Refresh",
-      "description": "Force a refresh of the MPC cycle (plan + snapshot) of all HeatMind entries."
-    },
-    "fit_now": {
-      "name": "Fit model now",
-      "description": "Fit the thermal house model on the last days of recorder history and persist it."
-    },
-    "restore_model": {
-      "name": "Restore previous model",
-      "description": "Go back to the house model from before the last accepted fit (calling it again undoes the restore)."
-    },
-    "learn_on": {
-      "name": "Start learning mode",
-      "description": "Vary setpoints, supply and master thermostat deliberately for some days (inside the comfort band) so the fit learns the house and heat pump better. Only works while MPC controls.",
-      "fields": {
-        "days": {
-          "name": "Days",
-          "description": "Duration of the learning mode (0.5 to 14 days)."
-        }
-      }
-    },
-    "learn_off": {
-      "name": "Stop learning mode",
-      "description": "Stop the running learning mode; a fit follows."
-    },
-    "import_appdaemon_config": {
-      "name": "Import AppDaemon config",
-      "description": "Scan the AppDaemon apps.yaml (mpc_engine block) and fill the integration options from it automatically (t_out, price, heat-pump internals, master, battery, EV, fan/boiler extras). A reload + immediate MPC cycle follows.",
-      "fields": {
-        "path": {
-          "name": "apps.yaml path",
-          "description": "Relative to the HA config dir."
-        },
-        "entry_id": {
-          "name": "Config entry",
-          "description": "Optional; empty = all entries."
-        }
-      }
-    },
-    "presence_control": {
-      "name": "Control presence",
-      "description": "Presence action from the dashboard pages: start/stop 'I am away' (with timer in hours), change the away drop (away_k) or toggle the learned presence prediction.",
-      "fields": {
-        "away": {
-          "name": "Away now",
-          "description": "true = start the away timer, false = back to automatic detection."
-        },
-        "away_hours": {
-          "name": "Duration (hours)",
-          "description": "How long the away timer runs (only with away=true; empty = configured default)."
-        },
-        "away_k": {
-          "name": "Drop when away (K)",
-          "description": "How many K setpoints drop when nobody is home. Stored as option."
-        },
-        "predict": {
-          "name": "Follow prediction",
-          "description": "true = the learned presence prediction may adjust setpoints when status is unknown."
-        },
-        "entry_id": {
-          "name": "Config entry",
-          "description": "Optional; empty = all entries."
-        }
-      }
-    },
-    "outlook_now": {
-      "name": "Compute the 7-day outlook now",
-      "description": "Recompute the 7-day outlook (weather ensemble, comfort risks, battery plan) without waiting for the next scheduled run."
-    },
-    "discover_house": {
-      "name": "Scan the house",
-      "description": "Scan Home Assistant's floors, areas and entities and return the rooms that are not configured yet (with temperature/humidity sensor and blinds), skipped areas and review notes. Nothing is changed: add rooms in Configure -> Rooms -> Scan the house.",
-      "fields": {
-        "entry_id": {
-          "name": "Config entry",
-          "description": "Optional; empty = all entries."
-        }
-      }
-    },
-    "import_state": {
-      "name": "Import AppDaemon state",
-      "description": "Import the AppDaemon app's state.json (fit and trust), so the integration continues where the app stopped.",
-      "fields": {
-        "path": {
-          "name": "Path",
-          "description": "Path to state.json, e.g. /config/appdaemon/apps/mpc/state.json."
-        },
-        "entry_id": {
-          "name": "Config entry",
-          "description": "Optional; empty = all entries."
-        }
-      }
+      "already_configured": "An integration with this name already exists.",
+      "reconfigure_successful": "The sensors were changed."
     }
   },
   "options": {
@@ -357,47 +350,44 @@
       },
       "room": {
         "title": "Room",
-        "description": "Re-adding a room with the same name edits it. Controlled = has a thermostat the MPC drives; uncontrolled = only predicted (e.g. attic, bathroom). A climate entity already provides the current temperature — add a temperature sensor only if the climate entity has none. Blinds are now picked per room (Devices in this room).",
+        "description": "Controlled rooms have a thermostat that HeatMind sets; other rooms are only predicted, such as a hall or an attic. A climate entity already gives the temperature, so a separate temperature sensor is optional. The starting values may be rough: HeatMind learns them.",
         "data": {
           "name": "Room name",
           "floor": "Floor",
           "controlled": "Controlled (has thermostat)",
           "climate": "Climate entity (thermostat)",
           "sensor": "Temperature sensor (only needed when the climate entity has no current temperature)",
-          "envelope": "Envelope loss (W/K to outdoors)",
-          "solar": "Solar gain share (0-1)",
-          "internal": "Internal gain share (0-1)",
-          "emitter": "Emitter capacity (W/K)",
-          "emitter_types": "Emitter type(s) in this room (tick all that apply)",
-          "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
-          "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
-          "shower": "The shower is in this room (hot water drawn warms it)",
-          "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)",
-          "split_cap_w": "Split unit cooling capacity (W, only with Hvac split)",
-          "split_eer": "Split unit EER (only with Hvac split)"
+          "emitter_types": "Emitter type(s) in this room (tick all that apply)"
+        },
+        "data_description": {
+          "name": "Used on the dashboard and in the names of the room's entities.",
+          "floor": "0 is the ground floor. Decides where the room is drawn and which rooms lie above each other.",
+          "controlled": "On: HeatMind sets the thermostat of this room. Off: the room is only predicted, for example a hall or an attic.",
+          "climate": "The thermostat HeatMind reads and, while it is active, sets.",
+          "sensor": "In °C. For a controlled room only needed when the thermostat reports no room temperature. A room without a sensor is estimated from its neighbours.",
+          "emitter_types": "Floor heating reacts slowly and radiators fast; the plan takes that into account. Tick the split unit for a room with its own airco."
         },
         "sections": {
-          "starting_values": {
-            "name": "Starting values (learned later)",
-            "data": {
-              "envelope": "Envelope loss (W/K to outdoors)",
-              "solar": "Solar gain share (0-1)",
-              "internal": "Internal gain share (0-1)",
-              "emitter": "Emitter capacity (W/K)"
-            }
-          },
           "room_devices": {
             "name": "Devices in this room",
             "data": {
               "blinds": "Blinds / sun screens (covers) in this room",
               "humidity": "Humidity sensor (absolute g/m³ preferred; confirms a shower)"
+            },
+            "data_description": {
+              "blinds": "HeatMind closes these on sunny warm days, if you switch blinds on under Devices.",
+              "humidity": "Confirms that somebody took a shower and warns about moisture. Absolute humidity in g/m³ works best."
             }
           },
           "room_cooling": {
-            "name": "Airco split unit (only with Hvac split)",
+            "name": "Airco split unit (only when ticked above)",
             "data": {
               "split_cap_w": "Cooling capacity (W)",
               "split_eer": "EER"
+            },
+            "data_description": {
+              "split_cap_w": "Cooling power of this room's airco. Empty uses the value under Control settings.",
+              "split_eer": "Cooling delivered per unit of electricity. Empty uses the value under Control settings."
             }
           },
           "room_layout": {
@@ -406,6 +396,26 @@
               "neighbours": "Neighbouring rooms (shared wall/floor/ceiling)",
               "passive": "Radiator without thermostat (follows the heating water; uncontrolled rooms only)",
               "shower": "The shower is in this room (hot water drawn warms it)"
+            },
+            "data_description": {
+              "neighbours": "Rooms that share a wall, floor or ceiling with this one; heat flows between them. The other room gets the same link by itself.",
+              "passive": "The radiator is always open: the room warms whenever the heating water does.",
+              "shower": "Hot water used here warms the room, so the plan heats it less."
+            }
+          },
+          "starting_values": {
+            "name": "Starting values (learned later)",
+            "data": {
+              "envelope": "Envelope loss (W/K to outdoors)",
+              "solar": "Solar gain share (0-1)",
+              "internal": "Internal gain share (0-1)",
+              "emitter": "Emitter capacity (W/K)"
+            },
+            "data_description": {
+              "envelope": "Heat the room loses to outdoors per degree difference. A rough guess is enough: the nightly fit corrects it.",
+              "solar": "The share of the sun on the house that ends up in this room. More glass on the south side means a higher share.",
+              "internal": "The share of the heat of people and appliances that ends up in this room.",
+              "emitter": "Heat the radiator or floor gives per degree between the water and the room."
             }
           }
         }
@@ -415,27 +425,47 @@
         "description": "Which room should be removed?",
         "data": {
           "room": "Room"
+        },
+        "data_description": {
+          "room": "Its entities disappear and other rooms lose the link with it."
         }
       },
       "house": {
         "title": "House level",
-        "description": "Ground-floor envelope, calibration prior and attic sensors. The house picture (house_render) is generated from the rooms + this.",
+        "description": "What kind of house it is: size, roof, heat source and hot water. HeatMind starts from this and learns the rest from the measurements. The house picture is drawn from these answers and your rooms.",
         "data": {
           "floor_envelope": "Floor envelope to crawl space/ground (W/K)",
-          "calibration": "Calibration prior (1.0 = no correction)",
+          "calibration": "Correction on the first heat loss estimate (1.0 = none)",
           "attic": "Attic temperature sensors (empty = roof sees outdoor air)",
           "roof": "Roof",
           "heat_source": "Heat source",
           "construction_year": "Construction year (for the thermal-mass estimate)",
           "typology": "Dwelling type (for the thermal-mass estimate)",
-          "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
-          "outdoor_unit": "Outdoor unit outside (monoblock / split only)",
           "dhw_source": "Hot water heated by",
           "boiler_eta": "Boiler efficiency (gas / district, e.g. 0.92)",
+          "plant_room": "Plant room (where tank, buffer and indoor unit stand)",
+          "outdoor_unit": "Outdoor unit outside (monoblock / split only)",
           "storage_volume_l": "Heat storage: water volume (buffer + pipes + emitters, litres; empty = none)",
           "storage_kind": "Heat storage type",
           "storage_sensor": "Heat storage temperature sensor (optional)",
           "collector_m2": "Solar collector area charging the storage (m², optional)"
+        },
+        "data_description": {
+          "floor_envelope": "Heat the ground floor loses to the crawl space or the ground per degree. The nightly fit corrects it.",
+          "calibration": "Multiplies all starting values for heat loss. Leave it at 1 unless you know the house loses more or less than you entered.",
+          "attic": "With a sensor the top rooms lose heat to the attic instead of to the outdoor air. Several sensors are averaged.",
+          "roof": "Only used to draw the house.",
+          "heat_source": "What heats the rooms. Decides how the running costs are computed and what the house picture shows.",
+          "construction_year": "A first guess of how much heat the building holds.",
+          "typology": "A first guess of how much heat the building holds.",
+          "dhw_source": "Choose another source when the tap water is not heated by the source of the rooms.",
+          "boiler_eta": "Share of the gas or district heat that reaches the house. Not used with a heat pump.",
+          "plant_room": "The heat the tank and pipes lose warms this room.",
+          "outdoor_unit": "On: the house picture shows the unit outside. Only for a monoblock or split.",
+          "storage_volume_l": "Extra water the plan can use to store heat in cheap hours.",
+          "storage_kind": "With a combi tank the tap water comes from the same tank as the heating.",
+          "storage_sensor": "In °C. Without it the temperature of the storage is estimated.",
+          "collector_m2": "Thermal collectors that heat the storage. Leave empty for solar panels that make electricity."
         }
       },
       "sensors": {
@@ -445,60 +475,29 @@
           "t_out": "Outdoor temperature sensor",
           "hp_power": "Heat-pump power sensor",
           "price": "Energy price sensor (current price per kWh)"
+        },
+        "data_description": {
+          "t_out": "In °C, preferably out of the sun. Without it HeatMind cannot plan.",
+          "hp_power": "The electricity the heat pump uses now (W or kW). Teaches how much heat it makes and what it costs.",
+          "price": "The current price per kWh. If the entity also has the coming prices, the plan shifts heating to cheap hours."
         }
       },
       "extras": {
         "title": "Actuators (optional)",
-        "description": "One JSON block with optional fan, blinds, cooling, boiler and ev blocks — same shape as the AppDaemon apps.yaml keys. Leave empty to disable all extras. Writes only happen while switch.mpc_heating_active is on.",
+        "description": "All device settings in one JSON block, for settings that have no form field yet. The forms under Devices are easier. Leave it empty to switch all devices off. HeatMind only controls them while HeatMind Active is on.",
+        "errors": {
+          "invalid_json": "Not valid JSON — expected an object like {\"fan\": {...}}."
+        },
         "data": {
           "extras": "Extras JSON (fan / blinds / cooling / boiler / ev)"
         },
         "data_description": {
-          "extras": "Example: {\"fan\": {\"entity\": \"fan.x\", \"co2\": \"sensor.co2\"}, \"blinds\": {\"entity\": \"cover.y\"}, \"cooling\": {\"climate\": \"climate.hp\"}, \"boiler\": {\"entity\": \"number.dhw\", \"tank\": \"sensor.tank\"}, \"ev\": {\"plan\": \"sensor.ev\"}}"
-        },
-        "errors": {
-          "invalid_json": "Not valid JSON — expected an object like {\"fan\": {...}}."
+          "extras": "One JSON object with a block per device, for example {example}. Only needed for settings without a field."
         }
       },
       "advanced": {
         "title": "Advanced (optional)",
         "description": "Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.\n\nPre-filled from HAEO / HAFO / price and PV integrations (keep, change or clear): {suggested}",
-        "data": {
-          "t_out_fallback": "Outdoor temperature fallbacks (several: the first that works is used)",
-          "weather": "Weather entity (hourly forecast)",
-          "hp_capacity_kw": "Heat-pump thermal capacity (kW)",
-          "hp_outlet": "Supply temperature sensor",
-          "hp_compressor": "Compressor frequency sensor",
-          "supply_setpoint": "Writable supply setpoint (number)",
-          "supply_baseline": "Weather-dependent baseline sensor",
-          "dhw": "Tap-water signal",
-          "solcast_now": "PV forecast sensor (e.g. solcast)",
-          "internal_gains": "Internal gain sensors (W, several are summed)",
-          "master": "Master thermostat",
-          "battery_soc": "Battery SoC sensor",
-          "internal_gains_max": "Internal gains cap (W; higher readings are clipped, default 2000)",
-          "battery_capacity_kwh": "Battery capacity (kWh)",
-          "price_fallback": "Price fallbacks (several: the first that works is used)",
-          "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
-          "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
-          "presence_override": "Presence override (input_boolean/switch; 'on' = at home — wins over the person entity)",
-          "presence_away_hours": "Away duration (h)",
-          "presence_predict": "Follow presence prediction",
-          "wake_entity": "Wake entity (heat pump)",
-          "wake_in_shadow": "Wake also in shadow",
-          "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
-          "ventilation": "Ventilation airflow sensor (m³/h)",
-          "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
-          "cv_flow": "CV water flow (pump on/off or flow rate; optional)",
-          "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
-          "dhw_tank": "Hot-water tank temperature sensor",
-          "water_tank_l": "Hot-water tank volume (L)",
-          "water_cold_c": "Inlet water temperature (°C, default 10)",
-          "pv_policy": "Solar surplus: how to use own PV",
-          "feed_in_price": "Feed-in value (€/kWh, empty = 0)",
-          "holiday_calendar": "Holiday calendar (optional: an event = away)",
-          "feed_in_entity": "Sell / feed-in price entity (dynamic; overrides the fixed price)"
-        },
         "sections": {
           "heat_pump": {
             "name": "Heat pump",
@@ -506,17 +505,25 @@
               "hp_capacity_kw": "Heat-pump thermal capacity (kW)",
               "hp_outlet": "Supply temperature sensor",
               "hp_compressor": "Compressor frequency sensor (optional)",
+              "hp_running_w": "Heat pump runs above this electric power (W; used when there is no compressor frequency)",
               "supply_setpoint": "Writable supply setpoint (number)",
               "supply_baseline": "Weather-dependent baseline sensor",
               "dhw": "Tap-water signal",
-              "wake_entity": "Wake entity (heat pump)",
-              "wake_in_shadow": "Wake also in shadow",
               "cv_flow": "CV water flow (pump on/off or flow rate; optional)",
-              "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
-              "dhw_tank": "Hot-water tank temperature sensor",
-              "water_tank_l": "Hot-water tank volume (L)",
-              "water_cold_c": "Inlet water temperature (°C, default 10)",
-              "hp_running_w": "Heat pump runs above this electric power (W; used when there is no compressor frequency)"
+              "wake_entity": "Wake entity (heat pump)",
+              "wake_in_shadow": "Wake also in shadow"
+            },
+            "data_description": {
+              "hp_capacity_kw": "The heat the heat pump delivers now, in kW, as it reports itself. The best source to learn the house from.",
+              "hp_outlet": "Temperature of the water that leaves the heat pump, in °C.",
+              "hp_compressor": "Shows that the heat pump runs and how hard. Without it the electric power is used.",
+              "hp_running_w": "Above this electric power the heat pump counts as running. Only used without a compressor sensor.",
+              "supply_setpoint": "HeatMind writes the water temperature here while it is active. Leave empty to let the heat pump choose.",
+              "supply_baseline": "The water temperature your heating curve asks for now. The plan is written as a difference from it.",
+              "dhw": "On while the heat pump heats tap water; the rooms then get no heat.",
+              "cv_flow": "Shows whether water flows through the heating. Without flow the water temperature says nothing about the rooms.",
+              "wake_entity": "Some heat pumps stop answering after a while. HeatMind then changes this number by 1 for a moment to wake it up.",
+              "wake_in_shadow": "Also wake the heat pump while HeatMind is not in control."
             }
           },
           "weather_sun": {
@@ -528,6 +535,14 @@
               "solcast_days": "Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook)",
               "solar_gain": "Measured solar gain through the windows (W, optional; heat-flow view)",
               "ventilation": "Ventilation airflow sensor (m³/h)"
+            },
+            "data_description": {
+              "t_out_fallback": "Used when the outdoor sensor gives no value. The first one that works is taken.",
+              "weather": "Its hourly forecast lets the plan look ahead 24 hours and the outlook 7 days.",
+              "solcast_now": "Expected solar power, with a forecast. Used for the sun on the windows and for your own electricity.",
+              "solcast_days": "One sensor per day, today first. Extends the solar forecast to 7 days.",
+              "solar_gain": "Heat of the sun through the windows, in W, if you measure or compute it yourself.",
+              "ventilation": "How much air the ventilation moves, in m³/h. Used for the heat lost with the air."
             }
           },
           "energy": {
@@ -545,27 +560,20 @@
               "grid_export": "Grid export power (one or more sensors; subtracted)",
               "main_fuse_a": "Main fuse (A per phase; 0 = not set) - charging the battery and the car stays under it",
               "main_phases": "Phases of the house connection"
-            }
-          },
-          "water": {
-            "name": "Water meter & hot-water tank",
-            "data": {
-              "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
-              "dhw_tank": "Hot-water tank temperature sensor",
-              "water_tank_l": "Hot-water tank volume (L)",
-              "water_cold_c": "Inlet water temperature (°C, default 10)"
-            }
-          },
-          "presence": {
-            "name": "Presence & master thermostat",
-            "data": {
-              "master": "Master thermostat",
-              "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
-              "presence_override": "Presence override (input_boolean/switch; 'on' = at home — wins over the person entity)",
-              "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
-              "presence_away_hours": "Away duration (h)",
-              "presence_predict": "Follow presence prediction",
-              "holiday_calendar": "Holiday calendar (optional: an event = away)"
+            },
+            "data_description": {
+              "price_fallback": "Used when the price entity gives no value. The first one that works is taken.",
+              "internal_gains": "Power of appliances whose heat stays in the house. Leave out the heat pump, the car and whole-house meters.",
+              "internal_gains_max": "Peaks above this value are cut off, so an oven or kettle does not disturb the plan.",
+              "battery_soc": "How full the home battery is, in %.",
+              "battery_capacity_kwh": "Usable capacity. 0 or empty means no home battery, and no battery entities.",
+              "pv_policy": "The starting choice; you can change it later with the entity Solar surplus.",
+              "feed_in_price": "What you get per kWh you deliver, if that is a fixed amount.",
+              "feed_in_entity": "What you get per kWh you deliver, if that changes during the day. Goes before the fixed price.",
+              "grid_power": "Power from the grid; import counts as positive. Several sensors are added up.",
+              "grid_export": "Only for meters that report delivery separately. Subtracted from the import.",
+              "main_fuse_a": "Charging of the home battery and the car is lowered before this fuse is overloaded.",
+              "main_phases": "1 or 3. Together with the main fuse this gives the largest power."
             }
           },
           "backup": {
@@ -579,6 +587,16 @@
               "storm_warning": "Storm warning entity (raises the battery's safety target)",
               "storm_wind_kmh": "Storm from forecast wind (km/h)",
               "notify_entity": "Notify entity for incidents lasting over 1 h (optional; a persistent notification is always made)"
+            },
+            "data_description": {
+              "grid_status": "Shows that the power is out. HeatMind then saves energy with the home battery.",
+              "grid_down_state": "The state of that entity during a power cut.",
+              "grid_doubt_w": "The grid meter proves that there is power: above this import a reported power cut is ignored.",
+              "backup_setpoint": "All rooms are kept at this temperature during a power cut. Empty means 18 °C.",
+              "backup_shed": "Switched off when the power fails and on again afterwards.",
+              "storm_warning": "While this is on, the home battery keeps more in reserve.",
+              "storm_wind_kmh": "The same, when the forecast expects this much wind within 48 hours. Empty means 75 km/h.",
+              "notify_entity": "Gets a message about an incident that lasts longer than an hour, besides the notice in Home Assistant."
             }
           },
           "compare": {
@@ -587,6 +605,47 @@
               "compare_battery_soc": "HAEO planned battery charge (sensor with a forecast)",
               "compare_load": "HAFO load forecasts (one or more; summed)",
               "compare_cost": "HAEO expected cost (sensor)"
+            },
+            "data_description": {
+              "compare_battery_soc": "Drawn next to HeatMind's own battery plan. Nothing is controlled with it.",
+              "compare_load": "Drawn next to HeatMind's own forecast of the house. Several forecasts are added up.",
+              "compare_cost": "Shown next to the costs HeatMind expects."
+            }
+          },
+          "water": {
+            "name": "Water meter & hot-water tank",
+            "data": {
+              "water_meter": "Whole-house water meter (m³/L total or L/min flow)",
+              "dhw_tank": "Hot-water tank temperature sensor",
+              "water_tank_l": "Hot-water tank volume (L)",
+              "water_cold_c": "Inlet water temperature (°C, default 10)"
+            },
+            "data_description": {
+              "water_meter": "Tells when and how long somebody showers, and warns about a leak.",
+              "dhw_tank": "Temperature in the hot-water tank, in °C. Needed to learn the showers and to plan the tank.",
+              "water_tank_l": "Used to compute the energy in the tank. Empty means 200 litres.",
+              "water_cold_c": "Temperature of the water that fills the tank. Empty means 10 °C."
+            }
+          },
+          "presence": {
+            "name": "Presence & master thermostat",
+            "data": {
+              "master": "Master thermostat",
+              "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
+              "presence_override": "Presence override (input_boolean/switch; 'on' = at home — wins over the person entity)",
+              "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
+              "presence_away_hours": "Away duration (h)",
+              "presence_predict": "Follow presence prediction",
+              "holiday_calendar": "Holiday calendar (optional: an event = away)"
+            },
+            "data_description": {
+              "master": "A thermostat that switches the heating as a whole. HeatMind sets it high when the plan needs heat and low when it does not.",
+              "presence": "Somebody home when at least one is home. Empty uses all persons in Home Assistant.",
+              "presence_override": "While this is on, HeatMind assumes somebody is home.",
+              "presence_away_k": "How far the rooms may cool down while nobody is home. Less in a house with heavy floors.",
+              "presence_away_hours": "How long 'I am away' lasts if you give no time.",
+              "presence_predict": "Uses your usual pattern while the presence entities give no value.",
+              "holiday_calendar": "An event that is running now counts as nobody home."
             }
           }
         }
@@ -597,7 +656,6 @@
         "data": {
           "outlook_members": "Ensemble members",
           "base_load_w": "Household base load (W)",
-          "dhw_shift": "Shift tap water to the cheapest hours",
           "dhw_max_w": "Max tap-water power (W)",
           "ev_max_w": "EV charger max power (W)",
           "ev_daily_kwh": "EV energy per day without a plan (kWh)",
@@ -609,12 +667,30 @@
           "comfort_alert_margin": "Comfort alert below setpoint (K)",
           "snap_delta_k": "Cold snap: K colder than now",
           "snap_boost": "Cold snap: extra terminal weight",
-          "snap_horizon_h": "Cold snap: plan horizon (h)"
+          "snap_horizon_h": "Cold snap: plan horizon (h)",
+          "dhw_shift": "Shift tap water to the cheapest hours"
+        },
+        "data_description": {
+          "outlook_members": "How many variants of the weather are computed. More gives a smoother band and takes longer.",
+          "base_load_w": "What the house always uses. Only used until HeatMind has learned the use from a grid meter.",
+          "dhw_max_w": "Largest electric power for hot water in the outlook.",
+          "ev_max_w": "Largest power of the car charger in the outlook.",
+          "ev_daily_kwh": "What the car uses on an average day, when there is no charge plan.",
+          "ev_heat_penalty": "A higher value keeps charging the car away from hours in which the heat pump works hard.",
+          "battery_max_w": "Largest charging power of the home battery in the outlook.",
+          "battery_reserve": "The share of the battery that the outlook keeps for a power cut.",
+          "essential_load_w": "What has to stay on during a power cut. Decides how long the battery lasts.",
+          "survival_temp": "Below this temperature the house counts as too cold during a power cut.",
+          "comfort_alert_margin": "Warns when a room is expected to get this far below its setpoint.",
+          "snap_delta_k": "A drop of the outdoor temperature this large counts as a cold snap.",
+          "snap_boost": "A higher value stores more heat ahead of a cold snap.",
+          "snap_horizon_h": "How far ahead the plan looks when a cold snap is coming.",
+          "dhw_shift": "The outlook then plans the hot water in the cheapest hours."
         }
       },
       "init": {
         "title": "HeatMind settings",
-        "description": "Pick a part to change; changes are kept until you choose Save.",
+        "description": "Pick a part to change; changes are kept until you choose Save. Save appears once there is at least one room.",
         "menu_options": {
           "rooms_menu": "Rooms",
           "house": "House",
@@ -632,6 +708,9 @@
         "description": "Which room?",
         "data": {
           "room": "Room"
+        },
+        "data_description": {
+          "room": "The room whose settings you want to change."
         }
       },
       "devices": {
@@ -671,14 +750,39 @@
           "dhw_outlet_k": "DHW supply jump (K)",
           "split_cap_w": "Split-unit cooling capacity per room (W)",
           "split_eer": "Split-unit EER (per room)",
-          "fit_time": "Nightly fit time",
           "supply_margin_k": "Lowest supply: margin over the most demanding room (K)",
           "supply_lowest_c": "Lowest supply: never below (°C)",
-          "supply_above_curve_k": "Lowest supply: may go above the heating curve by (K, 0 = never)"
+          "supply_above_curve_k": "Lowest supply: may go above the heating curve by (K, 0 = never)",
+          "fit_time": "Nightly fit time"
+        },
+        "data_description": {
+          "master_offset": "How far above its own temperature the master thermostat is set to start the heating. Used until HeatMind has learned it.",
+          "master_max_writes": "Protects thermostats whose cloud service allows a limited number of calls per day.",
+          "gate_warm_k": "The heat pump stays off while the house is on average this far above your preference.",
+          "gate_hot_k": "The heat pump also stays off while one room is this far above its upper limit.",
+          "gate_cold_k": "A room this far below its lower limit counts as really cold: it gets heat, also when another room is too warm.",
+          "gate_sun_w": "With this much sun on the windows in the coming hour the heat pump waits, unless a room is cold.",
+          "heat_nominal_w": "The heat HeatMind assumes while a thermostat asks for heat, when the heat pump has no sensors.",
+          "h_reference": "Heat loss of the house according to a report or label. The nightly fit leans towards it.",
+          "floor_area": "Only for the indicators per m², such as the heat demand.",
+          "wall_rc": "From the energy label. Shown next to what HeatMind measures.",
+          "roof_rc": "From the energy label. Shown next to what HeatMind measures.",
+          "floor_rc": "From the energy label. Shown next to what HeatMind measures.",
+          "window_u": "From the energy label. Shown next to what HeatMind measures.",
+          "export_price": "Used when no feed-in price is set under Extra entities.",
+          "dhw_threshold": "A tank that warms faster than this is being heated. Needs the tank temperature.",
+          "dhw_outlet_k": "A jump of the supply temperature this large means that the heat pump switched to tap water.",
+          "split_cap_w": "For rooms with an airco that have no value of their own.",
+          "split_eer": "For rooms with an airco that have no value of their own.",
+          "supply_margin_k": "Extra degrees on top of the water temperature that the most demanding room needs.",
+          "supply_lowest_c": "The water never gets colder than this while heating.",
+          "supply_above_curve_k": "Lets HeatMind go above your heating curve when a room stays too cold.",
+          "fit_time": "Every night HeatMind learns from the last 8 days at this time."
         }
       },
       "dev_fan": {
         "title": "Fan / ventilation",
+        "description": "HeatMind sets the ventilation: enough for the air quality you want, and more when a room gets stuffy or damp.",
         "data": {
           "entity": "Fan entity",
           "toggle": "On/off helper",
@@ -690,19 +794,39 @@
           "rh_guard_delta": "Humidity guard rise (%)",
           "volume": "Ventilated volume (m³)",
           "infiltration": "Infiltration (m³/h)"
+        },
+        "data_description": {
+          "entity": "The ventilation HeatMind sets. Leave empty to switch this device off.",
+          "toggle": "While this is off, HeatMind leaves the device alone. Empty means always on.",
+          "co2": "The plan sets the fan so that this value stays under the target of your air quality goal.",
+          "co2_guard": "Rooms that are watched: the fan goes to 100 % when one of them passes the limit.",
+          "demand": "The level your own ventilation control asks for, in %. When it asks for 100 %, HeatMind follows.",
+          "rh_guard": "Humidity in the bathroom minus the humidity in the house, in %.",
+          "co2_guard_ppm": "Above this value the fan goes to 100 %, whatever the plan says.",
+          "rh_guard_delta": "Above this difference the fan goes to 100 %, whatever the plan says.",
+          "volume": "The air in the rooms the fan serves. Used to predict CO₂.",
+          "infiltration": "Fresh air that comes in through cracks, without the fan."
         }
       },
       "dev_blinds": {
         "title": "Blinds",
+        "description": "The blinds themselves are chosen per room. HeatMind closes them on warm sunny days and at night.",
         "data": {
           "toggle": "On/off helper",
           "shade_tout": "Shade above outdoor temperature (°C)",
           "min_move_minutes": "Minimum minutes between moves",
           "night_closed": "Closed at night"
+        },
+        "data_description": {
+          "toggle": "While this is off, HeatMind leaves the device alone. Empty means always on.",
+          "shade_tout": "Shading is only used on days that get warmer than this; on other days the sun may help to heat.",
+          "min_move_minutes": "Prevents the blinds from moving up and down all the time.",
+          "night_closed": "Closed from sunset to sunrise."
         }
       },
       "dev_cooling": {
         "title": "Cooling",
+        "description": "HeatMind cools with a heat pump that can also make cold water. The water stays above the dew point, so floors stay dry.",
         "data": {
           "climate": "Heat pump climate entity",
           "work_mode": "Work-mode select",
@@ -716,10 +840,25 @@
           "work_off": "Work mode: off",
           "supply_min": "Min. cooling supply (°C)",
           "supply_max": "Max. cooling supply (°C)"
+        },
+        "data_description": {
+          "climate": "The heat pump that also cools. Leave empty to switch this device off.",
+          "work_mode": "The select that switches the heat pump between heating and cooling.",
+          "setpoint": "HeatMind writes the temperature of the cooling water here.",
+          "t_indoor": "In °C. Together with the humidity it gives the dew point: colder water would make the floor wet.",
+          "rh_indoor": "In %. Together with the temperature it gives the dew point.",
+          "fans": "Fan coils that drain water. The water may only be colder than the dew point while they run.",
+          "sub_dew_helper": "Only while this is on may the water be colder than the dew point.",
+          "work_heat": "The option of the work mode for heating, exactly as Home Assistant shows it.",
+          "work_cool": "The option of the work mode for cooling, exactly as Home Assistant shows it.",
+          "work_off": "The option of the work mode without heating or cooling.",
+          "supply_min": "The cooling water never gets colder than this.",
+          "supply_max": "When water of this temperature would still make the floor wet, cooling stops."
         }
       },
       "dev_boiler": {
         "title": "Boiler (DHW)",
+        "description": "HeatMind heats the tank in the cheapest hours and has it warm when the showers start.",
         "data": {
           "entity": "Boiler setpoint entity",
           "tank": "Tank temperature sensor",
@@ -733,6 +872,20 @@
           "boost": "Boost / 'powerful' mode (optional)",
           "boost_on": "Boost option to select (select entities)",
           "boost_off": "Normal option to select (select entities)"
+        },
+        "data_description": {
+          "entity": "HeatMind writes the tank temperature here. Leave empty to switch this device off.",
+          "tank": "The temperature in the tank, in °C.",
+          "toggle": "While this is off, HeatMind leaves the device alone. Empty means always on.",
+          "min": "The tank is kept at least this warm.",
+          "max": "The plan never heats the tank above this.",
+          "comfort_floor_c": "Below this temperature the tank is heated to at least this value, whatever the price is.",
+          "very_cheap": "At or below this price the tank is heated to the maximum.",
+          "window_h": "The price of now is compared with this many hours ahead.",
+          "hp_max_c": "Above this temperature the electric element takes over, which costs more.",
+          "boost": "Heats the tank faster when the hot water would be late.",
+          "boost_on": "Only for a select: the option that starts the boost.",
+          "boost_off": "Only for a select: the option for normal use."
         }
       },
       "dev_ev": {
@@ -753,10 +906,27 @@
           "price_cap": "Never charge optionally above (€/kWh; 0 = no cap; the ready-by time always wins)",
           "plan": "Charge plan sensor (only without a current entity, e.g. HAEO)",
           "entity": "Charger power sensor or switch (only without a current entity)"
+        },
+        "data_description": {
+          "current": "Fill this in to let HeatMind charge the car. It writes this current; 0 stops the charging.",
+          "soc": "How full the car is. Without it HeatMind cannot tell when the car is ready.",
+          "connected": "Charging is only planned while the car is plugged in.",
+          "connected_states": "Only needed when your charger uses unusual words.",
+          "power": "What the car takes now, in W or kW. Also kept out of the use of the house.",
+          "car_target": "The limit set in the car itself, in %.",
+          "capacity_kwh": "Used to compute how many hours of charging are needed.",
+          "phases": "How many phases the car uses: 1, 2 or 3.",
+          "volt": "Voltage per phase, to turn power into current.",
+          "min_a": "Below this current most cars stop charging.",
+          "max_a": "The largest current the charger or the cable allows.",
+          "price_cap": "Charging that is not needed for the ready-by time waits while the price is higher.",
+          "plan": "A sensor with a forecast of the charging power. Only read, for the outlook.",
+          "entity": "Shows whether the car is charging. Only used without a current entity."
         }
       },
       "dev_price_model": {
         "title": "Price model",
+        "description": "Energy prices are known one day ahead. HeatMind predicts the days after that from wind, sun and temperature.",
         "data": {
           "actual": "Actual price sensor",
           "market": "Day-ahead market sensor (prices attribute, excl. taxes)",
@@ -764,6 +934,14 @@
           "train_days": "Training days",
           "ridge": "Ridge (regularisation)",
           "flat_tail_h": "Flat tail (h)"
+        },
+        "data_description": {
+          "actual": "The price you pay, to learn from. Empty uses the energy price sensor.",
+          "market": "Prices of the coming day without taxes. HeatMind adds the taxes itself.",
+          "wind": "Expected wind. Much wind usually means low prices.",
+          "train_days": "How many days of history the prediction learns from.",
+          "ridge": "A higher value makes the prediction more careful.",
+          "flat_tail_h": "Prices that stay exactly the same for this many hours are seen as filler and not as real prices."
         }
       },
       "scan_house": {
@@ -771,6 +949,9 @@
         "description": "Rooms found in your Home Assistant floors and areas that are not configured yet. Ticked rooms are added; set their neighbours afterwards with Edit room.\n\n{found}\n\nNotes:\n{notes}",
         "data": {
           "add": "Add these rooms"
+        },
+        "data_description": {
+          "add": "Untick what is not a heated or predicted room, such as a garden."
         }
       },
       "companions": {
@@ -785,12 +966,23 @@
           "presence": "Presence",
           "weather": "Weather forecast",
           "solcast_days": "Solcast day sensors"
+        },
+        "data_description": {
+          "internal_gains": "Power of appliances whose heat stays in the house. Leave out the heat pump, the car and whole-house meters.",
+          "price": "The current price per kWh. If the entity also has the coming prices, the plan shifts heating to cheap hours.",
+          "price_gas": "Only for a house with a gas boiler: the gas price per kWh or m³.",
+          "price_gas_ratio": "Estimates the gas price from the electricity price, for example 0.4. Only used without a gas price sensor.",
+          "price_fallback": "Used when the price entity gives no value. The first one that works is taken.",
+          "presence": "Somebody home when at least one is home. Empty uses all persons in Home Assistant.",
+          "weather": "Its hourly forecast lets the plan look ahead 24 hours and the outlook 7 days.",
+          "solcast_days": "One sensor per day, today first. Extends the solar forecast to 7 days."
         }
       },
       "dev_battery": {
         "title": "Home battery",
         "description": "Battery control: HeatMind writes the power setpoint of the plan's current hour (positive = charge unless unticked), the safety target as minimum charge, and the grid-charge switch. Nothing is written while 'Battery control' is off. Time-slot batteries (Deye, Sunsynk, Growatt, Fox): fill in slot 1's entities and its start time, and HeatMind plans all slots of the day, so the battery follows the plan even when Home Assistant is down; 'power' is then each slot's discharge limit. Reserve batteries (Powerwall, Enphase): fill in the backup reserve.",
         "data": {
+          "driver": "How the battery takes commands (auto = from the fields below)",
           "power": "Power setpoint (number, W)",
           "charge_positive": "Positive value = charging",
           "min_soc": "Minimum charge (number, %)",
@@ -818,10 +1010,42 @@
           "work_sell": "Work-mode value while a sell slot runs (e.g. Sell First)",
           "work_zero": "Work-mode value with zero export (e.g. Zero Export To CT)",
           "peak_shaving": "Grid peak-shaving switch (off while selling, on otherwise)",
-          "driver": "How the battery takes commands (auto = from the fields below)",
           "tou_time": "Time slot 1: start time (time) — HeatMind then plans all slots of the day",
           "tou_count": "Number of time slots",
           "reserve": "Backup reserve (number, %) — Powerwall, Enphase"
+        },
+        "data_description": {
+          "driver": "Automatic picks the way from the fields you fill in below.",
+          "power": "HeatMind writes the charging and discharging power here.",
+          "charge_positive": "Off when your inverter uses a negative number for charging.",
+          "min_soc": "The battery is not discharged below this. HeatMind writes the safety target here.",
+          "grid_charge": "Switched on in the hours in which the plan charges from the grid.",
+          "max_w": "The largest charging power the plan may ask.",
+          "max_discharge_w": "The largest discharging power the plan may ask.",
+          "eta": "0.95 means that 5 % is lost while charging, and again while discharging.",
+          "wear_eur_kwh": "The plan only uses the battery when it earns more than this.",
+          "grid_cap_w": "The battery helps when the house would take more than this from the grid.",
+          "actual": "If the battery does not follow its orders, HeatMind stops controlling it and tells you.",
+          "temp": "In °C. A cold battery charges slower; the plan takes that into account.",
+          "ev_from_battery": "Off: the home battery waits while the car charges.",
+          "taper_pct": "Nearly full or empty, batteries charge and discharge slower.",
+          "margin": "A higher value keeps more in the battery in case the forecast is wrong.",
+          "ev_cap_w": "Prevents the battery and the car from loading the main fuse together.",
+          "ev_coincide_w": "Above this power the car counts as charging.",
+          "export_limit": "Lets HeatMind stop delivering to the grid while the selling price is negative.",
+          "export_limit_on": "Only for a number: what is written while delivering costs money.",
+          "export_limit_off": "Only for a number: what is written the rest of the time.",
+          "tou_soc": "The charge level of the first time slot of the inverter. HeatMind finds the other slots by itself.",
+          "tou_charge": "Allows charging from the grid in the first time slot.",
+          "charge_current": "Sets how fast the battery charges from the grid.",
+          "volt": "Needed to turn the planned power into a current.",
+          "work_mode": "Only needed when the inverter must be switched to another mode before it can sell.",
+          "work_sell": "Exactly as Home Assistant shows the option.",
+          "work_zero": "Exactly as Home Assistant shows the option.",
+          "peak_shaving": "Switched off while selling, because peak shaving would limit it.",
+          "tou_time": "When the first time slot starts. Fill this in to plan all slots of the day.",
+          "tou_count": "How many time slots the inverter has.",
+          "reserve": "HeatMind raises this to charge or keep energy, and lowers it to use the battery."
         }
       }
     },
@@ -829,11 +1053,485 @@
       "name_required": "A name is required.",
       "name_taken": "A room with this name already exists.",
       "climate_required": "A controlled room needs a climate entity.",
-      "sensor_required": "A room that is not controlled needs a temperature sensor.",
       "climate_no_temperature": "This climate entity reports no temperature; pick a temperature sensor.",
       "invalid_json": "Not a valid JSON object.",
       "scan_failed": "The scan failed (template engine or registry); see the notes.",
-      "neighbours_required_unmeasured": "A room without a temperature sensor is estimated from its neighbours: pick at least one neighbour (or add a sensor)."
+      "neighbours_required_unmeasured": "A room without a temperature sensor is estimated from the rooms next to it: pick at least one neighbour under Layout and use, or add a sensor.",
+      "entity_missing": "This entity does not exist in Home Assistant. Pick another one, or submit again to use it anyway.",
+      "entity_no_value": "This entity has no value right now. Pick another one, or submit again to use it anyway.",
+      "not_a_number": "This entity does not give a number.",
+      "needs_celsius": "HeatMind works in °C and this sensor reports °F. Pick a sensor in °C.",
+      "not_a_temperature": "This value cannot be the temperature that is asked for here.",
+      "section_entity_missing": "These entities do not exist in Home Assistant: {entities}. Pick others, or submit again to use them anyway.",
+      "section_entity_no_value": "These entities have no value right now: {entities}. Pick others, or submit again to use them anyway.",
+      "section_not_a_number": "These entities do not give a number: {entities}.",
+      "section_needs_celsius": "HeatMind works in °C and these sensors report °F: {entities}.",
+      "section_not_a_temperature": "The value of these sensors cannot be the temperature that is asked for: {entities}."
+    }
+  },
+  "entity": {
+    "switch": {
+      "active": {
+        "name": "Active"
+      },
+      "night_setback": {
+        "name": "Night setback"
+      },
+      "presence_override": {
+        "name": "Presence override"
+      },
+      "boiler_control": {
+        "name": "Boiler control"
+      },
+      "hot_water_plan": {
+        "name": "Hot water plan"
+      },
+      "auto_learning": {
+        "name": "Automatic learning"
+      },
+      "preheat": {
+        "name": "Preheat before cold or expensive hours"
+      },
+      "precool": {
+        "name": "Precool before a heatwave"
+      },
+      "anticipate_cold_snap": {
+        "name": "Anticipate a cold snap"
+      },
+      "anticipate_heatwave": {
+        "name": "Anticipate a heatwave"
+      },
+      "battery_control": {
+        "name": "Battery control"
+      },
+      "lowest_supply": {
+        "name": "Lowest supply temperature"
+      },
+      "export_cap": {
+        "name": "Export cap at negative prices"
+      },
+      "ev_control": {
+        "name": "EV charging control"
+      },
+      "ev_day_monday": {
+        "name": "EV ready on Monday"
+      },
+      "ev_day_tuesday": {
+        "name": "EV ready on Tuesday"
+      },
+      "ev_day_wednesday": {
+        "name": "EV ready on Wednesday"
+      },
+      "ev_day_thursday": {
+        "name": "EV ready on Thursday"
+      },
+      "ev_day_friday": {
+        "name": "EV ready on Friday"
+      },
+      "ev_day_saturday": {
+        "name": "EV ready on Saturday"
+      },
+      "ev_day_sunday": {
+        "name": "EV ready on Sunday"
+      }
+    },
+    "select": {
+      "ev_mode": {
+        "name": "EV charging mode",
+        "state": {
+          "cheapest": "Cheapest hours",
+          "solar": "Solar first",
+          "now": "Charge now",
+          "off": "Off"
+        }
+      },
+      "profile": {
+        "name": "Profile"
+      },
+      "cv_mode": {
+        "name": "Heating mode"
+      },
+      "air_quality": {
+        "name": "Air quality"
+      },
+      "comfort_class": {
+        "name": "Comfort class"
+      },
+      "battery_mode": {
+        "name": "Battery mode",
+        "state": {
+          "own_use": "Own use",
+          "bill": "Lowest bill",
+          "arbitrage": "Trading"
+        }
+      },
+      "pv_policy": {
+        "name": "Solar surplus",
+        "state": {
+          "auto": "Automatic",
+          "self_consume": "Use it myself first",
+          "export_first": "Grid price only"
+        }
+      }
+    },
+    "number": {
+      "offset": {
+        "name": "Offset"
+      },
+      "visitors": {
+        "name": "Visitors"
+      },
+      "away_setback": {
+        "name": "Away setback"
+      },
+      "away_hours": {
+        "name": "Away duration"
+      },
+      "night_minimum": {
+        "name": "Night minimum"
+      },
+      "comfort_band": {
+        "name": "Comfort band"
+      },
+      "weight_comfort": {
+        "name": "Comfort weight"
+      },
+      "weight_air": {
+        "name": "Air quality weight"
+      },
+      "weight_price": {
+        "name": "Price weight"
+      },
+      "weight_calm": {
+        "name": "Calm weight"
+      },
+      "weight_sun": {
+        "name": "Solar weight"
+      },
+      "learning_amplitude": {
+        "name": "Learning amplitude"
+      },
+      "learning_budget": {
+        "name": "Learning budget per day"
+      },
+      "showers": {
+        "name": "Showers per evening"
+      },
+      "shower_minutes": {
+        "name": "Minutes per shower"
+      },
+      "hot_water_max": {
+        "name": "Hottest tank"
+      },
+      "hot_water_lukewarm": {
+        "name": "Lukewarm limit"
+      },
+      "felt_weight": {
+        "name": "Felt temperature weight"
+      },
+      "battery_safety": {
+        "name": "Battery safety target"
+      },
+      "battery_reserve_ev": {
+        "name": "Battery reserve for the car"
+      },
+      "battery_reserve_flex": {
+        "name": "Battery reserve for flexible loads"
+      },
+      "battery_trading": {
+        "name": "Battery trading"
+      },
+      "battery_backup_hours": {
+        "name": "Battery backup hours"
+      },
+      "ev_target": {
+        "name": "EV target charge"
+      },
+      "ev_minimum": {
+        "name": "EV minimum charge"
+      },
+      "ev_opportunistic": {
+        "name": "EV cheap charge level"
+      },
+      "ev_cheap_price": {
+        "name": "EV cheap price"
+      },
+      "room_preference": {
+        "name": "{room} preference"
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "Night start"
+      },
+      "night_end": {
+        "name": "Night end"
+      },
+      "hot_water_ready": {
+        "name": "Hot water ready"
+      },
+      "hot_water_until": {
+        "name": "Hot water until"
+      },
+      "hot_water_ready_weekend": {
+        "name": "Hot water ready in the weekend"
+      },
+      "hot_water_until_weekend": {
+        "name": "Hot water until in the weekend"
+      },
+      "ev_ready": {
+        "name": "EV ready by"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "shadow": "Shadow",
+          "active": "Active"
+        }
+      },
+      "plan": {
+        "name": "Plan",
+        "state": {
+          "ok": "OK",
+          "baseline": "Baseline",
+          "fallback": "Fallback",
+          "waiting": "Waiting for entities",
+          "error": "Error"
+        }
+      },
+      "heat_flow_data_quality": {
+        "name": "Heat flow data quality"
+      },
+      "appliance_links": {
+        "name": "Appliance links"
+      },
+      "appliance_correlations": {
+        "name": "Appliance correlations"
+      },
+      "room_heat_loss": {
+        "name": "{room} heat loss"
+      },
+      "total_heat_losses": {
+        "name": "Total heat loss"
+      },
+      "total_heat_gains": {
+        "name": "Total heat gains"
+      },
+      "heat_flow": {
+        "name": "Heat flow from {from_room} to {to_room}"
+      },
+      "house_rest_power": {
+        "name": "Rest of the house"
+      },
+      "heat_pump_power_forecast": {
+        "name": "Heat pump power forecast"
+      },
+      "buy_price_forecast": {
+        "name": "Buying price forecast"
+      },
+      "sell_price_forecast": {
+        "name": "Selling price forecast"
+      },
+      "hot_water": {
+        "name": "Hot water"
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Plan again",
+      "description": "Run a full planning cycle now instead of waiting for the next quarter of an hour.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
+    "fit_now": {
+      "name": "Learn now",
+      "description": "Fit the house model and the price model on the recorder history now instead of tonight. This takes a few minutes.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
+    "restore_model": {
+      "name": "Restore the previous model",
+      "description": "Go back to the house model from before the last accepted fit. Calling it again undoes the restore.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
+    "learn_on": {
+      "name": "Start learning mode",
+      "description": "Vary the room temperatures, the supply temperature and the master thermostat on purpose for some days, within the comfort band, so the fit learns the house and the heat pump better. Only has effect while HeatMind is in control.",
+      "fields": {
+        "days": {
+          "name": "Days",
+          "description": "How long the learning mode lasts."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
+    "learn_off": {
+      "name": "Stop learning mode",
+      "description": "Stop the running learning mode; a fit follows. Does nothing when no learning mode is running.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
+    "outlook_now": {
+      "name": "Compute the 7-day outlook now",
+      "description": "Compute the 7-day outlook (weather, comfort risks, charging windows, battery) without waiting for the next hourly run.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
+    "discover_house": {
+      "name": "Scan the house",
+      "description": "Scan the floors, areas and entities of Home Assistant and return the rooms that are not set up yet, the areas that were skipped and remarks. Nothing is changed; add rooms with Configure > Rooms > Scan the house.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
+    "import_state": {
+      "name": "Import AppDaemon state",
+      "description": "Take over what the AppDaemon app learned (its state.json), so HeatMind continues where the app stopped.",
+      "fields": {
+        "path": {
+          "name": "Path to state.json",
+          "description": "Relative to the configuration folder of Home Assistant; an absolute path also works."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
+    "import_appdaemon_config": {
+      "name": "Import AppDaemon configuration",
+      "description": "Fill the options from the mpc_engine block of AppDaemon's apps.yaml: sensors, prices, heat pump, master thermostat, battery and devices. HeatMind then reloads and plans again.",
+      "fields": {
+        "path": {
+          "name": "Path to apps.yaml",
+          "description": "Relative to the configuration folder of Home Assistant; an absolute path also works."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
+    "presence_control": {
+      "name": "Set presence",
+      "description": "Tell HeatMind that everybody leaves or is back, change how far the rooms cool down while away, or use the learned presence pattern. HeatMind then plans again.",
+      "fields": {
+        "away": {
+          "name": "Away",
+          "description": "On: nobody is home from now on. Off: back to the presence entities."
+        },
+        "away_hours": {
+          "name": "Duration",
+          "description": "How long everybody is away. Empty uses the away duration of HeatMind."
+        },
+        "away_k": {
+          "name": "Setback",
+          "description": "How far the rooms may cool down while nobody is home."
+        },
+        "predict": {
+          "name": "Use the learned pattern",
+          "description": "Use the usual pattern while the presence entities give no value."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_rooms": {
+      "message": "No rooms are set up. Add at least one room under Configure > Rooms, then save."
+    },
+    "cycle_timeout": {
+      "message": "The first planning cycle took too long and was stopped."
+    },
+    "entry_not_found": {
+      "message": "There is no HeatMind config entry with the ID {entry_id}."
+    },
+    "entry_not_loaded": {
+      "message": "{title} is not loaded. Check Settings > Devices & services."
+    },
+    "no_entry_loaded": {
+      "message": "HeatMind is not loaded. Check Settings > Devices & services."
+    },
+    "cycle_failed": {
+      "message": "The planning cycle failed: {error}"
+    },
+    "fit_running": {
+      "message": "A fit is already running. Try again in a few minutes."
+    },
+    "fit_no_history": {
+      "message": "There is not enough history yet to fit the house model. HeatMind needs a few days of recorder data and the outdoor temperature."
+    },
+    "fit_failed": {
+      "message": "The fit failed: {error}"
+    },
+    "no_previous_model": {
+      "message": "There is no previous model to go back to."
+    },
+    "outlook_failed": {
+      "message": "The 7-day outlook could not be computed: {error}"
+    },
+    "scan_failed": {
+      "message": "The scan of the house failed: {error}"
+    },
+    "file_not_found": {
+      "message": "The file {path} does not exist."
+    },
+    "file_invalid": {
+      "message": "The file {path} cannot be used: {error}"
+    },
+    "no_engine_block": {
+      "message": "The file {path} has no mpc_engine block."
+    }
+  },
+  "issues": {
+    "entity_unavailable": {
+      "title": "HeatMind: a critical sensor is unavailable",
+      "description": "These entities have been missing or unavailable for over an hour: {entities}. Without the outdoor temperature or a room thermostat HeatMind cannot plan or control that room. Check the device or integration, or pick another entity in HeatMind's options. This repair disappears by itself once the entities are back."
+    },
+    "cycle_failing": {
+      "title": "HeatMind: planning keeps failing",
+      "description": "The planning cycle has failed for an hour in a row: {error}. HeatMind keeps the last plan. Check the HeatMind log (logger mpc_heating) and open an issue with the diagnostics file if it persists. This repair disappears by itself after a successful cycle."
+    },
+    "water_leak": {
+      "title": "HeatMind: possible water leak",
+      "description": "The water meter sees a possible leak: {detail}. Check taps, the toilet cistern and the pipes; close the main valve if you cannot find it. This repair disappears by itself once the flow stops."
+    },
+    "configured_entity_missing": {
+      "title": "HeatMind: a configured entity no longer exists",
+      "description": "These entities are configured in HeatMind but have no state in Home Assistant anymore (renamed, deleted or their integration is gone): {entities}. HeatMind never renames or deletes your entities itself. Pick a replacement in HeatMind's options (Sensors / rooms) or restore the entity. This repair disappears by itself once every configured entity has a state again."
     }
   },
   "selector": {
@@ -892,24 +1590,15 @@
         "slots": "Time slots (Deye, Sunsynk, Growatt, Fox ESS)",
         "reserve": "Reserve % (Tesla Powerwall, Enphase)"
       }
-    }
-  },
-  "issues": {
-    "entity_unavailable": {
-      "title": "HeatMind: a critical sensor is unavailable",
-      "description": "These entities have been missing or unavailable for over an hour: {entities}. Without the outdoor temperature or a room thermostat HeatMind cannot plan or control that room. Check the device or integration, or pick another entity in HeatMind's options. This repair disappears by itself once the entities are back."
     },
-    "cycle_failing": {
-      "title": "HeatMind: planning keeps failing",
-      "description": "The planning cycle has failed for an hour in a row: {error}. HeatMind keeps the last plan. Check the HeatMind log (logger mpc_heating) and open an issue with the diagnostics file if it persists. This repair disappears by itself after a successful cycle."
-    },
-    "water_leak": {
-      "title": "HeatMind: possible water leak",
-      "description": "The water meter sees a possible leak: {detail}. Check taps, the toilet cistern and the pipes; close the main valve if you cannot find it. This repair disappears by itself once the flow stops."
-    },
-    "configured_entity_missing": {
-      "title": "HeatMind: a configured entity no longer exists",
-      "description": "These entities are configured in HeatMind but have no state in Home Assistant anymore (renamed, deleted or their integration is gone): {entities}. HeatMind never renames or deletes your entities itself. Pick a replacement in HeatMind's options (Sensors / rooms) or restore the entity. This repair disappears by itself once every configured entity has a state again."
+    "emitter_types": {
+      "options": {
+        "radiator": "Radiator",
+        "convector": "Convector",
+        "floor": "Floor heating",
+        "hvac_split": "Airco split unit",
+        "hvac_water": "Fan coil on the heating water"
+      }
     }
   }
 }

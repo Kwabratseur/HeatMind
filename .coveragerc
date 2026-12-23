@@ -1,0 +1,6 @@
+[run]
+source = custom_components/mpc_heating
+relative_files = true
+[report]
+exclude_also =
+    if TYPE_CHECKING:
