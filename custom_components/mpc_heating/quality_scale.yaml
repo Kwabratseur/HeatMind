@@ -28,7 +28,7 @@ rules:
   entity-unique-id: done                 # tests/ha/test_ha_setup.py
   has-entity-name: done                  # every name is a translation_key; tests/ha/test_texts.py
   runtime-data: done                     # entry.runtime_data holds the coordinator
-  test-before-configure: done            # a sensor must exist, give a number and have the right unit; tests/ha/test_flows.py
+  test-before-configure: done            # warns for a missing or silent sensor, refuses one without a usable number; tests/ha/test_flows.py
   test-before-setup: done                # no rooms, or a first cycle that hangs, stops the setup with the reason; tests/ha/test_reactions.py
   unique-config-entry: done
 

@@ -5,7 +5,7 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.48
-Engine: moprecont 1.19.1. No change in how HeatMind controls; entity ids and settings stay the same.
+Engine: moprecont 1.19.1, as before. The plan itself is the same; what changed in the control is under *Fixed*. Entity ids and settings stay the same.
 
 Fixed
 - *Charge now* and a jump of the energy price are acted on at once. Since v1.41.2 they were meant to be, but the plan only followed at the next quarter of an hour.
@@ -18,7 +18,7 @@ Fixed
 
 New
 - Names, forms, messages and icons in English and Dutch, following Home Assistant. Every field has an explanation.
-- The forms check your choice: a sensor that does not exist, gives no number or has the wrong unit is refused with the reason, before it is saved. Unknown neighbours too.
+- The forms check your choice: a sensor that gives no number, reports °F or gives an impossible temperature is refused with the reason. One that does not exist or has no value now gives a warning first; submit again to use it anyway.
 - *Reconfigure* in the menu of the integration: pick another outdoor, power or price sensor without going through all forms.
 - Actions answer with a clear message when something is wrong instead of only writing to the log, and work on one entry when you pick it.
 - Sensors without data are *unavailable* instead of keeping an old value. New installations start with the heat loss per room switched off.
