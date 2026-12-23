@@ -95,6 +95,44 @@ class ShadowEngine(EngineCore):
     def _live_states(self):
         return self.hass.states
 
+    def run_cycle(self):
+        out = super().run_cycle()
+        self.price_forecasts = self._price_forecasts()
+        return out
+
+    def _price_forecasts(self):
+        """The buying and selling price HeatMind plans with, per quarter for the coming 7 days, for the
+        forecast sensors: {"t": [quarter starts, epoch s], "buy": [EUR/kWh], "sell": [EUR/kWh]}. Empty
+        without a price sensor, and when that sensor belongs to HAEO: HAEO would get its own price back."""
+        cfg = self.cfg
+        ent = cfg.get("price")
+        if not ent or self._st(ent) is None or self._platform(ent) == "haeo":
+            return {}
+        # these leave series behind that the rest of the cycle reads
+        keep = {k: getattr(self, k, None) for k in ("_price_band", "_pv_raw", "_sell_info")}
+        try:
+            inp, grid = self._forecast_inputs(7 * 96)
+            buy = np.asarray(inp["price"], float)
+            sell = self._sell_series(cfg, grid, buy=buy)
+        except Exception as err:   # noqa: BLE001 - a sensor must never stop the cycle
+            _LOGGER.debug("price forecasts failed: %r", err)
+            return {}
+        finally:
+            for k, v in keep.items():
+                setattr(self, k, v)
+        # the grid starts now; every point lies in its own clock quarter, for which the price holds
+        return {"t": (np.floor(np.asarray(grid, float) / 900.0) * 900.0).tolist(), "buy": buy.tolist(),
+                "sell": None if sell is None else np.asarray(sell, float).tolist()}
+
+    def _platform(self, entity_id):
+        """The integration an entity belongs to, or None."""
+        try:
+            from homeassistant.helpers import entity_registry as er
+            entry = er.async_get(self.hass).async_get(entity_id)
+        except Exception:   # noqa: BLE001 - no registry in the tests without Home Assistant
+            return None
+        return getattr(entry, "platform", None)
+
     async def async_load(self):
         """Load fitted params + trust track from storage (once per setup)."""
         d = await self.store.async_load()

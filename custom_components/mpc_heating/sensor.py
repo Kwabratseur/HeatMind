@@ -5,6 +5,8 @@ plus the marker state as attributes, so native cards can render status without t
 mpc.json iframe (fase 3 takes over from there). State is "shadow" while the marker is
 off — this build never controls the heating itself.
 """
+from datetime import datetime, timezone
+
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -26,7 +28,8 @@ async def async_setup_entry(
             MPCApplianceCorrelations(coordinator, entry),
             MPCHfTotalSensor(coordinator, entry, "hf_total_losses", "losses"),
             MPCHfTotalSensor(coordinator, entry, "hf_total_gains", "gains"),
-            MPCHeatPumpForecast(coordinator, entry), MPCHouseRestPower(coordinator, entry)]
+            MPCHeatPumpForecast(coordinator, entry), MPCHouseRestPower(coordinator, entry),
+            MPCPriceForecast(coordinator, entry, "buy"), MPCPriceForecast(coordinator, entry, "sell")]
     bcfg = (effective_config(entry).get("extras") or {}).get("boiler") or {}
     if bcfg.get("entity") and bcfg.get("tank"):
         ents.append(MPCHotWaterSensor(coordinator, entry))
@@ -41,6 +44,15 @@ async def async_setup_entry(
             seen.add(pair)
             ents.append(MPCHfFlowSensor(coordinator, entry, pair[0], pair[1]))
     async_add_entities(ents)
+
+
+def step_forecast(times, values):
+    """[{time, value}] at every change of ``values``; each value holds until the next point. The last two
+    points always stay: a reader lets the last value hold as long as the step before it."""
+    rows = [(t, round(float(v), 4)) for t, v in zip(times, values)]
+    n = len(rows)
+    return [{"time": datetime.fromtimestamp(t, timezone.utc).isoformat(), "value": v}
+            for i, (t, v) in enumerate(rows) if i == 0 or i >= n - 2 or v != rows[i - 1][1]]
 
 
 def _slim_plan(plan):
@@ -407,6 +419,42 @@ class MPCHeatPumpForecast(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict:
         return {"forecast": self._fc()[1], "source": SOURCE_LABEL}
+
+
+class MPCPriceForecast(CoordinatorEntity, SensorEntity):
+    """The buying or selling price HeatMind plans with (EUR/kWh), 7 days ahead: published day-ahead prices,
+    then HeatMind's own prediction. ``forecast`` is a list of {time, value} in the format HAEO reads. Only
+    for reading. Unavailable without a price sensor, or when that sensor is HAEO's own."""
+
+    _attr_has_entity_name = False
+    _attr_icon = "mdi:cash-clock"
+    _attr_native_unit_of_measurement = "€/kWh"
+    _unrecorded_attributes = frozenset({"forecast"})
+
+    def __init__(self, coordinator, entry: ConfigEntry, kind: str) -> None:
+        super().__init__(coordinator)
+        self._kind = kind
+        self._attr_name = f"MPC heating {kind} price forecast"
+        self.entity_id = f"sensor.mpc_heating_{kind}_price_forecast"
+        self._attr_unique_id = f"{entry.entry_id}_{kind}_price_forecast"
+        self._attr_device_info = device_info(entry)
+
+    def _series(self):
+        pf = getattr(self.coordinator.engine, "price_forecasts", None) or {}
+        return (pf.get("t") or [], pf.get(self._kind) or [])
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._series()[1])
+
+    @property
+    def native_value(self):
+        values = self._series()[1]
+        return round(values[0], 4) if values else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"forecast": step_forecast(*self._series()), "interpolation_mode": "previous", "source": SOURCE_LABEL}
 
 
 class MPCHotWaterSensor(CoordinatorEntity, SensorEntity):
