@@ -229,6 +229,21 @@ def test_pill_opens_the_entity_of_its_live_value():
     assert "data-entity" not in hrv2.pill(0, 0, "1", live={"e": "sensor.a", "m": "x"})
 
 
+def test_order_of_the_rooms_on_a_floor():
+    """Neighbours get a shared wall where that is possible; no room is lost where it is not."""
+    from house_render.house_render import ordenen
+    rooms = lambda *ids: [{"id": i} for i in ids]
+    assert ordenen([], {}) == []
+    row = ordenen(rooms("a", "b", "c"), {"a": ["b"], "b": ["a", "c"], "c": ["b"]})
+    assert row in (["a", "b", "c"], ["c", "b", "a"]), row
+    # b touches three rooms and has only two sides: the third one stands at the end
+    star = ordenen(rooms("a", "b", "c", "d"), {"b": ["a", "c", "d"], "a": ["b"], "c": ["b"], "d": ["b"]})
+    assert sorted(star) == ["a", "b", "c", "d"], star
+    assert abs(star.index("a") - star.index("b")) == 1 and star[-1] != "b", star
+    # a room that touches nothing is still drawn
+    assert sorted(ordenen(rooms("a", "b", "c"), {"a": ["b"], "b": ["a"]})) == ["a", "b", "c"]
+
+
 if __name__ == "__main__":
     for name, fn in sorted({k: v for k, v in globals().items() if k.startswith("test_")}.items()):
         fn()
