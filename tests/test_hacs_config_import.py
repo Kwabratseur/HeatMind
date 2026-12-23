@@ -79,7 +79,7 @@ def test_every_flow_field_has_a_label():
     for f in ("strings.json", "translations/en.json", "translations/nl.json"):
         d = json.load(open(os.path.join(PKG, f)))
         for flow in ("config", "options"):
-            labels = set(d[flow]["step"]["advanced"]["data"])
+            labels = {k for s in d[flow]["step"]["advanced"]["sections"].values() for k in s["data"]}
             missing = keys_adv - labels
             assert not missing, f"{f} {flow}.advanced misses {sorted(missing)}"
         out = set(d["options"]["step"]["outlook"]["data"])

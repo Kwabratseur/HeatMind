@@ -32,7 +32,7 @@ from .services import async_setup_services, loaded_coordinators
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SWITCH, Platform.SENSOR, Platform.SELECT, Platform.NUMBER, Platform.TIME]
-DEFAULT_FIT_TIME = "03:20:00"
+DEFAULT_FIT_TIME = dt.time(3, 20)
 APPLIANCE_SCAN_TIME = dt.time(4, 0)
 FIRST_SCAN_S = 600              # the first appliance scan after a start
 PRICE_JUMP = 0.05               # €/kWh: a change this large plans again at once
@@ -164,7 +164,7 @@ def _track_daily(hass: HomeAssistant, entry: HeatMindConfigEntry) -> None:
             _LOGGER.warning("appliance scan failed: %r", err)
         coordinator.async_update_listeners()
 
-    fit_time = dt.time.fromisoformat(str(effective_config(entry).get("fit_time") or DEFAULT_FIT_TIME))
+    fit_time = dt_util.parse_time(str(effective_config(entry).get("fit_time"))) or DEFAULT_FIT_TIME
     for at, action in ((fit_time, _nightly_fit), (APPLIANCE_SCAN_TIME, _appliance_scan)):
         entry.async_on_unload(async_track_time_change(hass, action, hour=at.hour, minute=at.minute, second=0))
     entry.async_on_unload(async_call_later(hass, FIRST_SCAN_S, _appliance_scan))
@@ -182,10 +182,11 @@ def _track_live(hass: HomeAssistant, entry: HeatMindConfigEntry) -> None:
         nonlocal cancel
         try:
             await coordinator.async_update_live()
-        finally:
-            # an unload during the await must not leave a stray 60-s loop on the old coordinator
-            if not unloaded:
-                cancel = async_track_point_in_utc_time(hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL)
+        except Exception:
+            _LOGGER.exception("the live values could not be updated")
+        # an unload during the await must not leave a stray 60-s loop on the old coordinator
+        if not unloaded:
+            cancel = async_track_point_in_utc_time(hass, _live_tick, dt_util.utcnow() + LIVE_INTERVAL)
 
     @callback
     def _stop() -> None:

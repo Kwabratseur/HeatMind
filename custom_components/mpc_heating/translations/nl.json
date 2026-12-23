@@ -21,7 +21,7 @@
       },
       "room": {
         "title": "Kamer",
-        "description": "Geregelde kamers hebben een thermostaat die HeatMind instelt; andere kamers worden alleen voorspeld, zoals een gang of zolder. De startwaarden mogen ruw zijn: HeatMind leert ze.",
+        "description": "Geregelde kamers hebben een thermostaat die HeatMind instelt; andere kamers worden alleen voorspeld, zoals een gang of zolder. Een climate-entiteit geeft de temperatuur al, dus een aparte temperatuursensor is niet verplicht. De startwaarden mogen ruw zijn: HeatMind leert ze.",
         "data": {
           "name": "Kamernaam",
           "floor": "Verdieping",
@@ -51,7 +51,7 @@
             }
           },
           "room_cooling": {
-            "name": "Airco-splitunit (alleen bij Hvac split)",
+            "name": "Airco-splitunit (alleen als die hierboven is aangevinkt)",
             "data": {
               "split_cap_w": "Koelvermogen (W)",
               "split_eer": "EER"
@@ -318,7 +318,7 @@
       "name_taken": "Er is al een kamer met deze naam.",
       "climate_required": "Een geregelde kamer heeft een climate-entiteit nodig.",
       "climate_no_temperature": "Deze climate-entiteit meldt geen temperatuur; kies een temperatuursensor.",
-      "neighbours_required_unmeasured": "Een kamer zonder temperatuursensor wordt geschat uit zijn buren: kies minstens één buur (of voeg een sensor toe).",
+      "neighbours_required_unmeasured": "Een kamer zonder temperatuursensor wordt geschat uit de kamers ernaast: kies minstens één buurkamer bij Indeling en gebruik, of voeg een sensor toe.",
       "entity_missing": "Deze entiteit bestaat niet in Home Assistant. Kies een andere, of verstuur nog een keer om hem toch te gebruiken.",
       "entity_no_value": "Deze entiteit heeft nu geen waarde. Kies een andere, of verstuur nog een keer om hem toch te gebruiken.",
       "not_a_number": "Deze entiteit geeft geen getal.",
@@ -350,7 +350,7 @@
       },
       "room": {
         "title": "Kamer",
-        "description": "Geregelde kamers hebben een thermostaat die HeatMind instelt; andere kamers worden alleen voorspeld, zoals een gang of zolder. De startwaarden mogen ruw zijn: HeatMind leert ze.",
+        "description": "Geregelde kamers hebben een thermostaat die HeatMind instelt; andere kamers worden alleen voorspeld, zoals een gang of zolder. Een climate-entiteit geeft de temperatuur al, dus een aparte temperatuursensor is niet verplicht. De startwaarden mogen ruw zijn: HeatMind leert ze.",
         "data": {
           "name": "Kamernaam",
           "floor": "Verdieping",
@@ -380,7 +380,7 @@
             }
           },
           "room_cooling": {
-            "name": "Airco-splitunit (alleen bij Hvac split)",
+            "name": "Airco-splitunit (alleen als die hierboven is aangevinkt)",
             "data": {
               "split_cap_w": "Koelvermogen (W)",
               "split_eer": "EER"
@@ -1056,7 +1056,7 @@
       "climate_no_temperature": "Deze climate-entiteit meldt geen temperatuur; kies een temperatuursensor.",
       "invalid_json": "Geen geldig JSON-object.",
       "scan_failed": "De scan is mislukt (template-engine of register); zie de opmerkingen.",
-      "neighbours_required_unmeasured": "Een kamer zonder temperatuursensor wordt geschat uit zijn buren: kies minstens één buur (of voeg een sensor toe).",
+      "neighbours_required_unmeasured": "Een kamer zonder temperatuursensor wordt geschat uit de kamers ernaast: kies minstens één buurkamer bij Indeling en gebruik, of voeg een sensor toe.",
       "entity_missing": "Deze entiteit bestaat niet in Home Assistant. Kies een andere, of verstuur nog een keer om hem toch te gebruiken.",
       "entity_no_value": "Deze entiteit heeft nu geen waarde. Kies een andere, of verstuur nog een keer om hem toch te gebruiken.",
       "not_a_number": "Deze entiteit geeft geen getal.",

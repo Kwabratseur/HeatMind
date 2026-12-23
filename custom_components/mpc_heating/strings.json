@@ -21,7 +21,7 @@
       },
       "room": {
         "title": "Room",
-        "description": "Controlled rooms have a thermostat that HeatMind sets; other rooms are only predicted, such as a hall or an attic. The starting values may be rough: HeatMind learns them.",
+        "description": "Controlled rooms have a thermostat that HeatMind sets; other rooms are only predicted, such as a hall or an attic. A climate entity already gives the temperature, so a separate temperature sensor is optional. The starting values may be rough: HeatMind learns them.",
         "data": {
           "name": "Room name",
           "floor": "Floor",
@@ -51,7 +51,7 @@
             }
           },
           "room_cooling": {
-            "name": "Airco split unit (only with Hvac split)",
+            "name": "Airco split unit (only when ticked above)",
             "data": {
               "split_cap_w": "Cooling capacity (W)",
               "split_eer": "EER"
@@ -318,7 +318,7 @@
       "name_taken": "A room with this name already exists.",
       "climate_required": "A controlled room needs a climate entity.",
       "climate_no_temperature": "This climate entity reports no temperature; pick a temperature sensor.",
-      "neighbours_required_unmeasured": "A room without a temperature sensor is estimated from its neighbours: pick at least one neighbour (or add a sensor).",
+      "neighbours_required_unmeasured": "A room without a temperature sensor is estimated from the rooms next to it: pick at least one neighbour under Layout and use, or add a sensor.",
       "entity_missing": "This entity does not exist in Home Assistant. Pick another one, or submit again to use it anyway.",
       "entity_no_value": "This entity has no value right now. Pick another one, or submit again to use it anyway.",
       "not_a_number": "This entity does not give a number.",
@@ -350,7 +350,7 @@
       },
       "room": {
         "title": "Room",
-        "description": "Controlled rooms have a thermostat that HeatMind sets; other rooms are only predicted, such as a hall or an attic. The starting values may be rough: HeatMind learns them.",
+        "description": "Controlled rooms have a thermostat that HeatMind sets; other rooms are only predicted, such as a hall or an attic. A climate entity already gives the temperature, so a separate temperature sensor is optional. The starting values may be rough: HeatMind learns them.",
         "data": {
           "name": "Room name",
           "floor": "Floor",
@@ -380,7 +380,7 @@
             }
           },
           "room_cooling": {
-            "name": "Airco split unit (only with Hvac split)",
+            "name": "Airco split unit (only when ticked above)",
             "data": {
               "split_cap_w": "Cooling capacity (W)",
               "split_eer": "EER"
@@ -1056,7 +1056,7 @@
       "climate_no_temperature": "This climate entity reports no temperature; pick a temperature sensor.",
       "invalid_json": "Not a valid JSON object.",
       "scan_failed": "The scan failed (template engine or registry); see the notes.",
-      "neighbours_required_unmeasured": "A room without a temperature sensor is estimated from its neighbours: pick at least one neighbour (or add a sensor).",
+      "neighbours_required_unmeasured": "A room without a temperature sensor is estimated from the rooms next to it: pick at least one neighbour under Layout and use, or add a sensor.",
       "entity_missing": "This entity does not exist in Home Assistant. Pick another one, or submit again to use it anyway.",
       "entity_no_value": "This entity has no value right now. Pick another one, or submit again to use it anyway.",
       "not_a_number": "This entity does not give a number.",

@@ -282,6 +282,8 @@ class MPCOptionsFlow(fc.CheckedFlow, config_entries.OptionsFlow):
             "dev_fan", "dev_blinds", "dev_cooling", "dev_boiler", "dev_ev", "dev_battery", "dev_price_model", "extras", "init"])
 
     async def _device(self, dev, user_input):
+        if dev == "blinds":             # covers just picked in a room: without them the settings have no block
+            self._data = fc.sync_room_blinds(self._data, self._rooms)
         ex = self._extras()
         cur = (self._data.get("price_model") or ex.get("price_model")) if dev == "price_model" else ex.get(dev)
         if user_input is not None:

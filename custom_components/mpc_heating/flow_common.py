@@ -230,8 +230,6 @@ class CheckedFlow:
     def _entity_problems(self, values, stored=None):
         """[(field, entity, error key)] of the fields that differ from what is stored already, without
         the warnings that were shown before."""
-        if self.hass is None:
-            return []
         found = []
         for field in CHECKED:
             if (stored or {}).get(field) == values.get(field):
@@ -274,8 +272,9 @@ def validate_room(hass, room, rooms, editing=None):
     if room.get(ROOM_CONTROLLED) and not room.get(ROOM_CLIMATE):
         errors[ROOM_CLIMATE] = "climate_required"
     if not room.get(ROOM_CONTROLLED) and not room.get(ROOM_SENSOR) and not room.get(ROOM_NEIGHBOURS):
-        # a room without a sensor is estimated from its neighbours: it needs at least one
-        errors[ROOM_NEIGHBOURS] = "neighbours_required_unmeasured"
+        # a room without a sensor is estimated from its neighbours: it needs at least one. That field is
+        # inside a section, where Home Assistant shows no error, so it goes to the top of the form
+        errors["base"] = "neighbours_required_unmeasured"
     clim = room.get(ROOM_CLIMATE)
     st = hass.states.get(clim) if clim and hass is not None else None
     if st is not None and st.state != "unavailable" and st.attributes.get("current_temperature") is None \
