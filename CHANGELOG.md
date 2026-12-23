@@ -5,6 +5,7 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.47
+- v1.47.1: moprecont 1.19.1. With this hour's price in the price field and the day-ahead prices on the market sensor of the price model, the health page no longer says "no price forecast" and the house keeps its level. The optimiser and the hot-water plan calculate faster; the plans are the same.
 Engine: moprecont 1.19.0.
 - New sensors `sensor.mpc_heating_buy_price_forecast` and `sensor.mpc_heating_sell_price_forecast`: the prices HeatMind plans with, 7 days ahead, in the format HAEO reads. For reading only. They are unavailable while HeatMind takes its price from HAEO, which would otherwise get its own price back.
 
