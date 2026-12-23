@@ -227,10 +227,16 @@ on default values.
 - *HeatMind → HAEO:* `sensor.mpc_heating_heat_pump_power_forecast` is the planned electrical power
   of the heat pump (kW) with a `forecast` attribute in the format HAEO reads. Add it to HAEO as a
   **Load** so it knows when the heat pump will run instead of guessing from history.
-- *HAEO → HeatMind:* use HAEO's `…_power_balance_shadow_price` as HeatMind's **price** sensor. That
-  is what a kWh really costs in your house at each moment, with the battery and PV taken into
-  account — so heat is planned when power is cheap *for you*, not just on the market. Keep the market
-  price (or HAEO's grid import price) as the price fallback.
+  `sensor.mpc_heating_buy_price_forecast` and `sensor.mpc_heating_sell_price_forecast` are the prices
+  HeatMind plans with, 7 days ahead: the published day-ahead prices, then its own prediction. Use them
+  as import and export price of HAEO's **Grid** when your price sensor only knows the current price;
+  HAEO repeats such a price for the whole week.
+- *HAEO → HeatMind (optional):* use HAEO's `…_power_balance_shadow_price` as HeatMind's **price**
+  sensor. That is what a kWh really costs in your house at each moment, with the battery and PV taken
+  into account — so heat is planned when power is cheap *for you*, not just on the market. HAEO needs a
+  price with a forecast of its own for this: with only the current price, HeatMind sees one flat price
+  and no longer knows tomorrow's. Leave it out when HAEO should only advise; the two price sensors
+  above are unavailable while HeatMind takes its price from HAEO.
 - *Internal gains with a forecast:* HAEO load outputs (e.g. `sensor.desktop_power`) and HAFO forecast
   sensors carry a `forecast` attribute. Added as internal-gain sensors, HeatMind plans with their
   forecast instead of a constant.

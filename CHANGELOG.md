@@ -4,6 +4,10 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.47
+Engine: moprecont 1.19.0.
+- New sensors `sensor.mpc_heating_buy_price_forecast` and `sensor.mpc_heating_sell_price_forecast`: the prices HeatMind plans with, 7 days ahead, in the format HAEO reads. For reading only. They are unavailable while HeatMind takes its price from HAEO, which would otherwise get its own price back.
+
 ## v1.46
 Engine: moprecont 1.19.0.
 - Nightly fit: the temperature of floors and walls at the start of every fitted day follows from the hours before it instead of a guess, and the old and the new model are compared with the days before the test days as a run-up. A parameter that reached its limit could stop the whole fit; it no longer does. The mass of the house stays within a factor three of what its size and age suggest.

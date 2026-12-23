@@ -76,6 +76,27 @@ async def test_setup_entities_cycle_reload_unload(hass, name, caplog):
     assert not errors, [f"{r.name}: {r.getMessage()}" for r in errors]
 
 
+async def test_price_forecasts_for_haeo(hass):
+    """The buying and selling price with a forecast HAEO can read; nothing when the price is HAEO's own."""
+    prof = houses.profile("L4+")
+    entry = await _setup(hass, prof)
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    for kind in ("buy", "sell"):
+        st = hass.states.get(f"sensor.mpc_heating_{kind}_price_forecast")
+        fc = st.attributes["forecast"]
+        assert st.attributes["interpolation_mode"] == "previous" and st.attributes["unit_of_measurement"] == "€/kWh"
+        assert float(st.state) == fc[0]["value"] and len(fc) > 2
+        assert [p["time"] for p in fc] == sorted({p["time"] for p in fc})
+    er.async_get(hass).async_get_or_create("sensor", "haeo", "grid_price", suggested_object_id="haeo_price")
+    hass.config_entries.async_update_entry(entry, data={**prof.cfg, "price": "sensor.haeo_price"})
+    hass.states.async_set("sensor.haeo_price", "0.29", {"unit_of_measurement": "€/kWh"})
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.mpc_heating_buy_price_forecast").state == "unavailable"
+
+
 async def test_sensors_without_state_yet(hass, caplog):
     """The 8 Dec 2026 report, in a real HA: one room + loft/outside sensor, nothing reported yet."""
     prof = houses.profile("L0")
