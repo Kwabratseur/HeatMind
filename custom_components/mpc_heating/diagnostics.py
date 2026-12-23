@@ -6,9 +6,12 @@ without the 48 h history or the dashboard payload.
 """
 from __future__ import annotations
 
-from homeassistant.components.diagnostics import async_redact_data
+from typing import Any
 
-from .const import DOMAIN
+from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.core import HomeAssistant
+
+from .coordinator import HeatMindConfigEntry
 
 TO_REDACT = {"presence", "persons", "person", "latitude", "longitude", "location", "token", "api_key",
              "password", "username", "email", "presence_entity", "presence_override"}
@@ -19,8 +22,9 @@ def _pick(d, keys):
     return {k: d.get(k) for k in keys if k in d}
 
 
-async def async_get_config_entry_diagnostics(hass, entry):
-    coord = (hass.data.get(DOMAIN) or {}).get(entry.entry_id)
+async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatMindConfigEntry) -> dict[str, Any]:
+    """Also works for an entry that is not loaded: then only its configuration is in the file."""
+    coord = getattr(entry, "runtime_data", None)
     eng = getattr(coord, "engine", None)
     data = getattr(coord, "data", None) or {}
     plan = data.get("plan") or {}

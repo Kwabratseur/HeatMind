@@ -1,41 +1,45 @@
-"""Number-entities voor de numerieke controls (huis-offset, bezoekers, per-zone voorkeur,
-away_k, away_hours). Onderdeel van het mpc_heating-device; de engine leest ze live.
+"""Number entities for the numeric goals and settings; the engine reads them live in run_cycle.
+
+No device class on purpose: with one, Home Assistant lets the user show the number in another unit
+(°F, W, minutes) and the state would change with it, while the engine reads the state in the unit below.
 """
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .entity import device_info
-from .const import ENT_FELT_WEIGHT
-from .const import ENT_BAT_SAFETY, ENT_BAT_RES_EV, ENT_BAT_RES_FLEX, ENT_EV_MIN, ENT_EV_OPP, ENT_EV_OPP_PRICE, ENT_EV_TARGET
-from .const import (DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND, ENT_BEZOEKERS, ENT_DHW_FLOOR, ENT_DHW_MAX,
-                    ENT_DHW_MINUTES, ENT_DHW_SHOWERS, ENT_LEER_BUDGET, ENT_LEER_SCHAAL, ENT_NACHT_MIN,
-                    ENT_OFFSET, ENT_W_AIR, ENT_W_CALM, ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN, ZONE_PREF_PREFIX,
-                    CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K)
 from moprecont.house import build_house, effective_config
 
+from .const import (CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND,
+                    ENT_BAT_RES_EV, ENT_BAT_RES_FLEX, ENT_BAT_SAFETY, ENT_BEZOEKERS, ENT_DHW_FLOOR, ENT_DHW_MAX,
+                    ENT_DHW_MINUTES, ENT_DHW_SHOWERS, ENT_EV_MIN, ENT_EV_OPP, ENT_EV_OPP_PRICE, ENT_EV_TARGET,
+                    ENT_FELT_WEIGHT, ENT_LEER_BUDGET, ENT_LEER_SCHAAL, ENT_NACHT_MIN, ENT_OFFSET, ENT_W_AIR,
+                    ENT_W_CALM, ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN, ZONE_PREF_PREFIX)
+from .coordinator import HeatMindConfigEntry
+from .devices import ev_configured
+from .entity import HeatMindEntity
 
-class _MPCNumber(RestoreEntity, NumberEntity):
-    _attr_has_entity_name = False
+PARALLEL_UPDATES = 0        # a new value only changes this entity; nothing is sent to a device
+CONF = EntityCategory.CONFIG
+
+
+class _MPCNumber(HeatMindEntity, RestoreEntity, NumberEntity):
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, entry, entity_id, name, default, min_v, max_v, step, unit, icon):
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
-        self._attr_device_info = device_info(entry)
-        self.entity_id = entity_id
-        self._attr_name = name
+    def __init__(self, entry: HeatMindConfigEntry, entity_id: str, key: str, default: float, min_v: float,
+                 max_v: float, step: float, unit: str | None, category: EntityCategory | None = CONF,
+                 placeholders: dict[str, str] | None = None) -> None:
+        super().__init__(entry, entity_id, key, placeholders=placeholders)
         self._attr_native_value = default
         self._attr_native_min_value = min_v
         self._attr_native_max_value = max_v
         self._attr_native_step = step
         if unit:
             self._attr_native_unit_of_measurement = unit
-        self._attr_icon = icon
+        self._attr_entity_category = category
 
-    async def async_added_to_hass(self):
+    async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
         if last is not None:
@@ -52,54 +56,52 @@ class _MPCNumber(RestoreEntity, NumberEntity):
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: HeatMindConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
+    """The numeric goals; the battery's and the EV's only when configured, one preference per zone."""
     cfg = effective_config(entry)
-    house = build_house(cfg)
+    boiler = (cfg.get("extras") or {}).get("boiler") or {}
     ents = [
-        _MPCNumber(entry, ENT_OFFSET, "Warmer/koeler (hele huis)", 0.0, -2.0, 2.0, 0.5, "K", "mdi:thermometer-chevron-up"),
-        _MPCNumber(entry, ENT_BEZOEKERS, "Bezoekers", 0.0, 0.0, 20.0, 1.0, None, "mdi:account-multiple"),
-        _MPCNumber(entry, ENT_AWAY_K, "Verlaging bij afwezigheid", float(cfg.get(CONF_PRESENCE_AWAY_K) or 2.0), 0.0, 10.0, 0.5, "K", "mdi:home-export-outline"),
-        _MPCNumber(entry, ENT_AWAY_HOURS, "Duur 'ik ben weg'", float(cfg.get(CONF_PRESENCE_AWAY_HOURS) or 8.0), 0.5, 720.0, 0.5, "h", "mdi:clock-outline"),
-        _MPCNumber(entry, ENT_NACHT_MIN, "Nacht niet kouder dan", 18.0, 15.0, 22.0, 0.5, "°C", "mdi:thermometer-low"),
-        _MPCNumber(entry, ENT_BAND, "Comfortband (Eigen profiel)", 1.0, 0.0, 3.0, 0.25, "K", "mdi:arrow-expand-vertical"),
-        _MPCNumber(entry, ENT_W_COMFORT, "Gewicht comfort (Eigen)", 6.0, 0.0, 20.0, 0.5, None, "mdi:weight"),
-        _MPCNumber(entry, ENT_W_AIR, "Gewicht luchtkwaliteit (Eigen)", 0.05, 0.0, 1.0, 0.05, None, "mdi:air-filter"),
-        _MPCNumber(entry, ENT_W_PRICE, "Gewicht prijs (Eigen)", 0.7, 0.0, 1.0, 0.05, None, "mdi:currency-eur"),
-        _MPCNumber(entry, ENT_W_CALM, "Gewicht rust (Eigen)", 0.02, 0.0, 0.2, 0.01, None, "mdi:power-sleep"),
-        _MPCNumber(entry, ENT_W_SUN, "Eigen zon benutten (Eigen)", 0.0, 0.0, 1.0, 0.05, None, "mdi:white-balance-sunny"),
-        _MPCNumber(entry, ENT_LEER_SCHAAL, "Autoleermodus amplitude", 0.25, 0.0, 1.0, 0.05, None, "mdi:sine-wave"),
-        _MPCNumber(entry, ENT_LEER_BUDGET, "Autoleermodus dagbudget", 0.15, 0.0, 2.0, 0.05, "€", "mdi:cash"),
+        _MPCNumber(entry, ENT_OFFSET, "offset", 0.0, -2.0, 2.0, 0.5, "K", None),
+        _MPCNumber(entry, ENT_BEZOEKERS, "visitors", 0.0, 0.0, 20.0, 1.0, None, None),
+        _MPCNumber(entry, ENT_AWAY_K, "away_setback", float(cfg.get(CONF_PRESENCE_AWAY_K) or 2.0), 0.0, 10.0, 0.5, "K"),
+        _MPCNumber(entry, ENT_AWAY_HOURS, "away_hours", float(cfg.get(CONF_PRESENCE_AWAY_HOURS) or 8.0), 0.5, 720.0, 0.5, "h"),
+        _MPCNumber(entry, ENT_NACHT_MIN, "night_minimum", 18.0, 15.0, 22.0, 0.5, "°C"),
+        _MPCNumber(entry, ENT_BAND, "comfort_band", 1.0, 0.0, 3.0, 0.25, "K"),
+        _MPCNumber(entry, ENT_W_COMFORT, "weight_comfort", 6.0, 0.0, 20.0, 0.5, None),
+        _MPCNumber(entry, ENT_W_AIR, "weight_air", 0.05, 0.0, 1.0, 0.05, None),
+        _MPCNumber(entry, ENT_W_PRICE, "weight_price", 0.7, 0.0, 1.0, 0.05, None),
+        _MPCNumber(entry, ENT_W_CALM, "weight_calm", 0.02, 0.0, 0.2, 0.01, None),
+        _MPCNumber(entry, ENT_W_SUN, "weight_sun", 0.0, 0.0, 1.0, 0.05, None),
+        _MPCNumber(entry, ENT_LEER_SCHAAL, "learning_amplitude", 0.25, 0.0, 1.0, 0.05, None),
+        _MPCNumber(entry, ENT_LEER_BUDGET, "learning_budget", 0.15, 0.0, 2.0, 0.05, "€"),
         # hot water ready for the evening showers: 0 = learn it from the measured showers
-        _MPCNumber(entry, ENT_DHW_SHOWERS, "Douches per avond (0 = leren)", 0.0, 0.0, 12.0, 1.0, None, "mdi:shower"),
-        _MPCNumber(entry, ENT_DHW_MINUTES, "Minuten per douche (0 = leren)", 0.0, 0.0, 40.0, 1.0, "min", "mdi:timer-outline"),
-        _MPCNumber(entry, ENT_DHW_MAX, "Boiler maximaal", float(((cfg.get("extras") or {}).get("boiler") or {}).get("max") or 60.0),
-                   45.0, 75.0, 1.0, "°C", "mdi:thermometer-high"),
-        _MPCNumber(entry, ENT_DHW_FLOOR, "Douchen lauw onder", 42.0, 35.0, 50.0, 0.5, "°C", "mdi:thermometer-water"),
+        _MPCNumber(entry, ENT_DHW_SHOWERS, "showers", 0.0, 0.0, 12.0, 1.0, None),
+        _MPCNumber(entry, ENT_DHW_MINUTES, "shower_minutes", 0.0, 0.0, 40.0, 1.0, "min"),
+        _MPCNumber(entry, ENT_DHW_MAX, "hot_water_max", float(boiler.get("max") or 60.0), 45.0, 75.0, 1.0, "°C"),
+        _MPCNumber(entry, ENT_DHW_FLOOR, "hot_water_lukewarm", 42.0, 35.0, 50.0, 0.5, "°C"),
+        # comfort as felt: 0 = air temperature only, 1 = cold walls/windows and humidity count fully
+        _MPCNumber(entry, ENT_FELT_WEIGHT, "felt_weight", 0.0, 0.0, 1.0, 0.1, None),
     ]
     if float(cfg.get("battery_capacity_kwh") or 0) > 0:
         ents += [
-            _MPCNumber(entry, ENT_BAT_SAFETY, "Battery safety target", float(cfg.get("battery_safety_pct") or 20.0),
-                       0.0, 100.0, 5.0, "%", "mdi:battery-lock"),
-            _MPCNumber(entry, ENT_BAT_RES_EV, "Battery reserve for the EV", 0.0, 0.0, 100.0, 0.5, "kWh", "mdi:car-electric"),
-            _MPCNumber(entry, ENT_BAT_RES_FLEX, "Battery reserve for flexible loads", 0.0, 0.0, 100.0, 0.5, "kWh", "mdi:washing-machine"),
-            # >0: the safety target is this many hours of the house's use (heat, hot water) instead of a %
+            _MPCNumber(entry, ENT_BAT_SAFETY, "battery_safety", float(cfg.get("battery_safety_pct") or 20.0),
+                       0.0, 100.0, 5.0, "%"),
+            _MPCNumber(entry, ENT_BAT_RES_EV, "battery_reserve_ev", 0.0, 0.0, 100.0, 0.5, "kWh"),
+            _MPCNumber(entry, ENT_BAT_RES_FLEX, "battery_reserve_flex", 0.0, 0.0, 100.0, 0.5, "kWh"),
             # 0 = only own solar, 0.5 = also charge cheap from the grid, 1 = also sell back
-            _MPCNumber(entry, "number.mpc_heating_battery_trading", "Battery trading", 0.5, 0.0, 1.0, 0.05, None, "mdi:swap-horizontal"),
-            _MPCNumber(entry, "number.mpc_heating_battery_backup_hours", "Battery backup hours", 0.0, 0.0, 72.0, 1.0, "h", "mdi:home-lightning-bolt"),
+            _MPCNumber(entry, "number.mpc_heating_battery_trading", "battery_trading", 0.5, 0.0, 1.0, 0.05, None),
+            # >0: the safety target is this many hours of the house's use (heat, hot water) instead of a %
+            _MPCNumber(entry, "number.mpc_heating_battery_backup_hours", "battery_backup_hours", 0.0, 0.0, 72.0, 1.0, "h"),
         ]
-    # comfort as felt: 0 = air temperature only, 1 = cold walls/windows and humidity count fully
-    ents.append(_MPCNumber(entry, ENT_FELT_WEIGHT, "Felt comfort weight", 0.0, 0.0, 1.0, 0.1, None, "mdi:account-heart"))
-    from .devices import ev_configured
     if ev_configured(entry):
         ents += [
-            _MPCNumber(entry, ENT_EV_TARGET, "EV charge target", 90.0, 20.0, 100.0, 5.0, "%", "mdi:battery-charging-90"),
-            _MPCNumber(entry, ENT_EV_MIN, "EV minimum charge (charge at once below)", 30.0, 0.0, 100.0, 5.0, "%", "mdi:battery-alert"),
-            _MPCNumber(entry, ENT_EV_OPP, "EV charge in cheap quarters up to", 70.0, 0.0, 100.0, 5.0, "%", "mdi:battery-plus"),
-            _MPCNumber(entry, ENT_EV_OPP_PRICE, "EV cheap price", 0.16, -0.5, 1.0, 0.01, "€/kWh", "mdi:cash-minus"),
+            _MPCNumber(entry, ENT_EV_TARGET, "ev_target", 90.0, 20.0, 100.0, 5.0, "%"),
+            _MPCNumber(entry, ENT_EV_MIN, "ev_minimum", 30.0, 0.0, 100.0, 5.0, "%"),
+            _MPCNumber(entry, ENT_EV_OPP, "ev_opportunistic", 70.0, 0.0, 100.0, 5.0, "%"),
+            _MPCNumber(entry, ENT_EV_OPP_PRICE, "ev_cheap_price", 0.16, -0.5, 1.0, 0.01, "€/kWh"),
         ]
-    for z in house.get("zones", []):
-        # 0 = no fixed preference: the zone follows its week pattern ("Volg weekpatroon" sets 0)
-        ents.append(_MPCNumber(entry, f"{ZONE_PREF_PREFIX}{z['id']}", f"Voorkeur {z['name']}", 0.0,
-                               0.0, 25.0, 0.5, "°C", "mdi:thermometer-lines"))
+    # 0 = no fixed preference: the zone follows its week pattern ("Volg weekpatroon" sets 0)
+    ents += [_MPCNumber(entry, f"{ZONE_PREF_PREFIX}{z['id']}", "room_preference", 0.0, 0.0, 25.0, 0.5, "°C", None,
+                        {"room": z["name"]}) for z in build_house(cfg).get("zones", [])]
     async_add_entities(ents)

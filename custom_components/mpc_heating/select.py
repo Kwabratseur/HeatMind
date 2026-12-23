@@ -1,33 +1,34 @@
-"""Select-entities voor de doelen-controls (profiel, CV-modus, lucht, comfortklasse).
+"""Select entities for the goals (profile, CV mode, air quality, comfort class, battery and solar policy).
 
-Allemaal onderdeel van het mpc_heating-device (config entry), dus zichtbaar onder
-Instellingen -> Apparaten & services -> HeatMind. De engine leest ze live in run_cycle.
+Part of the mpc_heating device; the engine reads them live in run_cycle. The option values are the
+engine's own identifiers, so they stay the same in every language.
 """
 from homeassistant.components.select import SelectEntity
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .entity import device_info
-from .const import ENT_EV_MODE
-from .const import (AIR_MODES, COMFORT_CLASSES, CV_MODES, DOMAIN, ENT_COMFORTKLASSE,
-                    ENT_CV_MODUS, ENT_LUCHT, ENT_PROFIEL, ENT_PV_POLICY, PROFILES, ENT_BAT_MODE)
 from moprecont.house import effective_config
 
+from .const import (AIR_MODES, COMFORT_CLASSES, CV_MODES, ENT_BAT_MODE, ENT_COMFORTKLASSE, ENT_CV_MODUS,
+                    ENT_EV_MODE, ENT_LUCHT, ENT_PROFIEL, ENT_PV_POLICY, PROFILES)
+from .coordinator import HeatMindConfigEntry
+from .devices import ev_configured
+from .entity import HeatMindEntity
 
-class _MPCSelect(RestoreEntity, SelectEntity):
-    _attr_has_entity_name = False
+PARALLEL_UPDATES = 0        # a choice only changes this entity; nothing is sent to a device
+PV_POLICIES = ["auto", "self_consume", "export_first"]
 
-    def __init__(self, entry: ConfigEntry, entity_id: str, name: str, options: list, default: str, icon: str) -> None:
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_{entity_id.split('.', 1)[1]}"
-        self._attr_device_info = device_info(entry)
-        self.entity_id = entity_id
-        self._attr_name = name
+
+class _MPCSelect(HeatMindEntity, RestoreEntity, SelectEntity):
+
+    def __init__(self, entry: HeatMindConfigEntry, entity_id: str, key: str, options: list, default: str,
+                 category: EntityCategory | None = None) -> None:
+        super().__init__(entry, entity_id, key)
         self._attr_options = options
         self._attr_current_option = default
-        self._attr_icon = icon
+        self._attr_entity_category = category
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -64,26 +65,22 @@ class _EVModeSelect(_MPCSelect):
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: HeatMindConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    from .devices import ev_configured
+    """The goal selects; the EV mode only with a car charger HeatMind can steer."""
+    conf = EntityCategory.CONFIG
     if ev_configured(entry):
-        async_add_entities([_EVModeSelect(entry, ENT_EV_MODE, "EV charging mode", ["cheapest", "solar", "now", "off"],
-                                       "cheapest", "mdi:ev-plug-type2")])
+        async_add_entities([_EVModeSelect(entry, ENT_EV_MODE, "ev_mode", ["cheapest", "solar", "now", "off"], "cheapest")])
     async_add_entities([
-        _MPCSelect(entry, ENT_PROFIEL, "Profiel", PROFILES, "Balans", "mdi:tune"),
-        _MPCSelect(entry, ENT_CV_MODUS, "CV-modus", CV_MODES, "Auto", "mdi:hvac"),
-        _MPCSelect(entry, ENT_LUCHT, "Luchtkwaliteit", AIR_MODES, "Normaal", "mdi:air-filter"),
-        _MPCSelect(entry, ENT_COMFORTKLASSE, "Comfortklasse (ATG)", COMFORT_CLASSES, "II", "mdi:thermometer"),
-        _MPCSelect(entry, ENT_BAT_MODE, "Battery mode", ["own_use", "bill", "arbitrage"], "bill", "mdi:home-battery"),
-        _MPCSelect(entry, ENT_PV_POLICY, "Solar surplus policy", ["auto", "self_consume", "export_first"],
-                   _pv_default(entry), "mdi:solar-power-variant"),
+        _MPCSelect(entry, ENT_PROFIEL, "profile", PROFILES, "Balans"),
+        _MPCSelect(entry, ENT_CV_MODUS, "cv_mode", CV_MODES, "Auto"),
+        _MPCSelect(entry, ENT_LUCHT, "air_quality", AIR_MODES, "Normaal", conf),
+        _MPCSelect(entry, ENT_COMFORTKLASSE, "comfort_class", COMFORT_CLASSES, "II", conf),
+        _MPCSelect(entry, ENT_BAT_MODE, "battery_mode", ["own_use", "bill", "arbitrage"], "bill", conf),
+        _MPCSelect(entry, ENT_PV_POLICY, "pv_policy", PV_POLICIES, _pv_default(entry), conf),
     ])
 
 
-def _pv_default(entry):
-    try:
-        v = effective_config(entry).get("pv_policy")
-    except Exception:  # noqa: BLE001
-        v = None
-    return v if v in ("auto", "self_consume", "export_first") else "auto"
+def _pv_default(entry: HeatMindConfigEntry) -> str:
+    v = effective_config(entry).get("pv_policy")
+    return v if v in PV_POLICIES else "auto"
