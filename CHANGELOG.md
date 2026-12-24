@@ -5,7 +5,7 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.50
-Engine: moprecont 1.25.0; what controls the house is the same as in 1.19.1. Goes with heatmind-dashboard 1.20.0.
+Engine: moprecont 1.25.0; what controls the house is the same as in 1.19.1. Goes with heatmind-dashboard 1.20.1.
 
 New
 - The wiki has a page about [Diorama](docs/wiki/Diorama.md), with its tour and what every view answers, and one about [HeatMind Lab](docs/wiki/HeatMind-Lab.md), with worked examples: a bigger battery, another contract, panels or insulation, a degree lower.
