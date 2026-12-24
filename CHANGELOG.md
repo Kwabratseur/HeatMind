@@ -5,6 +5,7 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.48
+- v1.48.2: moprecont 1.22.0, which adds the library of tests to the HeatMind Lab app. The engine that controls the house is the same as in 1.19.1.
 - v1.48.1: moprecont 1.21.0, the version of the HeatMind Lab app. The engine that controls the house is the same as in 1.19.1; what is new there is the app and its research tools.
 Engine: moprecont 1.19.1, as before. The plan itself is the same; what changed in the control is under *Fixed*. Entity ids and settings stay the same.
 
