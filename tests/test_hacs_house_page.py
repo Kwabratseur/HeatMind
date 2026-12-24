@@ -25,6 +25,13 @@ def test_sankey_drops_unmodelled_lanes():
     names = [t[0] for t in d["takken"]]
     assert "Windows & doors" not in names and "Roof windows" not in names and "Infiltration" not in names
     assert names[0].startswith("Facade")
+    assert not any("water" in b[0] for b in d["bronnen"])
+
+
+def test_sankey_names_the_heat_out_of_the_heating_water():
+    d = hrv2.sankey_data({"hf": {"walls": 1000, "gain_heating": 900, "gain_water": 900, "gain_electric": 300, "storage": 200}})
+    lanes = {b[0]: b[1] for b in d["bronnen"]}
+    assert lanes["Heating water (stored heat)"] == 900 and lanes["Heating (radiators)"] == 0
 
 
 def test_render_smoke():

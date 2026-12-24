@@ -17,5 +17,5 @@ jobs:
       - name: dependencies
         run: |
           pip install numpy pyyaml
-          pip install "$(python3 -c "import json;print(json.load(open('custom_components/mpc_heating/manifest.json'))['requirements'][0])")"
+          sh tools/install_engine.sh
       - run: python3 tests/test_harness_time_travel.py
