@@ -5,6 +5,7 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.50
+- v1.50.1: moprecont 1.25.1. For the hours with published prices the battery plan took the bare market price as what you get for a delivered kWh, also when your *Sell / feed-in price entity* says otherwise. Where feed-in is set off against use (net metering) that was the energy tax too low, about 11 cents in the Netherlands, so the battery sold too little. That entity now tells how far the sell price is from the market. It also counts when it has a forecast of its own. Without that entity nothing changes.
 Engine: moprecont 1.25.0; how the house is controlled is the same as in 1.19.1, except for the hot-water signal under *Fixed*. Goes with heatmind-dashboard 1.20.1.
 
 New

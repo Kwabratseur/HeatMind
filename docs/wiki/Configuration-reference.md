@@ -96,8 +96,10 @@ are driven by *Automatic learning* ([Entities](Entities.md)) and the `learn_on`/
 0.5–14 days at full amplitude; auto-learning runs continuously within its daily budget).
 `price_model.market` is an optional sensor with timestamped day-ahead market/feed-in prices in its
 `prices` attribute. Published hours replace a flat buy-price fill; HeatMind derives the all-in buy
-price from the current difference between the buy and market sensors and uses the market series
-directly for export. Beyond the published hours the fitted ridge model still fills the forecast.
+price from the current difference between the buy and market sensors, and the sell price in the same way
+from `feed_in_entity` (≥ 1.50.1): with net metering that is the sensor you also buy at, with a feed-in
+contract a sensor with the market price or your own template. A forecast of that sensor goes before the market
+series; without the sensor the market series is the sell price. Beyond the published hours the fitted ridge model still fills the forecast.
 
 Settings without a form field go in the extras JSON (`temp_sources`, `weights`, `gate_*`/`master_*`).
 Everything else (cycle, horizon, comfort band, trust thresholds) is code-level and covered in
