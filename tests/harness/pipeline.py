@@ -92,6 +92,7 @@ class Result:
         self.live = None
         self.mpc = None
         self.live_json = None
+        self.model_json = None
         self.house_html = None
         self.calls = []         # (domain, service, data) the actuators made
         self.waiting = None     # entities the coordinator would still wait for during the startup grace
@@ -224,7 +225,9 @@ def _one_cycle(mods, eng, hass, prof, marker_on, prev, build_house, effective_co
         data, cfg, marker_on, params=eng._p, track=eng._track, ring=eng._act.get("past_ring"),
         events=eng._act.get("events")))
     res.live_json = step("publish.live_json_payload", lambda: mods.publish.live_json_payload(data, marker_on))
-    for name, payload in (("mpc.json", res.mpc), ("live.json", res.live_json)):
+    from moprecont.publish import model_json_payload
+    res.model_json = step("model_json_payload", lambda: model_json_payload(eng))
+    for name, payload in (("mpc.json", res.mpc), ("live.json", res.live_json), ("model.json", res.model_json)):
         if payload is None:
             continue
         try:

@@ -90,6 +90,19 @@ async def test_helpers_that_fail_never_stop_the_plan(hass, entry):
     assert "broken" in coordinator.data["plan"]["error"] and hass.states.get("sensor.mpc_heating_plan").state == "error"
 
 
+async def test_the_learned_model_is_written_with_the_plan(hass, entry):
+    """model.json is for HeatMind Lab; without it the other files are written as always."""
+    coordinator, engine = entry.runtime_data, entry.runtime_data.engine
+    model = await _page(hass, "model.json")
+    assert model["schema"] == 1 and len(model["state"]["T"]) == len(model["rooms"]) and model["params"] and model["plant"]
+    before = (await _page(hass, "live.json"))["t"]
+    with patch("moprecont.publish.model_json_payload", side_effect=RuntimeError("x")), \
+            patch("custom_components.mpc_heating.publish.live_json_payload", return_value={"t": before + 60}):
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+    assert (await _page(hass, "live.json"))["t"] == before + 60 and await _page(hass, "model.json") == model
+
+
 async def test_live_values_between_two_plans(hass, entry):
     coordinator, engine = entry.runtime_data, entry.runtime_data.engine
     plan = coordinator.data["plan"]

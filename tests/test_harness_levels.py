@@ -44,6 +44,8 @@ def test_every_level_in_shadow_mode():
             f"{name}: next {res.health.get('next')}"
         assert res.calls == [], f"{name}: shadow mode wrote {res.calls}"
         assert res.mpc and res.live_json and "<svg" in res.house_html
+        rooms = {z["id"] for k in ("zones", "uncontrolled") for z in res.mpc.get(k) or []}
+        assert not res.model_json or {r["id"] for r in res.model_json["rooms"]} == rooms, name
 
 
 def test_every_level_active_before_and_after_the_first_fit():

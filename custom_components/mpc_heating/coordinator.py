@@ -380,6 +380,13 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
                     _put("mpc.json", _json.dumps(_safe(pub.mpc_json_payload(
                         data, cfg, marker_on, params=self.engine._p, track=self.engine._track,
                         ring=self.engine._act.get("past_ring"), events=self.engine._act.get("events")))))
+                    try:                          # the whole learned model: HeatMind Lab goes on from this house with it
+                        from moprecont.publish import model_json_payload
+                        model = model_json_payload(self.engine)
+                        if model is not None:
+                            _put("model.json", _json.dumps(model, allow_nan=False))
+                    except Exception as err:
+                        _LOGGER.warning("model.json not written: %r", err)
                     try:
                         from .house_page import render_house_page
                         html = render_house_page(self.hass, self.entry, data,
