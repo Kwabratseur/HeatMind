@@ -1136,8 +1136,10 @@ def sankey_data(snap):
     tapwater (hf_to_dhw) als aparte baan."""
     hf = snap.get("hf", {})
     opslag = hf.get("storage", 0)
+    water = hf.get("gain_water") or 0          # what the water still gives while the heat pump stands still
     bronnen = [
-        ("Heating (radiators)", hf.get("gain_heating", 0), "#FF8A3D"),
+        ("Heating (radiators)", hf.get("gain_heating", 0) - water, "#FF8A3D"),
+        ("Heating water (stored heat)", water, "#C9764F"),
         ("Internal electricity", hf.get("gain_electric", 0), "#7FB0C4"),
         ("Sun through windows", hf.get("gain_solar", 0), "#F7C948"),
         ("Persons", hf.get("gain_people", 0), "#C9A0DC"),
