@@ -5,13 +5,14 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.50
-Engine: moprecont 1.25.0; what controls the house is the same as in 1.19.1. Goes with heatmind-dashboard 1.20.1.
+Engine: moprecont 1.25.0; how the house is controlled is the same as in 1.19.1, except for the hot-water signal under *Fixed*. Goes with heatmind-dashboard 1.20.1.
 
 New
 - The wiki has a page about [Diorama](docs/wiki/Diorama.md), with its tour and what every view answers, and one about [HeatMind Lab](docs/wiki/HeatMind-Lab.md), with worked examples: a bigger battery, another contract, panels or insulation, a degree lower.
 - HeatMind Lab, which comes with this version of moprecont, has a guide with examples that start with one click and a tab *Settings*: Home Assistant with its access token, and access for AI assistants such as Claude. That access is off until you switch it on, and nothing in it can change your house.
 
 Fixed
+- Some heat pumps report *making hot water* the other way round: on all day, off while they warm the tank. HeatMind then never learned how much heat the heating water holds (v1.49), left the heat pump out of the heat balance while it warmed the rooms, and missed showers it could only see from the tank. It now compares the signal with the temperatures, and turns it round by itself after a run for the rooms and one for the tank. There is nothing to set.
 - HeatMind made its device in a way that Home Assistant 2027.12 no longer takes, and the log warned about it. It now uses the new way.
 
 ## v1.49
