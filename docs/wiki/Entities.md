@@ -54,6 +54,7 @@ The choices of the first four are Dutch words, because automations and the dashb
 | Comfort, air quality, price, calm and solar weight | `number.mpc_heating_w_comfort`, `number.mpc_heating_w_air`, `number.mpc_heating_w_price`, `number.mpc_heating_w_calm`, `number.mpc_heating_w_sun` | Your own balance, used with the profile *Eigen*. |
 | Felt temperature weight | `number.mpc_heating_felt_weight` | 0: air temperature only. 1: cold walls and windows and humidity count fully. |
 | Learning amplitude, Learning budget per day | `number.mpc_heating_leermodus_schaal`, `number.mpc_heating_leermodus_budget` | How large the variations of *Automatic learning* are and what they may cost. |
+| Anticipation time | `number.mpc_heating_anticipation_hours` | How many hours before it comes HeatMind reacts to cold, heat and expensive days in the 7-day outlook, 0 to 120. The plan itself always looks 36 hours ahead. |
 | Showers per evening, Minutes per shower | `number.mpc_heating_tapwater_douches`, `number.mpc_heating_tapwater_minuten` | 0: learned from the showers that were measured. |
 | Hottest tank, Lukewarm limit | `number.mpc_heating_tapwater_max`, `number.mpc_heating_tapwater_grens` | The tank is never heated above the first; below the second a shower is too cold. |
 | Battery safety target | `number.mpc_heating_battery_safety` | Charge kept for a power cut, in %. |

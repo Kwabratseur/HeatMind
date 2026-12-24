@@ -1226,6 +1226,9 @@
       "hot_water_lukewarm": {
         "name": "Grens voor lauw water"
       },
+      "anticipation_hours": {
+        "name": "Anticipatietijd"
+      },
       "felt_weight": {
         "name": "Gewicht gevoelstemperatuur"
       },
