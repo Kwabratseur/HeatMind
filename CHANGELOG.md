@@ -5,10 +5,11 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.49
-Engine: moprecont 1.22.1; what controls the house is the same as in 1.19.1.
+Engine: moprecont 1.24.0; what controls the house is the same as in 1.19.1. Goes with heatmind-dashboard 1.19.0.
 
 New
-- HeatMind writes its complete learned model to `www/house/model.json`, next to mpc.json. The HeatMind Lab app uses it to copy your house exactly and, in its next version, to go on from it in a simulation. It is for reading only: nothing in it can change your house.
+- HeatMind writes its complete learned model to `www/house/model.json`, next to mpc.json. The HeatMind Lab app uses it to copy your house exactly and to go on from it in a simulation, on its page What if. It is for reading only: nothing in it can change your house.
+- Heat out of the heating water has a name. When the heat pump stands still, the pump goes on bringing warm water round; the heat balance showed that as unexplained. HeatMind learns from warming up and cooling down how much heat the water holds and gives off. It takes one or two heating periods and needs the temperature of the water leaving the heat pump.
 
 ## v1.48
 - v1.48.2: moprecont 1.22.0, which adds the library of tests to the HeatMind Lab app. The engine that controls the house is the same as in 1.19.1.
