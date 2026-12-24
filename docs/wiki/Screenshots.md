@@ -1,6 +1,24 @@
 # Screenshots
 
-All from one real installation (names anonymised), dashboard in English.
+The pages below come from one real installation (names anonymised), dashboard in English. The
+pictures of Diorama and HeatMind Lab show an example house.
+
+## Diorama
+![Diorama: the house taken apart](https://raw.githubusercontent.com/Kwabratseur/heatmind-dashboard/main/docs/images/diorama-house.jpg)
+Your house, the plan and the choices in 3D, with eleven [views](Diorama.md#the-views).
+
+![Diorama: power and heat in one diagram](https://raw.githubusercontent.com/Kwabratseur/heatmind-dashboard/main/docs/images/diorama-energy.jpg)
+Power and heat in one diagram, joined by the heat pump.
+
+![Diorama: the battery](https://raw.githubusercontent.com/Kwabratseur/heatmind-dashboard/main/docs/images/diorama-battery.jpg)
+Every grain is a piece of energy: gold came from the sun, any other colour is the price paid.
+
+![Diorama on a phone](https://raw.githubusercontent.com/Kwabratseur/heatmind-dashboard/main/docs/images/diorama-phone.jpg)
+On a phone: the house, only the house, and the battery.
+
+## HeatMind Lab
+![HeatMind Lab: panels or insulation](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/lab-panels-insulation.jpg)
+The app that simulates a house on your own computer: [worked examples](HeatMind-Lab.md#the-examples-worked-out).
 
 ## MPC page
 ![Overview](https://raw.githubusercontent.com/Kwabratseur/HeatMind/release/docs/images/screen-overview.png)

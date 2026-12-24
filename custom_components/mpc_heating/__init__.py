@@ -15,7 +15,7 @@ import time as _time   # not "time": the time platform (time.py) is set on this 
 from homeassistant.const import Platform
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError
-from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.event import (async_call_later, async_track_point_in_utc_time,
                                          async_track_state_change_event, async_track_time_change)
 from homeassistant.helpers.typing import ConfigType
@@ -27,7 +27,7 @@ from .actuators import MARKER
 from .const import DOMAIN, ENT_EV_MODE, LIVE_INTERVAL
 from .coordinator import HeatMindConfigEntry, MPCCoordinator
 from .devices import configured_entities
-from .entity import device_info
+from .entity import own_device
 from .flow_common import repair_blinds
 from .services import async_setup_services, loaded_coordinators
 
@@ -105,13 +105,13 @@ def _fix_entity_ids(hass: HomeAssistant, entry: HeatMindConfigEntry) -> None:
     exactly ``{entry_id}_{uid}``, belonging to this config entry): a user-configured input
     sensor (price, outdoor temperature, ...) must never be renamed or re-created."""
     reg = er.async_get(hass)
-    own_device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, **device_info(entry)).id
+    device_id = own_device(hass, entry).id
     for (platform, uid), want in FIXED_IDS.items():
         eid = reg.async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{uid}")
         if not eid or eid == want or reg.async_get(want) is not None:
             continue
         own = reg.async_get(eid)
-        if own is None or own.device_id != own_device or own.config_entry_id != entry.entry_id:
+        if own is None or own.device_id != device_id or own.config_entry_id != entry.entry_id:
             _LOGGER.warning("%s (unique id %s) is not of this config entry: not renamed", eid, uid)
             continue
         reg.async_update_entity(eid, new_entity_id=want)
@@ -123,7 +123,7 @@ def _link_entities_to_device(hass: HomeAssistant, entry: HeatMindConfigEntry) ->
     """Koppel de geconfigureerde input-entities aan het mpc_heating-device, zodat ze onder
     Instellingen -> Apparaten & services -> HeatMind te zien zijn. Entities die al aan een
     ander device hangen (bijv. climate.* van de thermostaat-integratie) blijven staan waar ze zijn."""
-    device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, **device_info(entry))
+    device = own_device(hass, entry)
     reg = er.async_get(hass)
     for eid in configured_entities(effective_config(entry)):
         own = reg.async_get(eid)

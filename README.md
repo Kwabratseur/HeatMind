@@ -40,6 +40,8 @@ period is still short (about 10 days), so treat these as early figures; your hou
 | **Overview:** cost and kWh for the next 36 h with and without MPC, every room's measured, planned and predicted temperature | **RC network:** the thermal model HeatMind learned of your house, with the heat flowing through it right now |
 | ![Per zone: temperature, supply, power and COP history and plan](docs/images/screen-per-zone.png) | ![7 days: expected heat pump electricity per day with an uncertainty band](docs/images/screen-7-days.png) |
 | **Per zone:** 48 h back and 36 h ahead for temperature, supply temperature, power, COP and ventilation | **7 days:** expected kWh and € per day from a 40-member weather ensemble, with cold-snap detection |
+| ![Diorama: the house taken apart, with the heat between the rooms](https://raw.githubusercontent.com/Kwabratseur/heatmind-dashboard/main/docs/images/diorama-house.jpg) | ![Diorama: power and heat in one diagram](https://raw.githubusercontent.com/Kwabratseur/heatmind-dashboard/main/docs/images/diorama-energy.jpg) |
+| **[Diorama](docs/wiki/Diorama.md):** your house in 3D, 48 hours on every back wall, with a guided tour | **Energy:** from grid, sun and battery through the heat pump to the heat in each room |
 
 > Licensed under **MIT**. AI assistance in development is disclosed in [AI_USAGE.md](AI_USAGE.md).
 > Issues and questions: <https://github.com/Kwabratseur/HeatMind/issues>
@@ -255,12 +257,19 @@ you see the plan flip-flopping between cycles, use the market price for HeatMind
 The companion [heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard) adds:
 
 - `custom:heatmind-page` with `page: mpc` — plans, prices, preferences, model quality, learning;
-  with `page: house` — the generated house picture with live heat flows and the Sankey.
+  with `page: house` — the generated house picture with live heat flows and the Sankey;
+  with `page: diorama` — your house, the plan and the choices in 3D
+  ([what you see and how to move](docs/wiki/Diorama.md)).
+- A **guided tour** and a list of questions behind the question mark on each of those pages.
 - Small cards (`custom:heatmind-*`) for your own dashboards.
 
 The interface follows your Home Assistant language (English or Dutch); there is an NL/EN switch.
 
 ![Goals: compare comfort profiles by cost and comfort, set your own weights](docs/images/screen-goals.png)
+
+**Try it without Home Assistant:** the app [HeatMind Lab](docs/wiki/HeatMind-Lab.md) (Linux, Windows, macOS) simulates a
+house on your own computer with the same engine. It answers questions such as *Is a bigger battery worth it?* with one
+click, on an example house or on a copy of yours.
 
 ---
 
