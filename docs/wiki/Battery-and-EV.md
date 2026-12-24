@@ -13,7 +13,7 @@ config keys are in the [Configuration reference](Configuration-reference.md).
 
 ## The battery plan
 
-- A **7-day, hour-by-hour schedule** on buy *and* sell price, the house load (heat pump, hot water,
+- A **7-day, hour-by-hour schedule** on buy *and* sell price (with net metering both are the same: choose your buy-price sensor as *Sell / feed-in price entity* too), the house load (heat pump, hot water,
   EV) and the solar forecast. Since 1.5 the next 12 h are **re-planned every 15-minute cycle** from
   the measured charge, use and solar (since 1.8 on quarter-hour prices).
 - **Trading slider** `number.mpc_heating_battery_trading` (0 = own use … 0.5 = lower bill …
