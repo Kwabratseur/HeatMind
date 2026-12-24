@@ -2,7 +2,10 @@
 
 The deep manual for daily use. The live pages are the dashboard cards from the companion repo
 [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)
-(`custom:heatmind-page`, `page: mpc` / `page: house`).
+(`custom:heatmind-page`, `page: mpc` / `page: house` / `page: diorama`).
+
+> New here? Click the **question mark** at the top of a page: a tour of about two minutes points at the
+> real controls, and a list of questions takes you to the answers. See [Diorama and the guided tour](Diorama.md).
 
 ## Native entities (HACS integration)
 
@@ -18,12 +21,13 @@ The integration ([HACS integration](HACS-integration.md)) exposes:
 - Control entities under the `mpc_heating` device (see
   [Entities](Entities.md)).
 
-## Two pages, one product
+## Three pages, one product
 
 The **house page** (Huis, the generated cross-section + Sankey) and the **controls page**
 (Regelstrategie, `mpc.html`) are one product, both served by the dashboard repo as
 `custom:heatmind-page` cards. Both carry the same control bar at the top, with the same state and
-a button to the other page.
+a button to the other page. **[Diorama](Diorama.md)** is the third page: the same data and controls
+around a 3D model of your house.
 
 ## The control bar
 
@@ -187,7 +191,9 @@ room (and which fan level cools it), shows proposals, and applies them only afte
 The generated cross-section with the Sankey below it lives in the dashboard repo (see
 [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)). Rooms are
 clickable (per-room temperature, preference, history);
-the info block top-left summarises the heat balance and the Rc values, and the **Plant (from the
+the info block top-left summarises the heat balance and the Rc values
+(what *Heating water (stored heat)* and *unexplained* mean is under
+[Heat that comes from the water](Diorama.md#heat-that-comes-from-the-water)), and the **Plant (from the
 config flow)** card lists what is configured: heating and tap-water source, outdoor unit, heat
 storage, emitters, cooling, ventilation, blinds, solar/battery and EV. The picture draws only that:
 per room its emitters (radiator, convector, underfloor, airco split, fan coil) and blinds, a tank

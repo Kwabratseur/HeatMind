@@ -30,3 +30,12 @@ in time, at the cheapest moment, before you come back. "I'm away" on the dashboa
 ## 6. Cold snaps, heatwaves and expensive weeks
 The 7-day outlook spots a coming cold snap, heatwave or a stretch of expensive power, makes the plan
 look further ahead and pre-heats (or pre-cools) in time.
+
+## 7. Deciding what to buy or change
+A bigger battery, more panels, better glass, another contract: [HeatMind Lab](HeatMind-Lab.md) copies your
+house into a simulation and lives a few days with and without the change, next to each other. Your real
+house notices nothing.
+
+## 8. Explaining it to the people you live with
+Why is the heating on now, and why not in that room? The [Diorama](Diorama.md) shows it in one picture, and the
+question mark on every page answers the usual questions, also on a phone.

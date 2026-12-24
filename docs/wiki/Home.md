@@ -20,6 +20,13 @@ checks in HA, the `mpc_heating` log, and the dashboard pages.
 
 > 📖 **New here? Follow the [step-by-step Setup guide](Setup-guide.md)** — every wizard screen and field explained, from install to battery control.
 
+## See what it does
+
+- **In Home Assistant**: the question mark at the top of every dashboard page opens a two-minute tour and answers
+  questions such as *Why is HeatMind doing this now?* See [Diorama and the guided tour](Diorama.md).
+- **Before you install or buy anything**: the app [HeatMind Lab](HeatMind-Lab.md) simulates a house on your own
+  computer. One click answers questions such as *Is a bigger battery worth it?*
+
 ## Install
 
 1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category **Integration** → Add (or the README badge).
@@ -27,7 +34,7 @@ checks in HA, the `mpc_heating` log, and the dashboard pages.
 3. Settings → Devices & services → **Add integration** → "Home Heating MPC" → config-flow wizard:
    name → rooms → house → sensors → advanced → extras.
 4. Install the companion UI repo [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)
-   (HACS, category Frontend) and add a `custom:heatmind-page` card (`page: mpc` or `page: house`).
+   (HACS, category Frontend) and add a `custom:heatmind-page` card (`page: mpc`, `page: house` or `page: diorama`).
 
 See [Installation](Installation.md) for the full walkthrough and [HACS integration](HACS-integration.md)
 for everything the integration exposes.
@@ -43,7 +50,8 @@ for everything the integration exposes.
 | Safety | graded trust per zone, comfort band (NEN-EN 16798-1), resident overrides, full fallback only on real trouble |
 | Actuators | zone setpoints, supply setpoint, ventilation fan, blinds, boiler (DHW) setpoint |
 | Price | day-ahead prices with forecast attribute + learned price predictor beyond them |
-| Dashboards | companion dashboard repo: house overview (cross-section + Sankey), controls page, 7-day outlook, per-zone detail, health |
+| Dashboards | companion dashboard repo: house overview (cross-section + Sankey), controls page with 7-day outlook, per-zone detail and health, and [Diorama](Diorama.md) in 3D |
+| Try it first | [HeatMind Lab](HeatMind-Lab.md), an app for Linux, Windows and macOS with the same engine and a simulated house |
 | Runs with | any standard HA `climate` entity per room; capability level adapts to the sensors you have (levels 0–4) |
 
 ## Architecture
@@ -59,6 +67,8 @@ stays seconds. The flowcharts in `docs/flowcharts/` depict this same core.
 ## Pages
 
 - **[Installation](Installation.md)** — install via HACS, step by step, capability levels.
+- **[Diorama and the guided tour](Diorama.md)** — your house in 3D, and a tour and questions on every page.
+- **[HeatMind Lab](HeatMind-Lab.md)** — the app: worked examples, how to read the results, and letting an AI assistant work with it.
 - **[User guide](User-guide.md)** — daily use: control bar, tabs, preferences, health.
 - **[How it works](How-it-works.md)** — the model, the quarter cycle, the optimiser, trust, the 7-day outlook.
 - **[HACS integration](HACS-integration.md)** — entities, services, marker switch, Lovelace, releases.

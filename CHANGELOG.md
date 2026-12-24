@@ -4,6 +4,16 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.50
+Engine: moprecont 1.25.0; what controls the house is the same as in 1.19.1. Goes with heatmind-dashboard 1.20.0.
+
+New
+- The wiki has a page about [Diorama](docs/wiki/Diorama.md), with its tour and what every view answers, and one about [HeatMind Lab](docs/wiki/HeatMind-Lab.md), with worked examples: a bigger battery, another contract, panels or insulation, a degree lower.
+- HeatMind Lab, which comes with this version of moprecont, has a guide with examples that start with one click and a tab *Settings*: Home Assistant with its access token, and access for AI assistants such as Claude. That access is off until you switch it on, and nothing in it can change your house.
+
+Fixed
+- HeatMind made its device in a way that Home Assistant 2027.12 no longer takes, and the log warned about it. It now uses the new way.
+
 ## v1.49
 Engine: moprecont 1.24.0; what controls the house is the same as in 1.19.1. Goes with heatmind-dashboard 1.19.0.
 

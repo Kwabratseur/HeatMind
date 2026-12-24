@@ -442,6 +442,10 @@ Zet de nieuwe helpers uit `configuration_mpc.yaml` erbij: `mpc_voorkeur_offset` 
 
 ## Handleidingen voor bewoners
 
+De snelste uitleg zit in het dashboard zelf: het vraagteken bovenaan elke pagina start een rondleiding van twee minuten en
+beantwoordt vragen als "Waarom doet HeatMind dit nu?", in het Nederlands. Meer daarover in de wiki:
+[Diorama en de rondleiding](docs/wiki/Diorama.md) en [HeatMind Lab](docs/wiki/HeatMind-Lab.md) (Engels).
+
 In `docs/handleiding/` staan twee Engelstalige handleidingen:
 - de uitgebreide versie: `guide.html`, met `House_Heating_Guide.pdf`;
 - de korte versie van twee pagina's: `guide_2pages.html`, met `House_Heating_Guide_2pages.pdf` en de losse pagina's als PNG.
