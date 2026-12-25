@@ -5,7 +5,8 @@ The deep manual for daily use. The live pages are the dashboard cards from the c
 (`custom:heatmind-page`, `page: mpc` / `page: house` / `page: diorama`).
 
 > New here? Click the **question mark** at the top of a page: a tour of about two minutes points at the
-> real controls, and a list of questions takes you to the answers. See [Diorama and the guided tour](Diorama.md).
+> real controls, a list of questions takes you to the answers, and **Explain every field** tells you what
+> anything you point at is. See [the guided tour](Diorama.md#start-with-the-tour) and [Explain every field](Diorama.md#explain-every-field).
 
 ## Native entities (HACS integration)
 

@@ -3,7 +3,7 @@
 [Home](Home.md)
 
 **See it**
-- [Diorama and the guided tour](Diorama.md)
+- [Diorama, tour and explanations](Diorama.md)
 - [HeatMind Lab: try it first](HeatMind-Lab.md)
 - [Screenshots](Screenshots.md)
 - [Results from a real house](Results.md)

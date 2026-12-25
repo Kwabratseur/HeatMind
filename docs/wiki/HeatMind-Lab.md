@@ -29,7 +29,9 @@ time; on a Mac that is under System Settings, Privacy & Security, *Open anyway*.
 ## The first five minutes
 
 1. Start the app. A simulated house is running straight away and HeatMind controls it.
-2. The app offers a **tour** along every tab. You find it again behind the button **Guide**.
+2. The app offers a **tour** along every tab. You find it again behind the button **Guide**. There you also find
+   **Explain every field**: point at any field, button or chart, on any tab, and read what it is and what a good value is.
+   Type a word to find a setting; a result opens its tab.
 3. Open **Guide** once more and click one of the examples below. It fills in the page *What if* and starts it.
 4. Read the answer, change one number and click **Calculate** for your own question.
 
@@ -37,7 +39,7 @@ time; on a Mac that is under System Settings, Privacy & Security, *Open anyway*.
 
 | Tab | For |
 |---|---|
-| **Diorama**, **Control** | the pages you know from Home Assistant, on the simulated house; the [question mark](Diorama.md#start-with-the-tour) has a tour of each |
+| **Diorama**, **Control** | the pages you know from Home Assistant, on the simulated house; the [question mark](Diorama.md#start-with-the-tour) has a tour of each, and [explains every field](Diorama.md#explain-every-field) |
 | **Twin** | the same house twice: with HeatMind and with an ordinary thermostat. The bar at the bottom has the prices and the month it begins in |
 | **What if** | your house with something changed, next to your house as it is |
 | **House** | choose a standard house, build your own, or copy your real one; add a hot water tank, a fan, cooling or blinds |

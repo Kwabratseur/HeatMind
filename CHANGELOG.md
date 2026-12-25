@@ -4,6 +4,15 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.53
+Engine: moprecont 1.30.0, which controls exactly as 1.29.0. Goes with heatmind-dashboard 1.24.0.
+
+New
+- **Every field explains itself.** Behind the question mark of Control, House and Diorama, on every dashboard card and in HeatMind Lab: *Explain every field*. Point at something, or tap it on a phone, and read what it is, what it changes and what a good value is. Buttons do nothing meanwhile. Type a word there to find a setting. In Dutch and English. See the [wiki](docs/wiki/Diorama.md#explain-every-field).
+
+Fixed
+- The wiki said the opposite of what *Presence override* does: on means somebody is home, off means nobody is.
+
 ## v1.52
 Engine: moprecont 1.29.0. Goes with heatmind-dashboard 1.23.0. In winter a house is controlled as in 1.51; nearly all corrections are for summer.
 

@@ -13,7 +13,7 @@ A sensor without a value is *unavailable*, not an old number.
 |---|---|---|
 | Active | `switch.mpc_heating_active` | **The main switch.** Off (default): HeatMind plans and learns, nothing is written. On: it controls the heating. |
 | Night setback | `switch.mpc_heating_nachtverlaging` | Cooler at night, between *Night start* and *Night end*. |
-| Presence override | `switch.mpc_heating_presence_override` | On: nobody is home, whatever the presence entities say. |
+| Presence override | `switch.mpc_heating_presence_override` | On: somebody is home, whatever the presence entities say. Off: nobody is home. |
 | Boiler control | `switch.mpc_heating_boiler_actief` | HeatMind sets the temperature of the hot-water tank. |
 | Hot water plan | `switch.mpc_heating_tapwater_plan` | Hot water ready for the evening showers, heated in the cheapest hours before it. |
 | Automatic learning | `switch.mpc_heating_leermodus_auto` | Small variations within the comfort band and a daily budget, so the model keeps improving. |
