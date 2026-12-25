@@ -175,6 +175,12 @@ with **New run…**.
 - **Goals** has all the controls you know from Home Assistant. What you changed is marked and stored with the test. Next to
   them are a time programme per room, a heating curve, and **Learning**: HeatMind then fits its model at night on what the
   sensors measured, as in your house. That needs *Real comparison* and about five days of history.
+- **Any month.** Under **New run…** choose the month in which the test begins, and a cold snap or a heatwave if you like: it
+  comes on the third day, so the forecast can see it coming.
+- **Hot water, ventilation, cooling and blinds** answer in a test with *Real comparison*. Switch them on under **Goals**. The
+  tank cools down and is emptied by showers, the air gets fresher when the fan turns faster, floors cool, and a room behind a
+  blind stays cooler. A table shows what they did with HeatMind and in the house without it: electricity, showers that got
+  too cool, hours with stuffy air, and hours in which the cooling water was so cold that pipes can drip.
 - **HeatMind** opens the pages of HeatMind itself for up to 40 moments of the test: predicted against measured, the learned
   model, the energy flows, health and the Diorama. Move the slider to go through the days. These pages only show; nothing
   in them changes the test.

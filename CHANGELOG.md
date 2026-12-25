@@ -5,13 +5,17 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.52
-Engine: moprecont 1.27.0; how the house is controlled is the same as in 1.51. Goes with heatmind-dashboard 1.22.0.
+Engine: moprecont 1.28.0. Goes with heatmind-dashboard 1.22.0. In winter a house is controlled as in 1.51; two corrections are for summer.
 
 New
 - **HeatMind Lab can control your real house**, when you switch that on: off by default, only with an access token, only HeatMind's own controls and actions, every change read back and listed. AI assistants cannot use it.
+- In a test in HeatMind Lab, hot water, ventilation, cooling and blinds do what HeatMind asks, next to a house with a simple control. A test can begin in any month, with a cold snap or a heatwave.
 - In HeatMind Lab a test opens in HeatMind's own pages, for up to 40 moments, and has every control of HeatMind, a time programme per room, a heating curve and learning at night. The simulated house learns as well. See the [wiki](docs/wiki/HeatMind-Lab.md#research-look-inside-a-test).
 
 Fixed
+- **Cooling never started by itself.** The wait of 12 hours before the switch to summer began again at every cycle. It now switches when the average outdoor temperature of the last days has been above the limit for that long, and back again.
+- In a warm night, learning asked for heat in a room that was already too warm. HeatMind learns when a thermostat switches by holding it at the temperature of the room; it no longer does so when the room is warmer than anyone asks for all day.
+- **Warm water in the pipes** was not learned when the hot-water signal of the heat pump is on while the pump stands still. The temperatures of the water and the tank now go first, and the signal only counts where they do not tell.
 - *Scan house* on the dashboard did nothing; with heatmind-dashboard 1.22.0 it shows which areas are not in HeatMind yet.
 - When the plan looks further ahead for a cold spell, the comparison of the profiles now counts the same hours for each of them.
 

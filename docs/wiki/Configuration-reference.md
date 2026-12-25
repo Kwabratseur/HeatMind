@@ -36,7 +36,7 @@ checks (`sensor.mpc_heating_status` attributes); a missing critical entity shows
 | Compressor frequency | `hp_compressor` | 3 | no (≥ 1.33: optional — without it the heat pump counts as running above `hp_running_w` electric power, default 300 W) |
 | Supply setpoint (write) | `supply_setpoint` | 3 | no |
 | Supply baseline (weather curve) | `supply_baseline` | — | no |
-| Tapwater signal | `dhw` (binary sensor) / boiler tank | 3 | no; on while the heat pump warms the tank. Some heat pumps report it the other way round: with a tank and an outlet temperature HeatMind notices that after a few runs and turns it round itself |
+| Tapwater signal | `dhw` (binary sensor) / boiler tank | 3 | no; on while the heat pump warms the tank. Some heat pumps report it the other way round: with a tank and an outlet temperature HeatMind notices that after a few runs and turns it round itself. Those two temperatures also go before the signal: one that is on while the heat pump stands still does no harm |
 | Attic temperature | `house.attic` | — | no |
 | Ventilation rate | `ventilation` | 4 | no |
 | Solar gain now | `solar_gain` / `solcast_now` | 4 | no |
