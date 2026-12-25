@@ -484,7 +484,7 @@ DEVICES = {
         "t_indoor": ("sensor",), "rh_indoor": ("sensor",), "fans": ("switch", "sensor"),
         "sub_dew_helper": ("input_boolean", "switch"),
         "work_heat": ("text", "Hot Water + Heating"), "work_cool": ("text", "Hot Water + Cooling"),
-        "work_off": ("text", "Hot Water"), "supply_min": (12.0, "°C"), "supply_max": (20.0, "°C"),
+        "work_off": ("text", "Hot Water"), "supply_min": (12.0, "°C"), "supply_max": (22.0, "°C"),
     },
     "boiler": {
         "entity": ("number", "water_heater"), "tank": ("sensor",), "toggle": ("input_boolean", "switch"),

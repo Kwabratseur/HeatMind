@@ -32,7 +32,7 @@ A sensor without a value is *unavailable*, not an old number.
 | Name | Entity id | Choices |
 |---|---|---|
 | Profile | `select.mpc_heating_profiel` | Comfort, Balans (balance), Zuinig (economical), Goedkoop (cheap), Gezonde lucht (healthy air), Zon (solar) or Eigen (your own weights below). |
-| Heating mode | `select.mpc_heating_cv_modus` | Auto, Verwarmen (heat), Koelen (cool), Uit (off). |
+| Heating mode | `select.mpc_heating_cv_modus` | Auto (by season), Verwarmen (heat), Koelen (cool: also outside the summer, when a room is too warm), Uit (off: only hot water). |
 | Air quality | `select.mpc_heating_lucht` | How much fresh air: Ruim (generous), Normaal, Zuinig (economical). |
 | Comfort class | `select.mpc_heating_comfortklasse` | I, II or III of the comfort standard EN 16798-1: how wide the band around your preference is. |
 | Battery mode | `select.mpc_heating_battery_mode` | Own use, lowest bill or trading; sets *Battery trading*. |

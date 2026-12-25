@@ -38,9 +38,9 @@ time; on a Mac that is under System Settings, Privacy & Security, *Open anyway*.
 | Tab | For |
 |---|---|
 | **Diorama**, **Control** | the pages you know from Home Assistant, on the simulated house; the [question mark](Diorama.md#start-with-the-tour) has a tour of each |
-| **Twin** | the same house twice: with HeatMind and with an ordinary thermostat |
+| **Twin** | the same house twice: with HeatMind and with an ordinary thermostat. The bar at the bottom has the prices and the month it begins in |
 | **What if** | your house with something changed, next to your house as it is |
-| **House** | choose a standard house, build your own, or copy your real one |
+| **House** | choose a standard house, build your own, or copy your real one; add a hot water tank, a fan, cooling or blinds |
 | **Research** | official BOPTEST buildings and replays, with every control of HeatMind and its own pages for any moment of a run |
 | **Library** | every test you did: find, compare, run again, share |
 | **Settings** | Home Assistant, access for AI assistants, language and speed |
@@ -187,6 +187,9 @@ with **New run…**.
 - Every test in the library keeps its moments. A test that you share does not take them along, because room names are in them.
 
 The simulated house on *Diorama* and *Control* learns too: every night at 03:15, and when you click **Fit now**.
+It can have a hot water tank, a fan, cooling and blinds as well: tick them on the page **House**. HeatMind's controls for them
+then appear on *Control* and in the Diorama, and **Twin** has the same table of what they did. Choose *July, heatwave* under
+**Begins in** to see what HeatMind does on the hot days: closed blinds, the fan on at night, and cooling that stays dry.
 
 ## Let an AI assistant work with it
 

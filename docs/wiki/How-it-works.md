@@ -299,15 +299,25 @@ Three layers, all veto-first:
   trigger cooling.
 - **Non-condensing only** — the cooling supply temperature follows the indoor dew point plus
   `dew_margin_k` (3 K). No dew-point reading, or a dew point that would push the supply above
-  `supply_max` (20 °C), blocks cooling completely — and stops it at once while running.
+  `supply_max` (22 °C, or the maximum of the heat pump's own setting when that is lower), blocks
+  cooling completely — and stops it at once while running.
+- **When a room is too warm** — a home with cooling has the fixed upper limits of EN 16798-1:
+  25.5, 26 or 27 °C for comfort class I, II or III. (The limit that rises with the weather outside,
+  28 °C and more in a heatwave, is meant for homes without cooling.) A room asks for cooling from
+  `on_k` (0.7 K) below that limit until `off_k` (1.2 K) below it: with class II from 25.3 to 24.8 °C.
 - **Valves** — per zone, a zone valve opens by writing the zone setpoint `valve_sp_k` (1.5 K)
-  above the room temperature (ceiling 25 °C), with per-zone hysteresis around the upper comfort
-  band and compressor protection (min run / min idle / max swaps per day). Cooling is
-  preventive: it keeps rooms under the band rather than rescuing an overheated house.
+  above the room temperature, at most the maximum of the thermostat, with compressor protection
+  (min run / min idle / max swaps per day). Cooling is preventive: it keeps rooms under the band
+  rather than rescuing an overheated house.
+- **By hand** — *Heating mode* (`select.mpc_heating_cv_modus`) on Heat, Cool or Off goes before
+  the season. An own helper in the cooling settings (`cv_modus`) works as well: the one of the two
+  that is not on Auto counts.
 
 In summer the heating plan is vetoed (no heating setpoints, no supply setpoint); the hand mode
-*Verwarmen* does the opposite. Night cooling runs through the fan — the optimiser already
-weighs ventilation heat, so "fan high on a cool night" wins the trade-off by itself.
+*Verwarmen* does the opposite. Night cooling runs through the fan: in summer the plan may turn
+it up above what the CO₂ needs, to `cool_max_pct` (75 %) at most, when the air outside is cooler
+than the rooms. In winter the fan only follows the air quality. The blinds stay closed on hot days
+once HeatMind has learned how much sun comes in: heat left at the end of the plan has no value in summer.
 
 ## Appliance learning (ported; `appliances.py`)
 
