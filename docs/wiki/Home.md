@@ -43,7 +43,7 @@ for everything the integration exposes.
 
 | | |
 |---|---|
-| Control cycle | every 15 minutes, plan horizon 36 h (72 h when the 7-day outlook predicts a cold snap) |
+| Control cycle | every 15 minutes, plan horizon 36 h (up to 72 h when the 7-day outlook predicts a cold snap within your *Anticipation time*) |
 | Outlook | 7 days ahead, hourly, calibrated p10–p90 band; per-day load/EV/battery/profiles/island/comfort |
 | Model | RC network per room + building mass per floor, Kalman-filtered (offset-free MPC) |
 | Learning | automatic fit on ~10 days of history (accepted only if it validates better); optional low-amplitude auto-learn probes (`learn_auto`) |

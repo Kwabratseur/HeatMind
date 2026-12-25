@@ -4,6 +4,17 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.52
+Engine: moprecont 1.27.0; how the house is controlled is the same as in 1.51. Goes with heatmind-dashboard 1.22.0.
+
+New
+- **HeatMind Lab can control your real house**, when you switch that on: off by default, only with an access token, only HeatMind's own controls and actions, every change read back and listed. AI assistants cannot use it.
+- In HeatMind Lab a test opens in HeatMind's own pages, for up to 40 moments, and has every control of HeatMind, a time programme per room, a heating curve and learning at night. The simulated house learns as well. See the [wiki](docs/wiki/HeatMind-Lab.md#research-look-inside-a-test).
+
+Fixed
+- *Scan house* on the dashboard did nothing; with heatmind-dashboard 1.22.0 it shows which areas are not in HeatMind yet.
+- When the plan looks further ahead for a cold spell, the comparison of the profiles now counts the same hours for each of them.
+
 ## v1.51
 Engine: moprecont 1.26.0. Goes with heatmind-dashboard 1.21.0.
 
