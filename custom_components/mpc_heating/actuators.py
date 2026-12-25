@@ -850,9 +850,15 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
     # cooling: hvac mode on the heat pump + cooling supply setpoint
     if cooling.get("active"):
         ccfg = (cfg.get("extras") or {}).get("cooling") or {}
+        # the water first: a heat pump that starts cooling with the temperature of last time can be too cold for the dew point
+        if cooling.get("running") and ccfg.get("setpoint") and cooling.get("supply") is not None:
+            await step("cooling:supply", _svc(hass, "number", "set_value",
+                                             {"entity_id": ccfg["setpoint"], "value": cooling["supply"]}))
         clim = ccfg.get("climate")
         cst = hass.states.get(clim) if clim else None
-        if clim and cooling.get("hvac") in ("cool", "off", "heat") and cst is not None \
+        # water of an unknown temperature can make pipes wet: then it does not start
+        refused = cooling.get("hvac") == "cool" and "cooling:supply" in (out.get("errors") or {})
+        if clim and not refused and cooling.get("hvac") in ("cool", "off", "heat") and cst is not None \
                 and cst.state not in ("unavailable", "unknown") and cst.state != cooling["hvac"]:
             await step("cooling:hvac", _svc(hass, "climate", "set_hvac_mode",
                                            {"entity_id": clim, "hvac_mode": cooling["hvac"]}))
@@ -860,12 +866,9 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
         target = {"heat": ccfg.get("work_heat"), "cool": ccfg.get("work_cool"),
                   "off": ccfg.get("work_off")}.get(cooling.get("hvac"))
         wst = hass.states.get(wm) if wm else None
-        if wm and target and wst is not None and wst.state not in ("unavailable", "unknown") and wst.state != target:
+        if wm and target and not refused and wst is not None and wst.state not in ("unavailable", "unknown") and wst.state != target:
             await step("cooling:workmode", _svc(hass, "select", "select_option",
                                                {"entity_id": wm, "option": target}))
-        if cooling.get("running") and ccfg.get("setpoint") and cooling.get("supply") is not None:
-            await step("cooling:supply", _svc(hass, "number", "set_value",
-                                             {"entity_id": ccfg["setpoint"], "value": cooling["supply"]}))
         out["cooling"] = {k: cooling.get(k) for k in ("hvac", "running", "supply", "blocked")}
     # split units (airco per room ticked hvac_split): hvac mode + setpoint on the room's climate
     # entity; the setpoint itself is written in the zone loop above via split_sps

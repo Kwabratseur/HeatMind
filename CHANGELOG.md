@@ -4,6 +4,28 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.52
+Engine: moprecont 1.29.0. Goes with heatmind-dashboard 1.23.0. In winter a house is controlled as in 1.51; nearly all corrections are for summer.
+
+New
+- **HeatMind Lab can control your real house**, when you switch that on: off by default, only with an access token, only HeatMind's own controls and actions, every change read back and listed. AI assistants cannot use it.
+- In a test in HeatMind Lab, hot water, ventilation, cooling and blinds do what HeatMind asks, next to a house with a simple control. A test can begin in any month, with a cold snap or a heatwave.
+- The simulated house of HeatMind Lab can have a hot water tank, a fan, cooling and blinds, and begins in the month you choose, also in a July with a heatwave.
+- In HeatMind Lab a test opens in HeatMind's own pages, for up to 40 moments, and has every control of HeatMind, a time programme per room, a heating curve and learning at night. The simulated house learns as well. See the [wiki](docs/wiki/HeatMind-Lab.md#research-look-inside-a-test).
+
+Fixed
+- **Cooling never started by itself.** The wait of 12 hours before the switch to summer began again at every cycle. It now switches when the average outdoor temperature of the last days has been above the limit for that long, and back again.
+- **Heating mode** (Auto, Heat, Cool, Off) only had an effect when you had made a helper of your own for it. HeatMind's own choice, `select.mpc_heating_cv_modus`, now works; with both, the one that is not on Auto counts.
+- **Cooling waited until about 28 °C.** The upper limit that rises with the weather is meant for homes without cooling. A home with cooling or an air conditioner now has the fixed limits of the same standard: 25.5, 26 or 27 °C for comfort class I, II or III.
+- **The valve of a room warmer than 25 °C closed** instead of opened when that room had to be cooled.
+- On nearly every muggy day the dew point blocked cooling, because the water could be 20 °C at most. That is now 22 °C (*Max. cooling supply*), always 3 °C above the dew point and never above the maximum of the heat pump. The water temperature is now set before the heat pump starts to cool; if the heat pump refuses it, cooling does not start.
+- Cooling turned on and off at nearly the same temperature; a room now stops asking half a degree lower.
+- **On cool summer nights** the plan can turn the fan up, to 75 % at most. In winter the fan follows the air quality only, as before.
+- In a warm night, learning asked for heat in a room that was already too warm. HeatMind learns when a thermostat switches by holding it at the temperature of the room; it no longer does so when the room is warmer than anyone asks for all day.
+- **Warm water in the pipes** was not learned when the hot-water signal of the heat pump is on while the pump stands still. The temperatures of the water and the tank now go first, and the signal only counts where they do not tell.
+- *Scan house* on the dashboard did nothing; with heatmind-dashboard 1.22.0 it shows which areas are not in HeatMind yet.
+- When the plan looks further ahead for a cold spell, the comparison of the profiles now counts the same hours for each of them.
+
 ## v1.51
 Engine: moprecont 1.26.0. Goes with heatmind-dashboard 1.21.0.
 

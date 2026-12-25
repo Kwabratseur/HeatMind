@@ -87,9 +87,9 @@ async def test_cooling_modes(hass, house):
     cfg = {"extras": {"cooling": COOL}, "supply_setpoint": "number.supply", "master": "climate.living"}
     cooling = {"active": True, "hvac": "cool", "running": True, "supply": 18.5, "blocked": None}
     out, calls = await house.apply({"extras": {"cooling": cooling}, "sup_now": 35, "need_w": 2000}, cfg)
-    assert calls == [("climate.set_hvac_mode", {"entity_id": "climate.pump", "hvac_mode": "cool"}),
-                     ("select.select_option", {"entity_id": "select.pump", "option": "Cool"}),
-                     ("number.set_value", {"entity_id": "number.cool", "value": 18.5})], "and no heating writes"
+    assert calls == [("number.set_value", {"entity_id": "number.cool", "value": 18.5}),
+                     ("climate.set_hvac_mode", {"entity_id": "climate.pump", "hvac_mode": "cool"}),
+                     ("select.select_option", {"entity_id": "select.pump", "option": "Cool"})], "the water first, and no heating writes"
     assert out["cooling"] == {"hvac": "cool", "running": True, "supply": 18.5, "blocked": None}
     hass.states.async_set("climate.pump", "cool", HEAT)
     hass.states.async_set("select.pump", "Cool", {})
@@ -99,6 +99,16 @@ async def test_cooling_modes(hass, house):
     assert calls[:2] == [("select.select_option", {"entity_id": "select.pump", "option": "Heat"}),
                          ("climate.set_hvac_mode", {"entity_id": "climate.pump", "hvac_mode": "heat"})]
     assert calls[2][1]["entity_id"] == "climate.living", "the master thermostat works again"
+
+
+async def test_no_cooling_with_water_of_an_unknown_temperature(hass, house):
+    """The heat pump refuses the temperature: with the one of last time the pipes could get wet."""
+    hass.states.async_set("climate.pump", "heat", HEAT)
+    hass.states.async_set("select.pump", "Heat", {"options": ["Heat", "Cool", "Water"]})
+    _breaks(hass, "number", "set_value")
+    cooling = {"active": True, "hvac": "cool", "running": True, "supply": 21.5, "blocked": None}
+    out, calls = await house.apply({"extras": {"cooling": cooling}}, {"extras": {"cooling": COOL}})
+    assert "cooling:supply" in out["errors"] and calls == []
 
 
 async def test_airco_of_a_room(hass, house):

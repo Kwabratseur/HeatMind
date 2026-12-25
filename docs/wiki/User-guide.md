@@ -107,7 +107,7 @@ switches let the controller react to a cold snap or heatwave in the 7-day foreca
 at the moment itself. The slider **How far ahead** (`number.mpc_heating_anticipation_hours`, 0–120 h)
 says how many hours before it comes that starts: with 24 the house does not pre-heat for cold that is
 three days away, and the battery keeps extra charge for it only in the last day before. The plan itself
-always looks 36 hours ahead, so below 36 the heating reacts only to what that plan sees. The page says
+always looks at least 36 hours ahead, so below 36 the heating reacts only to what that plan sees. The page says
 which cold is coming and from when the battery keeps something back. **Solar surplus**: *Automatic* uses your own solar power when exporting pays
 less, *Use it yourself* always first, *Grid price* plans as if there were no sun; the surplus per day
 (own use, battery, export) is under **7 days** and in the outlook card.

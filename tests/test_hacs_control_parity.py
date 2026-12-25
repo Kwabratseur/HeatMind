@@ -181,9 +181,9 @@ def test_cooling_hand_modes_notes_and_fans():
     assert d["active"] and d["hvac"] == "off" and d["notes"][0][0] == "uit"
     d = cool.cooling_decision(cfg, now=NOW, Tz=[24.5, 22.0], upper=[24.5, 24.5], dp=12.0, cv_mode="Koelen")
     assert d["active"] and d["running"] and any(k == "koelenwinter" for k, _ in d["notes"])
-    d = cool.cooling_decision(dict(cfg, _summer=True), now=NOW, Tz=[24.5, 22.0], upper=[24.5, 24.5], dp=19.0,
+    d = cool.cooling_decision(dict(cfg, _summer=True), now=NOW, Tz=[24.5, 22.0], upper=[24.5, 24.5], dp=20.0,
                               running=True, on_t=NOW - 3600)
-    assert not d["running"] and any(k == "dewpoint" for k, _ in d["notes"])
+    assert not d["running"] and any(k == "dewpoint" for k, _ in d["notes"]), "water of 23 degrees is above the 22 it may be"
     assert cool.sub_dew_allowed(True, False) == (True, None)          # no fans entity configured
     assert cool.sub_dew_allowed(True, "off") == (False, False)
     assert cool.sub_dew_allowed(True, "12.0") == (True, True)
