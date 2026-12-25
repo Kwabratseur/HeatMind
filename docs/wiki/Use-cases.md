@@ -29,7 +29,8 @@ in time, at the cheapest moment, before you come back. "I'm away" on the dashboa
 
 ## 6. Cold snaps, heatwaves and expensive weeks
 The 7-day outlook spots a coming cold snap, heatwave or a stretch of expensive power, makes the plan
-look further ahead and pre-heats (or pre-cools) in time.
+look further ahead and pre-heats (or pre-cools) in time. How long before it comes is up to you: *How far
+ahead* on the Thermal goals tab.
 
 ## 7. Deciding what to buy or change
 A bigger battery, more panels, better glass, another contract: [HeatMind Lab](HeatMind-Lab.md) copies your

@@ -80,6 +80,7 @@ from moprecont.const import (  # noqa: F401
     ENT_PRECOOL,
     ENT_ANT_COLD,
     ENT_ANT_HEAT,
+    ENT_ANT_HOURS,
     ENT_PV_POLICY,
     ENT_DHW_READY,
     ENT_DHW_READY_WE,

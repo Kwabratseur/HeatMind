@@ -146,6 +146,9 @@
       "hot_water_lukewarm": {
         "default": "mdi:thermometer-low"
       },
+      "anticipation_hours": {
+        "default": "mdi:timer-sand"
+      },
       "felt_weight": {
         "default": "mdi:thermometer-lines"
       },

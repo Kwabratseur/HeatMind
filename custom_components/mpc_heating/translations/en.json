@@ -1226,6 +1226,9 @@
       "hot_water_lukewarm": {
         "name": "Lukewarm limit"
       },
+      "anticipation_hours": {
+        "name": "Anticipation time"
+      },
       "felt_weight": {
         "name": "Felt temperature weight"
       },

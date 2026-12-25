@@ -4,6 +4,20 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.51
+Engine: moprecont 1.26.0. Goes with heatmind-dashboard 1.21.0.
+
+New
+- **Anticipation time** (`number.mpc_heating_anticipation_hours`, 0 to 120 hours): how long before it comes HeatMind reacts to cold, heat and expensive days in its 7-day outlook. On the dashboard it is the slider *How far ahead* under *Anticipation* on the Thermal goals tab, and in the panel of the Diorama. It starts at 120, as far as HeatMind looked until now. HeatMind Lab has it too: ask *What if* with 12, 24 and 120 hours on a copy of your own house.
+- The battery keeps extra charge for a cold snap only from that time before the cold until it is over. Until now it did so for the whole week as soon as the outlook saw the cold, up to five days ahead, and left cheap and expensive hours in between unused.
+
+Changed
+- *Anticipate a cold snap* off now also holds for the battery.
+- A night that is no colder than the night before no longer makes the battery keep extra charge.
+
+Fixed
+- Some price sensors, EnergyZero among them, pass on the new hour a few minutes late. A plan made just after the hour then had a sell price that was off by the step between the two hours, for the hours without a published price. With the same sensor for buying and selling the two are now always equal.
+
 ## v1.50
 - v1.50.1: moprecont 1.25.1. For the hours with published prices the battery plan took the bare market price as what you get for a delivered kWh, also when your *Sell / feed-in price entity* says otherwise. Where feed-in is set off against use (net metering) that was the energy tax too low, about 11 cents in the Netherlands, so the battery sold too little. That entity now tells how far the sell price is from the market. It also counts when it has a forecast of its own. Without that entity nothing changes.
 Engine: moprecont 1.25.0; how the house is controlled is the same as in 1.19.1, except for the hot-water signal under *Fixed*. Goes with heatmind-dashboard 1.20.1.

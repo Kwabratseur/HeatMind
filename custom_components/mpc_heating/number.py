@@ -11,8 +11,8 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from moprecont.house import build_house, effective_config
 
-from .const import (CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K, ENT_AWAY_HOURS, ENT_AWAY_K, ENT_BAND,
-                    ENT_BAT_RES_EV, ENT_BAT_RES_FLEX, ENT_BAT_SAFETY, ENT_BEZOEKERS, ENT_DHW_FLOOR, ENT_DHW_MAX,
+from .const import (CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K, ENT_ANT_HOURS, ENT_AWAY_HOURS, ENT_AWAY_K,
+                    ENT_BAND, ENT_BAT_RES_EV, ENT_BAT_RES_FLEX, ENT_BAT_SAFETY, ENT_BEZOEKERS, ENT_DHW_FLOOR, ENT_DHW_MAX,
                     ENT_DHW_MINUTES, ENT_DHW_SHOWERS, ENT_EV_MIN, ENT_EV_OPP, ENT_EV_OPP_PRICE, ENT_EV_TARGET,
                     ENT_FELT_WEIGHT, ENT_LEER_BUDGET, ENT_LEER_SCHAAL, ENT_NACHT_MIN, ENT_OFFSET, ENT_W_AIR,
                     ENT_W_CALM, ENT_W_COMFORT, ENT_W_PRICE, ENT_W_SUN, ZONE_PREF_PREFIX)
@@ -82,6 +82,8 @@ async def async_setup_entry(
         _MPCNumber(entry, ENT_DHW_FLOOR, "hot_water_lukewarm", 42.0, 35.0, 50.0, 0.5, "°C"),
         # comfort as felt: 0 = air temperature only, 1 = cold walls/windows and humidity count fully
         _MPCNumber(entry, ENT_FELT_WEIGHT, "felt_weight", 0.0, 0.0, 1.0, 0.1, None),
+        # how long before it comes the plan reacts to cold, heat and expensive days in the 7-day outlook
+        _MPCNumber(entry, ENT_ANT_HOURS, "anticipation_hours", 120.0, 0.0, 120.0, 6.0, "h"),
     ]
     if float(cfg.get("battery_capacity_kwh") or 0) > 0:
         ents += [

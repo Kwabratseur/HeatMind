@@ -21,7 +21,9 @@ config keys are in the [Configuration reference](Configuration-reference.md).
   safety (savings vs energy kept for a power cut); click a point to apply it.
 - **Safety target** `number.mpc_heating_battery_safety` (%) or **backup hours**
   `number.mpc_heating_battery_backup_hours` (>0: that many hours of the house's p90 use) — raised
-  before a cold snap and on a storm warning.
+  on a storm warning and before a cold snap, from *Anticipation time* (`number.mpc_heating_anticipation_hours`)
+  before the cold comes until it is over. A night that is as cold as the night before is no cold snap. With
+  *Anticipate a cold snap* off the battery keeps nothing extra for it.
 - **Reserves**: `number.mpc_heating_battery_reserve_ev` and `..._reserve_flex` (kWh) kept until the EV
   charges / flexible loads run.
 - Every hour gets a **reason** ("charge: 0.28 €/kWh now, up to 0.49 later"). The plan is published as

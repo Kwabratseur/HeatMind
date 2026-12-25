@@ -27,7 +27,7 @@ These are boundaries of the design, not bugs. Bugs go to the
   run times and the heat pump's own heating curve are approximated.
 
 **Planning**
-- The plan looks 36 h ahead (72–96 h when a cold snap, heatwave or expensive stretch is coming).
+- The plan looks 36 h ahead (up to 72 h when a cold snap, heatwave or expensive stretch is coming, and no further than your *Anticipation time*).
   Day-ahead prices end at the end of tomorrow; beyond that HeatMind predicts prices from wind, sun
   and time of day, which is less accurate.
 - One price sensor. Grid tariffs with time-of-use or capacity components are not modelled
