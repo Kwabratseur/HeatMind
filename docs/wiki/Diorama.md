@@ -1,4 +1,4 @@
-# Diorama and the guided tour
+# Diorama, the guided tour and the explanations
 
 Diorama is the third page of the dashboard, next to House and Control. It shows your own house, the
 plan and the choices HeatMind has, as one 3D model that rearranges itself per question you ask it.
@@ -30,7 +30,29 @@ you to do it. The tour changes no settings, and Esc or the cross stops it.
 
 ![A step of the tour](https://raw.githubusercontent.com/Kwabratseur/heatmind-dashboard/main/docs/images/diorama-tour.jpg)
 
-The questions take you to the place with the answer:
+## Explain every field
+
+*Explain every field*, in the same menu, tells you what anything on the page is. Point at a field, a button, a line in a
+chart or a part of the Diorama; on a phone, tap it. A card says:
+
+- what it is and what it changes;
+- what each choice means, and what a good value is;
+- the value it has now, the value it starts with, and the entity in Home Assistant.
+
+Buttons do nothing while the explanation is open, so you can point and click without changing your heating. Some have
+*Go there*, to go on in another tab. Close it with the cross or Esc.
+
+**Looking for something?** Type a word behind the question mark, such as *price*, *night* or *legionella*. A result
+opens the right tab and points at the field.
+
+Every card you put on your own dashboard has the question mark too: battery, car, hot water, thermostat and the others.
+The setup screens of the integration explain each field below it.
+
+![Explain every field, on the Thermal goals tab](https://raw.githubusercontent.com/Kwabratseur/heatmind-dashboard/main/docs/images/explain.jpg)
+
+## Questions and where the answer is
+
+The questions in the tour's menu take you to the place with the answer:
 
 | Question | Where it takes you |
 |---|---|

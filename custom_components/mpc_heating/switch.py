@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from moprecont.house import build_house, effective_config
+from moprecont.presence import detectors
 
 from .const import (ENT_ANT_COLD, ENT_ANT_HEAT, ENT_BAT_CONTROL, ENT_BOILER, ENT_DHW_PLAN, ENT_EV_CONTROL,
                     ENT_EV_DAYS, ENT_EXPORT_CAP, ENT_LEER_AUTO, ENT_LOWEST_SUPPLY, ENT_NACHT, ENT_PRECOOL,
@@ -33,7 +34,10 @@ async def async_setup_entry(
     ents: list[SwitchEntity] = [
         MPCActiveSwitch(entry),
         MPCControlSwitch(entry, ENT_NACHT, "night_setback"),
-        MPCControlSwitch(entry, ENT_PRESENCE_OVERRIDE, "presence_override"),
+        # one more resident: on = somebody is home, whatever the phones say. Starts on in a home where nothing
+        # else can tell who is home, because there off means that nobody is
+        MPCControlSwitch(entry, ENT_PRESENCE_OVERRIDE, "presence_override", default=not detectors(
+            effective_config(entry).get("presence"), hass.states.get, hass.states.async_entity_ids("person"))),
         MPCControlSwitch(entry, ENT_BOILER, "boiler_control", default=bool(_boiler_configured(entry)), gating=True),
         MPCControlSwitch(entry, ENT_DHW_PLAN, "hot_water_plan"),
         MPCControlSwitch(entry, ENT_LEER_AUTO, "auto_learning", default=True, category=conf),
@@ -65,7 +69,7 @@ def _boiler_configured(entry: HeatMindConfigEntry) -> bool:
 
 
 class MPCControlSwitch(HeatMindEntity, RestoreEntity, SwitchEntity):
-    """A control switch of the integration (night setback, presence override, battery control, ...).
+    """A control switch of the integration (night setback, somebody is home, battery control, ...).
 
     ``gating``: the switch only started to gate writes in a later version (the boiler switch used to
     be shown but ignored). A state saved before that is not restored - the default applies once -

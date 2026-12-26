@@ -4,6 +4,22 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.53
+Engine: moprecont 1.31.0. Goes with heatmind-dashboard 1.25.0. The heating is controlled as in 1.52, except for who counts as home.
+
+New
+- **Every field explains itself.** Behind the question mark of Control, House and Diorama, on every dashboard card and in HeatMind Lab: *Explain every field*. Point at something, or tap it on a phone, and read what it is, what it changes and what a good value is. Buttons do nothing meanwhile. Type a word there to find a setting. In Dutch and English. See the [wiki](docs/wiki/Diorama.md#explain-every-field).
+- **Somebody is home when a person or device says so, or when the switch is on.** The switch *Presence override* is now called *Somebody is home* (`switch.mpc_heating_presence_override`, the id stays) and counts as one more resident: turn it on for visitors, or when nobody shares a phone with Home Assistant. Off no longer means that nobody is home: your phones and sensors then decide. Only in a home without any of those does off still mean that nobody is there. *I'm away* and a holiday in the calendar go before all of this.
+- When somebody comes home to a house that was planned as empty, or turns the switch, HeatMind plans again at once instead of at the next quarter.
+
+Fixed
+- With the switch off, HeatMind lowered the rooms by up to 2 °C even when phones showed somebody at home. In a new installation the switch was off, so the house was always treated as empty. It now starts on where nothing else can tell who is home.
+- A person or phone at another place that Home Assistant knows, such as work, counted as home when it was chosen under *Presence entities*.
+
+Check after updating
+- **Switch on?** Then the house always counts as home, as before. Turn it off to let your phones and sensors decide.
+- **No phones or sensors in Home Assistant?** Leave the switch on while somebody is home.
+
 ## v1.52
 Engine: moprecont 1.29.0. Goes with heatmind-dashboard 1.23.0. In winter a house is controlled as in 1.51; nearly all corrections are for summer.
 

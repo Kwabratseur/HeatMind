@@ -280,7 +280,7 @@
             "data": {
               "master": "Masterthermostaat",
               "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
-              "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
+              "presence_override": "Schakelaar 'iemand thuis' (input_boolean/switch; leeg = de eigen schakelaar van HeatMind)",
               "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
               "presence_away_hours": "Duur weg (uren)",
               "presence_predict": "Presence-predictie volgen",
@@ -288,8 +288,8 @@
             },
             "data_description": {
               "master": "Een thermostaat die de verwarming als geheel schakelt. HeatMind zet hem hoog als het plan warmte nodig heeft en laag als dat niet zo is.",
-              "presence": "Er is iemand thuis als er minstens één thuis is. Leeg gebruikt alle personen in Home Assistant.",
-              "presence_override": "Zolang dit aan staat, gaat HeatMind ervan uit dat er iemand thuis is.",
+              "presence": "Er is iemand thuis als er minstens één thuis is, of als de schakelaar 'iemand thuis' aan staat. Leeg gebruikt alle personen in Home Assistant.",
+              "presence_override": "Er is iemand thuis als een aanwezigheidsentiteit dat zegt, of als deze schakelaar aan staat. Handig bij bezoek, of zonder telefoons in Home Assistant.",
               "presence_away_k": "Hoeveel de kamers mogen afkoelen als er niemand thuis is. Minder in een huis met zware vloeren.",
               "presence_away_hours": "Hoe lang 'Ik ben weg' duurt als je geen tijd opgeeft.",
               "presence_predict": "Gebruikt je gewone patroon zolang de aanwezigheidsentiteiten geen waarde geven.",
@@ -632,7 +632,7 @@
             "data": {
               "master": "Masterthermostaat",
               "presence": "Aanwezigheid-entiteiten (person / device_tracker / binary_sensor; meerdere = iemand thuis telt als thuis; leeg = automatisch person.*)",
-              "presence_override": "Presence-override (input_boolean/switch; 'aan' = aanwezig — wint boven de person-entiteit)",
+              "presence_override": "Schakelaar 'iemand thuis' (input_boolean/switch; leeg = de eigen schakelaar van HeatMind)",
               "presence_away_k": "Setpoint-verlaging bij afwezigheid (K; zware massa schaalt automatisch terug)",
               "presence_away_hours": "Duur weg (uren)",
               "presence_predict": "Presence-predictie volgen",
@@ -640,8 +640,8 @@
             },
             "data_description": {
               "master": "Een thermostaat die de verwarming als geheel schakelt. HeatMind zet hem hoog als het plan warmte nodig heeft en laag als dat niet zo is.",
-              "presence": "Er is iemand thuis als er minstens één thuis is. Leeg gebruikt alle personen in Home Assistant.",
-              "presence_override": "Zolang dit aan staat, gaat HeatMind ervan uit dat er iemand thuis is.",
+              "presence": "Er is iemand thuis als er minstens één thuis is, of als de schakelaar 'iemand thuis' aan staat. Leeg gebruikt alle personen in Home Assistant.",
+              "presence_override": "Er is iemand thuis als een aanwezigheidsentiteit dat zegt, of als deze schakelaar aan staat. Handig bij bezoek, of zonder telefoons in Home Assistant.",
               "presence_away_k": "Hoeveel de kamers mogen afkoelen als er niemand thuis is. Minder in een huis met zware vloeren.",
               "presence_away_hours": "Hoe lang 'Ik ben weg' duurt als je geen tijd opgeeft.",
               "presence_predict": "Gebruikt je gewone patroon zolang de aanwezigheidsentiteiten geen waarde geven.",
@@ -973,7 +973,7 @@
           "price_gas": "Alleen voor een huis met een gasketel: de gasprijs per kWh of m³.",
           "price_gas_ratio": "Schat de gasprijs uit de stroomprijs, bijvoorbeeld 0,4. Alleen gebruikt zonder gasprijssensor.",
           "price_fallback": "Gebruikt als de prijsentiteit geen waarde geeft. De eerste die werkt wordt genomen.",
-          "presence": "Er is iemand thuis als er minstens één thuis is. Leeg gebruikt alle personen in Home Assistant.",
+          "presence": "Er is iemand thuis als er minstens één thuis is, of als de schakelaar 'iemand thuis' aan staat. Leeg gebruikt alle personen in Home Assistant.",
           "weather": "Met de verwachting per uur kijkt het plan 24 uur vooruit en de vooruitblik 7 dagen.",
           "solcast_days": "Eén sensor per dag, vandaag eerst. Verlengt de zonverwachting tot 7 dagen."
         }
@@ -1078,7 +1078,7 @@
         "name": "Nachtverlaging"
       },
       "presence_override": {
-        "name": "Aanwezigheid afdwingen"
+        "name": "Iemand thuis"
       },
       "boiler_control": {
         "name": "Boilersturing"

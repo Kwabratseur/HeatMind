@@ -25,7 +25,7 @@ OWN = {
     "select.mpc_heating_lucht": ("Normaal", {"options": ["Ruim", "Normaal", "Zuinig"]}),
     "select.mpc_heating_comfortklasse": ("II", {"options": ["I", "II", "III"]}),
     "switch.mpc_heating_nachtverlaging": ("on", {}),
-    "switch.mpc_heating_presence_override": ("off", {}),
+    "switch.mpc_heating_presence_override": ("on", {}),
     "switch.mpc_heating_boiler_actief": ("on", {}),
     "switch.mpc_heating_leermodus_auto": ("on", {}),
     "time.mpc_heating_nacht_start": ("23:00:00", {}),

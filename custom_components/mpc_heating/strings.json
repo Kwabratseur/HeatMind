@@ -280,7 +280,7 @@
             "data": {
               "master": "Master thermostat",
               "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
-              "presence_override": "Presence override (input_boolean/switch; 'on' = at home — wins over the person entity)",
+              "presence_override": "Switch 'somebody is home' (input_boolean/switch; empty = HeatMind's own switch)",
               "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
               "presence_away_hours": "Away duration (h)",
               "presence_predict": "Follow presence prediction",
@@ -288,8 +288,8 @@
             },
             "data_description": {
               "master": "A thermostat that switches the heating as a whole. HeatMind sets it high when the plan needs heat and low when it does not.",
-              "presence": "Somebody home when at least one is home. Empty uses all persons in Home Assistant.",
-              "presence_override": "While this is on, HeatMind assumes somebody is home.",
+              "presence": "Somebody is home when at least one is home, or when the switch 'somebody is home' is on. Empty uses all persons in Home Assistant.",
+              "presence_override": "Somebody is home when a presence entity says so, or when this switch is on. Useful with visitors, or without phones in Home Assistant.",
               "presence_away_k": "How far the rooms may cool down while nobody is home. Less in a house with heavy floors.",
               "presence_away_hours": "How long 'I am away' lasts if you give no time.",
               "presence_predict": "Uses your usual pattern while the presence entities give no value.",
@@ -632,7 +632,7 @@
             "data": {
               "master": "Master thermostat",
               "presence": "Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*)",
-              "presence_override": "Presence override (input_boolean/switch; 'on' = at home — wins over the person entity)",
+              "presence_override": "Switch 'somebody is home' (input_boolean/switch; empty = HeatMind's own switch)",
               "presence_away_k": "Setpoint drop when away (K; heavy thermal mass scales it down automatically)",
               "presence_away_hours": "Away duration (h)",
               "presence_predict": "Follow presence prediction",
@@ -640,8 +640,8 @@
             },
             "data_description": {
               "master": "A thermostat that switches the heating as a whole. HeatMind sets it high when the plan needs heat and low when it does not.",
-              "presence": "Somebody home when at least one is home. Empty uses all persons in Home Assistant.",
-              "presence_override": "While this is on, HeatMind assumes somebody is home.",
+              "presence": "Somebody is home when at least one is home, or when the switch 'somebody is home' is on. Empty uses all persons in Home Assistant.",
+              "presence_override": "Somebody is home when a presence entity says so, or when this switch is on. Useful with visitors, or without phones in Home Assistant.",
               "presence_away_k": "How far the rooms may cool down while nobody is home. Less in a house with heavy floors.",
               "presence_away_hours": "How long 'I am away' lasts if you give no time.",
               "presence_predict": "Uses your usual pattern while the presence entities give no value.",
@@ -973,7 +973,7 @@
           "price_gas": "Only for a house with a gas boiler: the gas price per kWh or m³.",
           "price_gas_ratio": "Estimates the gas price from the electricity price, for example 0.4. Only used without a gas price sensor.",
           "price_fallback": "Used when the price entity gives no value. The first one that works is taken.",
-          "presence": "Somebody home when at least one is home. Empty uses all persons in Home Assistant.",
+          "presence": "Somebody is home when at least one is home, or when the switch 'somebody is home' is on. Empty uses all persons in Home Assistant.",
           "weather": "Its hourly forecast lets the plan look ahead 24 hours and the outlook 7 days.",
           "solcast_days": "One sensor per day, today first. Extends the solar forecast to 7 days."
         }
@@ -1078,7 +1078,7 @@
         "name": "Night setback"
       },
       "presence_override": {
-        "name": "Presence override"
+        "name": "Somebody is home"
       },
       "boiler_control": {
         "name": "Boiler control"
