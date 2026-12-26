@@ -144,8 +144,13 @@ outlook), *Measured solar gain*, *Ventilation airflow*.
 **Water meter & hot-water tank** — same fields as above, grouped.
 
 **Presence & master thermostat** — *Master thermostat* (one thermostat that gates the heat pump),
-*Presence entities* (empty = all `person.*`), *Presence override* (`on` = at home), *Setpoint drop
-when away*, *Away duration*, *Follow presence prediction*, *Holiday calendar*.
+*Presence entities* (empty = all `person.*`), *Switch 'somebody is home'* (empty = HeatMind's own),
+*Setpoint drop when away*, *Away duration*, *Follow presence prediction*, *Holiday calendar*.
+
+Somebody is home when **any** person or device says so, **or** when the switch is on. The switch is for
+visitors, and for homes where nobody shares a phone with Home Assistant. The rooms cool down only when
+everybody is out *and* the switch is off. *I'm away* and an event in the holiday calendar go before all
+of this. When no phone or sensor gives a value, HeatMind follows your usual pattern.
 
 **Power failure (backup)** — *Grid status entity* and its *state while down*, *Room temperature on
 backup power*, *Loads to switch off during a power cut*, *Storm warning entity*, *Storm wind (km/h)*.

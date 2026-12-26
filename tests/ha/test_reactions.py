@@ -65,6 +65,54 @@ async def test_a_price_jump_plans_again_at_once(hass, entry, caplog):
     assert "thread" not in caplog.text
 
 
+async def test_who_is_home_is_acted_on_at_once(hass, entry):
+    """Somebody comes home in a house planned as empty, or turns the switch: a plan now, not at the next quarter."""
+    coordinator, act, switch = entry.runtime_data, entry.runtime_data.engine._act, "switch.mpc_heating_presence_override"
+    phones = ["person.a", "device_tracker.b"]
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "presence": phones})
+    await hass.async_block_till_done()
+    coordinator, act = entry.runtime_data, entry.runtime_data.engine._act
+    planned = act["presence"] = {"present": True}
+
+    async def becomes(entity, state):
+        hass.states.async_set(entity, state)
+        await hass.async_block_till_done()
+        return refresh.await_count
+
+    with patch.object(coordinator, "async_refresh", AsyncMock()) as refresh:
+        for e in phones:
+            await becomes(e, "home")
+        await becomes(switch, "off")
+        assert await becomes(phones[0], "not_home") == 0, "somebody else is still home"
+        assert await becomes(phones[1], "not_home") == 0, "leaving waits for the next cycle"
+        planned["present"] = False
+        assert await becomes(phones[0], "work") == 0
+        assert await becomes(phones[0], "home") == 1, "back in a house that is planned as empty"
+        await becomes(phones[0], "not_home")
+        assert await becomes(phones[0], "home") == 1, "at most once per five minutes"
+        await becomes(phones[0], "not_home")
+        assert await becomes(switch, "on") == 2, "a turn of the switch always counts"
+        planned["present"] = True
+        assert await becomes(switch, "off") == 3
+        planned.update(present=False, by="timer")
+        act["home_t"] = 0
+        assert await becomes(phones[0], "home") == 3 and await becomes(switch, "on") == 3, "I am away goes first"
+
+
+@pytest.mark.parametrize("person, starts", [
+    (None, "on"), (("unknown", {"device_trackers": []}), "on"), (("home", {"device_trackers": ["device_tracker.phone"]}), "off")])
+async def test_the_switch_somebody_is_home_starts_on_where_nothing_else_can_tell(hass, person, starts):
+    """Off means nobody is home in a home without phones: a new house must not begin colder for that."""
+    if person:
+        hass.states.async_set("person.a", *person)
+    entry = await _setup(hass, houses.profile("L0"))
+    assert hass.states.get("switch.mpc_heating_presence_override").state == starts
+    await entry.runtime_data.async_refresh()
+    said = entry.runtime_data.engine._act["presence"]
+    assert said["present"] is True and said["drop_applied_k"] == 0, said
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_a_person_changing_the_thermostat_is_noticed(hass, entry):
     room = next(r["climate"] for r in entry.data["rooms"] if r.get("climate"))
     old = hass.states.get(room)

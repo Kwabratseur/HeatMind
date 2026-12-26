@@ -17,6 +17,7 @@ from moprecont import appliances as appl_mod
 from . import history as hist
 from moprecont import learn as learn_mod
 from moprecont import plan as plan_mod
+from moprecont import presence
 from moprecont import price as price_mod
 from .const import DOMAIN
 from moprecont.house import effective_config, entity_list
@@ -158,25 +159,32 @@ class ShadowEngine(EngineCore):
             await self._rebuild_presence_hist()
 
     async def _rebuild_presence_hist(self):
-        """presence_hist from the recorder history of person.* (e.g. after a restart before it was
-        saved): who was home, per quarter of an hour of the past week."""
-        persons = sorted(s.entity_id for s in self.hass.states.async_all("person"))
-        if not persons:
+        """presence_hist from the recorder history of the people, devices and switch (e.g. after a restart
+        before it was saved): was somebody home, per quarter of an hour of the past week."""
+        who = presence.detectors(self.cfg.get("presence"), self.hass.states.get,
+                                 sorted(self.hass.states.async_entity_ids("person")))
+        if not who:
             return
+        switch = presence.switch_of(self.cfg)
         now = time.time()
         start = now - 7 * 86400
         try:
-            rows = await hist.async_fetch_rows(self.hass, persons, start, now)
+            rows = await hist.async_fetch_rows(self.hass, [*who, switch], start, now)
         except Exception as err:
             _LOGGER.warning("mpc_heating: presence_hist rebuild gefaald (retry volgt): %r", err)
             return
         self.presence_known = True
-        known = [[(r[0], r[1]) for r in rows[p]] for p in persons]
+
+        def said(entity, t):
+            """What this entity said at that moment; None when it did not know or was not there yet."""
+            i = bisect.bisect_right(rows[entity], t, key=lambda r: r[0])
+            return presence.says(entity, rows[entity][i - 1][1]) if i else None
         out = []
         for t in np.arange(start, now, 900.0):
-            seen = [who[i - 1][1] for who in known if (i := bisect.bisect_right(who, t, key=lambda r: r[0]))]
-            if seen:
-                out.append({"t": int(t), "present": "home" in seen})
+            seen = [v for v in (said(e, t) for e in who) if v is not None]
+            on = said(switch, t) is True
+            if seen or on:
+                out.append({"t": int(t), "present": on or any(seen)})
         if out:
             self._act["presence_hist"] = out[-24 * 7 * 4:]
             self._dirty = True

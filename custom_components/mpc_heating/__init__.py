@@ -21,7 +21,8 @@ from homeassistant.helpers.event import (async_call_later, async_track_point_in_
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
-from moprecont.house import build_house, effective_config, is_setpoint_change
+from moprecont.house import build_house, effective_config, entity_list, is_setpoint_change
+from moprecont.presence import somebody_home, switch_of
 
 from .actuators import MARKER
 from .const import DOMAIN, ENT_EV_MODE, LIVE_INTERVAL
@@ -204,7 +205,7 @@ def _track_live(hass: HomeAssistant, entry: HeatMindConfigEntry) -> None:
 
 @callback
 def _track_house(hass: HomeAssistant, entry: HeatMindConfigEntry) -> None:
-    """React to the house at once: a changed thermostat, a price jump, 'charge now'. These callbacks
+    """React to the house at once: a changed thermostat, a price jump, somebody who comes home, 'charge now'. These callbacks
     run on the event loop (@callback): they start tasks, which a worker thread may not do."""
     coordinator = entry.runtime_data
     cfg = effective_config(entry)
@@ -244,11 +245,33 @@ def _track_house(hass: HomeAssistant, entry: HeatMindConfigEntry) -> None:
         if new is not None and new.state == "now":
             entry.async_create_task(hass, coordinator.async_apply_last(), "mpc_heating charge now")
 
+    people = entity_list(cfg.get("presence")) or sorted(hass.states.async_entity_ids("person"))
+    switch = switch_of(cfg)
+
+    @callback
+    def _who_is_home_changed(event: Event[EventStateChangedData]) -> None:
+        """Somebody comes home in a house that is planned as empty, or turns the switch: plan again now. When
+        the last one leaves the next cycle is soon enough, so a phone without signal for a moment does nothing."""
+        new, old = event.data["new_state"], event.data["old_state"]
+        if new is None or old is None or new.state == old.state:
+            return
+        act, t = coordinator.engine._act, _time.time()
+        planned = act.get("presence") or {}
+        home = somebody_home(cfg, hass.states.get, people)[0]
+        if planned.get("by") in ("timer", "holiday") or (home is False) == (planned.get("present") is False):
+            return                    # "I am away" and a holiday stay, and nothing changes for the rooms
+        by_hand = new.entity_id == switch and {old.state, new.state} == {"on", "off"}
+        if by_hand or (home and t - float(act.get("home_t") or 0.0) > REPLAN_EVERY_S):
+            act["home_t"] = t
+            coordinator.engine.event("iemand thuis -> herplan nu" if home else "niemand thuis -> herplan nu")
+            entry.async_create_task(hass, coordinator.async_refresh(), "mpc_heating who is home")
+
     thermostats = [z["climate"] for z in build_house(cfg).get("zones", []) if z.get("climate")]
     _on(thermostats + ([cfg["master"]] if cfg.get("master") else []), _setpoint_changed)
     price = cfg.get("price") or ((cfg.get("extras") or {}).get("price") or {}).get("entity")
     _on([price] if price else [], _price_changed)
     _on([ENT_EV_MODE], _ev_mode_changed)
+    _on([*people, switch], _who_is_home_changed)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HeatMindConfigEntry) -> bool:

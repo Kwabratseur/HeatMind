@@ -6,7 +6,8 @@ and change the entity ids to yours.
 ## Away mode from your phone's location
 
 When everyone leaves the home zone, start "I'm away" for at most 12 h; when someone comes back, stop it.
-(HeatMind also detects presence by itself from `person.*`; this is for a faster, explicit switch.)
+(HeatMind also does this by itself from `person.*`, as long as the switch *Somebody is home* is off. This
+example goes before that switch.)
 
 ```yaml
 alias: HeatMind – away when everyone left

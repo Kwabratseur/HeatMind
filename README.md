@@ -83,7 +83,8 @@ release by `.github/workflows/version-card.yml` from `tools/version_card_spec.js
 - Internal gains: power sensors of appliances that heat the house (computers, servers, cooking).
   Several can be added; they are summed and capped.
 - Presence: one or more `person` / `device_tracker` / `binary_sensor` entities — lower the setpoints
-  when nobody is home. Without any, HeatMind uses all `person.*` automatically.
+  when nobody is home. Without any, HeatMind uses all `person.*` automatically. The switch *Somebody is
+  home* counts as one more resident, for visitors and for homes without phones in Home Assistant.
 - Blinds (`cover`), ventilation unit (`fan`), DHW boiler setpoint, EV charger, home battery.
 
 **Useful companions**
@@ -158,8 +159,8 @@ Outdoor temperature, heat-pump power and the energy price (see the tables above)
 - **Weather & sun** — fallback outdoor sensors (several allowed; the first that works is used),
   weather forecast, PV forecast and Solcast day sensors, measured solar gain, ventilation airflow.
 - **Energy & gains** — fallback price sensors (several allowed), internal-gain sensors, battery.
-- **Presence & master thermostat** — presence entities (several allowed: anyone home = home), an
-  override switch, the away drop, and a master thermostat if your heat pump follows one room.
+- **Presence & master thermostat** — presence entities (several allowed: anyone home = home), a
+  switch that also counts as somebody home, the away drop, and a master thermostat if your heat pump follows one room.
 - **Water meter & hot-water tank** — a whole-house water meter (m³/L total or L/min flow), the tank
   temperature sensor, tank volume and inlet temperature. See *Water meter* below.
 

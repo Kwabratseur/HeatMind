@@ -169,8 +169,8 @@ Extra entities for the higher health levels: heat-pump internals, supply control
 | Setting | Explanation |
 |---|---|
 | Master thermostat | A thermostat that switches the heating as a whole. HeatMind sets it high when the plan needs heat and low when it does not. |
-| Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*) | Somebody home when at least one is home. Empty uses all persons in Home Assistant. |
-| Presence override (input_boolean/switch; 'on' = at home — wins over the person entity) | While this is on, HeatMind assumes somebody is home. |
+| Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*) | Somebody is home when at least one is home, or when the switch 'somebody is home' is on. Empty uses all persons in Home Assistant. |
+| Switch 'somebody is home' (input_boolean/switch; empty = HeatMind's own switch) | Somebody is home when a presence entity says so, or when this switch is on. Useful with visitors, or without phones in Home Assistant. |
 | Setpoint drop when away (K; heavy thermal mass scales it down automatically) | How far the rooms may cool down while nobody is home. Less in a house with heavy floors. |
 | Away duration (h) | How long 'I am away' lasts if you give no time. |
 | Follow presence prediction | Uses your usual pattern while the presence entities give no value. |
