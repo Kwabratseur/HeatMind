@@ -16,6 +16,8 @@ Fixed
 - With the switch off, HeatMind lowered the rooms by up to 2 °C even when phones showed somebody at home. In a new installation the switch was off, so the house was always treated as empty. It now starts on where nothing else can tell who is home.
 - A person or phone at another place that Home Assistant knows, such as work, counted as home when it was chosen under *Presence entities*.
 
+- v1.53.1: *Battery control* switched itself off although the battery did what it was asked (seen on an inverter with time slots). A slot that had ended, or had reached its target charge, before HeatMind looked again counted as "does not follow". HeatMind now looks every minute what the battery does, and only counts a miss when it never followed since the order. Misses hours apart no longer add up to "3 in a row". A battery that really does nothing is still switched off after 3 cycles.
+
 Check after updating
 - **Switch on?** Then the house always counts as home, as before. Turn it off to let your phones and sensors decide.
 - **No phones or sensors in Home Assistant?** Leave the switch on while somebody is home.

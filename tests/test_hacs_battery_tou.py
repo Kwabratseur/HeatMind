@@ -132,6 +132,134 @@ def test_follow_check_at_floor_cannot_discharge_is_no_miss():
 
 
 
+def _own_clock(test):
+    def run():
+        clock = actuators._time
+        try:
+            test()
+        finally:
+            actuators._time = clock
+    run.__name__, run.__doc__ = test.__name__, test.__doc__
+    return run
+
+
+class _Night:
+    """HeatMind's cycles and its look at the battery every minute, on a clock of its own."""
+
+    def __init__(self, soc=22.0, bcfg=None, act=None, start=1798327046.0):
+        self.now, self.soc, self.watt, self.act, self.bcfg = start, soc, 0.0, dict(act or {}), dict(BCFG, **(bcfg or {}))
+        actuators._time = types.SimpleNamespace(time=lambda: self.now)
+
+    def _hass(self):
+        hass = types.SimpleNamespace(states=FakeStates(_table(**{"sensor.bat_power": S(str(-self.watt))})))      # Deye: + = discharging
+        hass.services = FakeServices(hass, lambda e, v, c: None)
+        return hass
+
+    def cycle(self, order=0.0, target=None):
+        """One cycle: check the last order, then give the next. False when control was switched off."""
+        out = {}
+
+        async def step(name, coro):
+            await coro
+            out[name] = True
+        ok = asyncio.run(actuators._battery_follow_check(self._hass(), self.bcfg, self.act, out, step, soc_pct=self.soc, floor_pct=10.0))
+        self.act["bat_last"] = {"p": float(order), "t": self.now, **({"soc": target} if target else {})}
+        return ok
+
+    def minutes(self, n, watt, soc=None):
+        self.watt = watt
+        for _ in range(n):
+            self.now += 60.0
+            actuators.note_battery(self._hass(), self.bcfg, self.act)
+        self.soc = self.soc if soc is None else soc
+
+
+@_own_clock
+def test_a_slot_that_ended_or_is_done_is_no_miss():
+    """Cende 2026-12-27: with short charges up to the safety target the slot of 00:30 ended at 00:45 and that of
+    00:45 reached its 27 % at 00:57. The battery stood still when HeatMind looked (00:47, 01:02) and, with a miss
+    left over from earlier, Battery control was switched off."""
+    night = _Night(act={"bat_miss": 1})
+    assert night.cycle(451, 23) and night.act["bat_miss"] == 0       # 00:17: nothing was asked before: the count starts again
+    night.minutes(12, 380, 23)
+    night.minutes(3, 0)
+    assert night.cycle(5411, 27)                                      # 00:32
+    night.minutes(13, 5360, 26)
+    night.minutes(2, 0)
+    assert night.cycle(1353, 27) and night.act["bat_miss"] == 0       # 00:47: the slot had ended, short of its target
+    night.minutes(10, 1303, 27)
+    night.minutes(5, 0)
+    assert night.cycle(0) and night.act["bat_miss"] == 0              # 01:02: the target was reached
+
+
+@_own_clock
+def test_a_battery_that_does_nothing_is_still_switched_off():
+    night = _Night()
+    assert night.cycle(5411, 27)
+    for k in range(2):
+        night.minutes(15, 0)
+        assert night.cycle(5411, 27) and night.act["bat_miss"] == k + 1
+    night.minutes(15, 0)
+    assert not night.cycle(5411, 27)
+    # it stops halfway a long charge: that is noticed too, the good start does not count for ever
+    night = _Night()
+    night.cycle(5411, 90)
+    night.minutes(15, 5300, 26)
+    for ok in (True, True, True, False):
+        assert night.cycle(5411, 90) is ok
+        night.minutes(15, 0)
+
+
+@_own_clock
+def test_only_misses_that_follow_each_other_count():
+    night = _Night()
+    night.cycle(5411, 90)
+    for _ in range(4):                                                # a miss, then a quarter in which nothing is asked
+        night.minutes(15, 0)
+        assert night.cycle(0) and night.act["bat_miss"] == 1
+        night.minutes(15, 0)
+        assert night.cycle(5411, 90) and night.act["bat_miss"] == 0
+    # control was off, or Home Assistant down, for an hour: the old order says nothing any more
+    night.act["bat_miss"] = 2
+    night.now += 3600
+    assert night.cycle(5411, 90) and night.act["bat_miss"] == 0
+
+
+@_own_clock
+def test_a_discharge_slot_followed_by_a_charge_slot_is_no_miss():
+    night = _Night(soc=60.0)
+    night.cycle(-500)
+    night.minutes(13, -900, 58)
+    night.minutes(2, 3000)                                            # the inverter already began its next slot
+    assert night.cycle(3000, 70) and night.act["bat_miss"] == 0
+    night = _Night(soc=60.0)
+    night.cycle(-500)
+    night.minutes(15, 1500)                                           # it charges all the time: the wrong way
+    assert night.cycle(-500) and night.act["bat_miss"] == 1
+
+
+@_own_clock
+def test_charging_held_back_by_the_main_fuse_is_no_miss():
+    night = _Night()
+    night.cycle(5411, 90)
+    night.minutes(5, 0)
+    night.act["fuse_clamp_last"] = {"w": 0.0, "t": night.now}
+    night.minutes(10, 0)
+    assert night.cycle(5411, 90) and not night.act.get("bat_miss")
+    night.minutes(15, 0)                                              # the fuse had room again
+    assert night.cycle(5411, 90) and night.act["bat_miss"] == 1
+
+
+@_own_clock
+def test_a_power_setpoint_is_still_judged_at_the_cycle():
+    """A battery with a power setpoint has no slots that end: it has to hold its power."""
+    night = _Night(bcfg={"driver": "power"})
+    night.cycle(3000)
+    night.minutes(10, 3000)
+    night.minutes(5, 0)
+    assert night.cycle(3000) and night.act["bat_miss"] == 1
+
+
 # ---------------------------------------------------------------- 1.38: whole-day slots and reserve
 import time as _t
 
@@ -242,7 +370,7 @@ def test_slot_follows_the_plan_step_and_the_check_uses_the_slot():
     out, calls, act = _run_slots(tab, {"soc_pct": 60.0, "cmd": {"power_w": 5200, "schedule": sched, "grid_charge": True}})
     cur = [c for c in calls if c[2]["entity_id"] == "number.grid_current"]
     assert cur[-1][2]["value"] == 100 and out["battery_slot_expect"] == 5200, (cur, out)   # 5200 W / 52 V
-    assert act["bat_last"]["p"] == 5200
+    assert act["bat_last"]["p"] == 5200 and act["bat_last"]["soc"] == 90        # done at the slot's target charge
     out, calls, act = _run_slots(tab, {"soc_pct": 60.0, "cmd": {"power_w": 0, "schedule": sched, "grid_charge": True}})
     cur = [c for c in calls if c[2]["entity_id"] == "number.grid_current"]
     assert all(c[2]["value"] == 0 for c in cur) and out["battery_slot_expect"] == 0, (cur, out)   # already 0: no write

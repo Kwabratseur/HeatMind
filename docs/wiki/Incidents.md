@@ -14,7 +14,7 @@ with a start, an end and a cause, kept for **14 days**. It is published as `inci
 | `fallback` | no optimised plan this cycle (the fallback runs; cause `no_plan`) |
 | `fit_rejected` | a model refit was not taken over because validation got worse |
 | `write_failed` | a write to an actuator failed (step and error are recorded) |
-| `battery_disabled` | the battery did not follow for 3 cycles — *Battery control* was switched off |
+| `battery_disabled` | the battery did not follow at any moment of 3 cycles in a row — *Battery control* was switched off |
 
 ## Where you see them
 
@@ -38,4 +38,5 @@ stopped following are fed into the timeline after every cycle, so they notify th
 - Recurring `safety_net` in the same zone: look at the sensor placement or the radiator capacity in
   that room (the trust check on the status sensor names the zone).
 - `battery_disabled` means the follow check gave up — check the inverter's actual power entity and
-  sign (`charge_positive`) before switching control back on.
+  sign (`charge_positive`) before switching control back on. Before v1.53.1 it could also be a false
+  alarm on inverters with time slots: a slot that had ended, or reached its target charge, counted as a miss.

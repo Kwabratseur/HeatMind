@@ -176,6 +176,8 @@ async def _apply_boost(hass, boost, out, step, act=None):
 DWELL_S = 600            # no charge <-> discharge flip within 10 minutes
 FOLLOW_TOL_W = 500       # the battery follows when within max(500 W, 30 %) of the setpoint
 FOLLOW_MISSES = 3        # this many cycles in a row off -> control off + notification
+FOLLOW_STALE_S = 2400    # an order nobody repeated for this long (control was off, HA was down) says nothing
+FOLLOW_SETTLE_S = 60     # after a cycle the battery still finishes its previous order
 
 
 async def _backup_shed(hass, bat, out, step, act):
@@ -200,41 +202,67 @@ async def _backup_shed(hass, bat, out, step, act):
         out["shed_restored"] = restore
 
 
+def _battery_actual(hass, bcfg):
+    """The measured battery power (W, + = charging), None when it is not known."""
+    st = hass.states.get(bcfg["actual"]) if bcfg.get("actual") else None
+    actual = _f(st.state) if st is not None else None
+    return -actual if actual is not None and not bcfg.get("charge_positive", True) else actual
+
+
+def note_battery(hass, bcfg, act):
+    """Every minute: keep the most the battery did of its last order since the previous cycle. A time slot ends,
+    or reaches its target charge, before the next cycle looks: the battery then stands still, and did follow."""
+    p, seen = (act.get("bat_last") or {}).get("p"), act.get("bat_seen")
+    actual = _battery_actual(hass, bcfg)
+    if not seen or not p or actual is None or _time.time() - seen["t"] < FOLLOW_SETTLE_S:
+        return
+    w = actual if p > 0 else -actual
+    seen["w"] = max(w, seen.get("w", w))
+
+
 async def _battery_follow_check(hass, bcfg, act, out, step, soc_pct=None, floor_pct=None):
     """Safety rail: with an actual battery-power sensor, compare it with the last setpoint (older than
     5 min, |setpoint| >= 500 W). After FOLLOW_MISSES misses in a row HeatMind turns 'Battery control'
     off and leaves a notification: the battery is not doing what it is told.
 
-    A setpoint the battery physically cannot follow is not a miss: charging a full battery
-    (soc_pct >= 99) or discharging below the floor (soc_pct <= floor + 1) is impossible, so the
-    inverter correctly does nothing. Without this guard a full battery on a charge slot trips the
-    rail after 3 cycles and switches control off (Cende 2026-12-18)."""
+    What the battery cannot do, or did already, is not a miss:
+    - charging a full battery (soc_pct >= 99) or discharging at the floor (soc_pct <= floor + 1): the
+      inverter correctly does nothing (Cende 2026-12-18);
+    - a time slot that reached its target charge, or ended, before this cycle: it counts what the battery
+      did since the previous cycle (``note_battery``), not only this moment (Cende 2026-12-27);
+    - charging that the main fuse held back.
+    A cycle after which (almost) nothing was asked starts the count again: misses hours apart are not
+    'in a row'."""
     if act is None or not bcfg.get("actual"):
         return True
-    last = act.get("bat_last") or {}
-    st = hass.states.get(bcfg["actual"])
-    actual = _f(st.state) if st is not None else None
-    if actual is not None and not bcfg.get("charge_positive", True):
-        actual = -actual
+    now, last, seen = _time.time(), act.get("bat_last") or {}, act.get("bat_seen") or {}
+    act["bat_seen"] = {"t": now}
+    actual = _battery_actual(hass, bcfg)
     p, t = last.get("p"), last.get("t", 0)
-    if actual is None or p is None or abs(p) < FOLLOW_TOL_W or _time.time() - t < 300:
+    if p is None or abs(p) < FOLLOW_TOL_W or now - seen.get("t", now) > FOLLOW_STALE_S:
+        act["bat_miss"] = 0
         return True
-    # physically impossible setpoints are not misses: a full battery cannot charge, an empty one
-    # cannot discharge below its floor. Clear the miss count: the battery is not at fault.
+    if actual is None or now - t < 300:
+        return True
     if soc_pct is not None:
-        if p > 0 and float(soc_pct) >= 99.0:
+        full = p > 0 and float(soc_pct) >= min(99.0, float(last.get("soc") or 99.0))
+        empty = p < 0 and floor_pct is not None and float(soc_pct) <= float(floor_pct) + 1.0
+        if full or empty:
             act["bat_miss"] = 0
             return True
-        if p < 0 and floor_pct is not None and float(soc_pct) <= float(floor_pct) + 1.0:
-            act["bat_miss"] = 0
-            return True
+    clamp = act.get("fuse_clamp_last") or {}
+    if p > 0 and clamp.get("t", 0) >= seen.get("t", now) and float(clamp.get("w") or 0.0) < 0.5 * p:
+        return True
     if battery_driver(bcfg) != "power":
         # slots / reserve: a discharge covers the house up to the limit, so only the direction and a
         # charge reaching half its power count
-        miss = (p > 0 and actual < 0.5 * p) or (p < 0 and actual > FOLLOW_TOL_W / 2)
+        way = 1.0 if p > 0 else -1.0
+        did = max(way * actual, seen.get("w", way * actual))
+        miss = did < (0.5 * p if p > 0 else -FOLLOW_TOL_W / 2)
+        actual = way * did
         # 1.41.3 anti-pingpong: a sell slot while the inverter is still in zero-export mode cannot
         # export (clipped at the CT) — that is a mode transition, not the battery refusing to follow
-        if miss and (act or {}).get("bat_slot_action") == "sell":
+        if miss and act.get("bat_slot_action") == "sell":
             wst = hass.states.get(bcfg["work_mode"]) if bcfg.get("work_mode") and bcfg.get("work_zero") else None
             if wst is not None and wst.state == bcfg["work_zero"]:
                 miss = False
@@ -596,17 +624,21 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
             out["battery_dwell"] = True          # wait before flipping direction
             p = 0.0
     if drv != "power":
+        target = None                            # the charge (%) at which this order is done
         if sp is not None:
+            target = sp["slots"][sp["now"]]["soc"]
             # the whole day's slots (times included): the device follows the plan without us
             if not out.get("battery_dwell"):
                 await _slots_write(hass, bcfg, sp, out, step, act,
                                    cap_w=float(cmd.get("power_w") or 0.0) if (cmd.get("power_w") or 0) > 0 else None)
         elif drv == "reserve":
+            target = (preview or {}).get("reserve")
             if preview is not None and not out.get("battery_dwell"):
                 await _set_num(hass, bcfg["reserve"], preview["reserve"], 0.5, out, step, "battery_reserve")
         else:
             # one slot spanning the day: the plan's current step (the dwell above still applies)
             tgt = preview if not out.get("battery_dwell") else _tou_preview(hass, bcfg, dict(bat, cmd=dict(cmd, power_w=0)))
+            target = (tgt or {}).get("soc")
             await _tou_write(hass, bcfg, tgt, out, step)
         out["battery"] = round(p)
         if "battery_slot_expect" in out:
@@ -617,6 +649,8 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
             prev = act.get("bat_last") or {}
             flip = prev.get("p") is None or (abs(p) >= 50 and (p > 0) != ((prev.get("p") or 0) > 0))
             act["bat_last"] = {"p": p, "t": _time.time() if flip or abs(p - (prev.get("p") or 0)) >= 100 else prev.get("t", 0)}
+            if p > 0 and target is not None:
+                act["bat_last"]["soc"] = target
         p = None
     elif not bcfg.get("charge_positive", True):
         p = -p
