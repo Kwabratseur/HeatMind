@@ -14,7 +14,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from . import publish as pub
-from .actuators import MARKER, async_apply_plan
+from .actuators import MARKER, async_apply_plan, note_battery
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
 from .devices import configured_entities
 from .engine import ShadowEngine
@@ -295,6 +295,7 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
             self.engine.sample_hot_water()
         except Exception as err:
             _LOGGER.debug("shower sample failed: %r", err)
+        note_battery(self.hass, (effective_config(self.entry).get("extras") or {}).get("battery") or {}, self.engine._act)
         data["live"] = self._live_snapshot()
         # 60-s fuse guard: bij een te krappe hoofdzekering direct de laad-clamp schrijven,
         # zonder op de 15-min cyclus te wachten (engine.fuse_guard_now)

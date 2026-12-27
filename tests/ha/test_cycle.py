@@ -1,4 +1,5 @@
 """The cycle itself: what the coordinator does around the engine, and houses with other equipment."""
+import copy
 import json
 import time
 from unittest.mock import AsyncMock, patch
@@ -119,6 +120,19 @@ async def test_live_values_between_two_plans(hass, entry):
     with patch.object(engine, "set_states") as states:
         await coordinator.async_update_live()
     states.assert_not_called()
+
+
+async def test_what_the_battery_does_is_looked_at_every_minute(hass, entry):
+    """A time slot can end between two cycles: what the battery did until then counts for 'does it follow'."""
+    coordinator, act = entry.runtime_data, entry.runtime_data.engine._act
+    cfg = copy.deepcopy(coord.effective_config(entry))
+    cfg["extras"]["battery"].update(actual="sensor.accu_vermogen", charge_positive=False)
+    act["bat_last"], act["bat_seen"] = {"p": 3000.0, "t": time.time() - 900}, {"t": time.time() - 900}
+    with patch.object(coord, "effective_config", return_value=cfg):
+        for watt in ("-2900", "0", "unavailable"):
+            hass.states.async_set("sensor.accu_vermogen", watt)
+            await coordinator.async_update_live()
+            assert act["bat_seen"]["w"] == 2900.0
 
 
 async def test_a_full_cycle_is_forced_when_none_came(hass, entry):

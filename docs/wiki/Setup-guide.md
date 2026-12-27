@@ -243,7 +243,7 @@ The dashboard's Electric goals tab shows the status, the reason for this quarter
 | One-way efficiency (0–1) | **AC/DC efficiency per direction**: AC → DC while charging and DC → AC while discharging. Default 0.95. |
 | Wear cost per kWh | Euro per kWh cycled; higher = fewer small cycles. |
 | Peak shaving (W) | Max grid import; 0 = off. |
-| Measured battery power | Safety check: if the battery doesn't follow for 3 cycles, control is turned off with a notification. |
+| Measured battery power | Safety check: if the battery doesn't follow at any moment of 3 cycles in a row, control is turned off with a notification. |
 | Battery temperature | A cold battery gets less power. |
 | EV may be charged from the battery | |
 | Power taper (%) | Charge power tapers over the top and bottom of the range. |
