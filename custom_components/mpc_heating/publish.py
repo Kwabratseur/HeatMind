@@ -253,7 +253,8 @@ def mpc_json_payload(data, cfg, marker_on, now=None, params=None, track=None, ri
         "house_load": (data.get("plan") or {}).get("house_load"),
         "export_cap": {k: v for k, v in ((data.get("plan") or {}).get("export_cap") or {}).items() if k != "cmd"} or None,
         "battery_rails": {k: (data.get("wrote") or {}).get(k) for k in
-                          ("battery", "battery_follow", "battery_dwell", "battery_disabled", "shed", "shed_restored")},
+                          ("battery", "battery_follow", "battery_dwell", "battery_disabled", "battery_resent",
+                           "shed", "shed_restored")},
         "outlook": outlook,
         "pareto": outlook.get("pareto"),
         "learning": plan.get("learning") or learning_payload(track),

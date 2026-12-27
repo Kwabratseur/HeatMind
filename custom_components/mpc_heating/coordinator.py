@@ -14,7 +14,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from . import publish as pub
-from .actuators import MARKER, async_apply_plan, note_battery
+from .actuators import MARKER, async_apply_plan, note_battery, resend_lost
 from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
 from .devices import configured_entities
 from .engine import ShadowEngine
@@ -307,6 +307,7 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
                 from .actuators import apply_fuse_clamp
                 await apply_fuse_clamp(self.hass, effective_config(self.entry), float(g["clamp_w"]),
                                        act=self.engine._act)
+            await resend_lost(self.hass, self.engine._act, headroom_w=(g or {}).get("headroom_w"))
         except Exception as err:      # noqa: BLE001 - guard mag nooit de live tick breken
             _LOGGER.debug("fuse guard failed: %r", err)
         data = self._with_hf(data)

@@ -5,6 +5,7 @@ control is off, and a follow check that judges direction (a discharge only cover
 Run: python3 tests/test_hacs_battery_tou.py
 """
 import asyncio
+import datetime
 import importlib.util
 import os
 import sys
@@ -258,6 +259,171 @@ def test_a_power_setpoint_is_still_judged_at_the_cycle():
     night.minutes(10, 3000)
     night.minutes(5, 0)
     assert night.cycle(3000) and night.act["bat_miss"] == 1
+
+
+# ---------------------------------------------------------------- 1.53.2: settings the inverter lost
+class _Inverter:
+    """An inverter with time slots that shows a new setting at once and reads itself out later: a setting
+    it lost is then back at its old value."""
+
+    def __init__(self, loses=(), shows=True):
+        self.now, self.loses, self.shows, self.calls, self.act = _t.time() // 3600 * 3600 + 60, set(loses), shows, [], {}
+        self.states = FakeStates({e: self._state(s.state, s.attributes) for e, s in _slot_table().items()})
+        self.states.table["number.inv_grid_current"] = self._state("26", {"min": 0, "max": 350})
+        self.real = {e: s.state for e, s in self.states.table.items()}
+        self.services = self
+        actuators._time = types.SimpleNamespace(time=lambda: self.now)
+
+    def _state(self, value, attrs):
+        st = S(str(value), **attrs)
+        st.last_changed = datetime.datetime.fromtimestamp(self.now, datetime.timezone.utc)
+        return st
+
+    def show(self, ent, value):
+        if self.states.table[ent].state != str(value):
+            self.states.table[ent] = self._state(value, self.states.table[ent].attributes)
+
+    async def async_call(self, domain, service, data, **kw):
+        ent, self.now = data["entity_id"], self.now + 0.2
+        value = data.get("time") or data.get("option") or data.get("value", service[5:])
+        self.calls.append(ent)
+        if ent not in self.loses:
+            self.real[ent] = str(value)
+        if self.shows:
+            self.show(ent, value)
+
+    def cycle(self, power=10372, control="on"):
+        self.show("switch.mpc_heating_battery_control", control)
+        t0 = self.now // 3600 * 3600
+        day = {"t": [t0 + 3600 * k for k in range(24)], "dt": [3600] * 24, "p": [power] * 3 + [0] * 21,
+               "soc": [60, 80, 100] + [100] * 21, "floor": [20.0] * 24, "grid": [power + 800] * 3 + [800] * 21}
+        cfg = {"extras": {"battery": dict(SLOT_CFG, charge_current="number.inv_grid_current")}}
+        plan = {"zones": {}, "measured": {}, "battery": {"soc_pct": 30.0, "cmd": {"power_w": power, "schedule": day, "grid_charge": True}}}
+        self.calls = []
+        out = asyncio.run(actuators.async_apply_plan(self, FakeEntry(), [], plan, cfg, act=self.act))
+        assert "battery_sent" not in out
+        return out
+
+    def minute(self, read=False, **kw):
+        self.now += 60
+        if read:
+            for ent, value in self.real.items():
+                self.show(ent, value)
+        self.calls = []
+        return asyncio.run(actuators.resend_lost(self, self.act, **kw))
+
+
+AMPS = "number.inv_grid_current"
+
+
+@_own_clock
+def test_a_setting_the_inverter_lost_is_sent_again():
+    """Cende 2026-12-27: of 15 settings in a row the inverter dropped the last two. The charge current stayed
+    26 A instead of 195 A, so it charged at 1.3 kW until the next cycle."""
+    inv = _Inverter(loses=[AMPS])
+    inv.cycle()
+    wanted = inv.states.get(AMPS).state
+    assert len(inv.calls) > 5 and AMPS in inv.calls[-2:] and float(wanted) > 190
+    assert inv.minute() == [] and inv.calls == []                     # it still shows what was sent
+    inv.loses.clear()
+    assert inv.minute(read=True) == ["battery_charge_current"] and inv.calls == [AMPS]     # only what is missing
+    assert inv.real[AMPS] == wanted
+    assert inv.minute(read=True) == [] and inv.calls == []
+    assert inv.act["bat_resent"]["n"] == 1 and inv.cycle()["battery_resent"]["last"] == ["battery_charge_current"]
+    assert inv.calls == []                                            # nothing left for the cycle to repair
+
+
+@_own_clock
+def test_a_setting_that_stays_lost_is_not_sent_for_ever():
+    inv = _Inverter(loses=[AMPS])
+    inv.cycle()
+    assert [len(inv.minute(read=True)) for _ in range(6)] == [1, 1, 1, 0, 0, 0]
+    inv.cycle()                                                       # the next cycle begins again
+    assert inv.calls == [AMPS] and len(inv.minute(read=True)) == 1
+
+
+@_own_clock
+def test_what_somebody_else_set_is_not_a_loss():
+    inv = _Inverter()
+    inv.cycle()
+    inv.real[AMPS] = "100"                                            # by hand, or rounded by the device
+    assert inv.minute(read=True) == [] and inv.calls == []
+
+
+@_own_clock
+def test_nothing_is_sent_again_without_control_or_room_on_the_fuse():
+    inv = _Inverter(loses=[AMPS])
+    inv.cycle()
+    assert inv.minute(read=True, headroom_w=6000.0) == []             # the car began to charge: 10 kW does not fit now
+    assert inv.minute(read=True, headroom_w=14000.0) == ["battery_charge_current"]
+    for ent in ("switch.mpc_heating_battery_control", "switch.mpc_heating_active"):
+        inv.real[ent] = "off"
+        assert inv.minute(read=True) == []
+        inv.real[ent] = "on"
+    assert inv.minute(read=True) == ["battery_charge_current"]
+    # the fuse guard lowered the charge current itself: the plan's current does not come back within the cycle
+    inv.cycle()
+    cfg = {"extras": {"battery": dict(SLOT_CFG, charge_current=AMPS)}}
+    out = asyncio.run(actuators.apply_fuse_clamp(inv, cfg, 1360.0, act=inv.act))
+    assert out == {"fuse_clamp_amps": True} and inv.states.get(AMPS).state == "26.0"
+    assert inv.minute() == []
+    # Home Assistant was down for a while: the old order says nothing any more
+    inv = _Inverter(loses=[AMPS])
+    inv.cycle()
+    inv.now += 3600
+    assert inv.minute(read=True) == []
+
+
+@_own_clock
+def test_a_device_that_shows_a_setting_only_after_its_read_out_gets_the_time():
+    inv = _Inverter(shows=False)
+    inv.cycle()
+    assert [inv.minute() for _ in range(4)] == [[]] * 4               # nothing is known yet
+    assert inv.minute(read=True) == []                                # and all of it arrived
+    inv = _Inverter(loses=[AMPS], shows=False)
+    inv.cycle()
+    inv.loses.clear()
+    assert [len(inv.minute(read=k == 3)) for k in range(6)] == [0, 0, 0, 0, 1, 0]
+
+
+@_own_clock
+def test_a_new_cycle_goes_before_what_was_lost():
+    inv = _Inverter(loses=[AMPS])
+    inv.cycle()
+    inv.minute(read=True)
+    inv.cycle(power=0)                                                # the plan stopped charging
+    assert not any(o["key"] == "battery_charge_current" for o in inv.act["bat_sent"].values())
+    assert inv.minute(read=True) == []
+    # a cycle that begins while settings are sent again: the rest of the old ones is dropped
+    inv = _Inverter()
+    before = dict(inv.real)
+    inv.cycle()
+    inv.real = before
+    sent, call = [], inv.async_call
+
+    async def begins(domain, service, data, **kw):
+        sent.append(data["entity_id"])
+        inv.act["bat_sent"] = {}
+        await call(domain, service, data, **kw)
+    inv.async_call = begins
+    inv.minute(read=True)
+    assert len(sent) == 1
+
+
+@_own_clock
+def test_a_write_that_fails_is_tried_again():
+    inv = _Inverter()
+    call = inv.async_call
+
+    async def fails(domain, service, data, **kw):
+        if data["entity_id"] == AMPS:
+            raise TimeoutError
+        await call(domain, service, data, **kw)
+    inv.async_call = fails
+    assert "battery_charge_current" in inv.cycle()["errors"]
+    assert [len(inv.minute()) for _ in range(5)] == [0, 0, 0, 0, 1]   # fails again: only a line in the log
+    inv.async_call = call
+    assert [len(inv.minute()) for _ in range(5)] == [0, 0, 0, 0, 1] and float(inv.real[AMPS]) > 190
 
 
 # ---------------------------------------------------------------- 1.38: whole-day slots and reserve
