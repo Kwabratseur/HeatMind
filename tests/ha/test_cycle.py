@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.core import CoreState, State
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
-from pytest_homeassistant_custom_component.common import mock_restore_cache
+from pytest_homeassistant_custom_component.common import async_mock_service, mock_restore_cache
 
 from custom_components.mpc_heating import coordinator as coord, house_page, publish
 from custom_components.mpc_heating.plant_sources import sources_from_house, storage_from_house
@@ -133,6 +133,26 @@ async def test_what_the_battery_does_is_looked_at_every_minute(hass, entry):
             hass.states.async_set("sensor.accu_vermogen", watt)
             await coordinator.async_update_live()
             assert act["bat_seen"]["w"] == 2900.0
+
+
+async def test_a_battery_setting_the_device_lost_is_sent_again(hass, entry):
+    """Every minute, with the marker and Battery control on, and only when it fits the main fuse."""
+    coordinator, engine = entry.runtime_data, entry.runtime_data.engine
+    calls = async_mock_service(hass, "number", "set_value")
+    power = entry.data["extras"]["battery"]["power"]
+    order = {"entity_id": power, "value": 5000}
+    hass.states.async_set("switch.mpc_heating_active", "on")
+    hass.states.async_set("switch.mpc_heating_battery_control", "on")
+    engine._act.update(bat_last={"p": 5000.0, "t": time.time()}, bat_sent={power: {
+        "key": "battery", "was": "0", "t": time.time(), "n": 0, "call": ["number", "set_value", order]}})
+    hass.states.async_set(power, "5000", hass.states.get(power).attributes)
+    await coordinator.async_update_live()
+    assert not calls
+    hass.states.async_set(power, "0", hass.states.get(power).attributes)          # what the device really has
+    for room, sent in ((3000.0, 0), (9000.0, 1)):
+        with patch.object(engine, "fuse_guard_now", return_value={"headroom_w": room, "clamp_w": None}):
+            await coordinator.async_update_live()
+        assert [c.data for c in calls] == [order] * sent
 
 
 async def test_a_full_cycle_is_forced_when_none_came(hass, entry):

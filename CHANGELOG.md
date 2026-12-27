@@ -17,6 +17,7 @@ Fixed
 - A person or phone at another place that Home Assistant knows, such as work, counted as home when it was chosen under *Presence entities*.
 
 - v1.53.1: *Battery control* switched itself off although the battery did what it was asked (seen on an inverter with time slots). A slot that had ended, or had reached its target charge, before HeatMind looked again counted as "does not follow". HeatMind now looks every minute what the battery does, and only counts a miss when it never followed since the order. Misses hours apart no longer add up to "3 in a row". A battery that really does nothing is still switched off after 3 cycles.
+- v1.53.2: an inverter can lose a setting when it gets many at once: it then charged with an old current, much too slowly, until the next quarter. HeatMind now compares every minute, and sends a setting that is back at its old value again, at most 3 times per cycle. A value you set yourself is not seen as lost. How often it happened: `battery_resent` under `battery_rails` of `sensor.mpc_heating_status`.
 
 Check after updating
 - **Switch on?** Then the house always counts as home, as before. Turn it off to let your phones and sensors decide.

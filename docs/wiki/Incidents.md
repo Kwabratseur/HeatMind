@@ -40,3 +40,6 @@ stopped following are fed into the timeline after every cycle, so they notify th
 - `battery_disabled` means the follow check gave up — check the inverter's actual power entity and
   sign (`charge_positive`) before switching control back on. Before v1.53.1 it could also be a false
   alarm on inverters with time slots: a slot that had ended, or reached its target charge, counted as a miss.
+  Before v1.53.2 a setting that the inverter lost stayed wrong until the next quarter, which also counts
+  as a miss; `battery_resent` (attribute `battery_rails` of `sensor.mpc_heating_status`) shows how often
+  HeatMind had to send one again.

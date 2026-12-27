@@ -178,6 +178,9 @@ FOLLOW_TOL_W = 500       # the battery follows when within max(500 W, 30 %) of t
 FOLLOW_MISSES = 3        # this many cycles in a row off -> control off + notification
 FOLLOW_STALE_S = 2400    # an order nobody repeated for this long (control was off, HA was down) says nothing
 FOLLOW_SETTLE_S = 60     # after a cycle the battery still finishes its previous order
+RESEND_MAX = 3           # a battery setting the device lost is sent again this many times until the next cycle
+RESEND_UNSEEN_S = 300    # the new value was never shown: wait for the device's next read-out
+RESEND_STALE_S = 1200    # an older order says nothing: HA was down, or no cycle came
 
 
 async def _backup_shed(hass, bat, out, step, act):
@@ -319,6 +322,54 @@ def tou_targets(cmd, soc_pct, volt=51.2, amps_range=(0.0, 350.0), power_max=3200
             "power": 0.0, "amps": None}
 
 
+async def _order(hass, out, step, key, domain, service, data):
+    """Write one setting of the battery. It is remembered with the value it replaces: ``resend_lost``
+    sends it again when the device loses it."""
+    st = hass.states.get(data["entity_id"])
+    out.setdefault("battery_sent", {})[data["entity_id"]] = {
+        "key": key, "was": st.state if st is not None else None, "t": _time.time(), "n": 0, "call": [domain, service, data]}
+    await step(key, _svc(hass, domain, service, data))
+
+
+def _same(a, b):
+    x, y = _f(a), _f(b)
+    return a == b if x is None or y is None else abs(x - y) < 1e-6
+
+
+async def resend_lost(hass, act, headroom_w=None):
+    """Every minute: a battery setting that is back at the value from before HeatMind's write was lost by
+    the device, and is sent again (Cende 2026-12-27: of 15 settings in a row an inverter dropped the last
+    two, so it charged at 26 A instead of 195 A until the next cycle). Any other value is somebody else's
+    choice, or the device's own rounding: the next cycle deals with it. ``headroom_w``: what the battery
+    may charge with now for the main fuse; an order above that waits. Returns what was sent again."""
+    orders = (act or {}).get("bat_sent") or {}
+    on = [hass.states.get(e) for e in (MARKER, "switch.mpc_heating_battery_control")]
+    if not orders or any(st is None or st.state != "on" for st in on):
+        return []
+    if headroom_w is not None and float((act.get("bat_last") or {}).get("p") or 0.0) > float(headroom_w):
+        return []
+    again = []
+    for ent, o in list(orders.items()):
+        if act.get("bat_sent") is not orders:
+            break                                # a cycle began meanwhile: it writes what it wants now
+        now, st = _time.time(), hass.states.get(ent)
+        if st is None or st.state in ("unavailable", "unknown") or not _same(st.state, o["was"]):
+            continue
+        shown = st.last_changed.timestamp() > o["t"]        # the new value was there, and is gone again
+        if o["n"] >= RESEND_MAX or now - o["t"] > RESEND_STALE_S or not (shown or now - o["t"] >= RESEND_UNSEEN_S):
+            continue
+        o["n"], o["t"] = o["n"] + 1, now
+        _LOGGER.info("mpc_heating: the battery lost %s (%s is back at %s), sent again", o["key"], ent, st.state)
+        again.append(o["key"])
+        try:
+            await _svc(hass, *o["call"])
+        except Exception as err:
+            _LOGGER.warning("mpc_heating: write %s gefaald: %r", o["key"], err)
+    if again:
+        act["bat_resent"] = {"n": int((act.get("bat_resent") or {}).get("n") or 0) + len(again), "t": int(_time.time()), "last": again}
+    return again
+
+
 async def _tou_write(hass, bcfg, tgt, out, step):
     """Write the slot targets, each only when it differs (integer charge, 100 W, 1 A)."""
     wrote = {}
@@ -329,7 +380,7 @@ async def _tou_write(hass, bcfg, tgt, out, step):
         want = next((o for o in opts if str(o).lower() == tgt["charging"].lower()), None)
         if want is not None and st.state != want:
             dom = sel.split(".", 1)[0]
-            await step("battery_tou_charge", _svc(hass, dom, "select_option", {"entity_id": sel, "option": want}))
+            await _order(hass, out, step, "battery_tou_charge", dom, "select_option", {"entity_id": sel, "option": want})
             wrote["charging"] = want
     for key, ent_key, tol in (("soc", "tou_soc", 0.5), ("power", "power", 99.0), ("amps", "charge_current", 0.5)):
         ent, val = bcfg.get(ent_key), tgt.get(key)
@@ -345,7 +396,7 @@ async def _tou_write(hass, bcfg, tgt, out, step):
         cur = _f(st.state)
         if cur is None or abs(cur - v) > tol:
             dom = ent.split(".", 1)[0]
-            await step(f"battery_tou_{key}", _svc(hass, dom, "set_value", {"entity_id": ent, "value": v}))
+            await _order(hass, out, step, f"battery_tou_{key}", dom, "set_value", {"entity_id": ent, "value": v})
             wrote[key] = v
     if wrote:
         out["battery_tou"] = wrote
@@ -429,14 +480,14 @@ async def _charge_option(hass, ent, grid, out, step, key):
     if dom in ("switch", "input_boolean"):
         want = "on" if grid else "off"
         if st.state != want:
-            await step(key, _svc(hass, dom, f"turn_{want}", {"entity_id": ent}))
+            await _order(hass, out, step, key, dom, f"turn_{want}", {"entity_id": ent})
             return True
         return False
     opts = [str(o) for o in (st.attributes.get("options") or [])]
     pat = r"grid" if grid else r"disabl|^off$|none|^no$"
     want = next((o for o in opts if re.search(pat, o, re.I)), None)
     if want is not None and st.state != want:
-        await step(key, _svc(hass, dom, "select_option", {"entity_id": ent, "option": want}))
+        await _order(hass, out, step, key, dom, "select_option", {"entity_id": ent, "option": want})
         return True
     return False
 
@@ -447,7 +498,7 @@ async def _mode_option(hass, ent, want, out, step, key):
     if st is None or want is None or not _writable(hass, ent, out, key):
         return False
     if st.state != want:
-        await step(key, _svc(hass, "select", "select_option", {"entity_id": ent, "option": want}))
+        await _order(hass, out, step, key, "select", "select_option", {"entity_id": ent, "option": want})
         return True
     return False
 
@@ -464,7 +515,7 @@ async def _set_num(hass, ent, value, tol, out, step, key):
         v = min(hi, v)
     cur = _f(st.state)
     if cur is None or abs(cur - v) > tol:
-        await step(key, _svc(hass, ent.split(".", 1)[0], "set_value", {"entity_id": ent, "value": v}))
+        await _order(hass, out, step, key, ent.split(".", 1)[0], "set_value", {"entity_id": ent, "value": v})
         return True
     return False
 
@@ -503,6 +554,8 @@ async def apply_fuse_clamp(hass: HomeAssistant, cfg: dict, clamp_w: float, act: 
         await _set_num(hass, ent, float(amps), 0.5, out, step, "fuse_clamp_amps")
     else:                    # reserve: no charge-current entity to cap
         return None
+    out.pop("battery_sent", None)
+    ((act or {}).get("bat_sent") or {}).pop(ent, None)      # the plan's own charge power waits for the next cycle
     if out and act is not None:
         act["fuse_clamp_last"] = {"w": float(clamp_w), "t": _time.time()}
     return out or None
@@ -514,9 +567,9 @@ async def _set_time(hass, ent, hhmm, out, step, key):
         return False
     dom = ent.split(".", 1)[0]
     if dom == "input_datetime":
-        await step(key, _svc(hass, dom, "set_datetime", {"entity_id": ent, "time": hhmm + ":00"}))
+        await _order(hass, out, step, key, dom, "set_datetime", {"entity_id": ent, "time": hhmm + ":00"})
     else:
-        await step(key, _svc(hass, dom, "set_value", {"entity_id": ent, "time": hhmm + ":00"}))
+        await _order(hass, out, step, key, dom, "set_value", {"entity_id": ent, "time": hhmm + ":00"})
     return True
 
 
@@ -611,7 +664,7 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
         st = hass.states.get(ps)
         if st is not None and st.state in ("on", "off") and st.state != want:
             dom = ps.split(".", 1)[0]
-            await step("battery_peak_shaving", _svc(hass, dom, f"turn_{want}", {"entity_id": ps}))
+            await _order(hass, out, step, "battery_peak_shaving", dom, f"turn_{want}", {"entity_id": ps})
     if not await _battery_follow_check(hass, bcfg, act, out, step,
                                        soc_pct=bat.get("soc_pct"),
                                        floor_pct=(cmd.get("min_soc_pct") or cmd.get("floor_pct"))):
@@ -664,7 +717,7 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
         cur = _f(st.state)
         if cur is None or abs(cur - p) >= 100:
             dom = bcfg["power"].split(".", 1)[0]
-            await step("battery", _svc(hass, dom, "set_value", {"entity_id": bcfg["power"], "value": round(p)}))
+            await _order(hass, out, step, "battery", dom, "set_value", {"entity_id": bcfg["power"], "value": round(p)})
             out["battery"] = round(p)
             if act is not None:
                 pl = p if bcfg.get("charge_positive", True) else -p
@@ -675,8 +728,8 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
         ms = hass.states.get(bcfg["min_soc"])
         if ms is not None and _f(ms.state) is not None and abs(_f(ms.state) - float(cmd["min_soc_pct"])) >= 1:
             dom = bcfg["min_soc"].split(".", 1)[0]
-            await step("battery_min_soc", _svc(hass, dom, "set_value",
-                                               {"entity_id": bcfg["min_soc"], "value": float(cmd["min_soc_pct"])}))
+            await _order(hass, out, step, "battery_min_soc", dom, "set_value",
+                         {"entity_id": bcfg["min_soc"], "value": float(cmd["min_soc_pct"])})
     if bcfg.get("grid_charge"):
         gs = hass.states.get(bcfg["grid_charge"])
         if sp is not None:
@@ -688,7 +741,7 @@ async def _battery_write(hass, cfg, bat, out, step, fallback, act=None):
             want = "on" if (cmd.get("grid_charge") and float(cmd.get("power_w") or 0) > 50) else "off"
         if gs is not None and gs.state in ("on", "off") and gs.state != want:
             dom = bcfg["grid_charge"].split(".", 1)[0]
-            await step("battery_grid", _svc(hass, dom, f"turn_{want}", {"entity_id": bcfg["grid_charge"]}))
+            await _order(hass, out, step, "battery_grid", dom, f"turn_{want}", {"entity_id": bcfg["grid_charge"]})
 
 
 async def _ev_now_done(hass, ev, act):
@@ -944,7 +997,14 @@ async def async_apply_plan(hass: HomeAssistant, entry, zones, plan_summary, cfg,
                                       {"entity_id": covers, "position": int(round(float(bex["position"])))}))
             out["blinds"] = bex["position"]
     # home battery: only with 'Battery control' on (default off = the plan is shadow), never in fallback
+    if act is not None:
+        act["bat_sent"] = {}
     await _battery_write(hass, cfg, plan_summary.get("battery") or {}, out, step, fallback, act)
+    sent = out.pop("battery_sent", {})
+    if act is not None:
+        act["bat_sent"] = sent
+        if act.get("bat_resent"):
+            out["battery_resent"] = act["bat_resent"]
     # supply setpoint (aanvoer) — bij een unavailable Tuya-number faalt dit los, de rest gaat door
     # summer / hand cooling or off: no heating writes (AppDaemon cool_heat_veto)
     heat_veto = bool(cooling.get("active"))
