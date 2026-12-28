@@ -119,33 +119,31 @@ function lfmt(v, d) {
   const a = Math.abs(n), dec = (d === undefined || d === null) ? (a >= 100 ? 0 : a >= 10 ? 1 : 2) : d;
   return n.toLocaleString('en-GB', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 }
-function sankeyLive() {                      // rebuild bronnen/takken from the hf_* sensors
-  const E = SANKEY_D.ent || {}, H = getHass(); if (!H) return;
-  const num = e => { const s = H.states[e], n = s && parseFloat(s.state); return (n === null || isNaN(n)) ? null : n; };
-  const v = {}; let ok = true;
-  [['gh', 'Heating (radiators)'], ['ge', 'Internal electricity'], ['gs', 'Sun through windows'], ['gp', 'Persons'],
-   ['win', 'Windows & doors'], ['vent', 'Ventilation'], ['roof', 'Roof'], ['floor', 'Floor / crawl space'],
-   ['inf', 'Infiltration'], ['rw', 'Roof windows'], ['wal', 'Walls'], ['sto', 'storage'], ['dhw', 'Hot water']]
-    .forEach(([k, n]) => { v[k] = num(E[n]); if (v[k] === null) ok = false; });
-  if (!ok) return;
-  // fase 3: measured cooling power (sensor.mpc_cooling attr cool_w) gets its own "Cooling" lane;
-  // it is taken out of the thermal-mass residual (the balance remainder) so the sankey closes
-  let sto = v.sto;
-  const coolS = H.states['sensor.mpc_cooling'];
-  const coolW = coolS && parseFloat((coolS.attributes || {}).cool_w);
-  const coolOn = coolW !== null && !isNaN(coolW) && coolW >= 50;
-  if (coolOn) sto -= coolW;
-  const bronnen = [['Heating (radiators)', v.gh, '#FF8A3D'], ['Internal electricity', v.ge, '#7FB0C4'],
-                   ['Sun through windows', v.gs, '#F7C948'], ['Persons', v.gp, '#C9A0DC']];
-  if (sto < 0) bronnen.push(['Thermal mass (discharge)', -sto, '#8A97A3']);
-  const takken = [['Windows & doors', v.win, '#E0705F'], ['Ventilation', v.vent, '#5FA8C7'],
-                  ['Roof', v.roof, '#C98A5F'], ['Floor / crawl space', v.floor, '#9A8F7A'],
-                  ['Infiltration', v.inf, '#7F95A8'], ['Roof windows', v.rw, '#E09A6F'], ['Walls', v.wal, '#B08898']];
-  if (coolOn) takken.push(['Cooling (floor water)', coolW, '#4FB3D9']);
-  if (sto > 0) takken.push(['Thermal mass (stored)', sto, '#8A97A3']);
-  SANKEY_D.bronnen = bronnen.filter(b => b[1] > 0.5 || b[0] === 'Heating (radiators)');
-  SANKEY_D.takken = takken.filter(t => t[1] > 0.5);
-  SANKEY_D.tapwater = v.dhw; SANKEY_D.balans = { opslag: sto };
+function sankeyLanes(hf) {                   // the heat balance (hf) as lanes; the same as sankey_data() in house_render_v2.py
+  const n = k => Number(hf[k]) || 0, sto = hf.stored === undefined || hf.stored === null ? n('storage') : n('stored'), un = n('unexplained'), water = n('gain_water');
+  const bronnen = [['Heating (radiators)', n('gain_heating') - water, '#FF8A3D'], ['Heating water (stored heat)', water, '#C9764F'],
+                   ['Internal electricity', n('gain_electric'), '#7FB0C4'], ['Sun through windows', n('gain_solar'), '#F7C948'],
+                   ['Persons', n('gain_people'), '#C9A0DC'], ['Unexplained', -un, '#66727D'], ['Thermal mass (discharge)', -sto, '#8A97A3']];
+  const takken = [['Facade (walls, windows, infiltration)', n('walls'), '#B08898'], ['Ventilation', n('vent'), '#5FA8C7'], ['Roof', n('roof'), '#C98A5F'],
+                  ['Floor / crawl space', n('floor'), '#9A8F7A'], ['Windows & doors', n('windows'), '#E0705F'], ['Infiltration', n('infil'), '#7F95A8'],
+                  ['Roof windows', n('roofwin'), '#E09A6F'], ['Appliances outside the rooms', n('outside'), '#7FB0C4'], ['Unexplained', un, '#66727D'],
+                  ['Thermal mass (stored)', sto, '#8A97A3']];
+  return { bronnen: bronnen.filter(b => b[1] > 0.5 || b[0] === 'Heating (radiators)' || b[0] === 'Sun through windows'), takken: takken.filter(t => t[1] > 0.5),
+           tapwater: n('dhw'), balans: { gains: n('gains'), verliezen: n('losses'), opslag: sto }, cv: { hp_out: hf.hp_out, buffer: hf.cv_buffer } };
+}
+let sankeyWas = '';
+function sankeyLive() {                      // every minute HeatMind's status sensor carries a fresh heat balance
+  const H = getHass(), s = H && H.states[(SANKEY_D.ent || {}).status || 'sensor.mpc_heating_status'], live = s && (s.attributes || {}).live, hf = live && live.hf;
+  if (!hf) return;
+  // measured cooling power (sensor.mpc_cooling attr cool_w) gets its own lane; it comes out of what the balance leaves over
+  const coolW = parseFloat(((H.states['sensor.mpc_cooling'] || {}).attributes || {}).cool_w), coolOn = coolW >= 50;
+  const D = sankeyLanes(coolOn ? { ...hf, stored: (hf.stored ?? hf.storage ?? 0) - coolW } : hf);
+  if (coolOn) D.takken.splice(-1, 0, ['Cooling (floor water)', coolW, '#4FB3D9']);
+  const now = JSON.stringify(D);
+  if (now === sankeyWas) return;
+  sankeyWas = now;
+  const t = new Date(s.last_updated || Date.now());
+  Object.assign(SANKEY_D, D, { tijd: t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) });
   if (window.sankeyGetekend) tekenSankey();
 }
 function coolStrip() {                       // MPC cooling & appliance links, live under the section
@@ -421,7 +419,7 @@ function tekenSankey() {
     }
     svg.setAttribute('viewBox', '0 0 1600 ' + Math.round(totH));
     el('text', {x: 40, y: 46, 'font-size': 13.5, fill: '#66727D'}).textContent =
-      `Thermal sankey ${D.tijd} \u00b7 categories as in heat_flows.py \u00b7 thermal mass is the balance residual (${Math.round(D.balans.opslag)} W ${D.balans.opslag < 0 ? 'discharging' : 'storing'})`;
+      `Heat balance at ${D.tijd} \u00b7 thermal mass: what floors, walls and furniture ${D.balans.opslag < 0 ? 'give back' : 'take up'} now (${Math.round(Math.abs(D.balans.opslag))} W), it comes and goes within a day`;
     if (D.cv && D.cv.hp_out !== null && D.cv.hp_out !== undefined && D.cv.buffer !== null && D.cv.buffer !== undefined)
       el('text', {x: 40, y: 66, 'font-size': 13.5, fill: '#9DB0BF'}).textContent =
         `Heat pump ${Math.round(D.cv.hp_out)} W \u00b7 radiators ${Math.round(D.cv.hp_out - D.cv.buffer)} W \u00b7 ` +
@@ -477,7 +475,7 @@ function tekenSankey() {
     }
     svg.setAttribute('viewBox', '0 0 472 ' + Math.round(totH));
     el('text', {x: 20, y: 46, 'font-size': 12.5, fill: '#66727D'}).textContent =
-      `Thermal sankey ${D.tijd} \\u00b7 categories as in heat_flows.py \\u00b7 thermal mass = residual (${Math.round(D.balans.opslag)} W)`;
+      `Heat balance at ${D.tijd} \\u00b7 floors and walls ${D.balans.opslag < 0 ? 'give back' : 'take up'} ${Math.round(Math.abs(D.balans.opslag))} W`;
   }
   wrap.appendChild(svg);
 }

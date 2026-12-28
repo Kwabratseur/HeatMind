@@ -108,8 +108,17 @@ is **Warm water in the pipes**; on the House page it is *Heating water (stored h
 
 HeatMind learns from warming up and cooling down how much heat the water holds. That takes one or two
 heating periods and needs a sensor for the temperature of the water leaving the heat pump. Without it, or in
-the first days, that heat is part of *unexplained*. Measured, estimated and learned values never add up
-exactly, so a small unexplained amount always remains.
+the first days, that heat is part of *unexplained*.
+
+## Unexplained heat
+
+Measured, estimated and learned values never add up exactly. What is left over at one moment is mostly heat that
+went into the floors, walls and furniture, or came out of them: over a day that adds up to about zero. It is shown
+as **Into floors and walls** or **From floors and walls**, on the House page as *Thermal mass*.
+
+Only what the whole house has over for 24 hours is called **Unexplained**: an open window, or a radiator or stove
+HeatMind does not know about. It should be small. When it stays above a few hundred watts, check the power sensor
+of the heat pump and look for a radiator that is not in the settings.
 
 ## What is measured and what is worked out
 

@@ -432,7 +432,8 @@ class ShadowEngine(EngineCore):
                 return {"ok": False, "reason": "onvoldoende historie"}
             _LOGGER.info("fit: %d kwartieren, beschikbaarheid %s, warmtebron %s", len(data["T_o"]),
                          {k: round(v, 2) for k, v in data["avail"].items()}, data.get("heat_source"))
-            state = {"fitted": bool(self._track.get("fitted")), "mismatch": self._track.get("mismatch", 0)}
+            state = {"fitted": bool(self._track.get("fitted")), "mismatch": self._track.get("mismatch", 0),
+                     "method": self._track.get("fit_method") or 1}
             res = await self.hass.async_add_executor_job(
                 fitpipe_mod.run, mc, data, self._p, dict(self._plant), fitdata_mod.caps(cfg), cfg, state, reason)
             self._fit_apply(res, stamp)

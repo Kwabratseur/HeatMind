@@ -18,6 +18,7 @@ Fixed
 
 - v1.53.1: *Battery control* switched itself off although the battery did what it was asked (seen on an inverter with time slots). A slot that had ended, or had reached its target charge, before HeatMind looked again counted as "does not follow". HeatMind now looks every minute what the battery does, and only counts a miss when it never followed since the order. Misses hours apart no longer add up to "3 in a row". A battery that really does nothing is still switched off after 3 cycles.
 - v1.53.2: an inverter can lose a setting when it gets many at once: it then charged with an old current, much too slowly, until the next quarter. HeatMind now compares every minute, and sends a setting that is back at its old value again, at most 3 times per cycle. A value you set yourself is not seen as lost. How often it happened: `battery_resent` under `battery_rails` of `sensor.mpc_heating_status`.
+- v1.53.3: the heat Sankey on the House page follows the heat balance every minute; it stood still until the page was made again. It has lanes for heat nobody can place and for appliances that do not warm the rooms, filled from moprecont 1.32 on. Needs heatmind-dashboard 1.26.0 for the explanations and for the Diorama, which now counts heat that comes back within a day as heat in floors and walls. New in the wiki: how to keep an InfluxDB from filling the disk.
 
 Check after updating
 - **Switch on?** Then the house always counts as home, as before. Turn it off to let your phones and sensors decide.

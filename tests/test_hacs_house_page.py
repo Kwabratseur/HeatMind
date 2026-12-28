@@ -34,6 +34,32 @@ def test_sankey_names_the_heat_out_of_the_heating_water():
     assert lanes["Heating water (stored heat)"] == 900 and lanes["Heating (radiators)"] == 0
 
 
+def test_sankey_tells_storage_from_what_nobody_can_place():
+    """moprecont 1.32 splits what the balance leaves over; with an older one everything counts as storage."""
+    hf = {"walls": 700, "vent": 200, "gain_heating": 900, "gain_electric": 800, "storage": 800, "stored": 500, "outside": 220, "unexplained": 80}
+    lanes = lambda hf: ({b[0]: b[1] for b in hrv2.sankey_data({"hf": hf})["bronnen"]}, {t[0]: t[1] for t in hrv2.sankey_data({"hf": hf})["takken"]})
+    into, out = lanes(hf)
+    assert out["Thermal mass (stored)"] == 500 and out["Appliances outside the rooms"] == 220 and out["Unexplained"] == 80
+    assert sum(into.values()) == sum(out.values())
+    into, out = lanes(dict(hf, storage=-300, stored=-260, outside=0, unexplained=-40, gain_heating=0, gain_electric=600))
+    assert into["Thermal mass (discharge)"] == 260 and into["Unexplained"] == 40 and "Unexplained" not in out
+    assert sum(into.values()) == sum(out.values())
+    into, out = lanes({k: v for k, v in hf.items() if k not in ("stored", "outside", "unexplained")})
+    assert out["Thermal mass (stored)"] == 800 and "Unexplained" not in out
+
+
+def test_the_page_draws_the_same_lanes_as_the_snapshot():
+    """The page rebuilds the Sankey every minute from the status sensor: every lane has to be known on both sides."""
+    import inspect
+    import re
+    from house_render import build_overview
+    js = open(build_overview.__file__, encoding="utf-8").read()
+    js = js[js.index("function sankeyLanes(hf)"):js.index("let sankeyWas")]
+    py = inspect.getsource(hrv2.sankey_data)
+    lane = r"""["']((?:[A-Z])[^"']+)["'], (?:-?n\(|-?hf|water|-?sto|-?un\b|-?opslag|-?onbekend|elders)"""
+    assert sorted(re.findall(lane, js)) == sorted(re.findall(lane, py)) and len(re.findall(lane, js)) == 17
+
+
 def test_render_smoke():
     import types
     pkg = types.ModuleType("mpcpkg")

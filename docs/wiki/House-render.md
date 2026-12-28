@@ -37,7 +37,8 @@ See it with the companion dashboard: a `custom:heatmind-page` card with `page: h
 - An unknown value is a dash, never an invented number.
 
 Below the picture a Sankey chart shows the same heat from source to loss, and one for electricity
-([Battery and EV](Battery-and-EV.md#where-the-power-goes--140)).
+([Battery and EV](Battery-and-EV.md#where-the-power-goes--140)). It follows the measured heat balance every minute.
+What *Thermal mass* and *Unexplained* mean is under [Diorama](Diorama.md#unexplained-heat).
 
 ## For developers
 

@@ -1133,9 +1133,15 @@ def sankey_data(snap):
     """Thermische sankey met DEZELFDE categorieen als heat_flows.py (het origineel):
     bronnen: gain_heating/gain_electric/gain_solar/gain_people + massa-ontlading;
     verliezen: muren/ramen/dak/dakramen/vloer/ventilatie/infiltratie + massa-opslag;
-    tapwater (hf_to_dhw) als aparte baan."""
+    tapwater (hf_to_dhw) als aparte baan.
+
+    Wat de balans overhoudt splitst moprecont sinds 1.32 (heatflows.split_rest): wat binnen een dag terugkomt zit in vloeren,
+    muren en meubels (stored), stroom die de kamers niet verwarmt (outside) en wat echt niemand kan plaatsen (unexplained).
+    Met een oudere moprecont telt alles als opslag. De pagina herhaalt dit elke minuut uit de statussensor: sankeyLanes()
+    in build_overview.py moet dezelfde banen geven."""
     hf = snap.get("hf", {})
-    opslag = hf.get("storage", 0)
+    opslag = hf["stored"] if hf.get("stored") is not None else hf.get("storage", 0)
+    elders, onbekend = hf.get("outside") or 0, hf.get("unexplained") or 0
     water = hf.get("gain_water") or 0          # what the water still gives while the heat pump stands still
     bronnen = [
         ("Heating (radiators)", hf.get("gain_heating", 0) - water, "#FF8A3D"),
@@ -1144,6 +1150,8 @@ def sankey_data(snap):
         ("Sun through windows", hf.get("gain_solar", 0), "#F7C948"),
         ("Persons", hf.get("gain_people", 0), "#C9A0DC"),
     ]
+    if onbekend < 0:
+        bronnen.append(("Unexplained", -onbekend, "#66727D"))
     if opslag < 0:
         bronnen.append(("Thermal mass (discharge)", -opslag, "#8A97A3"))
     # the fitted RC model has one facade conductance (walls + windows + infiltration) and one roof
@@ -1156,6 +1164,8 @@ def sankey_data(snap):
         ("Windows & doors", hf.get("windows", 0), "#E0705F"),
         ("Infiltration", hf.get("infil", 0), "#7F95A8"),
         ("Roof windows", hf.get("roofwin", 0), "#E09A6F"),
+        ("Appliances outside the rooms", elders, "#7FB0C4"),
+        ("Unexplained", onbekend, "#66727D"),
     ]
     takken = [t for t in takken if (t[1] or 0) > 0.5]
     bronnen = [b for b in bronnen if (b[1] or 0) > 0.5 or b[0] in ("Heating (radiators)", "Sun through windows")]
@@ -1164,7 +1174,8 @@ def sankey_data(snap):
     # the heat balance has no entity per lane: every lane opens HeatMind's status sensor (where it lives)
     ent = {k: STATUS_ENT for k in ("Heating (radiators)", "Internal electricity", "Sun through windows", "Persons",
                                    "Ventilation", "Roof", "Floor / crawl space", "Walls",
-                                   "Facade (walls, windows, infiltration)", "Hot water", "gains", "losses", "storage")}
+                                   "Facade (walls, windows, infiltration)", "Hot water", "gains", "losses", "storage",
+                                   "Heating water (stored heat)", "Appliances outside the rooms", "Unexplained", "status")}
     ent = {k: v for k, v in ent.items() if _real(v)}
     cv = {"hp_out": hf.get("hp_out"), "buffer": hf.get("cv_buffer")}
     return {"cv": cv, "bronnen": bronnen, "takken": takken, "tapwater": hf.get("dhw", 0),
