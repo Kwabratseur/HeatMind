@@ -18,6 +18,7 @@ import time
 from homeassistant.core import Context, HomeAssistant
 
 from moprecont import control
+from moprecont.engine import _num      # None too for a temperature that cannot be, such as a tank of 97280 °C
 from .const import ENT_BOILER
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,13 +39,6 @@ async def _svc(hass, domain, service, data, context=None):
 def _own_context():
     """HA Context for our own writes: the state listener recognises them by context id."""
     return Context()
-
-
-def _num(state):
-    try:
-        return float(state.state)
-    except (TypeError, ValueError, AttributeError):
-        return None
 
 
 def _writable(hass, entity, out, name):

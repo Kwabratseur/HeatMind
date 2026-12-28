@@ -236,6 +236,31 @@ async def test_status_with_an_older_airco_state(hass, entry):
     assert hass.states.get("sensor.mpc_heating_status").state == "shadow"
 
 
+async def test_the_status_carries_no_hourly_series(hass, entry):
+    """It changes every minute, and a database such as InfluxDB saves all of it every time; the pages read mpc.json."""
+    plan = entry.runtime_data.data["plan"]
+    week = [0.1] * 168
+    plan["outlook"] = {"t": 1, "ahead_h": 12, "cold_snap": {"strength": 0}, "island": [{"hours_p50": 30}], "P": {"p50": week}, "price": {"central": week},
+                       "zones": {"a": week}, "battery": {"cap_kwh": 10, "week_saving_eur": 2, "soc_kwh": week}}
+    entry.runtime_data.async_update_listeners()
+    await hass.async_block_till_done()
+    told = hass.states.get("sensor.mpc_heating_status").attributes
+    assert told["outlook"] == {"t": 1, "ahead_h": 12, "cold_snap": {"strength": 0}, "island": [{"hours_p50": 30}],
+                               "battery": {"cap_kwh": 10, "week_saving_eur": 2}}
+    assert told["battery"] == plan.get("battery") and "battery" not in told["plan"] and told["plan"]["zones"]
+    assert plan["outlook"]["P"]["p50"] == week, "the data itself stays whole"
+    kept = hass.states.get("sensor.mpc_heating_plan").attributes
+    assert kept.get("battery") == plan.get("battery")
+
+
+async def test_a_tank_of_97280_degrees_is_no_reading(hass):
+    from custom_components.mpc_heating import actuators
+    hass.states.async_set("sensor.tank", "97280", {"unit_of_measurement": "°C"})
+    assert actuators._num(hass.states.get("sensor.tank")) is None and actuators._num(None) is None
+    hass.states.async_set("sensor.tank", "51.5", {"unit_of_measurement": "°C"})
+    assert actuators._num(hass.states.get("sensor.tank")) == 51.5
+
+
 # ------------------------------------------------------------------ houses with other equipment
 async def test_district_heat_with_storage_and_airco(hass):
     """Every optional part at once: district heating, a buffer with a solar collector, an airco per room,

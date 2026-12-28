@@ -92,6 +92,19 @@ def _slim_plan(plan):
     return plan
 
 
+OUTLOOK_SERIES = ("P", "load", "cop", "T_o", "pv", "price", "zones")
+
+
+def _slim_outlook(outlook):
+    """The outlook without its hourly series: the pages read those from mpc.json, and this sensor changes every minute."""
+    if not isinstance(outlook, dict):
+        return outlook
+    out = {k: v for k, v in outlook.items() if k not in OUTLOOK_SERIES}
+    if isinstance(out.get("battery"), dict):
+        out["battery"] = {k: v for k, v in out["battery"].items() if not (isinstance(v, (list, tuple)) and len(v) > 12)}
+    return out
+
+
 class _HeatMindSensor(HeatMindCoordinatorEntity, SensorEntity):
     """A sensor on the coordinator. ``_needs_value``: without a value it is unavailable (its source is
     gone or there is no plan), so a dashboard or automation never mistakes it for a measurement."""
@@ -173,6 +186,7 @@ class MPCStatusSensor(_HeatMindSensor):
             else:
                 split["swaps_today"] = swaps
         plan = _slim_plan(plan)
+        plan.pop("battery", None)        # it has its own attribute here
         return {
             "split": split,
             "source": SOURCE_LABEL,
@@ -191,7 +205,7 @@ class MPCStatusSensor(_HeatMindSensor):
             "wrote": data.get("wrote"),
             "live": data.get("live"),
             "health": health,
-            "outlook": outlook,
+            "outlook": _slim_outlook(outlook),
             "battery": (data.get("plan") or {}).get("battery"),
             # safety rails from the last write: follow check, direction dwell, auto-off, shed loads
             "battery_rails": {k: (data.get("wrote") or {}).get(k) for k in

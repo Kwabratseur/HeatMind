@@ -4,6 +4,22 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.54
+Engine: moprecont 1.32.0. Goes with heatmind-dashboard 1.26.1. The control uses the same rules; the model of the house behind it is better.
+
+**The first night after the update** HeatMind fits the house model once more with the new method, and takes that model without comparing it with the old one. The heat loss it shows (W/K) can be a lot higher than before: the old figure was too low.
+
+Fixed
+- **Hundreds of watts of "unexplained" heat.** The fit and the live model were told too little heat, for example none from radiators whose valve said "idle", so the model learned a house that loses less than it really does. They now get the heat the heat pump really makes. On ten days of recorded data of a real house the average left over went from 1128 W to about 20 W, and the error of the rooms 24 hours ahead from 0.75 to 0.56 K.
+- An appliance linked to a room counted twice in the plan.
+- Without an attic sensor the plan took the attic 5 °C warmer than the fit did. The outdoor temperature of the plan now starts at your own thermometer.
+- A temperature that cannot be, such as a hot-water tank of 97280 °C, is no longer believed.
+- **What learning costs.** Heating that auto-learning left out for a quarter counted as money saved, although the same heat is made later. The daily learning budget therefore never ran out. A quarter now costs the difference between the price now and the mean price of the coming day.
+
+Changed
+- The heat Sankey of the House page and the Diorama tell apart: heat going in and out of floors, walls and furniture, appliances outside the rooms, and what the house has over for a whole day (*Unexplained*). See the [wiki](docs/wiki/Diorama.md#unexplained-heat).
+- `sensor.mpc_heating_status` is about half the size, because it changes every minute. The hourly series of `outlook` are no longer in it, nor a second copy of `battery` under `plan`. The pages read them from `mpc.json`. A template of your own that reads `outlook` → `P`, `load`, `cop`, `T_o`, `pv`, `price` or `zones` from this sensor needs a change.
+
 ## v1.53
 Engine: moprecont 1.31.0. Goes with heatmind-dashboard 1.25.0. The heating is controlled as in 1.52, except for who counts as home.
 
