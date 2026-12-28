@@ -57,7 +57,7 @@ plan. An old number is not shown.
 
 ## The disk fills up
 
-`sensor.mpc_heating_status` and `sensor.mpc_heating_plan` carry the whole plan (up to about 200 kB) and the first one
+`sensor.mpc_heating_status` and `sensor.mpc_heating_plan` carry the plan (together up to about 200 kB) and the first one
 changes every minute. Home Assistant's own database leaves those attributes out. The **InfluxDB** integration does
 not: it saves every attribute of every change as text, which can be tens of megabytes a day. Other integrations with a
 forecast in an attribute do the same. Leave them out in `configuration.yaml`, then restart; the values themselves

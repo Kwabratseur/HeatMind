@@ -135,7 +135,7 @@ def test_make_forecast_inputs_shapes():
     grid = np.arange(0, n * mc.DT, mc.DT, dtype=float)
     inp = fc.make_forecast_inputs(grid, np.full(n, 5.0), np.full(n, 0.3), np.full(n, 100.0))
     assert inp["T_o"].shape == (n,) and inp["Iz"].shape == (n, mc.NZ) and inp["price"].shape == (n,)
-    assert (inp["T_att"] == inp["T_o"] + 5.0).all()
+    assert (inp["T_att"] == inp["T_o"]).all()        # without an attic sensor the roof sees the outdoor air (moprecont 1.32)
 
 
 def test_plan_with_forecast_inputs_runs():
