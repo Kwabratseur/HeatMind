@@ -55,6 +55,24 @@ that is asked for, is always refused.
 **An entity is unavailable**: HeatMind has no value for it now, for example a forecast before the first
 plan. An old number is not shown.
 
+## The disk fills up
+
+`sensor.mpc_heating_status` and `sensor.mpc_heating_plan` carry the whole plan (up to about 200 kB) and the first one
+changes every minute. Home Assistant's own database leaves those attributes out. The **InfluxDB** integration does
+not: it saves every attribute of every change as text, which can be tens of megabytes a day. Other integrations with a
+forecast in an attribute do the same. Leave them out in `configuration.yaml`, then restart; the values themselves
+are still saved:
+
+```yaml
+influxdb:
+  component_config_glob:
+    sensor.mpc_heating_*:
+      ignore_attributes: [plan, outlook, battery, live, health, zones, sensors, layout, presence, wrote, fit_result,
+                          house_scan, extras, learning, model, goals, incidents, sources, savings, fit, network, forecast]
+```
+
+What InfluxDB saved before stays until you delete it there or give the database a retention time.
+
 ## Comfort problems
 
 - A zone back on its normal setpoint: it was **held** (too cold while MPC gave less heat) or its
