@@ -5,7 +5,7 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.54
-Engine: moprecont 1.32.0. Goes with heatmind-dashboard 1.26.0. The control uses the same rules; the model of the house behind it is better.
+Engine: moprecont 1.32.0. Goes with heatmind-dashboard 1.26.1. The control uses the same rules; the model of the house behind it is better.
 
 **The first night after the update** HeatMind fits the house model once more with the new method, and takes that model without comparing it with the old one. The heat loss it shows (W/K) can be a lot higher than before: the old figure was too low.
 
@@ -14,6 +14,7 @@ Fixed
 - An appliance linked to a room counted twice in the plan.
 - Without an attic sensor the plan took the attic 5 °C warmer than the fit did. The outdoor temperature of the plan now starts at your own thermometer.
 - A temperature that cannot be, such as a hot-water tank of 97280 °C, is no longer believed.
+- **What learning costs.** Heating that auto-learning left out for a quarter counted as money saved, although the same heat is made later. The daily learning budget therefore never ran out. A quarter now costs the difference between the price now and the mean price of the coming day.
 
 Changed
 - The heat Sankey of the House page and the Diorama tell apart: heat going in and out of floors, walls and furniture, appliances outside the rooms, and what the house has over for a whole day (*Unexplained*). See the [wiki](docs/wiki/Diorama.md#unexplained-heat).
