@@ -7,7 +7,7 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 ## v1.54
 Engine: moprecont 1.32.0. Goes with heatmind-dashboard 1.26.1. The control uses the same rules; the model of the house behind it is better.
 
-**The first night after the update** HeatMind fits the house model once more with the new method, and takes that model without comparing it with the old one. The heat loss it shows (W/K) can be a lot higher than before: the old figure was too low.
+**Right after the update** HeatMind fits the house model once more with the new method, and takes that model without comparing it with the old one. The heat loss it shows (W/K) can be a lot higher than before: the old figure was too low.
 
 Fixed
 - **Hundreds of watts of "unexplained" heat.** The fit and the live model were told too little heat, for example none from radiators whose valve said "idle", so the model learned a house that loses less than it really does. They now get the heat the heat pump really makes. On ten days of recorded data of a real house the average left over went from 1128 W to about 20 W, and the error of the rooms 24 hours ahead from 0.75 to 0.56 K.
