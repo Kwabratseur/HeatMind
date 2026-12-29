@@ -17,6 +17,11 @@
    overgang voor beide.
 3. **Klok bij zomer- en wintertijd voor batterijen met tijdvakken** (eis D9 in
    [Battery control requirements](wiki/Battery-control-requirements.md)).
+4. **Een tijdas met wat gemeten is en wat verwacht wordt.** De balk onder de Diorama toont nu alleen de stroomprijs.
+   Daar komen, op dezelfde uren, de buitentemperatuur, de zon en de prijs bij: links van *nu* gemeten (doorgetrokken lijn),
+   rechts verwacht (gestippeld), met wat HeatMind van plan is eronder. De eerste versie, met alleen het weer, staat in het spel van
+   HeatMind Lab (branch `game` van moprecont). In een echt huis klopt de verwachting niet altijd: laat ook zien wat er
+   eerder voor deze uren was voorspeld.
 
 Verbeteringen aan de regeling zelf (comfort, voorspelling, tests tegen BOPTEST) staan bij
 [moprecont](https://github.com/Kwabratseur/moprecont/issues).
