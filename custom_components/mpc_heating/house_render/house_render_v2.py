@@ -325,7 +325,7 @@ def infoblok(huis, inst, snap):
         if q and dT:
             el.append(tekst(X + W - 16, y + 16, f"≈ {q / dT:,.0f} W/K", 10.5, MUTE, "end"))
         y += 34
-    el.append(tekst(X + 16, 506, "label values: Options → Control settings", 10.5, "#66727D", "start"))
+    el.append(tekst(X + 16, 506, "label values: Configure → The building", 10.5, "#66727D", "start"))
 
     # ---- plant: what the config flow says is installed (check it against the picture)
     rows = inst.get("plant_rows") or []
@@ -356,7 +356,7 @@ def infoblok(huis, inst, snap):
             else:
                 el.append(tekst(X + W - 16, y, wrd, 12.5, col, "end", "600"))
             y += 22
-        el.append(tekst(X + 16, y + 4, "change: Options → House / Rooms / Devices", 10.5, "#66727D", "start"))
+        el.append(tekst(X + 16, y + 4, "change: Configure → The building / Rooms / Devices", 10.5, "#66727D", "start"))
     return el
 
 
