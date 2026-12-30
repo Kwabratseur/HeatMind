@@ -62,7 +62,8 @@ The debug log is always on; there is nothing to switch on first. Every quarter o
 12-30 04:20 wrote: yes: {"supply": 36.5}
 ```
 
-Warnings and errors are in it too, with the place in the code where they came from. A long log is cut to what fits in an
+Warnings and errors are in it too, with the place in the code where they came from. In the report,
+the lines `heat`, `devices`, `battery plan` and `health` are only there when they changed. A long log is cut to what fits in an
 issue, oldest lines first. The diagnostics file (**Settings → Devices & services → HeatMind → ⋮ → Download diagnostics**) has
 all of it and is always anonymous.
 

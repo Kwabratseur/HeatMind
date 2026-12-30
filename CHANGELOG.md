@@ -5,7 +5,7 @@ The data format the dashboard reads has its own version (`API_VERSION` in `const
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
 ## v1.56
-Engine: moprecont 1.35.0. Goes with heatmind-dashboard 1.29.0.
+Engine: moprecont 1.35.1. Goes with heatmind-dashboard 1.29.0.
 
 New
 - **A debug log.** Every round HeatMind writes down what it read, how it knew the heat, what it planned, what it sent to your devices, what it left alone and how long it took. Warnings and errors come along, with the place where they came from. The last 24 hours are kept, also over a restart; there is nothing to switch on.
@@ -13,6 +13,7 @@ New
 - The diagnostics file holds the debug log too, and the versions of HeatMind, moprecont and Home Assistant.
 
 Fixed
+- 1.56.1: the debug report is shorter and tells more. Long lines are no longer cut off, so every health message and everything that was sent is in it. An entity is one line with its state and its use, what stayed the same since the round before is not repeated, and numbers that only the learning itself needs are left out. The plan of the battery has its own line in the log.
 - *Enable debug logging* in Home Assistant showed almost nothing, and nothing of the engine. Now it shows every round.
 - The titles of the health checks were blanked in the diagnostics file.
 - With a water meter: the energy for hot water stayed empty, because every measurement was taken for a gap.
