@@ -107,6 +107,7 @@ nav .scheiding{width:1px;height:18px;background:var(--rand);margin:0 4px}
 <script>
 const SNAP = %%SNAP%%;
 const HA_URL = %%HAURL%%;
+const HEAT_NAME = %%HEAT%%;      // what makes the heat here, by its own name
 const SLOTD = %%SLOTD%%;
 const ZONES = %%ZONES%%;
 const tip = document.getElementById('tip');
@@ -184,7 +185,7 @@ function liveUpdate() {
       txt = parts.join(S.sep || ' \u00b7 ');
     } else {
       const s = st(S.e); if (!s) return;
-      const v = S.a ? s.attributes[S.a] : s.state;
+      const v = S.a ? S.a.split('.').reduce((o, k) => (o == null ? o : o[k]), s.attributes) : s.state;
       if (v === undefined || v === null || v === 'unavailable' || v === 'unknown') return;
       txt = (S.p || '') + lfmt(Number(v) * (S.k || 1), S.d) + (S.u || '') + (S.s || '');
     }
@@ -409,7 +410,7 @@ function tekenSankey() {
       const th = Math.min(90, D.tapwater * sch);
       el('rect', {x: BX, y: yT, width: BW, height: th, rx: 4, fill: '#7FB0C4', opacity: '.9'});
       lintH(BX + BW, yT, th, TX, yT, th, '#7FB0C4');
-      el('text', {x: BX - 12, y: yT + th / 2 + 5, 'text-anchor': 'end', ...NAAM}).textContent = 'Heat pump';
+      el('text', {x: BX - 12, y: yT + th / 2 + 5, 'text-anchor': 'end', ...NAAM}).textContent = HEAT_NAME;
       el('text', {x: BX - 12, y: yT + th / 2 + 23, 'text-anchor': 'end', ...WAARDE}).textContent = 'DHW mode';
       el('rect', {x: TX, y: yT, width: BW, height: th, rx: 4, fill: '#7FB0C4', opacity: '.9'});
       el('text', {x: TX + BW + 14, y: yT + th / 2 + 5, ...NAAM}).textContent = 'Hot water';
@@ -422,7 +423,7 @@ function tekenSankey() {
       `Heat balance at ${D.tijd} \u00b7 thermal mass: what floors, walls and furniture ${D.balans.opslag < 0 ? 'give back' : 'take up'} now (${Math.round(Math.abs(D.balans.opslag))} W), it comes and goes within a day`;
     if (D.cv && D.cv.hp_out !== null && D.cv.hp_out !== undefined && D.cv.buffer !== null && D.cv.buffer !== undefined)
       el('text', {x: 40, y: 66, 'font-size': 13.5, fill: '#9DB0BF'}).textContent =
-        `Heat pump ${Math.round(D.cv.hp_out)} W \u00b7 radiators ${Math.round(D.cv.hp_out - D.cv.buffer)} W \u00b7 ` +
+        `${HEAT_NAME} ${Math.round(D.cv.hp_out)} W \u00b7 radiators ${Math.round(D.cv.hp_out - D.cv.buffer)} W \u00b7 ` +
         (D.cv.buffer >= 0 ? `into the CV water / buffer ${Math.round(D.cv.buffer)} W` : `from the CV water / buffer ${Math.round(-D.cv.buffer)} W`);
   } else {
     // ---------------- vertical (mobile): rijen links, linten door een eigen baan rechts ----------------
@@ -493,7 +494,7 @@ tekenSankey();   // de sankey staat altijd onder de doorsnede
 // sources (grid, solar, battery) to uses (rest of the house, heat pump, car, battery, export); live.json
 // carries the flows of the last minute, mpc.json/the status sensor the 15-min cycle as a fallback.
 const EL_SRC = { grid: 'Grid', solar: 'Solar', battery: 'Battery' };
-const EL_USE = { rest: 'House (rest)', heat_pump: 'Heat pump', car: 'Car', battery: 'Battery charging', export: 'Export' };
+const EL_USE = { rest: 'House (rest)', heat_pump: HEAT_NAME, car: 'Car', battery: 'Battery charging', export: 'Export' };
 const EL_COL = { grid: '#8A97A3', solar: '#F7C948', battery: '#43A047', rest: '#C9A0DC', heat_pump: '#FF8A3D', car: '#5B8DEF', export: '#4FB3D9' };
 let EL = null, elMode = 'now';
 function elSvg(links, unit) {
@@ -606,6 +607,9 @@ _DEFAULT_ZOOMS = [("Overview", "0 0 1600 1500"), ("Info", "14 58 356 340"), ("At
                   ("Upper floor", "300 540 1060 510"), ("Ground floor", "300 800 1060 500")]
 
 
+HEAT_NAMES = {"gas_boiler": "Gas boiler", "district": "District heating", "electric": "Electric boiler"}
+
+
 def build_html(svg, snap, sankey, ha_url="", slots=None, zones=None, zooms=None):
     btns = "\n  ".join(f'<button class="zoom" data-vb="{vb}" aria-pressed="{"true" if i == 0 else "false"}">{lab}</button>'
                        for i, (lab, vb) in enumerate(zooms or _DEFAULT_ZOOMS))
@@ -618,6 +622,7 @@ def build_html(svg, snap, sankey, ha_url="", slots=None, zones=None, zooms=None)
             .replace("%%SNAP%%", json.dumps(snap, ensure_ascii=False))
             .replace("%%SANKEY%%", json.dumps(sankey, ensure_ascii=False))
             .replace("%%HAURL%%", json.dumps(ha_url, ensure_ascii=False))
+            .replace("%%HEAT%%", json.dumps(HEAT_NAMES.get((snap.get("source") or {}).get("type"), "Heat pump")))
             .replace("%%SLOTD%%", json.dumps(slots or [], ensure_ascii=False))
             .replace("%%ZONES%%", json.dumps(zones or {}, ensure_ascii=False)))
     return html

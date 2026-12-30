@@ -3,8 +3,9 @@
 - entity pickers: Home Assistant's own entity selector, filtered by domain (and device class where it
   is unambiguous), so the lists show friendly names, are searchable and only offer what fits;
 - the room form, pre-filled when a room is edited, with every other room offered as neighbour;
-- the extended entities in collapsible sections (heat pump, weather & sun, energy, presence);
-- the "control" settings that had no form (master thermostat, gate veto, fit, tap-water detection);
+- one form per subject (house, heating, energy, weather, presence, power failure) that only asks what fits the heat
+  source, shared by both flows;
+- the "control" settings (master thermostat, gate veto, fit, tap-water detection);
 - small forms per device (fan, blinds, cooling, boiler, EV, price model) instead of one JSON block;
 - validation: what a picked entity has to report before it is stored (``CheckedFlow``).
 
@@ -19,7 +20,8 @@ import voluptuous as vol
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
-from .const import (ADVANCED_DOMAINS, CONF_CV_FLOW, CONF_BATTERY_CAPACITY_KWH, CONF_BATTERY_SOC, CONF_DHW, CONF_HP_CAPACITY_KW,
+from .const import (ADVANCED_DOMAINS, CONF_ATTIC, CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_FUEL_PRICE, CONF_GAS_KWH_M3, CONF_HOUSE,
+                    CONF_PRICE_GAS, CONF_SOURCE_LEVEL, CONF_SOURCE_MAX_KW, CONF_SOURCE_METER, CONF_SOURCE_ON, CONF_CV_FLOW, CONF_BATTERY_CAPACITY_KWH, CONF_BATTERY_SOC, CONF_DHW, CONF_HP_CAPACITY_KW,
                     CONF_HP_COMPRESSOR, CONF_HP_OUTLET, CONF_WATER_METER, CONF_DHW_TANK, CONF_WATER_TANK_L, CONF_WATER_COLD_C, CONF_INTERNAL_GAINS, CONF_INTERNAL_GAINS_MAX, CONF_MASTER,
                     CONF_PRESENCE, CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_AWAY_K, CONF_PRESENCE_OVERRIDE,
                     CONF_PRESENCE_PREDICT, CONF_PRICE_FALLBACK, CONF_SOLAR_GAIN, CONF_SOLCAST_DAYS,
@@ -27,6 +29,7 @@ from .const import (ADVANCED_DOMAINS, CONF_CV_FLOW, CONF_BATTERY_CAPACITY_KWH, C
                     CONF_VENTILATION, CONF_WAKE_ENTITY, CONF_WAKE_IN_SHADOW, CONF_WEATHER, ROOM_CLIMATE,
                     ROOM_CONTROLLED, ROOM_EMITTER, ROOM_EMITTER_TYPES, EMITTER_TYPE_OPTIONS, ROOM_ENVELOPE, ROOM_FLOOR, ROOM_INTERNAL, ROOM_NAME,
                     ROOM_NEIGHBOURS, ROOM_SENSOR, ROOM_SOLAR)
+from moprecont import sources as src
 from moprecont.companions import suggest
 from moprecont.house import slug
 
@@ -36,6 +39,7 @@ MAX_FLOOR = 6
 # device classes that make the pickers short and unambiguous (domain sensor)
 DEVICE_CLASS = {
     CONF_HP_OUTLET: "temperature", CONF_SUPPLY_BASELINE: "temperature", CONF_T_OUT_FALLBACK: "temperature",
+    CONF_HP_POWER: "power", CONF_ATTIC: "temperature", "storage_sensor": "temperature",
     CONF_SOLAR_GAIN: "power", CONF_INTERNAL_GAINS: "power", CONF_BATTERY_SOC: "battery",
 }
 
@@ -207,13 +211,14 @@ def room_from_input(user_input):
 # ------------------------------------------------------------------ is a picked entity usable?
 # °C, with the lowest and highest value that can be true; the engine reads the state as it is
 TEMPERATURE_RANGE = {CONF_T_OUT: (-50, 60), CONF_T_OUT_FALLBACK: (-50, 60), ROOM_SENSOR: (-10, 50),
-                     CONF_HP_OUTLET: (-30, 110), CONF_SUPPLY_BASELINE: (-30, 110), CONF_DHW_TANK: (-30, 110)}
+                     CONF_HP_OUTLET: (-30, 110), CONF_SUPPLY_BASELINE: (-30, 110), CONF_DHW_TANK: (-30, 110),
+                     "storage_sensor": (-30, 110), CONF_ATTIC: (-50, 80)}
 # a number is needed; other fields (a weather or presence entity, a tap-water signal) can hold any state
 NUMERIC = {CONF_HP_POWER, CONF_PRICE, CONF_PRICE_FALLBACK, CONF_HP_COMPRESSOR, CONF_SUPPLY_SETPOINT, CONF_SOLCAST_NOW,
            CONF_SOLCAST_DAYS, CONF_SOLAR_GAIN, CONF_VENTILATION, CONF_INTERNAL_GAINS, CONF_BATTERY_SOC, CONF_HP_CAPACITY_KW,
-           CONF_WATER_METER, "price_gas", "feed_in_entity", "grid_power", "grid_export", "compare_battery_soc",
+           CONF_WATER_METER, CONF_SOURCE_METER, CONF_SOURCE_LEVEL, CONF_PRICE_GAS, "feed_in_entity", "grid_power", "grid_export", "compare_battery_soc",
            "compare_load", "compare_cost"}
-CHECKED = (ROOM_CLIMATE, *TEMPERATURE_RANGE, *sorted(NUMERIC), CONF_WEATHER, CONF_DHW, CONF_CV_FLOW, CONF_WAKE_ENTITY, CONF_MASTER,
+CHECKED = (ROOM_CLIMATE, *TEMPERATURE_RANGE, *sorted(NUMERIC), CONF_WEATHER, CONF_DHW, CONF_CV_FLOW, CONF_WAKE_ENTITY, CONF_MASTER, CONF_SOURCE_ON,
            CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, "grid_status")
 MISSING, NO_VALUE = "entity_missing", "entity_no_value"
 TEMPORARY = (MISSING, NO_VALUE)       # can pass by itself (a device that is off): a warning, not a refusal
@@ -317,47 +322,142 @@ def symmetric_neighbours(rooms):
     return rooms
 
 
-# ------------------------------------------------------------------ extended entities, in sections
-SECTIONS = {
-    "heat_pump": [CONF_HP_CAPACITY_KW, CONF_HP_OUTLET, CONF_HP_COMPRESSOR, "hp_running_w", CONF_SUPPLY_SETPOINT,
-                  CONF_SUPPLY_BASELINE, CONF_DHW, CONF_CV_FLOW, CONF_WAKE_ENTITY, CONF_WAKE_IN_SHADOW],
-    "weather_sun": [CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_SOLCAST_NOW, CONF_SOLCAST_DAYS, CONF_SOLAR_GAIN,
-                    CONF_VENTILATION],
-    "energy": [CONF_PRICE_FALLBACK, CONF_INTERNAL_GAINS, CONF_INTERNAL_GAINS_MAX, CONF_BATTERY_SOC,
-               CONF_BATTERY_CAPACITY_KWH, "pv_policy", "feed_in_price", "feed_in_entity", "grid_power", "grid_export",
-               "main_fuse_a", "main_phases"],
-    # power failure: an entity that shows the grid is down, its down state, the room temperature then
-    "backup": ["grid_status", "grid_down_state", "grid_doubt_w", "backup_setpoint", "backup_shed", "storm_warning",
-               "storm_wind_kmh", "notify_entity"],
-    # read-only comparison with other energy tools running next to HeatMind (HAEO, HAFO)
-    "compare": ["compare_battery_soc", "compare_load", "compare_cost"],
-    "water": [CONF_WATER_METER, CONF_DHW_TANK, CONF_WATER_TANK_L, CONF_WATER_COLD_C],
-    "presence": [CONF_MASTER, CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, CONF_PRESENCE_AWAY_K,
-                 CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_PREDICT, "holiday_calendar"],
+# ------------------------------------------------------------------ one form per subject
+# Everything about one subject is on one form, and the form only asks what fits this house: ``layout`` gives the
+# fields of a form for the chosen heat source as [(section or None, [keys])]. A key is stored where the engine reads
+# it: the ones in HOUSE_KEYS in the house description, the others at the top. The names never changed, so a
+# configuration of an older version opens in these forms as it is.
+HEAT_SOURCES = tuple(src.MODELS)
+OUTDOOR_CAPABLE = src.OUTDOOR
+TYPOLOGIES = ("tussenwoning", "hoekwoning", "twee_onder_een", "vrijstaand", "appartement")
+FORMS = ("house", "heating", "heating_details", "energy", "weather", "presence", "backup")
+HOUSE_KEYS = (CONF_FLOOR_ENVELOPE, CONF_CALIBRATION, CONF_ATTIC, "roof", "heat_source", "construction_year", "typology",
+              "dhw_source", "boiler_eta", "plant_room", "outdoor_unit", "storage_volume_l", "storage_kind",
+              "storage_sensor", "collector_m2")
+_INSULATION = ["floor_area", "h_reference", "wall_rc", "roof_rc", "floor_rc", "window_u"]
+# what tells how much heat the source gives, by its type
+_SOURCE = {
+    "heat_pump": [CONF_HP_POWER, CONF_HP_CAPACITY_KW, CONF_HP_COMPRESSOR, "hp_running_w"],
+    "gas_boiler": [CONF_SOURCE_METER, "boiler_eta", CONF_SOURCE_MAX_KW, CONF_SOURCE_LEVEL, CONF_SOURCE_ON, CONF_GAS_KWH_M3,
+                   CONF_HP_CAPACITY_KW, CONF_HP_POWER],
+    "district": [CONF_SOURCE_METER, CONF_SOURCE_MAX_KW, CONF_SOURCE_LEVEL, CONF_SOURCE_ON, CONF_HP_CAPACITY_KW],
+    "electric": [CONF_HP_POWER, CONF_SOURCE_METER, CONF_SOURCE_MAX_KW, CONF_SOURCE_LEVEL, CONF_HP_CAPACITY_KW],
 }
-MULTI = {"backup_shed", "grid_power", "grid_export", "compare_load", CONF_INTERNAL_GAINS, CONF_SOLCAST_DAYS, CONF_PRESENCE, CONF_T_OUT_FALLBACK, CONF_PRICE_FALLBACK}
+
+
+def heat_model(data):
+    """What the heat source form shows for this configuration; a gas boiler set up the old way is recognised."""
+    model = (data.get(CONF_HOUSE) or {}).get("heat_source")
+    if model in HEAT_SOURCES:
+        return model
+    return next(m for m, t in src.MODELS.items() if t == src.space(data)["type"])
+
+
+def layout(form, data):
+    """The fields of one form for this house: [(section or None, [keys])]."""
+    data = data or {}
+    sources = src.resolve(data)
+    kind, tap, model = sources["space"]["type"], sources["dhw"]["type"], heat_model(data)
+    pump = kind == "heat_pump"
+    fuels = {s["carrier"] for s in sources.values()} - {"electricity"}
+    if form == "house":
+        return [(None, ["typology", "construction_year", "roof", CONF_ATTIC, "plant_room"]), ("insulation", _INSULATION),
+                ("starting_values", [CONF_FLOOR_ENVELOPE, CONF_CALIBRATION])]
+    if form == "heating":
+        return [(None, ["heat_source", "dhw_source"])]
+    if form == "heating_details":
+        return [
+            ("source", _SOURCE[kind] + (["outdoor_unit"] if model in OUTDOOR_CAPABLE else [])),
+            ("supply", [CONF_HP_OUTLET, CONF_SUPPLY_SETPOINT, CONF_SUPPLY_BASELINE, CONF_MASTER, CONF_CV_FLOW,
+                        *([CONF_WAKE_ENTITY, CONF_WAKE_IN_SHADOW] if pump else [])]),
+            ("water", [CONF_DHW, CONF_DHW_TANK, CONF_WATER_TANK_L, CONF_WATER_COLD_C, CONF_WATER_METER,
+                       *(["boiler_eta", CONF_GAS_KWH_M3] if tap == "gas_boiler" != kind else [])]),
+            ("storage", ["storage_volume_l", "storage_kind", "storage_sensor", "collector_m2"])]
+    if form == "energy":
+        return [
+            (None, [CONF_PRICE, CONF_PRICE_FALLBACK]),
+            *([("fuel", [CONF_PRICE_GAS, CONF_FUEL_PRICE, "price_gas_ratio"])] if fuels else []),
+            ("feed_in", ["feed_in_entity", "feed_in_price", "pv_policy"]),
+            ("solar", [CONF_SOLCAST_NOW, CONF_SOLCAST_DAYS]),
+            ("grid", ["grid_power", "grid_export", "main_fuse_a", "main_phases"]),
+            ("battery", [CONF_BATTERY_SOC, CONF_BATTERY_CAPACITY_KWH]),
+            ("gains", [CONF_INTERNAL_GAINS, CONF_INTERNAL_GAINS_MAX]),
+            # read-only comparison with other energy tools running next to HeatMind (HAEO, HAFO)
+            ("compare", ["compare_battery_soc", "compare_load", "compare_cost"])]
+    if form == "weather":
+        return [(None, [CONF_T_OUT, CONF_T_OUT_FALLBACK, CONF_WEATHER, CONF_SOLAR_GAIN, CONF_VENTILATION])]
+    if form == "presence":
+        return [(None, [CONF_PRESENCE, CONF_PRESENCE_OVERRIDE, "holiday_calendar", CONF_PRESENCE_AWAY_K,
+                        CONF_PRESENCE_AWAY_HOURS, CONF_PRESENCE_PREDICT])]
+    # power failure: an entity that shows the grid is down, its down state, the room temperature then
+    return [(None, ["grid_status", "grid_down_state", "grid_doubt_w", "backup_setpoint", "backup_shed", "storm_warning",
+                    "storm_wind_kmh", "notify_entity"])]
+
+
+def form_keys(form, data):
+    return [k for _section, keys in layout(form, data) for k in keys]
+
+
+def _every_key(form):
+    """The keys of a form for any heat source. Saving clears them all: a field that no longer fits must not keep working
+    unseen (the power sensor of a heat pump that made place for a boiler)."""
+    return {k for m in HEAT_SOURCES for t in src.DHW_SOURCES
+            for k in form_keys(form, {CONF_HOUSE: {"heat_source": m, "dhw_source": t}})}
+
+
+def core_sensors(data):
+    """The sensors HeatMind cannot do much without, for this heat source (the reconfigure form)."""
+    return (CONF_T_OUT, CONF_SOURCE_METER if src.burns(data) else CONF_HP_POWER, CONF_PRICE)
+
+
+MULTI = {"backup_shed", "grid_power", "grid_export", "compare_load", CONF_INTERNAL_GAINS, CONF_SOLCAST_DAYS, CONF_PRESENCE,
+         CONF_T_OUT_FALLBACK, CONF_PRICE_FALLBACK, CONF_ATTIC}
 NUMBERS = {CONF_WATER_TANK_L: ("L", 0, 2000), CONF_WATER_COLD_C: ("°C", 0, 30),
            CONF_INTERNAL_GAINS_MAX: ("W", 0, 50000), CONF_BATTERY_CAPACITY_KWH: ("kWh", 0, 200),
            CONF_PRESENCE_AWAY_K: ("K", 0, 10), CONF_PRESENCE_AWAY_HOURS: ("h", 0, 72),
            "feed_in_price": ("€/kWh", -1, 2), "backup_setpoint": ("°C", 10, 22), "storm_wind_kmh": ("km/h", 30, 200),
            "hp_running_w": ("W", 0, 5000), "grid_doubt_w": ("W", 0, 5000),
-           "main_fuse_a": ("A", 0, 200), "main_phases": (None, 1, 3)}
+           "main_fuse_a": ("A", 0, 200), "main_phases": (None, 1, 3),
+           CONF_SOURCE_MAX_KW: ("kW", 0, 200), CONF_GAS_KWH_M3: ("kWh/m³", 5, 15), CONF_FUEL_PRICE: ("€", 0, 500), "price_gas_ratio": (None, 0, 5),
+           "boiler_eta": (None, 0.5, 1.1), "construction_year": (None, 1500, 2100), "storage_volume_l": ("L", 0, 5000),
+           "collector_m2": ("m²", 0, 100), CONF_FLOOR_ENVELOPE: ("W/K", 0, 2000), CONF_CALIBRATION: (None, 0.1, 10),
+           "h_reference": ("W/K", 0, 2000), "floor_area": ("m²", 0, 2000), "wall_rc": ("m²K/W", 0, 15),
+           "roof_rc": ("m²K/W", 0, 15), "floor_rc": ("m²K/W", 0, 15), "window_u": ("W/m²K", 0, 7)}
+START = {CONF_FLOOR_ENVELOPE: 3.0, CONF_CALIBRATION: 1.0}       # the numbers that always have a value
 # solar surplus policy (moprecont 0.17): auto = use own PV when exporting earns less than buying
-SELECTS = {"pv_policy": ["auto", "self_consume", "export_first"]}
+SELECTS = {"pv_policy": ["auto", "self_consume", "export_first"], "roof": ["pitched", "flat"], "heat_source": list(HEAT_SOURCES),
+           "dhw_source": list(src.DHW_SOURCES), "storage_kind": ["system", "buffer", "combi"]}
 TEXTS = {"grid_down_state": "off"}
-EXTRA_DOMAINS = {"backup_shed": ["switch", "input_boolean", "light"], "storm_warning": ["binary_sensor", "sensor", "input_boolean"],
+EXTRA_DOMAINS = {CONF_T_OUT: ["sensor"], CONF_HP_POWER: ["sensor"], CONF_PRICE: ["sensor", "number", "input_number"], CONF_ATTIC: ["sensor"],
+                 "storage_sensor": ["sensor"],
+                 "backup_shed": ["switch", "input_boolean", "light"], "storm_warning": ["binary_sensor", "sensor", "input_boolean"],
                  "grid_power": ["sensor"], "grid_export": ["sensor"], "compare_battery_soc": ["sensor"],
-                 "compare_load": ["sensor"], "compare_cost": ["sensor"], "grid_status": ["binary_sensor", "sensor", "switch", "input_boolean"], "holiday_calendar": "calendar", "notify_entity": ["notify"], "feed_in_entity": ["sensor", "number", "input_number"]}    # optional: an event now = away
-BOOLS = {CONF_PRESENCE_PREDICT: True, CONF_WAKE_IN_SHADOW: False}
+                 "compare_load": ["sensor"], "compare_cost": ["sensor"], "grid_status": ["binary_sensor", "sensor", "switch", "input_boolean"],
+                 "holiday_calendar": "calendar", "notify_entity": ["notify"], "feed_in_entity": ["sensor", "number", "input_number"]}
+BOOLS = {CONF_PRESENCE_PREDICT: True, CONF_WAKE_IN_SHADOW: False, "outdoor_unit": True}
 
 
-def _field(key, current):
+def _dropdown(options, key):
+    return selector.SelectSelector(selector.SelectSelectorConfig(
+        options=list(options), translation_key=key, mode=selector.SelectSelectorMode.DROPDOWN))
+
+
+def _field(key, current, rooms=()):
     if key in SELECTS:
-        v = current.get(key) or SELECTS[key][0]
-        return vol.Optional(key, default=v), selector.SelectSelector(selector.SelectSelectorConfig(
-            options=SELECTS[key], translation_key=key, mode=selector.SelectSelectorMode.DROPDOWN))
+        v = current.get(key)
+        return vol.Optional(key, default=v if v in SELECTS[key] else SELECTS[key][0]), _dropdown(SELECTS[key], key)
+    if key == "typology":
+        return _opt(key, current), _dropdown(TYPOLOGIES, key)
+    if key == "plant_room":
+        names = [r[ROOM_NAME] for r in rooms if r.get(ROOM_NAME)]
+        v = current.get(key)
+        return vol.Optional(key, description={"suggested_value": v} if v in names else None), selector.SelectSelector(
+            selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=n, label=n) for n in names],
+                                          mode=selector.SelectSelectorMode.DROPDOWN))
     if key in NUMBERS:
         unit, lo, hi = NUMBERS[key]
+        if key in START:
+            return vol.Required(key, default=float(current.get(key) or START[key])), number_box(lo, hi, "any", unit)
         return _opt(key, current), number_box(lo, hi, "any", unit)
     if key in TEXTS:
         return vol.Optional(key, description={"suggested_value": current.get(key) or TEXTS[key]}), selector.TextSelector()
@@ -372,41 +472,139 @@ def _field(key, current):
     return k, entity_selector(dom, multiple=key in MULTI, device_class=DEVICE_CLASS.get(key))
 
 
-def advanced_schema(current):
-    """The extended entities grouped in collapsible sections."""
-    current = current or {}
+def flat_view(data):
+    """The stored configuration with the house description in between, as a form reads it."""
+    data = data or {}
+    extras = data["extras"] if isinstance(data.get("extras"), dict) else {}
+    out = {**{k: extras[k] for k in NUMBERS if k in extras}, **data, **{k: v for k, v in (data.get(CONF_HOUSE) or {}).items() if v is not None}}
+    out["heat_source"] = heat_model(data)
+    if out.get("feed_in_price") is None and data.get("export_price") is not None:
+        out["feed_in_price"] = data["export_price"]       # until 1.54 there were two fields for this
+    return out
+
+
+def form_schema(form, data, values=None, rooms=()):
+    """The form for this house, filled with ``values`` (default: what is stored)."""
+    current = flat_view(data) if values is None else values
     schema = {}
-    for name, keys in SECTIONS.items():
-        inner = dict(_field(k, current) for k in keys)
-        filled = any(current.get(k) not in (None, "", []) for k in keys if k not in BOOLS)
-        schema[vol.Required(name)] = section(vol.Schema(inner), {"collapsed": not filled})
+    for name, keys in layout(form, data):
+        fields = dict(_field(k, current, rooms) for k in keys if k != "plant_room" or rooms)
+        if name is None:
+            schema.update(fields)
+            continue
+        filled = any(current.get(k) not in (None, "", []) for k in keys if k not in BOOLS and k not in SELECTS and k not in START)
+        first = form == "heating_details" and name == "source"      # the one thing HeatMind needs here
+        schema[vol.Required(name)] = section(vol.Schema(fields), {"collapsed": not (filled or first)})
     return vol.Schema(schema)
 
 
-def advanced_from_input(user_input):
-    """Submitted extended entities -> {key: value} (empty fields left out)."""
+def form_input(form, data, user_input):
+    """Submitted values of a form -> {key: value} (empty fields left out)."""
     flat = flatten(user_input)
     out = {}
-    for keys in SECTIONS.values():
-        for k in keys:
-            v = flat.get(k)
-            if k in MULTI:
-                v = [e for e in ([v] if isinstance(v, str) else (v or [])) if e]
-            if v in (None, "", []):
-                continue
-            out[k] = float(v) if k in NUMBERS else bool(v) if k in BOOLS else v
+    for k in form_keys(form, data):
+        v = flat.get(k)
+        if k in MULTI:
+            v = [e for e in ([v] if isinstance(v, str) else (v or [])) if e]
+        if v in (None, "", []):
+            continue
+        out[k] = int(float(v)) if k == "construction_year" else float(v) if k in NUMBERS else bool(v) if k in BOOLS else v
+    return out
+
+
+def form_store(form, data, values):
+    """The configuration with this form's answers. Everything the form is about is replaced: an emptied field, and one
+    that does not fit this heat source, are gone."""
+    house = dict(data.get(CONF_HOUSE) or {})
+    out = dict(data)
+    for k in _every_key(form):
+        (house if k in HOUSE_KEYS else out).pop(k, None)
+    if form == "energy":
+        out.pop("export_price", None)
+    for k, v in values.items():
+        (house if k in HOUSE_KEYS else out)[k] = v
+    if form == "house":
+        for k, v in START.items():
+            house.setdefault(k, v)
+        out["plant_room"] = house.get("plant_room")       # read by the model (moprecont)
+    if form == "heating_details":
+        house["outdoor_unit"] = bool(house.get("outdoor_unit")) and heat_model(data) in OUTDOOR_CAPABLE
+    out[CONF_HOUSE] = house
     return out
 
 
 def flatten(user_input):
-    """Section values ({"heat_pump": {...}}) -> one flat dict."""
+    """Section values ({"source": {...}}) -> one flat dict."""
     flat = {}
     for k, v in (user_input or {}).items():
-        if isinstance(v, dict) and k in (*SECTIONS, "starting_values", *ROOM_SECTIONS, *DEVICE_SECTIONS):
+        if isinstance(v, dict):
             flat.update(v)
         else:
             flat[k] = v
     return flat
+
+
+class Forms(CheckedFlow):
+    """The subject forms, the same in the first setup and in the options. The flow keeps ``_data`` (the configuration so
+    far) and ``_rooms``, and says in ``_after`` what comes after a form."""
+
+    async def _after(self, form):
+        raise NotImplementedError
+
+    async def _form(self, form, user_input):
+        errors, where = {}, {}
+        stored = flat_view(self._data)
+        cur, sug = with_suggestions(self.hass, stored)
+        if user_input is not None:
+            values = form_input(form, self._data, user_input)
+            errors, where = self._form_errors(form, values, stored)
+            if not errors:
+                self._data = form_store(form, self._data, values)
+                return await self._after(form)
+            cur, sug = values, {}
+        keys = form_keys(form, self._data)
+        return self.async_show_form(step_id=form, data_schema=form_schema(form, self._data, cur, self._rooms), errors=errors,
+                                    description_placeholders={**where, "suggested": suggestion_text(
+                                        {k: v for k, v in sug.items() if k in keys})})
+
+    def _form_errors(self, form, values, stored):
+        """Errors at their field. Home Assistant shows none at a field inside a section, so those go to the top."""
+        top = {k for name, keys in layout(form, self._data) if name is None for k in keys}
+        found = self._entity_problems(values, stored)
+        meter = values.get(CONF_SOURCE_METER)
+        state = self.hass.states.get(meter) if meter else None
+        unit = state.attributes.get("unit_of_measurement") if state is not None else None
+        if unit and src.meter_kind({**self._data, **{k: v for k, v in values.items() if k == CONF_GAS_KWH_M3}}, unit)[0] is None:
+            return {"base": "section_not_an_energy_meter"}, {"entities": f"{meter} ({unit})"}
+        gains = {e: (self.hass.states.get(e).attributes.get("unit_of_measurement") if self.hass.states.get(e) else None)
+                 for e in _as_list(values.get(CONF_INTERNAL_GAINS))}
+        wrong = [f"{e} ({u})" for e, u in gains.items() if src.appliance_w(1.0, u) is None]
+        if wrong:
+            return {"base": "section_not_appliance_power"}, {"entities": ", ".join(wrong)}
+        plain = [p for p in found if p[0] in top]
+        if plain:
+            self._shown(plain)
+            return {field: problem for field, _entity, problem in reversed(plain)}, {}
+        return self._section_errors(values, stored)
+
+    async def async_step_house(self, user_input=None):
+        return await self._form("house", user_input)
+
+    async def async_step_heating(self, user_input=None):
+        """What heats the rooms and the water; the next form asks what fits that."""
+        return await self._form("heating", user_input)
+
+    async def async_step_heating_details(self, user_input=None):
+        return await self._form("heating_details", user_input)
+
+    async def async_step_energy(self, user_input=None):
+        return await self._form("energy", user_input)
+
+    async def async_step_weather(self, user_input=None):
+        return await self._form("weather", user_input)
+
+    async def async_step_presence(self, user_input=None):
+        return await self._form("presence", user_input)
 
 
 # ------------------------------------------------------------------ control settings (no form before)
@@ -419,13 +617,6 @@ CONTROL = {
     "gate_cold_k": (0.5, "K", 0, 5),
     "gate_sun_w": (1500.0, "W", 0, 20000),
     "heat_nominal_w": (6000.0, "W", 0, 50000),
-    "h_reference": (None, "W/K", 0, 2000),
-    "floor_area": (None, "m²", 0, 2000),
-    "wall_rc": (None, "m²K/W", 0, 15),
-    "roof_rc": (None, "m²K/W", 0, 15),
-    "floor_rc": (None, "m²K/W", 0, 15),
-    "window_u": (None, "W/m²K", 0, 7),
-    "export_price": (0.05, "€/kWh", -1, 2),
     "dhw_threshold": (5.0, "K/h", 0, 50),
     "dhw_outlet_k": (8.0, "K", 0, 30),
     "split_cap_w": (3500.0, "W", 0, 20000),

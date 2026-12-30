@@ -249,6 +249,29 @@ def with_install(p, variant):
     return q
 
 
+# ---------------------------------------------------------------- a house without a heat pump
+FUELS = {      # heat source: (its settings, its sensors)
+    "gas_boiler": ({"source_meter": "sensor.gasmeter", "fuel_price": 1.4},
+                   {"sensor.gasmeter": ("0.62", {"unit_of_measurement": "m³/h", "device_class": "volume_flow_rate"})}),
+    "district": ({"source_meter": "sensor.warmte", "fuel_price": 40.0},
+                 {"sensor.warmte": ("5.2", {"unit_of_measurement": "kW", "device_class": "power"})}),
+    "electric_boiler": ({"hp_power": "sensor.ketel_vermogen"},
+                        {"sensor.ketel_vermogen": ("4300", {"unit_of_measurement": "W", "device_class": "power"})}),
+}
+
+
+def with_source(p, source):
+    """A copy of ``p`` that is heated by ``source`` (a key of FUELS): nothing of a heat pump is left, its own meter is there."""
+    cfg, st = FUELS[source]
+    q = Profile(f"{p.name}/{source}", copy.deepcopy(p.cfg), copy.deepcopy(p.states), p.level)
+    for key in ("hp_power", "hp_capacity_kw", "hp_outlet", "hp_compressor", "supply_setpoint"):
+        q.states.pop(q.cfg.pop(key, None), None)
+    q.cfg.setdefault("house", {})["heat_source"] = source
+    q.cfg.update(cfg)
+    q.states.update(st)
+    return q
+
+
 # ---------------------------------------------------------------- hot water for the evening showers
 def with_shower_plan(p, ready="18:30", until="21:30", showers=0, minutes=0, enabled=True, boost=True):
     """Profile ``p`` (needs the boiler of L4+) with the Goals-page hot-water settings the integration

@@ -519,8 +519,31 @@ def doorsnede(huis, inst, snap):
                     "elektrisch": "electric boiler", "stadsverwarming": "district heating",
                     "ventilatie_wp": "ventilation heat pump"}.get(BRON, "heat pump")
     _plant_i0 = len(el)
+    BRANDT = BRON in ("cv", "elektrisch", "stadsverwarming")       # no compressor, no fan: a cabinet that is on or off
+    src = snap.get("source") or {}
+    if BRANDT:
+        WP_AAN = bool(src.get("running"))
+        zx = X0 + 46
+        verf = WARM if WP_AAN else MUTE
+        el.append(f'<rect x="{zx}" y="{zy}" width="168" height="86" rx="8" fill="{BG}" stroke="{verf}" stroke-width="2.5"/>')
+        if BRON == "cv":                 # a flame
+            el.append(f'<path d="M{zx + 40} {zy + 66} C{zx + 20} {zy + 66} {zx + 20} {zy + 46} {zx + 32} {zy + 36} C{zx + 33} {zy + 44} '
+                      f'{zx + 38} {zy + 44} {zx + 38} {zy + 20} C{zx + 50} {zy + 28} {zx + 62} {zy + 44} {zx + 58} {zy + 54} '
+                      f'C{zx + 55} {zy + 63} {zx + 49} {zy + 66} {zx + 40} {zy + 66}Z" fill="{verf if WP_AAN else "none"}" '
+                      f'stroke="{verf}" stroke-width="2"/>')
+        elif BRON == "elektrisch":       # an element
+            el.append(f'<path d="M{zx + 18} {zy + 43} h6 l5 -16 l9 32 l9 -32 l9 32 l5 -16 h4" fill="none" stroke="{verf}" stroke-width="3" stroke-linejoin="round"/>')
+        else:                            # an exchanger: heat comes in from the street
+            el.append(f'<path d="M{zx + 18} {zy + 30} h20 l8 12 l-8 12 h-20 M{zx + 64} {zy + 30} h-10 l-8 12 l8 12 h10" fill="none" stroke="{verf}" stroke-width="3" stroke-linejoin="round"/>')
+        st = STATUS_ENT
+        wat = {"cv": "gas", "elektrisch": "power", "stadsverwarming": "heat"}[BRON]
+        el.append(tekst(zx + 74, zy + 30, BINNEN_LABEL, 13, verf, "start", "600"))
+        el.append(tekst(zx + 74, zy + 50, f'{wat} {src.get("in_w") or 0:.0f} W', 13, MUTE, "start",
+                        extra=_slot({"p": f"{wat} ", "e": st, "a": "live.source.in_w", "s": " W"})))
+        el.append(tekst(zx + 74, zy + 68, f'gives {src.get("heat_w") or 0:.0f} W', 13, MUTE, "start",
+                        extra=_slot({"p": "gives ", "e": st, "a": "live.source.heat_w", "s": " W"})))
     # warmtepomp binnenshuis (alleen als hij daar ook echt staat)
-    if WP_POS == "zolder":
+    elif WP_POS == "zolder":
         zx = X0 + 46
         el.append(f'<rect x="{zx}" y="{zy}" width="168" height="86" rx="8" fill="{BG}" stroke="{GREEN}" stroke-width="2.5"/>')
         el.append(f'<circle cx="{zx + 40}" cy="{zy + 43}" r="22" fill="none" stroke="{GREEN}" stroke-width="2.5"/>')

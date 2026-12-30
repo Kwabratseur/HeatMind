@@ -7,6 +7,7 @@ www/house/house_gen.html; de heatmind-dashboard page-kaart laadt die dynamisch.
 import time
 
 from moprecont.house import build_house, to_house_yaml
+from moprecont.sources import system as plant_system
 from .house_render import house_render_v2 as hrv2
 from .house_render.build_overview import build_html
 
@@ -106,7 +107,7 @@ def build_snapshot(hass, cfg, data, states=None):
         rad[id_of[n]] = h
     battery = {"soc_pct": _bat.get("soc_pct"), "power_w": ((_bat.get("now") or {}).get("power_w") or 0),
                "backup": bool((_bat.get("backup") or {}).get("active"))} if _bat else None
-    return {"battery": battery,
+    return {"battery": battery, "source": {"type": plant_of(cfg)["heat"]["type"], **(live.get("source") or {})},
         "rad": rad, "hf_loss": hf.get("per_zone") or {},
         "tijd": time.strftime("%Y-%m-%d %H:%M"),
         "T": T, "sp": sp, "rh": {}, "co2": {},
@@ -128,42 +129,47 @@ def build_snapshot(hass, cfg, data, states=None):
     }
 
 
+# how the drawing calls the heat source
+_DRAWN = {"monoblock": "warmtepomp", "split": "split", "gas_boiler": "cv", "electric_boiler": "elektrisch",
+          "district": "stadsverwarming", "ventilation_hp": "ventilatie_wp"}
 _SRC_LABEL = {"heat_pump": "heat pump", "gas_boiler": "gas boiler", "electric": "electric",
               "district": "district heating"}
 _EMIT_LABEL = {"radiator": "radiator", "convector": "convector", "floor": "underfloor",
                "hvac_split": "airco split", "hvac_water": "fan coil"}
 
 
+def plant_of(cfg):
+    """What stands in the house, as every page draws it (moprecont.sources.system), from the settings of an entry."""
+    from .plant_sources import sources_from_house
+    return plant_system(cfg if cfg.get("sources") else {**cfg, "sources": sources_from_house(cfg.get("house"))})
+
+
 def _plant_from_config(cfg, huis, inst):
     """Draw what the config flow says is installed, not a fixed demo plant: tank, buffer, solar,
     battery, EV, ventilation, emitters and blinds per room, plus a summary card (inst['plant_rows'])."""
-    from .plant_sources import sources_from_house
     hcfg = cfg.get("house") or {}
     ex = cfg.get("extras") or {}
-    srcs = {s["use"]: s["type"] for s in sources_from_house(hcfg)}
-    has_tank = bool(tank_entity(cfg) or (ex.get("boiler") or {}).get("entity") or (cfg.get("boiler") or {}).get("entity")
-                    or srcs.get("dhw") == "heat_pump")
+    has = plant_of(cfg)
+    has_tank = has["water"]["tank"]
+    inst["warmtebron"], inst["buitendeel"] = _DRAWN[has["heat"]["model"]], has["heat"]["outdoor"]
+    # an indoor box unless a monoblock stands outside on its own
+    inst["warmtepomp"] = "tuin" if has["heat"]["model"] == "monoblock" and has["heat"]["outdoor"] else "zolder"
     inst["boilervat"] = has_tank
-    st_kind = hcfg.get("storage_kind") if hcfg.get("storage_volume_l") else None
+    st_kind = (has["storage"] or {}).get("kind") if hcfg.get("storage_volume_l") else None
     inst["buffer"] = bool(buffer_entity(cfg)) or st_kind in ("buffer", "combi")
-    pv = bool(cfg.get("pv") or cfg.get("solcast_now"))
-    bat = float(cfg.get("battery_capacity_kwh") or 0) > 0
+    pv, bat = has["solar"], has["battery"] > 0
     inst["pv"] = ("bijgebouw" if bat else "dak") if pv else "geen"
     inst["batterij"] = "bijgebouw" if (pv and bat) else "geen"
-    inst["ev"] = bool(ex.get("ev") or cfg.get("ev_plan"))
-    inst["ventilatie"] = "mechanisch" if (ex.get("fan") or {}).get("entity") or cfg.get("ventilation") else "natuurlijk"
+    inst["ev"] = has["car"]
+    inst["ventilatie"] = "mechanisch" if has["ventilation"] else "natuurlijk"
     rooms = {r.get("name"): r for r in cfg.get("rooms") or []}
-    emit = {}
-    nblind = 0
+    emit, nblind = has["emitters"], 0
     for k in huis.get("kamers", []):
         r = rooms.get(k.get("naam")) or {}
         b = r.get("blinds") or r.get("zonwering")
         if b:
             k["blinds"] = [b] if isinstance(b, str) else list(b)
             nblind += 1
-        if k.get("rol") == "controlled":
-            for t in (r.get("emitter_types") or ["radiator"]):
-                emit[t] = emit.get(t, 0) + 1
     # an old house-level blinds block without room covers: show it on its zone
     bl = ex.get("blinds") or {}
     if not nblind and bl.get("entity"):
@@ -171,17 +177,15 @@ def _plant_from_config(cfg, huis, inst):
             if k.get("id") == bl.get("zone") or k.get("naam") == bl.get("zone"):
                 k["blinds"] = list(bl.get("covers") or [bl["entity"]])
                 nblind = 1
-    src_space = hcfg.get("heat_source") or "monoblock"
     space_lab = {"monoblock": "heat pump (monoblock)", "split": "heat pump (split)",
-                 "ventilation_hp": "ventilation heat pump"}.get(src_space, _SRC_LABEL.get(srcs.get("space"), src_space))
+                 "ventilation_hp": "ventilation heat pump"}.get(has["heat"]["model"], _SRC_LABEL[has["heat"]["type"]])
     rows = [("heating", space_lab, True),
-            ("hot water", _SRC_LABEL.get(srcs.get("dhw"), srcs.get("dhw") or "–") + (" + tank" if has_tank else ""), True),
+            ("hot water", _SRC_LABEL[has["water"]["type"]] + (" + tank" if has_tank else ""), True),
             ("outdoor unit", "yes" if inst.get("buitendeel") else "no", bool(inst.get("buitendeel"))),
             ("heat storage", (f"{float(hcfg['storage_volume_l']):.0f} l {st_kind}" if st_kind else ("buffer sensor" if inst["buffer"] else "none"))
              + (f" + {float(hcfg['collector_m2']):.0f} m² collector" if hcfg.get("collector_m2") else ""), bool(st_kind or inst["buffer"])),
             ("emitters", ", ".join(f"{n}× {_EMIT_LABEL.get(t, t)}" for t, n in emit.items()) or "–", bool(emit)),
-            ("cooling", "airco split" if emit.get("hvac_split") else ("heat pump" if (ex.get("cooling") or {}).get("climate") else "none"),
-             bool(emit.get("hvac_split") or (ex.get("cooling") or {}).get("climate"))),
+            ("cooling", {"split": "airco split", "source": "heat pump"}.get(has["cooling"], "none"), bool(has["cooling"])),
             ("ventilation", "mechanical (MPC)" if inst["ventilatie"] == "mechanisch" else "not configured", inst["ventilatie"] == "mechanisch"),
             ("blinds", f"{nblind} room(s)" if nblind else "none", bool(nblind)),
             ("solar / battery", ("solar" if pv else "no solar") + (f" + {float(cfg.get('battery_capacity_kwh')):.0f} kWh" if bat else ""), pv or bat),
@@ -211,14 +215,6 @@ def render_house_page(hass, entry, data, states=None):
     roof = ((cfg.get("house") or {}).get("roof") or (cfg.get("extras") or {}).get("roof") or "pitched")
     inst["dak"] = "plat" if roof == "flat" else "punt"
     hcfg = cfg.get("house") or {}
-    src = hcfg.get("heat_source") or "monoblock"
-    outdoor = bool(hcfg.get("outdoor_unit", True)) and src in ("monoblock", "split")
-    inst["warmtebron"] = {"monoblock": "warmtepomp", "split": "split", "gas_boiler": "cv",
-                          "electric_boiler": "elektrisch", "district": "stadsverwarming",
-                          "ventilation_hp": "ventilatie_wp"}.get(src, "warmtepomp")
-    inst["buitendeel"] = outdoor
-    # an indoor box unless a monoblock stands outside on its own
-    inst["warmtepomp"] = "tuin" if (src == "monoblock" and outdoor) else "zolder"
     plant_room = hcfg.get("plant_room") or cfg.get("plant_room")
     if plant_room:
         inst["plant_room"] = next((k["id"] for k in huis.get("kamers", []) if k.get("naam") == plant_room), None)

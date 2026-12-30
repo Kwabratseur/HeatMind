@@ -13,19 +13,22 @@ PKG = os.path.join(ROOT, "custom_components", "mpc_heating")
 PAGE = os.path.join(ROOT, "docs", "wiki", "Settings.md")
 
 # the forms in the order of the Configure menu: (step, where to find it)
-FORMS = [("room", "Rooms → Add room / Edit room"), ("house", "House"), ("sensors", "Sensors"),
-         ("advanced", "Extra entities"), ("control", "Control settings"), ("outlook", "7-day outlook"),
+FORMS = [("room", "Rooms → Add room / Edit room"), ("house", "The building"), ("heating", "Heating and hot water"),
+         ("heating_details", "Heating and hot water → the heat source"), ("energy", "Energy"),
+         ("weather", "Weather and ventilation"), ("presence", "Presence"), ("backup", "Power failure and storm"),
          ("dev_fan", "Devices → Fan / ventilation"), ("dev_blinds", "Devices → Blinds"),
          ("dev_cooling", "Devices → Cooling"), ("dev_boiler", "Devices → Boiler (DHW)"),
          ("dev_battery", "Devices → Home battery"), ("dev_ev", "Devices → Electric car"),
-         ("dev_price_model", "Devices → Price model"), ("extras", "Devices → Raw JSON (all settings)")]
+         ("dev_price_model", "Devices → Price model"), ("extras", "Devices → Raw JSON (all settings)"),
+         ("control", "Control settings"), ("outlook", "7-day outlook")]
 CHOICES = {"driver": "battery_driver"}          # fields whose list of choices has another name
 
 INTRO = """# All settings
 
 Every field of the HeatMind forms with its explanation, in English as Home Assistant shows it
 (Dutch is there too). Open them with **Settings → Devices & services → HeatMind → Configure**; the
-wizard of a new installation shows the first four. Empty fields are fine: HeatMind works with what
+wizard of a new installation shows the first seven. A form only asks what fits your heat source, so you will
+not see every field of this page. Empty fields are fine: HeatMind works with what
 you have and says on the Health page what would help.
 
 *Generated from the form texts by `tools/wiki_settings.py`; do not edit this page by hand.* The keys

@@ -27,9 +27,9 @@ Make a short list in Home Assistant (*Settings → Entities*) of what you have. 
 |---|---|---|
 | A thermostat per heated room | `climate.living_room` | level 0 — **required** |
 | An outdoor temperature | `sensor.outdoor_temperature`, or a `weather.*` entity | level 0 — **required** |
-| Heat-pump (or boiler) electric power | `sensor.heat_pump_power` (W or kW) | level 1 |
+| What tells how much heat the source gives: the electric power of a heat pump, the gas or heat meter of a boiler or district heating | `sensor.heat_pump_power` (W or kW), `sensor.gas_meter` (m³), `sensor.heat_meter` (GJ) | level 1 |
 | Dynamic energy price | Nord Pool, ENTSO-e, Tibber, Frank, … `sensor.*price*` | level 1 (cost-aware planning) |
-| Supply (flow) temperature | `sensor.heat_pump_outlet_temperature` | level 3 |
+| Supply (flow) temperature | `sensor.heating_supply_temperature` | level 3 |
 | Weather forecast, PV forecast (Solcast / Forecast.Solar) | `weather.home`, `sensor.solcast_*` | level 4 |
 | Home battery charge %, capacity, writable power setpoint | `sensor.battery_soc`, `number.battery_power` | level 5 |
 | Grid meter (import/export power) | `sensor.power_consumed_t1`, `sensor.power_consumed_t2`, `sensor.power_produced` | level 5 (battery ledger) |
@@ -90,61 +90,62 @@ sensor* (absolute g/m³ is best; confirms a shower).
 
 Choose **Done with rooms, continue** when all rooms are in.
 
-## Step 4 — House
+## Step 4 — The building
+
+What kind of house it is. HeatMind starts from this and learns the rest.
 
 | Field | What to enter |
 |---|---|
-| Floor envelope to crawl space/ground (W/K) | Leave default; learned. |
-| Calibration prior | `1.0`. |
+| Dwelling type, Construction year | A first guess of how slowly the house cools. |
+| Roof | Pitched or flat, for the picture. |
 | Attic temperature sensors | If you measure the attic; empty = the roof sees outdoor air. |
-| Roof | Pitched / flat … (picture and starting values). |
-| **Heat source** | Heat pump, gas boiler, district heating, hybrid … |
-| Construction year, Dwelling type | For the thermal-mass estimate (how slowly the house cools). |
-| Plant room, Outdoor unit | Where tank/buffer/indoor unit stand; for the picture and losses. |
-| **Hot water heated by** | Heat pump / boiler / electric / none. |
-| Boiler efficiency | Gas or district only, e.g. `0.92`. |
-| Heat storage: water volume (L) | Buffer + pipes + emitters. Empty = none. |
-| Heat storage type / sensor / collector area | Only with a buffer or solar-thermal collector. |
+| Plant room | Where the tank, buffer or boiler stands: its losses warm that room. |
 
-## Step 5 — Sensors
+*Size and insulation* (floor area, label values) and *Starting values* are folded away. Both may stay as they are.
 
-Pre-filled from HAEO, HAFO, price and PV integrations if found — check them.
+## Step 5 — Heating and hot water
 
-- **Outdoor temperature sensor** (required if you have no weather entity).
-- **Heat-pump power sensor** — W or kW, the electric power. Unlocks level 1.
-- **Energy price sensor** — current price per kWh; forecast attributes (`raw_today`, `forecast`,
-  `prices`…) are read automatically.
+**What heats the rooms, and what heats the tap water?** Heat pump (monoblock, split, ventilation), gas boiler, district
+heating or electric boiler. The next form only asks what fits your answer:
 
-## Step 6 — Advanced (extra entities)
+| Section | What it is for |
+|---|---|
+| **How much heat it gives** | One field is enough to start, such as the electric power of a heat pump or the gas meter of a boiler. This unlocks level 1. |
+| **Heating water and thermostat** | Supply temperature (level 3), a writable supply setpoint, the master thermostat, the wake entity. |
+| **Hot water** | The tank and its volume, the tap-water signal, the water meter. |
+| **Heat storage** | A buffer or solar collector, if you have one. |
 
-Seven collapsible sections. Fill what you have; skip the rest.
+Which field is best for which source: [Heat sources](Heat-sources.md).
 
-**Heat pump**
-- *Thermal capacity (kW)*, *Supply temperature sensor* (level 3), *Compressor frequency* (optional).
-- *Heat pump runs above this electric power (W)* — used when there is no frequency; default 300.
-- *Writable supply setpoint* (`number.*`) and *Weather-dependent baseline* — enables supply control.
-- *Tap-water signal* (binary sensor or 3-way valve state), *Wake entity* (+ *Wake also in shadow*).
-- *CV water flow*, *Whole-house water meter*, *Hot-water tank temperature*, *Tank volume*, *Inlet temperature*.
+## Step 6 — Energy
 
-**Weather & sun** — *Outdoor temperature fallbacks* (first that works wins), *Weather entity*
-(hourly forecast), *PV forecast sensor*, *Solcast day sensors* (today, tomorrow, … for the 7-day
-outlook), *Measured solar gain*, *Ventilation airflow*.
+What energy costs, what you make yourself and where it goes. All parts of HeatMind use these same prices.
+Pre-filled from HAEO, HAFO, price and solar integrations if found: check them.
 
-**Energy & gains**
-- *Price fallbacks*, *Internal gain sensors* (W, summed — e.g. fridge, server, PC) and their cap.
-- *Battery SoC sensor* and *Battery capacity (kWh)* — enables the battery plan (level 5).
-- *Solar surplus policy*, *Feed-in value* or *Sell / feed-in price entity*.
-- **Grid import power** — one *or more* sensors. Smart meters often split import per tariff
-  (T1/T2, peak/off-peak, per phase): **select all of them, they are summed**. kW is converted.
-- **Main fuse (A per phase) and phases** — e.g. 25 A, 3 phases = 17.25 kW. Charging the battery and the
-  car stays under 95 % of it, measured with the grid meter every cycle. 0 = not set.
-- **Grid export power** — one or more sensors, subtracted. Leave empty if your import sensor is
-  already signed (negative = export).
+- **Electricity price** — the current price per kWh, all in. Coming prices in its attributes (`raw_today`, `forecast`,
+  `prices` …) are read automatically. *Price fallbacks*: the first that works is used.
+- **Gas or district heat** (only with such a source) — a price sensor, a fixed amount per m³ or GJ, or a part of the
+  electricity price.
+- **Feeding in** — a price sensor or a fixed amount, and what to do with your own surplus. The heating plan, the hot water, the
+  car and the home battery all count with this one price.
+- **Solar panels** — the PV forecast and the Solcast day sensors (today, tomorrow, … for the 7-day outlook).
+- **Grid connection** — *Grid import power*: one *or more* sensors. Smart meters often split import per tariff (T1/T2) or
+  per phase: **select all of them, they are summed**. *Grid export power*: also one or more, subtracted; leave
+  it empty if your import sensor is already signed (negative = export). *Main fuse and phases*: e.g. 25 A, 3 phases = 17.25 kW.
+  Charging the battery and the car stays under 95 % of it. 0 = not set.
+- **Home battery** — charge level and capacity (level 5). How to control it is under *Devices*.
+- **Heat from appliances** — the power of appliances that warm the house, summed. Sensors in W or kW: the form
+  refuses a gas meter or a counter. Leave out the heat source, the car and a meter of the whole house.
+- **Compare with HAEO / HAFO (read-only)** — if you also run [HAEO](https://github.com/hass-energy/haeo) or HAFO: its planned
+  battery charge (a sensor with a `forecast` attribute), load forecasts and expected cost. HeatMind draws them next to its own
+  plan on the Electricity page and in the battery card. It never controls through them.
 
-**Water meter & hot-water tank** — same fields as above, grouped.
+## Step 7 — Weather, ventilation and presence
 
-**Presence & master thermostat** — *Master thermostat* (one thermostat that gates the heat pump),
-*Presence entities* (empty = all `person.*`), *Switch 'somebody is home'* (empty = HeatMind's own),
+**Weather** — the *outdoor temperature* is the one sensor HeatMind cannot do without. Fallbacks are used when it gives no
+value. The *weather entity* gives the hourly forecast. *Measured solar gain* and *ventilation airflow* if you have them.
+
+**Presence** — *Presence entities* (empty = all `person.*`), *Switch 'somebody is home'* (empty = HeatMind's own),
 *Setpoint drop when away*, *Away duration*, *Follow presence prediction*, *Holiday calendar*.
 
 Somebody is home when **any** person or device says so, **or** when the switch is on. The switch is for
@@ -152,23 +153,10 @@ visitors, and for homes where nobody shares a phone with Home Assistant. The roo
 everybody is out *and* the switch is off. *I'm away* and an event in the holiday calendar go before all
 of this. When no phone or sensor gives a value, HeatMind follows your usual pattern.
 
-**Power failure (backup)** — *Grid status entity* and its *state while down*, *Room temperature on
-backup power*, *Loads to switch off during a power cut*, *Storm warning entity*, *Storm wind (km/h)*.
-
-**Compare with HAEO / HAFO (read-only)** — if you also run
-[HAEO](https://github.com/hass-energy/haeo) or HAFO, point HeatMind at:
-- *HAEO planned battery charge* — e.g. `sensor.battery_state_of_charge` (has a `forecast` attribute);
-- *HAFO load forecasts* — one or more, summed, e.g. `sensor.electricity_meter_power_consumption_forecast`;
-- *HAEO expected cost* — e.g. `sensor.grid_net_cost`.
-
-HeatMind then draws their plan next to its own on the Electricity page (purple dotted lines) and
-in the battery card: mean difference in charge, same-direction share, 24 h load in kWh. It never
-controls through them.
-
 *Submit* — the integration is created. The first fit runs right away; the first plan follows within
 15 minutes.
 
-## Step 7 — Dashboard
+## Step 8 — Dashboard
 
 Add a card to any dashboard:
 
@@ -180,21 +168,27 @@ page: mpc        # control: overview, health, electricity, plans
 and a second one with `page: house` for the house picture. Smaller cards (`custom:heatmind-status`,
 battery card, …) are listed in the [dashboard README](https://github.com/Kwabratseur/heatmind-dashboard).
 
-## Step 8 — Options menu (later, any time)
+## Step 9 — Change it later
 
 *Settings → Devices & services → HeatMind → Configure* opens a menu. Changes are kept until you
-choose **Save**.
+choose **Save**. Every field has one place.
 
 | Menu item | Contents |
 |---|---|
 | Rooms | Add / edit / remove a room, **Scan the house**. |
-| House | Same as step 4. |
-| Sensors | Same as step 5. |
-| Extra entities | Same as step 6. |
-| Control settings | Master offset and writes/day, gate margins (warm/hot/cold/sun), nominal heat power, reference H, floor area and label values (Rc/U), export price, DHW detection, nightly fit time. Empty = default. |
-| 7-day outlook | Ensemble members, base load, tap-water shift, EV power and kWh/day, battery inverter limit and reserve, essential load in a power cut, island minimum temperature, comfort alert, cold-snap settings. |
+| The building | Same as step 4. |
+| Heating and hot water | Same as step 5. |
+| Energy | Same as step 6. |
+| Weather and ventilation, Presence | Same as step 7. |
+| Power failure and storm | *Grid status entity* and its *state while down*, *room temperature on backup power*, *loads to switch off during a power cut*, *storm warning entity*, *storm wind (km/h)*, *notify entity* for incidents over an hour. |
 | Devices | One form per device: **Fan / ventilation**, **Blinds**, **Cooling**, **Boiler (DHW)**, **Electric car**, **Price model**, **Home battery**. Leave the main entity empty to switch a device off. |
-| Suggestions from HAEO / HAFO / price & PV | Proposes measured appliance sensors as internal gains, price and gas price, presence, weather and Solcast. |
+| Control settings | Fine-tuning: master offset and writes per day, gate margins (warm / hot / cold / sun), nominal heat power, tap-water detection, lowest supply, nightly fit time. Empty = default. |
+| 7-day outlook | Ensemble members, base load, tap-water shift, EV power and kWh/day, battery inverter limit and reserve, essential load in a power cut, island minimum temperature, comfort alert, cold-snap settings. |
+| Suggestions from HAEO / HAFO / price & PV | Proposes measured appliance sensors as heat from appliances, the price, presence, weather and Solcast. |
+
+**Coming from HeatMind 1.54 or older?** Nothing to fill in again. *Sensors*, *Extra entities* and part of *House* and *Control
+settings* are spread over these forms by subject. *Export price* and *Feed-in price* were two fields for one thing and are now
+one.
 
 ### Electric car form (Devices → Electric car)
 

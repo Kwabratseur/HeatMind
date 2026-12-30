@@ -1,7 +1,7 @@
 """Options flow: change any part of the setup later, one section at a time.
 
-A menu instead of a fixed chain: pick a section (rooms, house, sensors, extra entities, control,
-7-day outlook, devices), change it, and come back to the menu; "Save" stores everything at once.
+A menu instead of a fixed chain: pick a subject (rooms, house, heating, energy, weather, presence, power failure,
+devices, control, 7-day outlook), change it, and come back to the menu; "Save" stores everything at once.
 Rooms can be added, edited (the form is filled in with the current values) and removed. The devices
 (fan, blinds, cooling, boiler, EV, price model) each have their own small form; the raw extras JSON
 stays available for settings without a field.
@@ -16,16 +16,12 @@ from homeassistant import config_entries
 from homeassistant.helpers import selector
 
 from . import flow_common as fc
-from .const import (ADVANCED_BOOLS, ADVANCED_ENTITIES, ADVANCED_MULTI, ADVANCED_NUMBERS, CONF_ATTIC,
-                    CONF_CALIBRATION, CONF_FLOOR_ENVELOPE, CONF_HOUSE, CONF_HP_POWER, CONF_PRICE, CONF_ROOMS,
-                    CONF_T_OUT, OUTLOOK_BOOLS, OUTLOOK_NUMBERS, ROOM_NAME)
+from .const import CONF_HP_POWER, CONF_ROOMS, OUTLOOK_BOOLS, OUTLOOK_NUMBERS, ROOM_NAME
 from . import discovery as disc
-from .plant_sources import DHW_SOURCES
 from moprecont import companions as cp
 from moprecont.house import slug
 
-CORE_SENSORS = (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)
-COMPANION_KEYS = ("internal_gains", "price", "price_gas", "price_gas_ratio", "price_fallback", "presence", "weather",
+COMPANION_KEYS = ("internal_gains", "price", "price_fallback", "presence", "weather",
                   "solcast_days")
 
 
@@ -42,94 +38,8 @@ def outlook_schema(current: dict) -> vol.Schema:
     return vol.Schema(schema)
 
 
-HEAT_SOURCES = ["monoblock", "split", "gas_boiler", "electric_boiler", "district", "ventilation_hp"]
-OUTDOOR_CAPABLE = ("monoblock", "split")   # only these have a part that can stand outside
-STORAGE_KINDS = ["system", "buffer", "combi"]
-TYPOLOGIES = ["tussenwoning", "hoekwoning", "twee_onder_een", "vrijstaand", "appartement"]
 
-
-def house_schema(house: dict, rooms=()) -> vol.Schema:
-    attic = house.get(CONF_ATTIC) or []
-    names = [r.get(ROOM_NAME) for r in rooms or [] if r.get(ROOM_NAME)]
-    plant = {}
-    if names:
-        cur = house.get("plant_room")
-        plant[vol.Optional("plant_room", description={"suggested_value": cur} if cur in names else None)] = \
-            selector.SelectSelector(selector.SelectSelectorConfig(
-                options=[selector.SelectOptionDict(value=n, label=n) for n in names],
-                mode=selector.SelectSelectorMode.DROPDOWN))
-    return vol.Schema({
-        vol.Required(CONF_FLOOR_ENVELOPE, default=float(house.get(CONF_FLOOR_ENVELOPE, 3.0))): fc.number_box(0, 2000, "any", "W/K"),
-        vol.Required(CONF_CALIBRATION, default=float(house.get(CONF_CALIBRATION, 1.0))): fc.number_box(0.1, 10, "any"),
-        vol.Optional(CONF_ATTIC, description={"suggested_value": attic} if attic else None):
-            fc.entity_selector("sensor", multiple=True, device_class="temperature"),
-        vol.Required("roof", default=house.get("roof", "pitched")): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=["pitched", "flat"], translation_key="roof",
-                                          mode=selector.SelectSelectorMode.LIST)),
-        vol.Required("heat_source", default=house.get("heat_source", "monoblock")): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=HEAT_SOURCES, translation_key="heat_source",
-                                          mode=selector.SelectSelectorMode.DROPDOWN)),
-        vol.Optional("construction_year", description={"suggested_value": house.get("construction_year")}
-                     if house.get("construction_year") else None): fc.number_box(1900, 2030, "any"),
-        vol.Optional("typology", description={"suggested_value": house.get("typology")}
-                     if house.get("typology") else None): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=TYPOLOGIES, translation_key="typology",
-                                          mode=selector.SelectSelectorMode.DROPDOWN)),
-        vol.Required("dhw_source", default=house.get("dhw_source", "same")): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=DHW_SOURCES, translation_key="dhw_source",
-                                          mode=selector.SelectSelectorMode.DROPDOWN)),
-        vol.Optional("boiler_eta", description={"suggested_value": house.get("boiler_eta")}
-                     if house.get("boiler_eta") else None): fc.number_box(0.5, 1.1, 0.01),
-        **plant,
-        vol.Required("outdoor_unit", default=bool(house.get("outdoor_unit", True))): selector.BooleanSelector(),
-        # water storage for space heating (moprecont 1.2): buffer, system water or a combi tank
-        vol.Optional("storage_volume_l", description={"suggested_value": house.get("storage_volume_l")}
-                     if house.get("storage_volume_l") else None): fc.number_box(0, 5000, "any", "L"),
-        vol.Required("storage_kind", default=house.get("storage_kind", "system")): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=STORAGE_KINDS, translation_key="storage_kind",
-                                          mode=selector.SelectSelectorMode.DROPDOWN)),
-        vol.Optional("storage_sensor", description={"suggested_value": house.get("storage_sensor")}
-                     if house.get("storage_sensor") else None): fc.entity_selector("sensor", device_class="temperature"),
-        vol.Optional("collector_m2", description={"suggested_value": house.get("collector_m2")}
-                     if house.get("collector_m2") else None): fc.number_box(0, 100, "any", "m²"),
-    })
-
-
-def sensors_schema(cur: dict) -> vol.Schema:
-    def opt(k):
-        return vol.Optional(k, description={"suggested_value": cur.get(k)} if cur.get(k) else None)
-    return vol.Schema({
-        # no device_class filter on t_out: outdoor sensors also come as template/min_max/group
-        # entities without a device class; the engine validates the value numerically at runtime
-        opt(CONF_T_OUT): fc.entity_selector("sensor"),
-        opt(CONF_HP_POWER): fc.entity_selector("sensor", device_class="power"),
-        # HAEO and friends expose the price as a number entity (number.grid_import_price)
-        opt(CONF_PRICE): fc.entity_selector(["sensor", "number"]),
-    })
-
-
-def house_from_input(user_input: dict) -> dict:
-    """The house step's answers as the stored house dict."""
-    src = user_input.get("heat_source") or "monoblock"
-    return {CONF_FLOOR_ENVELOPE: float(user_input.get(CONF_FLOOR_ENVELOPE) or 3.0),
-            CONF_CALIBRATION: float(user_input.get(CONF_CALIBRATION) or 1.0),
-            CONF_ATTIC: list(user_input.get(CONF_ATTIC) or []),
-            "roof": user_input.get("roof") or "pitched",
-            "heat_source": src,
-            "construction_year": int(user_input.get("construction_year") or 0) or None,
-            "typology": user_input.get("typology") or None,
-            "plant_room": user_input.get("plant_room") or None,
-            "dhw_source": user_input.get("dhw_source") or "same",
-            "boiler_eta": float(user_input["boiler_eta"]) if user_input.get("boiler_eta") else None,
-            # only a monoblock or split can have its unit outside
-            "outdoor_unit": bool(user_input.get("outdoor_unit")) and src in OUTDOOR_CAPABLE,
-            "storage_volume_l": float(user_input["storage_volume_l"]) if user_input.get("storage_volume_l") else None,
-            "storage_kind": user_input.get("storage_kind") or "system",
-            "storage_sensor": user_input.get("storage_sensor") or None,
-            "collector_m2": float(user_input["collector_m2"]) if user_input.get("collector_m2") else None}
-
-
-class MPCOptionsFlow(fc.CheckedFlow, config_entries.OptionsFlow):
+class MPCOptionsFlow(fc.Forms, config_entries.OptionsFlow):
     """Menu-driven options."""
 
     def __init__(self, entry: config_entries.ConfigEntry) -> None:
@@ -142,7 +52,8 @@ class MPCOptionsFlow(fc.CheckedFlow, config_entries.OptionsFlow):
 
     # ------------------------------------------------------------ menu
     async def async_step_init(self, user_input=None):
-        menu = ["rooms_menu", "house", "sensors", "advanced", "control", "outlook", "devices", "companions"]
+        menu = ["rooms_menu", "house", "heating", "energy", "weather", "presence", "backup", "devices", "control", "outlook",
+                "companions"]
         if self._rooms:                 # like the wizard: without a room there is nothing to save
             menu.append("save")
         return self.async_show_menu(step_id="init", menu_options=menu)
@@ -202,46 +113,12 @@ class MPCOptionsFlow(fc.CheckedFlow, config_entries.OptionsFlow):
         return self.async_show_form(step_id="remove_room", data_schema=vol.Schema({vol.Required("room"):
             selector.SelectSelector(selector.SelectSelectorConfig(options=options))}))
 
-    # ------------------------------------------------------------ house / sensors / extended entities
-    async def async_step_house(self, user_input=None):
-        if user_input is not None:
-            self._data[CONF_HOUSE] = house_from_input(user_input)
-            self._data["plant_room"] = self._data[CONF_HOUSE]["plant_room"]   # read by the model (moprecont)
-            return await self.async_step_init()
-        return self.async_show_form(step_id="house", data_schema=house_schema(self._data.get(CONF_HOUSE) or {},
-                                                                              self._rooms))
+    # ------------------------------------------------------------ the subject forms (flow_common.Forms)
+    async def _after(self, form):
+        return await (self.async_step_heating_details() if form == "heating" else self.async_step_init())
 
-    async def async_step_sensors(self, user_input=None):
-        errors = {}
-        cur, sug = fc.with_suggestions(self.hass, self._data)
-        if user_input is not None:
-            if not (errors := self._entity_errors(user_input, self._data)):
-                for key in CORE_SENSORS:
-                    self._data.pop(key, None)
-                self._data.update({k: v for k, v in user_input.items() if v})
-                return await self.async_step_init()
-            cur, sug = user_input, {}
-        return self.async_show_form(step_id="sensors", data_schema=sensors_schema(cur), errors=errors,
-                                    description_placeholders={"suggested": fc.suggestion_text(
-                                        {k: v for k, v in sug.items() if k in CORE_SENSORS})})
-
-    async def async_step_advanced(self, user_input=None):
-        errors, where = {}, {}
-        cur, sug = fc.with_suggestions(self.hass, self._data)
-        if user_input is not None:
-            values = fc.advanced_from_input(user_input)
-            errors, where = self._section_errors(values, self._data)
-            if not errors:
-                # every field on this form: an emptied field must clear the stored value (HA leaves it out)
-                for key in {*ADVANCED_ENTITIES, *ADVANCED_MULTI, *ADVANCED_NUMBERS, *ADVANCED_BOOLS,
-                            *(k for keys in fc.SECTIONS.values() for k in keys)}:
-                    self._data.pop(key, None)
-                self._data.update(values)
-                return await self.async_step_init()
-            cur, sug = values, {}
-        return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema(cur), errors=errors,
-                                    description_placeholders={**where, "suggested": fc.suggestion_text(
-                                        {k: v for k, v in sug.items() if k not in CORE_SENSORS})})
+    async def async_step_backup(self, user_input=None):
+        return await self._form("backup", user_input)
 
     # ------------------------------------------------------------ control / outlook
     async def async_step_control(self, user_input=None):
@@ -414,8 +291,6 @@ class MPCOptionsFlow(fc.CheckedFlow, config_entries.OptionsFlow):
         schema = vol.Schema({
             vol.Optional("internal_gains", description=sv("internal_gains")): fc.entity_selector("sensor", multiple=True),
             vol.Optional("price", description=sv("price")): fc.entity_selector(["sensor", "number"]),
-            vol.Optional("price_gas", description=sv("price_gas")): fc.entity_selector(["sensor", "number"]),
-            vol.Optional("price_gas_ratio", description=sv("price_gas_ratio")): vol.Coerce(float),
             vol.Optional("price_fallback", description=sv("price_fallback")): fc.entity_selector(["sensor", "number"], multiple=True),
             vol.Optional("presence", description=sv("presence")): fc.entity_selector(["person", "device_tracker", "binary_sensor"], multiple=True),
             vol.Optional("weather", description=sv("weather")): fc.entity_selector("weather"),

@@ -21,9 +21,12 @@ Logs filtered on `mpc_heating` (errors/warnings; empty = healthy) and the HA **R
 - **Config entry not loaded**: Settings → Devices & services → the `mpc_heating` entry must be
   enabled; changes in the options flow trigger a reload + immediate cycle.
 - **Missing entities**: Health `entities: fail` names the role and entity — fix the name in the
-  options flow (advanced step). Levels 0–4 adapt to what exists.
+  form where you chose it. Levels 0–4 adapt to what exists.
 - **No model yet**: the first fit loads ~10 days of recorder history and runs in the background
   (can take minutes). Health shows `fit` / `fit_quality` once it lands.
+- **Still no model after a week**: HeatMind gets too little to learn from. Look at `week` and `heat` in the diagnostics
+  file: how much of every sensor arrived, and how the heat is known. With a gas boiler or district heating: fill in its
+  meter, see [Heat sources](Heat-sources.md#it-does-not-learn).
 
 ## Prediction error stays large
 
@@ -42,7 +45,7 @@ Logs filtered on `mpc_heating` (errors/warnings; empty = healthy) and the HA **R
 |---|---|
 | A critical sensor is unavailable | The outdoor sensor or a room thermostat is gone for an hour. Check the device, or pick another one: **⋮ → Reconfigure** for the outdoor sensor, **Configure → Rooms** for a room. |
 | A configured entity no longer exists | It was renamed or removed. Pick the new one in the form where you chose it. |
-| Planning keeps failing | The error is in the repair. HeatMind keeps the last plan. Open an issue with the diagnostics file (entry → ⋮ → *Download diagnostics*). |
+| Planning keeps failing | The error is in the repair. HeatMind keeps the last plan. Open an issue with the diagnostics file (entry → ⋮ → *Download diagnostics*); it holds no names, addresses or keys. |
 | Possible water leak | The water meter keeps running. Check taps, the cistern and the pipes. |
 
 **A form refuses a sensor** (≥ 1.48): the form says why, under the field or at the top. An entity that does not

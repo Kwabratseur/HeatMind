@@ -119,20 +119,15 @@ def test_battery_device_form_round_trip():
     assert fc.device_from_input("battery", {"eta": 0.95}) is None    # no power entity, nothing else: no block
 
 
-def test_backup_and_feed_in_fields_in_the_advanced_step():
+def test_backup_and_feed_in_fields():
     fc = _fc()
-    assert fc.SECTIONS["backup"] == ["grid_status", "grid_down_state", "grid_doubt_w", "backup_setpoint",
-                                     "backup_shed", "storm_warning", "storm_wind_kmh", "notify_entity"]
+    assert fc.form_keys("backup", {}) == ["grid_status", "grid_down_state", "grid_doubt_w", "backup_setpoint",
+                                          "backup_shed", "storm_warning", "storm_wind_kmh", "notify_entity"]
     assert fc.NUMBERS["grid_doubt_w"][0] == "W" and fc.EXTRA_DOMAINS["notify_entity"] == ["notify"]
-    assert "grid_power" in fc.SECTIONS["energy"] and "backup_shed" in fc.MULTI
-    assert "feed_in_entity" in fc.SECTIONS["energy"]
-    flat = fc.advanced_from_input({"backup": {"grid_status": "binary_sensor.grid", "grid_down_state": "off",
-                                              "backup_setpoint": 17.5},
-                                   "energy": {"feed_in_entity": "sensor.sell"}})
-    assert flat["grid_status"] == "binary_sensor.grid" and flat["backup_setpoint"] == 17.5
-    assert flat["grid_down_state"] == "off" and flat["feed_in_entity"] == "sensor.sell"
-    schema = fc.advanced_schema({})
-    assert "backup" in {str(k) for k in schema.schema}
+    assert {"grid_power", "feed_in_entity"} <= set(fc.form_keys("energy", {})) and "backup_shed" in fc.MULTI
+    flat = fc.form_input("backup", {}, {"grid_status": "binary_sensor.grid", "grid_down_state": "off", "backup_setpoint": 17.5})
+    assert flat == {"grid_status": "binary_sensor.grid", "grid_down_state": "off", "backup_setpoint": 17.5}
+    assert fc.form_input("energy", {}, {"feed_in": {"feed_in_entity": "sensor.sell"}})["feed_in_entity"] == "sensor.sell"
 
 
 def test_engine_maps_the_battery_form_to_moprecont_keys():
@@ -168,11 +163,10 @@ def test_translations_cover_the_new_fields():
         d = json.load(open(os.path.join(rg.PKG, fn)))
         st = d["options"]["step"]
         assert set(st["dev_battery"]["data"]) >= {"power", "min_soc", "grid_charge", "grid_cap_w"}
-        adv = st["advanced"]["sections"]
-        assert set(adv["backup"]["data"]) == {"grid_status", "grid_down_state", "grid_doubt_w", "backup_setpoint",
+        assert set(st["backup"]["data"]) == {"grid_status", "grid_down_state", "grid_doubt_w", "backup_setpoint",
                                               "backup_shed", "storm_warning", "storm_wind_kmh", "notify_entity"}
         assert {"actual", "temp", "ev_from_battery", "taper_pct"} <= set(st["dev_battery"]["data"])
-        assert "feed_in_entity" in adv["energy"]["data"]
+        assert "feed_in_entity" in st["energy"]["sections"]["feed_in"]["data"]
 
 
 
@@ -230,24 +224,24 @@ def test_power_cut_sheds_and_restores_loads():
 
 def test_meters_frequency_and_compare_fields():
     fc = _fc()
-    assert {"grid_power", "grid_export"} <= set(fc.SECTIONS["energy"]) and {"grid_power", "grid_export", "compare_load"} <= fc.MULTI
-    assert fc.SECTIONS["compare"] == ["compare_battery_soc", "compare_load", "compare_cost"]
-    assert "hp_running_w" in fc.SECTIONS["heat_pump"]
+    assert {"grid_power", "grid_export"} <= set(fc.form_keys("energy", {})) and {"grid_power", "grid_export", "compare_load"} <= fc.MULTI
+    assert dict(fc.layout("energy", {}))["compare"] == ["compare_battery_soc", "compare_load", "compare_cost"]
+    assert "hp_running_w" in fc.form_keys("heating_details", {})
     # an old single grid_power string still opens the form (shown as a one-item list)
-    schema = fc.advanced_schema({"grid_power": "sensor.p1"})
-    assert "energy" in {str(k) for k in schema.schema}
-    flat = fc.advanced_from_input({"energy": {"grid_power": ["sensor.t1", "sensor.t2"], "grid_export": ["sensor.e1"]},
-                                   "compare": {"compare_load": ["sensor.hafo"], "compare_battery_soc": "sensor.soc"},
-                                   "heat_pump": {"hp_running_w": 250}})
+    schema = fc.form_schema("energy", {"grid_power": "sensor.p1"})
+    assert "grid" in {str(k) for k in schema.schema}
+    flat = fc.form_input("energy", {}, {"grid": {"grid_power": ["sensor.t1", "sensor.t2"], "grid_export": ["sensor.e1"]},
+                                   "compare": {"compare_load": ["sensor.hafo"], "compare_battery_soc": "sensor.soc"}})
     assert flat["grid_power"] == ["sensor.t1", "sensor.t2"] and flat["compare_load"] == ["sensor.hafo"]
-    assert flat["hp_running_w"] == 250.0
+    assert fc.form_input("heating_details", {}, {"source": {"hp_running_w": 250}})["hp_running_w"] == 250.0
     import json
     for fn in ("strings.json", "translations/en.json", "translations/nl.json"):
         d = json.load(open(os.path.join(rg.PKG, fn)))
-        adv = d["options"]["step"]["advanced"]["sections"]
+        adv = d["options"]["step"]["energy"]["sections"]
+        heat = d["options"]["step"]["heating_details"]["sections"]["source"]["data"]
         assert set(adv["compare"]["data"]) == {"compare_battery_soc", "compare_load", "compare_cost"}
-        assert {"grid_power", "grid_export"} <= set(adv["energy"]["data"]) and "hp_running_w" in adv["heat_pump"]["data"]
-        assert "(opt" in adv["heat_pump"]["data"]["hp_compressor"]
+        assert {"grid_power", "grid_export"} <= set(adv["grid"]["data"]) and "hp_running_w" in heat
+        assert "(opt" in heat["hp_compressor"]
 
 
 def test_translations_stay_in_their_language():

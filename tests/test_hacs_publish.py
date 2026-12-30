@@ -15,6 +15,7 @@ spec = importlib.util.spec_from_file_location(
     "mpc_heating_publish", os.path.join(ROOT, "custom_components", "mpc_heating", "publish.py"))
 pub = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pub)
+from moprecont import publish as shared      # noqa: E402  the mapping itself, one for HeatMind, the Lab and the simulator
 
 DATA = {
     "plan": {"optimised": True, "steps": 96, "kwh": 12.3, "cost": 4.56, "sup_now": 32.5, "need_w": 800,
@@ -90,10 +91,10 @@ def test_live_json_contract():
 
 
 def test_arr_helper():
-    assert pub._arr([1.0, 3.0], 3) == [1.0, 2.0, 3.0]
-    assert pub._arr([5], 4) == [5, 5, 5, 5]
-    assert pub._arr(None, 2) == [None, None]
-    assert pub._arr([1, 2, 3], 5) == [1.0, 1.5, 2.0, 2.5, 3.0] or len(pub._arr([1, 2, 3], 5)) == 5
+    assert shared._arr([1.0, 3.0], 3) == [1.0, 2.0, 3.0]
+    assert shared._arr([5], 4) == [5, 5, 5, 5]
+    assert shared._arr(None, 2) == [None, None]
+    assert shared._arr([1, 2, 3], 5) == [1.0, 1.5, 2.0, 2.5, 3.0] or len(shared._arr([1, 2, 3], 5)) == 5
 
 
 
@@ -165,7 +166,7 @@ def test_network_without_and_with_a_model():
 
 
 def test_arr_of_nothing():
-    assert pub._arr([1, 2], 0) == [] and pub._arr([1, None, 3], 3) == [1, None, 3]
+    assert shared._arr([1, 2], 0) == [] and shared._arr([1, None, 3], 3) == [1, None, 3]
 
 
 if __name__ == "__main__":

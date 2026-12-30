@@ -19,11 +19,12 @@ See it with the companion dashboard: a `custom:heatmind-page` card with `page: h
 | Radiator without a thermostat ("no valve") | **Rooms**: radiator without thermostat |
 | Blinds | **Rooms**: blinds in this room |
 | Humidity, CO₂ | **Rooms** (humidity) and **Devices → Fan** (CO₂) |
-| Roof shape, heat source, outdoor unit, plant room | **House** |
-| Hot-water tank and buffer | **Devices → Boiler** and **House**: heat storage |
-| Solar panels, home battery, car | **Extra entities → Energy** and **Devices** |
+| Roof shape, plant room | **The building** |
+| Heat pump and outdoor unit, gas boiler with flue, or the exchanger of district heating | **Heating and hot water**: heat source |
+| Hot-water tank and buffer | **Heating and hot water**: tank and heat storage, **Devices → Boiler** |
+| Solar panels, home battery, car | **Energy** and **Devices** |
 | Ventilation and kitchen hood | **Devices → Fan** |
-| Rc of walls, roof and floor, U of the windows | **Control settings**: label values |
+| Rc of walls, roof and floor, U of the windows | **The building**: size and insulation |
 
 ## What the values are
 

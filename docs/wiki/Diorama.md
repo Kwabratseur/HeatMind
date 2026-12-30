@@ -94,7 +94,7 @@ button **Controls**).
 | **Power** | a 24-hour clock per device, around the power price |
 | **Battery** | every grain is a piece of energy: gold came from the sun, any other colour is the price paid |
 | **Heat** | rooms, walls, floors and the heat between them |
-| **Energy** | power and heat in one diagram, joined by the heat pump, in three layouts |
+| **Energy** | power and heat in one diagram, joined by the heat source, in three layouts; gas and district heat are a flow of their own |
 | **Week** | the coming seven days: price, weather and use |
 | **Choices** | every profile HeatMind worked out, by costs and comfort |
 | **Twin** | the same house on the normal schedule, next to yours |

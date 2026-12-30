@@ -75,7 +75,7 @@ def test_fitdata_maps_the_week_to_the_appdaemon_dataset():
     assert np.array_equal(d["T_att"], d["T_o"])            # no attic sensor: roof sees outdoor air
     assert np.isnan(d["Tw_meas"][w["comp"] == 0]).all()     # outlet only counts while the compressor runs
     assert d["heat_source"] == "thermal"
-    assert set(d["avail"]) >= {"thermostaten", "buitentemperatuur", "warmtepompvermogen"}
+    assert set(d["avail"]) >= {"thermostaten", "buitentemperatuur", "warmtevermogen"}
 
 
 def test_heat_source_follows_the_data_not_the_config():
@@ -99,7 +99,7 @@ def test_fit_refuses_without_any_heat_input():
         w[f"{z['name']}|valve"] = np.zeros(len(w["grid"]))
     d = fitdata.build(w, CFG, house, mc, plant)
     res = fitpipe.run(mc, d, p, dict(plant), fitdata.caps(CFG), CFG, {"fitted": True, "mismatch": 0})
-    assert not res["ok"] and "warmte-invoer" in res["error"]
+    assert not res["ok"] and "geen thermostaat vroeg om warmte" in res["error"]
 
 
 def test_dhw_detection_from_outlet_and_tank_rise():

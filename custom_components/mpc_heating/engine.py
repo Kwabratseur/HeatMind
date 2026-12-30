@@ -198,7 +198,8 @@ class ShadowEngine(EngineCore):
         now = time.time()
         if self._week_busy or (not force and now - self._week_t < WEEK_REFRESH_S):
             return False
-        cfg = effective_config(self.entry)
+        # the same settings as a cycle: with the heat source filled in, and the unit each meter counts in
+        cfg = self._with_units(self._effective_cfg())
         spec = week_mod.week_spec(cfg, self.house)
         ents = sorted({e for _k, e, _m in spec})
         if not ents:

@@ -6,13 +6,14 @@ Steps:
 3. ``room``        - one room per pass: name, floor, controlled?, climate entity, temperature
                      sensor, priors (envelope/solar/internal/emitter W/K and shares) and
                      neighbours (other rooms). Repeat via the menu.
-4. ``house``       - house-level: floor envelope (W/K), calibration prior, attic sensors.
-5. ``sensors``     - optional sensors: outdoor temperature, heat-pump power, energy price.
-6. ``advanced``    - optional extended entities: heat-pump internals (supply temp, compressor,
-                     capacity), writable supply setpoint, DHW, weather forecast, PV forecast,
-                     internal gains, master thermostat, battery, fallback sensors, battery kWh.
+4. ``house``       - the building: type, year, roof, attic sensors, insulation, first guesses.
+5. ``heating``     - what heats the rooms and the hot water.
+6. ``heating_details`` - the fields that fit that source: its meter or power, the supply, hot water, storage.
+7. ``energy``      - prices, feed-in, solar, grid, battery, appliances.
+8. ``weather``     - outdoor temperature and forecast.
+9. ``presence``    - who is home.
 
-``reconfigure`` (the entry's menu -> Reconfigure) picks other core sensors for an existing entry;
+The forms themselves are in flow_common (one for the wizard and the options). ``reconfigure`` (the entry's menu -> Reconfigure) picks other core sensors for an existing entry;
 everything else is in the options flow. The created entry starts in shadow mode: nothing is written
 until ``switch.mpc_heating_active`` is on.
 """
@@ -22,11 +23,14 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 
 from . import flow_common as fc
-from .const import CONF_HOUSE, CONF_ROOMS, DEFAULT_NAME, DOMAIN
-from .options_flow import CORE_SENSORS, MPCOptionsFlow, house_from_input, house_schema, sensors_schema
+from .const import CONF_ROOMS, DEFAULT_NAME, DOMAIN
+from .options_flow import MPCOptionsFlow
 
 
-class MPCConfigFlow(fc.CheckedFlow, config_entries.ConfigFlow, domain=DOMAIN):
+NEXT = dict(zip(fc.FORMS, fc.FORMS[1:]))       # the order of the forms; power failure is in the options
+
+
+class MPCConfigFlow(fc.Forms, config_entries.ConfigFlow, domain=DOMAIN):
     """Handle the config flow wizard."""
 
     VERSION = 1
@@ -40,8 +44,7 @@ class MPCConfigFlow(fc.CheckedFlow, config_entries.ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._name = DEFAULT_NAME
         self._rooms: list[dict] = []
-        self._house: dict = {}
-        self._sensors: dict = {}
+        self._data: dict = {}
 
     async def async_step_user(self, user_input=None):
         """Step 1: name."""
@@ -82,53 +85,28 @@ class MPCConfigFlow(fc.CheckedFlow, config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_rooms_menu()
         return self.async_show_form(step_id="room", data_schema=fc.room_schema(self._rooms, None))
 
-    async def async_step_house(self, user_input=None):
-        if user_input is not None:
-            self._house = house_from_input(user_input)
-            return await self.async_step_sensors()
-        return self.async_show_form(step_id="house", data_schema=house_schema({}, self._rooms))
-
-    async def async_step_sensors(self, user_input=None):
-        errors = {}
-        cur, sug = fc.with_suggestions(self.hass, {})
-        if user_input is not None:
-            if not (errors := self._entity_errors(user_input)):
-                self._sensors = {k: v for k, v in user_input.items() if v}
-                return await self.async_step_advanced()
-            cur, sug = user_input, {}
-        return self.async_show_form(step_id="sensors", data_schema=sensors_schema(cur), errors=errors,
-                                    description_placeholders={"suggested": fc.suggestion_text(
-                                        {k: v for k, v in sug.items() if k in CORE_SENSORS})})
-
-    async def async_step_advanced(self, user_input=None):
-        errors, where = {}, {}
-        cur, sug = fc.with_suggestions(self.hass, {})
-        if user_input is not None:
-            values = fc.advanced_from_input(user_input)
-            errors, where = self._section_errors(values)
-            if not errors:
-                data = {"name": self._name, CONF_ROOMS: fc.symmetric_neighbours(self._rooms), CONF_HOUSE: self._house,
-                        "plant_room": self._house.get("plant_room"), **self._sensors, **values}
-                return self.async_create_entry(title=self._name, data=fc.sync_room_blinds(data, data[CONF_ROOMS]))
-            cur, sug = values, {}
-        return self.async_show_form(step_id="advanced", data_schema=fc.advanced_schema(cur), errors=errors,
-                                    description_placeholders={**where, "suggested": fc.suggestion_text(
-                                        {k: v for k, v in sug.items() if k not in CORE_SENSORS})})
+    async def _after(self, form):
+        if form != "presence":
+            return await getattr(self, f"async_step_{NEXT[form]}")()
+        data = {"name": self._name, CONF_ROOMS: fc.symmetric_neighbours(self._rooms), **self._data}
+        return self.async_create_entry(title=self._name, data=fc.sync_room_blinds(data, data[CONF_ROOMS]))
 
     async def async_step_reconfigure(self, user_input=None):
         """Other core sensors for an existing entry (a replaced sensor, another price source)."""
         entry = self._get_reconfigure_entry()
-        cur = {k: {**entry.data, **entry.options}.get(k) for k in CORE_SENSORS}
+        stored = {**entry.data, **entry.options}
+        core = fc.core_sensors(stored)
+        cur = {k: stored.get(k) for k in core}
         errors = {}
         if user_input is not None:
             if not (errors := self._entity_errors(user_input, cur)):
                 # the options win over the data: leave one place that holds these sensors
-                keep = {k: v for k, v in entry.data.items() if k not in CORE_SENSORS}
+                keep = {k: v for k, v in entry.data.items() if k not in core}
                 self.hass.config_entries.async_update_entry(
                     entry, data={**keep, **{k: v for k, v in user_input.items() if v}},
-                    options={k: v for k, v in entry.options.items() if k not in CORE_SENSORS})
+                    options={k: v for k, v in entry.options.items() if k not in core})
                 if entry.state is not config_entries.ConfigEntryState.LOADED:
                     self.hass.config_entries.async_schedule_reload(entry.entry_id)     # no update listener yet
                 return self.async_abort(reason="reconfigure_successful")
             cur = user_input
-        return self.async_show_form(step_id="reconfigure", data_schema=sensors_schema(cur), errors=errors)
+        return self.async_show_form(step_id="reconfigure", data_schema=vol.Schema(dict(fc._field(k, cur) for k in core)), errors=errors)

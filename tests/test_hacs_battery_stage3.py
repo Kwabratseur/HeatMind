@@ -61,12 +61,12 @@ def test_fields_and_translations():
     spec.loader.exec_module(m)
     fc = m._load()[0]
     assert {"margin", "export_limit", "export_limit_on", "export_limit_off"} <= set(fc.DEVICES["battery"])
-    assert {"main_fuse_a", "main_phases"} <= set(fc.SECTIONS["energy"])
+    assert {"main_fuse_a", "main_phases"} <= set(fc.form_keys("energy", {}))
     for fn in ("strings.json", "translations/en.json", "translations/nl.json"):
         d = json.load(open(os.path.join(rg.PKG, fn)))
         st = d["options"]["step"]
         assert {"margin", "export_limit", "export_limit_on", "export_limit_off"} <= set(st["dev_battery"]["data"])
-        assert {"main_fuse_a", "main_phases"} <= set(st["advanced"]["sections"]["energy"]["data"])
+        assert {"main_fuse_a", "main_phases"} <= set(st["energy"]["sections"]["grid"]["data"])
 
 
 def test_export_cap_switch_only_with_an_export_limit():

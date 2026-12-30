@@ -12,6 +12,7 @@
 - 📖 [**Setup guide (step by step)**](Setup-guide.md)
 - [Installation](Installation.md)
 - [User guide](User-guide.md)
+- [Heat sources: heat pump, gas, district heating, electric](Heat-sources.md)
 - [Use cases](Use-cases.md)
 - [Automation examples](Examples.md)
 - [Troubleshooting](Troubleshooting.md)

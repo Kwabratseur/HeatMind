@@ -51,6 +51,8 @@ CASES = {
     "L4": ("L4", None),
     "L4plus_showers": ("L4+", "showers"),
     "L5_battery": ("L5", None),
+    "L2_gas": ("L2", "gas_boiler"),          # thermostats, a gas meter and a power price
+    "L5_district": ("L5", "district"),       # district heating with solar, a battery and a car
     "L5_island": ("L5", "island"),   # grid-status says down, the meter imports: a doubtful power cut
 }
 BATTERY_OWN = {
@@ -87,6 +89,8 @@ def build(name):
         p.states["climate.woonkamer"] = ("heat", {"current_temperature": None, "temperature": None})
     if variant == "island":
         p.states["binary_sensor.net_aanwezig"] = "off"
+    if variant in houses.FUELS:
+        p = houses.with_source(p, variant)
     if variant == "showers":
         p = houses.with_shower_plan(p, showers=4, minutes=9)
     if base == "L5":                  # felt comfort on, so the pages have the felt block

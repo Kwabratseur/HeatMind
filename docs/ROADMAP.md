@@ -20,8 +20,10 @@
 4. **Een tijdas met wat gemeten is en wat verwacht wordt.** De balk onder de Diorama toont nu alleen de stroomprijs.
    Daar komen, op dezelfde uren, de buitentemperatuur, de zon en de prijs bij: links van *nu* gemeten (doorgetrokken lijn),
    rechts verwacht (gestippeld), met wat HeatMind van plan is eronder. De eerste versie, met alleen het weer, staat in het spel van
-   HeatMind Lab (branch `game` van moprecont). In een echt huis klopt de verwachting niet altijd: laat ook zien wat er
+   HeatMind Lab ([heatmind-game](https://github.com/Kwabratseur/heatmind-game)). In een echt huis klopt de verwachting niet altijd: laat ook zien wat er
    eerder voor deze uren was voorspeld.
+5. **Hybride verwarming** (een warmtepomp met een cv-ketel voor de koude dagen): HeatMind rekent met één opwekker voor de
+   kamers. Ook het hogere rendement van een ketel op koeler water zit nog niet in het plan.
 
 Verbeteringen aan de regeling zelf (comfort, voorspelling, tests tegen BOPTEST) staan bij
 [moprecont](https://github.com/Kwabratseur/moprecont/issues).

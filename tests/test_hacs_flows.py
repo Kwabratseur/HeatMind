@@ -157,10 +157,10 @@ def test_symmetric_neighbours():
 
 
 def test_sections_flatten_roundtrip():
-    out = fc.advanced_from_input({"heat_pump": {"hp_outlet": "sensor.out"}, "energy": {"internal_gains": "sensor.g"},
-                                  "presence": {"presence_predict": True}})
-    assert out["hp_outlet"] == "sensor.out" and out["internal_gains"] == ["sensor.g"]
-    assert fc.advanced_schema({"hp_outlet": "sensor.out"}) is not None
+    assert fc.form_input("heating_details", {}, {"supply": {"hp_outlet": "sensor.out"}})["hp_outlet"] == "sensor.out"
+    assert fc.form_input("energy", {}, {"gains": {"internal_gains": "sensor.g"}})["internal_gains"] == ["sensor.g"]
+    assert fc.form_input("presence", {}, {"presence_predict": True}) == {"presence_predict": True}
+    assert fc.form_schema("heating_details", {"hp_outlet": "sensor.out"}) is not None
 
 
 def test_control_stores_only_changes():
@@ -273,15 +273,19 @@ def test_config_flow_wizard():
     assert run(f.async_step_room({"name": "b", "controlled": False, "sensor": "s"}))["errors"]["name"] == "name_taken"
     run(f.async_step_finish_rooms())
     run(f.async_step_house({"floor_envelope": 4, "calibration": 1}))
-    run(f.async_step_sensors({"t_out": "sensor.t", "price": None}))
-    d = run(f.async_step_advanced({"heat_pump": {"hp_outlet": "sensor.o"}}))["data"]
+    run(f.async_step_heating({"heat_source": "gas_boiler"}))
+    run(f.async_step_heating_details({"source": {"source_meter": "sensor.gas"}, "supply": {"hp_outlet": "sensor.o"}}))
+    run(f.async_step_energy({"price": None}))
+    run(f.async_step_weather({"t_out": "sensor.t"}))
+    d = run(f.async_step_presence({}))["data"]
+    assert d["house"]["heat_source"] == "gas_boiler" and d["house"]["floor_envelope"] == 4 and d["source_meter"] == "sensor.gas"
     assert d["name"] == "Huis" and d["t_out"] == "sensor.t" and "price" not in d and d["hp_outlet"] == "sensor.o"
     assert next(r for r in d["rooms"] if r["name"] == "A")["neighbours"] == ["B"]
 
 
 def test_setup_docs_clarify_climate_vs_sensor_and_price_semantics():
     """Issues #91/#92: the room form must say a climate entity already provides the temperature
-    (sensor optional), and the sensors form must state the price sensor expects the current
+    (sensor optional), and the energy form must state the price sensor expects the current
     price per kWh - in strings.json and both translations, in config and options flow."""
     import json
     for fn in ("strings.json", "translations/en.json", "translations/nl.json"):
@@ -290,8 +294,7 @@ def test_setup_docs_clarify_climate_vs_sensor_and_price_semantics():
             room = s[flow]["step"]["room"]
             assert "climate" in room["description"].lower() and "sensor" in room["description"].lower(), (fn, flow)
             assert "climate" in room["data"]["sensor"].lower(), (fn, flow)
-            sens = s[flow]["step"]["sensors"]
-            assert "per kWh" in sens["description"] or "per kWh" in sens["data"]["price"], (fn, flow)
+            sens = s[flow]["step"]["energy"]
             assert "per kWh" in sens["data"]["price"], (fn, flow)
 
 
@@ -300,25 +303,25 @@ def test_sensors_step_accepts_number_price_and_plain_sensor_outdoor():
     outdoor sensors without a device class (template/min_max/group) must stay selectable. The
     sensors form used to allow only sensor.* for the price and sensor+device_class=temperature
     for t_out, so both were rejected/not listed in the configurator."""
-    schema = of.sensors_schema({})
-    sels = {str(k): v for k, v in schema.schema.items()}
-    assert sels["price"].a[0]["domain"] == ["sensor", "number"], sels["price"].a[0]
+    sels = {str(k): v for form in ("weather", "energy") for k, v in fc.form_schema(form, {}).schema.items()}
+    assert {"sensor", "number"} <= set(sels["price"].a[0]["domain"]), sels["price"].a[0]
     assert "device_class" not in sels["t_out"].a[0], sels["t_out"].a[0]
-    # config flow shares the schema
-    assert cf.sensors_schema is of.sensors_schema
+    # both flows have the same forms
+    assert issubclass(cf.MPCConfigFlow, fc.Forms) and issubclass(of.MPCOptionsFlow, fc.Forms)
     # and a number price entity survives the submit into the stored config
     f = of.MPCOptionsFlow(ce.ConfigEntry({}))
-    run(f.async_step_sensors({"t_out": "sensor.garden_temperature", "price": "number.grid_import_price"}))
+    f.hass = _Hass()
+    run(f.async_step_weather({"t_out": "sensor.garden_temperature"}))
+    run(f.async_step_energy({"price": "number.grid_import_price"}))
     assert f._data["t_out"] == "sensor.garden_temperature"
     assert f._data["price"] == "number.grid_import_price"
 
 
 def test_solar_policy_and_holiday_calendar_options():
-    out = fc.advanced_from_input({"energy": {"pv_policy": "self_consume", "feed_in_price": "0.05"},
-                                  "presence": {"holiday_calendar": "calendar.holidays"}})
+    out = fc.form_input("energy", {}, {"feed_in": {"pv_policy": "self_consume", "feed_in_price": "0.05"}})
     assert out["pv_policy"] == "self_consume" and out["feed_in_price"] == 0.05
-    assert out["holiday_calendar"] == "calendar.holidays"
-    assert "holiday_calendar" not in fc.advanced_from_input({"presence": {}})
+    assert fc.form_input("presence", {}, {"holiday_calendar": "calendar.holidays"})["holiday_calendar"] == "calendar.holidays"
+    assert "holiday_calendar" not in fc.form_input("presence", {}, {})
 
 
 def test_house_heat_sources_become_the_per_end_use_list():
@@ -347,20 +350,37 @@ def test_room_blinds_sync():
     assert r["blinds"] == ["cover.y"] and r["shower"] is True
 
 
-def test_options_advanced_clearing_a_field_removes_it():
-    """Cende 2026-12-12: emptying grid_status (and any field added after the old ADVANCED_* lists)
-    kept the stored value. Every field of every section must clear when submitted empty."""
-    keys = [k for ks in fc.SECTIONS.values() for k in ks]
-    stored = {k: (["sensor.x"] if k in fc.MULTI else 1.0 if k in fc.NUMBERS else True if k in fc.BOOLS
-                  else "sensor.x") for k in keys}
-    f = of.MPCOptionsFlow(ce.ConfigEntry({**stored, "rooms": []}))
+def test_clearing_a_field_removes_it():
+    """Cende 2026-12-12: emptying grid_status (and any field added after a list of keys) kept the stored
+    value. Every field of every form must clear when submitted empty."""
+    for heat in fc.HEAT_SOURCES:
+        house = {"heat_source": heat, "dhw_source": "gas_boiler"}
+        for form in fc.FORMS:
+            keys = [k for k in fc.form_keys(form, {"house": house}) if k not in fc.HOUSE_KEYS]
+            stored = {k: (["sensor.x"] if k in fc.MULTI else 1.0 if k in fc.NUMBERS else True if k in fc.BOOLS
+                          else "sensor.x") for k in keys}
+            f = of.MPCOptionsFlow(ce.ConfigEntry({**stored, "house": dict(house), "rooms": []}))
+            f.hass = _Hass()
+            run(getattr(f, f"async_step_{form}")({}))
+            left = [k for k in keys if k in f._data and k not in fc.BOOLS]
+            assert left == [], (heat, form, left)
+    f = of.MPCOptionsFlow(ce.ConfigEntry({"grid_status": "binary_sensor.grid", "rooms": []}))
     f.hass = _Hass()
-    run(f.async_step_advanced({s: {} for s in fc.SECTIONS}))
-    left = [k for k in keys if k in f._data and k not in fc.BOOLS]
-    assert left == [], left
-    f._data["grid_status"] = "binary_sensor.grid"
-    run(f.async_step_advanced({"backup": {"grid_status": "binary_sensor.other"}}))
+    run(f.async_step_backup({"grid_status": "binary_sensor.other"}))
     assert f._data["grid_status"] == "binary_sensor.other"
+
+
+def test_no_field_is_on_two_forms_or_on_none():
+    """One place for every setting: what the engine can use is on exactly one form of a house."""
+    for heat in fc.HEAT_SOURCES:
+        for tap in fc.SELECTS["dhw_source"]:
+            keys = [k for form in fc.FORMS for k in fc.form_keys(form, {"house": {"heat_source": heat, "dhw_source": tap}})]
+            assert len(keys) == len(set(keys)), (heat, tap, sorted(k for k in keys if keys.count(k) > 1))
+    from moprecont import const
+    every = {k for form in fc.FORMS for k in fc._every_key(form)}
+    known = {*const.ADVANCED_ENTITIES, *const.ADVANCED_MULTI, *const.ADVANCED_NUMBERS, *const.ADVANCED_BOOLS}
+    assert known <= every, sorted(known - every)
+    assert not every & set(fc.CONTROL)
 
 
 if __name__ == "__main__":
