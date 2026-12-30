@@ -11,6 +11,7 @@ Engine: moprecont 1.34.0. Goes with heatmind-dashboard 1.28.0.
 
 New
 - **Gas boiler, district heating and electric boiler really work.** HeatMind learns the house from the gas or heat meter, the burner level, burner on or off, or delivered heat; whatever you have. Counters and rates, in m³, GJ, kWh, W and more: the unit of the sensor decides. Until now only the electric power of a heat pump counted, so a house on gas never got a model ([#181](https://github.com/Kwabratseur/HeatMind/issues/181)). See the new page [Heat sources](docs/wiki/Heat-sources.md).
+- Health asks what heats your house when HeatMind assumes a heat pump but none of its sensors is set.
 - **The price of gas or district heat**: a sensor, a fixed amount per m³ or GJ, or a part of the electricity price.
 - The House page draws a boiler with its flue, or the exchanger of district heating, and names what stands there. Control, Diorama and the cards do the same.
 - **Diagnostics you can share.** Rooms and entities are numbered; persons, places, addresses and keys are left out. New in it: how the heat is known, how much of every sensor arrived in the last week, and the unit of each entity.
