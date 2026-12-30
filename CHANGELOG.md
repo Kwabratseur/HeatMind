@@ -4,10 +4,31 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.55
+Engine: moprecont 1.34.0. Goes with heatmind-dashboard 1.28.0.
+
+**After the update** there is nothing to fill in again. Have a look at *Configure → Heating and hot water* if you do not have a heat pump: that is where HeatMind now asks how it can tell the heat.
+
+New
+- **Gas boiler, district heating and electric boiler really work.** HeatMind learns the house from the gas or heat meter, the burner level, burner on or off, or delivered heat; whatever you have. Counters and rates, in m³, GJ, kWh, W and more: the unit of the sensor decides. Until now only the electric power of a heat pump counted, so a house on gas never got a model ([#181](https://github.com/Kwabratseur/HeatMind/issues/181)). See the new page [Heat sources](docs/wiki/Heat-sources.md).
+- Health asks what heats your house when HeatMind assumes a heat pump but none of its sensors is set.
+- **The price of gas or district heat**: a sensor, a fixed amount per m³ or GJ, or a part of the electricity price.
+- The House page draws a boiler with its flue, or the exchanger of district heating, and names what stands there. Control, Diorama and the cards do the same.
+- **Diagnostics you can share.** Rooms and entities are numbered; persons, places, addresses and keys are left out. New in it: how the heat is known, how much of every sensor arrived in the last week, and the unit of each entity.
+
+Changed
+- **Settings by subject.** *Sensors* and *Extra entities* are gone. In their place: *The building*, *Heating and hot water*, *Energy*, *Weather and ventilation*, *Presence*, and *Power failure and storm*. Every field has one place, and the forms only ask what fits your heat source.
+- **One price for feeding in.** *Export price* and *Feed-in price* were two fields for the same thing. The heating plan, the hot water, the car and the battery now all count with one: the price sensor, or else the fixed amount.
+- When you change the heat source, the fields of the old one are cleared.
+
+Fixed
+- A gas meter or a counter among the appliances that warm the house counted as watts of heat, and a sensor in kW as a thousandth. The first is refused now, the second is converted.
+- Emptying a field in a form really empties it.
+
 ## v1.54
 Engine: moprecont 1.32.0. Goes with heatmind-dashboard 1.26.1. The control uses the same rules; the model of the house behind it is better.
 
-**The first night after the update** HeatMind fits the house model once more with the new method, and takes that model without comparing it with the old one. The heat loss it shows (W/K) can be a lot higher than before: the old figure was too low.
+**Right after the update** HeatMind fits the house model once more with the new method, and takes that model without comparing it with the old one. The heat loss it shows (W/K) can be a lot higher than before: the old figure was too low.
 
 Fixed
 - **Hundreds of watts of "unexplained" heat.** The fit and the live model were told too little heat, for example none from radiators whose valve said "idle", so the model learned a house that loses less than it really does. They now get the heat the heat pump really makes. On ten days of recorded data of a real house the average left over went from 1128 W to about 20 W, and the error of the rooms 24 hours ahead from 0.75 to 0.56 K.

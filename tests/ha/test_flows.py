@@ -16,8 +16,7 @@ from test_ha_setup import DOMAIN, _setup
 
 LIVING = {"name": "Living", "controlled": True, "climate": "climate.living", "neighbours": []}
 HALL = {"name": "Hall", "controlled": False, "sensor": "sensor.hall", "neighbours": ["Living"]}
-HOUSE = {"floor_envelope": 12, "calibration": 1, "roof": "flat", "heat_source": "monoblock", "dhw_source": "same",
-         "outdoor_unit": True, "storage_kind": "system"}
+HOUSE = {"floor_envelope": 12.0, "calibration": 1.0, "roof": "flat"}
 C = {"unit_of_measurement": "°C", "device_class": "temperature"}
 
 
@@ -116,17 +115,22 @@ async def test_the_whole_wizard_with_every_error(hass, house_states):
     (await d.submit(**asleep)).at("room", climate="entity_no_value")
     (await d.submit(**asleep)).at("rooms_menu")
     (await d.choose("finish_rooms")).at("house")
-    (await d.submit(**HOUSE)).at("sensors")
-    (await d.submit(t_out="sensor.typo", price="sensor.text")).at("sensors", t_out="entity_missing", price="not_a_number")
-    assert d.suggested == {"t_out": "sensor.typo", "price": "sensor.text"}
-    (await d.submit(t_out="sensor.typo", price="sensor.price")).at("advanced")
+    (await d.submit(**HOUSE)).at("heating")
+    (await d.submit(heat_source="monoblock")).at("heating_details")
     # inside sections the error is at the top, with the entities in the text
-    (await d.submit(hp_outlet="sensor.outdoor_off", supply_baseline="sensor.text")).at("advanced", base="section_not_a_number")
+    (await d.submit(hp_outlet="sensor.outdoor_off", supply_baseline="sensor.text")).at("heating_details", base="section_not_a_number")
     assert d.result["description_placeholders"]["entities"] == "sensor.text"
-    (await d.submit(hp_outlet="sensor.outdoor_off")).at("advanced", base="section_entity_no_value")
+    (await d.submit(hp_outlet="sensor.outdoor_off")).at("heating_details", base="section_entity_no_value")
     assert d.suggested["hp_outlet"] == "sensor.outdoor_off"
+    (await d.submit(hp_outlet="sensor.outdoor_off")).at("energy")
+    (await d.submit(price="sensor.text")).at("energy", price="not_a_number")
+    assert d.suggested["price"] == "sensor.text"
+    (await d.submit(price="sensor.price")).at("weather")
+    (await d.submit(t_out="sensor.typo")).at("weather", t_out="entity_missing")
+    assert d.suggested["t_out"] == "sensor.typo"
+    (await d.submit(t_out="sensor.typo")).at("presence")
     with patch("custom_components.mpc_heating.async_setup_entry", return_value=True) as setup:
-        await d.submit(hp_outlet="sensor.outdoor_off")
+        await d.submit()
         await hass.async_block_till_done()
     assert d.result["type"] is FlowResultType.CREATE_ENTRY and d.result["title"] == "My house"
     entry = d.result["result"]
@@ -147,6 +151,50 @@ async def test_the_same_house_twice_is_refused(hass):
     (await d.submit(name="Another house")).at("rooms_menu")
 
 
+async def _wizard_at(hass, step, **heating):
+    """A new wizard, clicked through with empty forms up to ``step``."""
+    d = await _start(hass)
+    await d.submit(name=f"House {step}")
+    await d.choose("add_room")
+    await d.submit(**LIVING)
+    await d.choose("finish_rooms")
+    await d.submit(**HOUSE)
+    while d.result["step_id"] != step:
+        await d.submit(**(heating if d.result["step_id"] == "heating" else {}))
+    return d
+
+
+@pytest.mark.parametrize("source, asks, hides", [
+    ("gas_boiler", {"source_meter", "boiler_eta", "gas_kwh_m3", "source_on"}, {"hp_compressor", "wake_entity", "outdoor_unit"}),
+    ("district", {"source_meter", "source_level"}, {"boiler_eta", "gas_kwh_m3", "hp_power", "hp_compressor"}),
+    ("electric_boiler", {"hp_power", "source_max_kw"}, {"boiler_eta", "hp_compressor", "outdoor_unit"}),
+    ("ventilation_hp", {"hp_power", "hp_compressor"}, {"source_meter", "boiler_eta", "outdoor_unit"})])
+async def test_the_wizard_asks_what_fits_the_heat_source(hass, house_states, source, asks, hides):
+    hass.states.async_set("sensor.gas", "1234.5", {"unit_of_measurement": "m³", "device_class": "gas"})
+    hass.states.async_set("sensor.heat", "88.1", {"unit_of_measurement": "GJ", "device_class": "energy"})
+    d = await _wizard_at(hass, "heating_details", heat_source=source)
+    shown = {k for v in d.result["data_schema"].schema.values() if isinstance(v, section) for k in map(str, v.schema.schema)}
+    assert asks <= shown and not hides & shown
+    fuel = source in ("gas_boiler", "district")
+    meter = {"gas_boiler": "sensor.gas", "district": "sensor.heat"}.get(source)
+    if fuel:      # a sensor that measures no energy can never work
+        (await d.submit(source_meter="sensor.outdoor")).at("heating_details", base="section_not_an_energy_meter")
+        assert "°C" in d.result["description_placeholders"]["entities"]
+    (await d.submit(**({"source_meter": meter} if fuel else {"hp_power": "sensor.hp_power"}))).at("energy")
+    assert ("fuel" in {str(k) for k in d.result["data_schema"].schema}) == fuel
+    if source == "gas_boiler":      # the gas meter is no heat from an appliance
+        (await d.submit(price="sensor.price", internal_gains=["sensor.gas"])).at("energy", base="section_not_appliance_power")
+        assert "sensor.gas" in d.result["description_placeholders"]["entities"]
+    (await d.submit(price="sensor.price", **({"fuel_price": 1.2} if fuel else {}))).at("weather")
+    (await d.submit(t_out="sensor.outdoor")).at("presence")
+    with patch("custom_components.mpc_heating.async_setup_entry", return_value=True):
+        await d.submit()
+        await hass.async_block_till_done()
+    data = d.result["result"].data
+    assert data["house"]["heat_source"] == source and data["house"]["outdoor_unit"] is False
+    assert data.get("source_meter") == meter and data.get("fuel_price") == (1.2 if fuel else None)
+
+
 async def test_the_wizard_proposes_what_it_finds(hass, house_states):
     """Suggestions come from the entities in Home Assistant; an error there never stops the form."""
     hass.states.async_set("weather.home", "sunny", {"temperature": 4.0})
@@ -157,10 +205,15 @@ async def test_the_wizard_proposes_what_it_finds(hass, house_states):
     await d.submit(**LIVING)
     await d.choose("finish_rooms")
     with patch("custom_components.mpc_heating.flow_common.suggest", side_effect=RuntimeError("boom")):
-        (await d.submit(**HOUSE)).at("sensors")
-    assert d.result["description_placeholders"]["suggested"] == "-"
-    (await d.submit()).at("advanced")
-    assert d.suggested["presence"] == ["person.someone"] and d.suggested["weather"] == "weather.home"
+        (await d.submit(**HOUSE)).at("heating")
+        (await d.submit()).at("heating_details")
+        (await d.submit()).at("energy")
+        assert d.result["description_placeholders"]["suggested"] == "-"
+        await d.submit()
+    d = await _wizard_at(hass, "weather")
+    assert d.suggested["weather"] == "weather.home"
+    (await d.submit()).at("presence")
+    assert d.suggested["presence"] == ["person.someone"]
     assert "person.someone" in d.result["description_placeholders"]["suggested"]
 
 
@@ -238,29 +291,65 @@ async def test_options_without_a_room_cannot_be_saved(hass):
     assert "edit_room" not in d.result["menu_options"] and d.result["description_placeholders"]["rooms"] == "-"
 
 
-async def test_options_house_sensors_and_extra_entities(hass, entry):
+async def test_options_house_heating_energy_and_weather(hass, entry):
     d = await _options(hass, entry)
     (await d.choose("house")).at("house")
-    (await d.submit(**HOUSE, plant_room="Hall", construction_year=1995, typology="hoekwoning", boiler_eta=0.95,
-                    storage_volume_l=200, collector_m2=4)).at("init")
+    (await d.submit(**HOUSE, plant_room="Hall", construction_year=1995, typology="hoekwoning", floor_area=120)).at("init")
     (await d.choose("house")).at("house")
-    assert d.suggested["plant_room"] == "Hall" and d.suggested["storage_volume_l"] == 200
+    assert d.suggested["plant_room"] == "Hall" and d.suggested["floor_area"] == 120
     await d.submit(**HOUSE, plant_room="Hall")
     # the stored outdoor sensor is gone, but it was not touched: no error about it
-    (await d.choose("sensors")).at("sensors")
-    (await d.submit(t_out="sensor.gone", hp_power="sensor.text")).at("sensors", hp_power="not_a_number")
-    (await d.submit(t_out="sensor.gone", hp_power="sensor.hp_power")).at("init")
-    (await d.choose("advanced")).at("advanced")
-    (await d.submit(hp_outlet="sensor.typo", grid_status="binary_sensor.typo")).at("advanced", base="section_entity_missing")
-    assert d.result["description_placeholders"]["entities"] == "sensor.typo, binary_sensor.typo"
-    (await d.submit(hp_outlet="sensor.supply", feed_in_price=0.05)).at("init")
-    (await d.choose("advanced")).at("advanced")
-    assert d.suggested["hp_outlet"] == "sensor.supply"
-    (await d.submit(feed_in_price=0.05)).at("init")
+    (await d.choose("weather")).at("weather")
+    (await d.submit(t_out="sensor.gone", ventilation="sensor.text")).at("weather", ventilation="not_a_number")
+    (await d.submit(t_out="sensor.gone")).at("init")
+    (await d.choose("heating")).at("heating")
+    (await d.submit(heat_source="split")).at("heating_details")
+    (await d.submit(hp_outlet="sensor.typo", dhw_tank="sensor.typo2")).at("heating_details", base="section_entity_missing")
+    assert d.result["description_placeholders"]["entities"] == "sensor.typo, sensor.typo2"
+    (await d.submit(hp_outlet="sensor.supply", hp_power="sensor.hp_power", storage_volume_l=200, collector_m2=4)).at("init")
+    (await d.choose("energy")).at("energy")
+    (await d.submit(feed_in_price=0.08)).at("init")
+    await d.choose("heating")
+    (await d.submit(heat_source="split")).at("heating_details")
+    assert d.suggested["hp_outlet"] == "sensor.supply" and d.suggested["storage_volume_l"] == 200
+    (await d.submit(hp_power="sensor.hp_power")).at("init")
     options = await _save(hass, d, entry)
     assert options["plant_room"] == options["house"]["plant_room"] == "Hall"
-    assert (options["t_out"], options["hp_power"], options["feed_in_price"]) == ("sensor.gone", "sensor.hp_power", 0.05)
+    assert (options["t_out"], options["hp_power"], options["feed_in_price"]) == ("sensor.gone", "sensor.hp_power", 0.08)
     assert "hp_outlet" not in options, "an emptied field is removed"
+    assert options["house"]["heat_source"] == "split" and options["house"]["floor_envelope"] == 12.0
+
+
+async def test_a_heat_pump_that_makes_place_for_a_boiler(hass, house_states):
+    """Fields that no longer fit are not on the form, so they must not keep working unseen."""
+    entry = MockConfigEntry(domain=DOMAIN, data={
+        "name": "H", "rooms": [dict(LIVING)], "hp_compressor": "sensor.hz", "hp_running_w": 200.0, "export_price": 0.11,
+        "wake_entity": "number.wake", "house": {"heat_source": "monoblock", "outdoor_unit": True, "roof": "flat"}})
+    entry.add_to_hass(hass)
+    hass.states.async_set("sensor.gas", "2.1", {"unit_of_measurement": "m³/h"})
+    d = await _options(hass, entry)
+    await d.choose("heating")
+    await d.submit(heat_source="gas_boiler", dhw_source="same")
+    (await d.submit(source_meter="sensor.gas", boiler_eta=0.95)).at("init")
+    await d.choose("energy")
+    assert d.suggested["feed_in_price"] == 0.11, "the old export price is this field now"
+    await d.submit(feed_in_price=0.11)
+    options = await _save(hass, d, entry)
+    assert options["source_meter"] == "sensor.gas" and options["feed_in_price"] == 0.11
+    assert not {"hp_compressor", "hp_running_w", "wake_entity", "export_price"} & set(options)
+    assert options["house"] | {} == {"heat_source": "gas_boiler", "dhw_source": "same", "outdoor_unit": False, "roof": "flat",
+                                     "boiler_eta": 0.95, "storage_kind": "system"}
+
+
+async def test_a_gas_boiler_from_before_the_heat_source_field(hass, house_states):
+    """A thermostat in the hot-water block was how a boiler was described; the form shows it as one."""
+    entry = MockConfigEntry(domain=DOMAIN, data={
+        "name": "H", "rooms": [dict(LIVING)], "extras": {"boiler": {"entity": "climate.living"}}})
+    entry.add_to_hass(hass)
+    d = await _options(hass, entry)
+    (await d.choose("heating")).at("heating")
+    field = next(k for k in d.result["data_schema"].schema if str(k) == "heat_source")
+    assert field.default() == "gas_boiler"
 
 
 async def test_options_control_and_outlook_store_only_changes(hass, entry):
@@ -368,7 +457,7 @@ async def test_single_values_from_an_older_version(hass, house_states):
         "extras": {"fan": {"entity": "fan.mv", "co2_guard": "sensor.co2"}}})
     entry.add_to_hass(hass)
     d = await _options(hass, entry)
-    await d.choose("advanced")
+    await d.choose("energy")
     assert d.suggested["price_fallback"] == ["sensor.price"]
     await d.submit(price_fallback=["sensor.price"])
     await d.choose("devices")
@@ -396,9 +485,9 @@ async def test_options_companions(hass, entry):
         hass.states.async_set(e, s, a)
     d = await _options(hass, entry)
     (await d.choose("companions")).at("companions")
-    (await d.submit(price="sensor.price", price_gas_ratio=0.4, internal_gains=["sensor.hp_power"])).at("init")
+    (await d.submit(price="sensor.price", internal_gains=["sensor.hp_power"])).at("init")
     options = await _save(hass, d, entry)
-    assert (options["price"], options["price_gas_ratio"], options["internal_gains"]) == ("sensor.price", 0.4, ["sensor.hp_power"])
+    assert (options["price"], options["internal_gains"]) == ("sensor.price", ["sensor.hp_power"])
     d = await _options(hass, entry)
     await d.choose("companions")
     assert d.suggested["price"] == "sensor.price"

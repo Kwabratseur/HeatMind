@@ -2,7 +2,8 @@
 
 Every field of the HeatMind forms with its explanation, in English as Home Assistant shows it
 (Dutch is there too). Open them with **Settings → Devices & services → HeatMind → Configure**; the
-wizard of a new installation shows the first four. Empty fields are fine: HeatMind works with what
+wizard of a new installation shows the first seven. A form only asks what fits your heat source, so you will
+not see every field of this page. Empty fields are fine: HeatMind works with what
 you have and says on the Health page what would help.
 
 *Generated from the form texts by `tools/wiki_settings.py`; do not edit this page by hand.* The keys
@@ -53,88 +54,189 @@ Controlled rooms have a thermostat that HeatMind sets; other rooms are only pred
 | Internal gain share (0-1) | The share of the heat of people and appliances that ends up in this room. |
 | Emitter capacity (W/K) | Heat the radiator or floor gives per degree between the water and the room. |
 
-## House
+## The building
 
-What kind of house it is: size, roof, heat source and hot water. HeatMind starts from this and learns the rest from the measurements. The house picture is drawn from these answers and your rooms.
+What kind of house it is. HeatMind starts from this and learns the rest from the measurements. The house picture is drawn from these answers and your rooms.
+
+| Setting | Explanation |
+|---|---|
+| Dwelling type (for the thermal-mass estimate) | A first guess of how much heat the building holds. *Choices: Terraced (row) house; End-of-terrace house; Semi-detached house; Detached house; Apartment.* |
+| Construction year (for the thermal-mass estimate) | A first guess of how much heat the building holds. |
+| Roof | Only used to draw the house. *Choices: Pitched; Flat.* |
+| Attic temperature sensors (empty = roof sees outdoor air) | With a sensor the top rooms lose heat to the attic instead of to the outdoor air. Several sensors are averaged. |
+| Plant room (where tank, buffer and indoor unit stand) | The heat the tank and pipes lose warms this room. |
+
+**Size and insulation (energy label)**
+
+| Setting | Explanation |
+|---|---|
+| Usable floor area (m², for per-m² indicators) | Only for the indicators per m², such as the heat demand. |
+| Reference H (W/K) | Heat loss of the house according to a report or label. The nightly fit leans towards it. |
+| Label: wall Rc (m²K/W) | From the energy label. Shown next to what HeatMind measures. |
+| Label: roof Rc (m²K/W) | From the energy label. Shown next to what HeatMind measures. |
+| Label: floor Rc (m²K/W) | From the energy label. Shown next to what HeatMind measures. |
+| Label: window U (W/m²K) | From the energy label. Shown next to what HeatMind measures. |
+
+**Starting values**
 
 | Setting | Explanation |
 |---|---|
 | Floor envelope to crawl space/ground (W/K) | Heat the ground floor loses to the crawl space or the ground per degree. The nightly fit corrects it. |
 | Correction on the first heat loss estimate (1.0 = none) | Multiplies all starting values for heat loss. Leave it at 1 unless you know the house loses more or less than you entered. |
-| Attic temperature sensors (empty = roof sees outdoor air) | With a sensor the top rooms lose heat to the attic instead of to the outdoor air. Several sensors are averaged. |
-| Roof | Only used to draw the house. *Choices: Pitched; Flat.* |
+
+## Heating and hot water
+
+What heats the rooms, and what heats the tap water? The next form only asks what fits this.
+
+| Setting | Explanation |
+|---|---|
 | Heat source | What heats the rooms. Decides how the running costs are computed and what the house picture shows. *Choices: Heat pump, monoblock; Heat pump, split; Gas boiler; Electric boiler; District heating; Ventilation heat pump.* |
-| Construction year (for the thermal-mass estimate) | A first guess of how much heat the building holds. |
-| Dwelling type (for the thermal-mass estimate) | A first guess of how much heat the building holds. *Choices: Terraced (row) house; End-of-terrace house; Semi-detached house; Detached house; Apartment.* |
 | Hot water heated by | Choose another source when the tap water is not heated by the source of the rooms. *Choices: The same source as the rooms; Heat pump; Electric element; Gas boiler; District heating.* |
-| Boiler efficiency (gas / district, e.g. 0.92) | Share of the gas or district heat that reaches the house. Not used with a heat pump. |
-| Plant room (where tank, buffer and indoor unit stand) | The heat the tank and pipes lose warms this room. |
+
+## Heating and hot water → the heat source
+
+One thing is enough to start: whatever tells how much heat the source gives. HeatMind takes the best one you fill in. Without any of them it goes by the thermostats that ask for heat, which is only a rough guess.
+
+**How much heat it gives**
+
+| Setting | Explanation |
+|---|---|
+| Electric power of the heat source | What it draws from the socket now, in W or kW. For a heat pump this teaches HeatMind how much heat it makes and what that costs. |
+| Heat the source delivers now (kW) | The heat it gives at this moment, as it reports itself. The best source to learn the house from, better than a power or meter reading. |
+| Compressor frequency sensor (optional) | Shows that the heat pump runs and how hard. Without it the electric power is used. |
+| Heat pump runs above this electric power (W; used when there is no compressor frequency) | Above this electric power the heat pump counts as running. Only used without a compressor sensor. |
 | Outdoor unit outside (monoblock / split only) | On: the house picture shows the unit outside. Only for a monoblock or split. |
+| Meter of the heat source (gas, heat or electricity) | The meter of your boiler or district heating: a counter (m³, GJ, kWh) or the use of this moment (m³/h, kW). HeatMind reads the unit from the sensor. The gas meter of the whole house works too when only the boiler burns gas. |
+| Boiler efficiency (e.g. 0.92) | Share of the gas that becomes heat in the house. Empty means 0.92. |
+| Largest heat output (kW) | From the nameplate, for the rooms (not for hot water). The plan never asks more than this. |
+| Burner or valve level (%) | How hard it works now, 0 to 100 %. Used when there is no meter; fill in the largest heat output as well. |
+| Burner on (heating demand) | On while it burns or delivers heat: a flame or demand signal, or the boiler's own thermostat. Used when there is no meter and no level. |
+| Energy in a m³ of gas (kWh, default 9.77) | Dutch natural gas is 9.77 kWh per m³. Your supplier's bill says what yours is. |
+
+**Heating water and thermostat**
+
+| Setting | Explanation |
+|---|---|
+| Supply temperature sensor | Temperature of the water that goes to the radiators or floor, in °C. |
+| Writable supply setpoint (number) | HeatMind writes the water temperature here while it is active. Leave empty to let the heat source choose. |
+| Weather-dependent baseline sensor | The water temperature your heating curve asks for now. The plan is written as a difference from it. |
+| Master thermostat | A thermostat that switches the heating as a whole. HeatMind sets it high when the plan needs heat and low when it does not. |
+| CV water flow (pump on/off or flow rate; optional) | Shows whether water flows through the heating. Without flow the water temperature says nothing about the rooms. |
+| Wake entity (heat pump) | Some heat pumps stop answering after a while. HeatMind then changes this number by 1 for a moment to wake it up. |
+| Wake also in shadow | Also wake the heat pump while HeatMind is not in control. |
+
+**Hot water**
+
+| Setting | Explanation |
+|---|---|
+| Tap-water signal | On while the source heats tap water; the rooms then get no heat. |
+| Hot-water tank temperature sensor | Temperature in the hot-water tank, in °C. Needed to learn the showers and to plan the tank. |
+| Hot-water tank volume (L) | Used to compute the energy in the tank. Empty means 200 litres. |
+| Inlet water temperature (°C, default 10) | Temperature of the water that fills the tank. Empty means 10 °C. |
+| Whole-house water meter (m³/L total or L/min flow) | Tells when and how long somebody showers, and warns about a leak. |
+| Boiler efficiency (e.g. 0.92) | Share of the gas that becomes heat in the house. Empty means 0.92. |
+| Energy in a m³ of gas (kWh, default 9.77) | Dutch natural gas is 9.77 kWh per m³. Your supplier's bill says what yours is. |
+
+**Heat storage**
+
+| Setting | Explanation |
+|---|---|
 | Heat storage: water volume (buffer + pipes + emitters, litres; empty = none) | Extra water the plan can use to store heat in cheap hours. |
 | Heat storage type | With a combi tank the tap water comes from the same tank as the heating. *Choices: Water in the heating system; Buffer tank; Combi tank (heating + tap water).* |
 | Heat storage temperature sensor (optional) | In °C. Without it the temperature of the storage is estimated. |
 | Solar collector area charging the storage (m², optional) | Thermal collectors that heat the storage. Leave empty for solar panels that make electricity. |
 
-## Sensors
+## Energy
 
-Outdoor temperature, heat-pump power and dynamic energy price. Can be filled in later.
-
-The energy price sensor must give the current price per kWh (e.g. from a dynamic-tariff integration such as EnergyZero, Tibber or Nord Pool) — not a cumulative daily-cost sensor. Pick the sensor for the energy your heat source uses (electricity for a heat pump, gas for a gas boiler).
+What energy costs, what you make yourself and where it goes. Every part of HeatMind uses these same prices.
 
 | Setting | Explanation |
 |---|---|
-| Outdoor temperature sensor | In °C, preferably out of the sun. Without it HeatMind cannot plan. |
-| Heat-pump power sensor | The electricity the heat pump uses now (W or kW). Teaches how much heat it makes and what it costs. |
-| Energy price sensor (current price per kWh) | The current price per kWh. If the entity also has the coming prices, the plan shifts heating to cheap hours. |
+| Electricity price (current price per kWh) | The price per kWh of this moment, all in. If the entity also has the coming prices, the plan shifts use to cheap hours. Not a sensor with the costs of a day. |
+| Price fallbacks (several: the first that works is used) | Used when the price entity gives no value. The first one that works is taken. |
 
-## Extra entities
-
-Extra entities for the higher health levels: heat-pump internals, supply control, tap water, weather/PV forecast, battery, master thermostat. Leave empty what you do not have; can also be filled in later via Options.
-
-**Heat pump**
+**Feeding in**
 
 | Setting | Explanation |
 |---|---|
-| Heat-pump thermal capacity (kW) | The heat the heat pump delivers now, in kW, as it reports itself. The best source to learn the house from. |
-| Supply temperature sensor | Temperature of the water that leaves the heat pump, in °C. |
-| Compressor frequency sensor (optional) | Shows that the heat pump runs and how hard. Without it the electric power is used. |
-| Heat pump runs above this electric power (W; used when there is no compressor frequency) | Above this electric power the heat pump counts as running. Only used without a compressor sensor. |
-| Writable supply setpoint (number) | HeatMind writes the water temperature here while it is active. Leave empty to let the heat pump choose. |
-| Weather-dependent baseline sensor | The water temperature your heating curve asks for now. The plan is written as a difference from it. |
-| Tap-water signal | On while the heat pump heats tap water; the rooms then get no heat. |
-| CV water flow (pump on/off or flow rate; optional) | Shows whether water flows through the heating. Without flow the water temperature says nothing about the rooms. |
-| Wake entity (heat pump) | Some heat pumps stop answering after a while. HeatMind then changes this number by 1 for a moment to wake it up. |
-| Wake also in shadow | Also wake the heat pump while HeatMind is not in control. |
+| Feed-in price (sensor) | What you get per kWh you deliver, if that changes during the day. Goes before the fixed amount. |
+| Feed-in price (fixed amount per kWh) | What you get per kWh you deliver. Empty means € 0.05. The heating plan, the battery and the car all count with this one price. |
+| Solar surplus: how to use own PV | The starting choice; you can change it later with the entity Solar surplus. *Choices: Use it myself when exporting earns less (recommended); Always use it myself first; Plan on the grid price only.* |
 
-**Weather & sun**
+**Solar panels**
 
 | Setting | Explanation |
 |---|---|
-| Outdoor temperature fallbacks (several: the first that works is used) | Used when the outdoor sensor gives no value. The first one that works is taken. |
-| Weather entity (hourly forecast) | Its hourly forecast lets the plan look ahead 24 hours and the outlook 7 days. |
 | PV forecast sensor (e.g. solcast) | Expected solar power, with a forecast. Used for the sun on the windows and for your own electricity. |
 | Solcast day sensors with p10/p90 (today, tomorrow, day 3 … — 7-day outlook) | One sensor per day, today first. Extends the solar forecast to 7 days. |
-| Measured solar gain through the windows (W, optional; heat-flow view) | Heat of the sun through the windows, in W, if you measure or compute it yourself. |
-| Ventilation airflow sensor (m³/h) | How much air the ventilation moves, in m³/h. Used for the heat lost with the air. |
 
-**Energy & gains**
+**Grid connection**
 
 | Setting | Explanation |
 |---|---|
-| Price fallbacks (several: the first that works is used) | Used when the price entity gives no value. The first one that works is taken. |
-| Internal gain sensors (W, several are summed) | Power of appliances whose heat stays in the house. Leave out the heat pump, the car and whole-house meters. |
-| Internal gains cap (W; higher readings are clipped, default 2000) | Peaks above this value are cut off, so an oven or kettle does not disturb the plan. |
-| Battery SoC sensor | How full the home battery is, in %. |
-| Battery capacity (kWh) | Usable capacity. 0 or empty means no home battery, and no battery entities. |
-| Solar surplus: how to use own PV | The starting choice; you can change it later with the entity Solar surplus. *Choices: Use it myself when exporting earns less (recommended); Always use it myself first; Plan on the grid price only.* |
-| Feed-in value (€/kWh, empty = 0) | What you get per kWh you deliver, if that is a fixed amount. |
-| Sell / feed-in price entity (dynamic; overrides the fixed price) | What you get per kWh you deliver, if that changes during the day. Goes before the fixed price. |
 | Grid import power (one or more sensors, e.g. one per tariff; summed) | Power from the grid; import counts as positive. Several sensors are added up. |
 | Grid export power (one or more sensors; subtracted) | Only for meters that report delivery separately. Subtracted from the import. |
 | Main fuse (A per phase; 0 = not set) - charging the battery and the car stays under it | Charging of the home battery and the car is lowered before this fuse is overloaded. |
 | Phases of the house connection | 1 or 3. Together with the main fuse this gives the largest power. |
 
-**Power failure (backup)**
+**Home battery**
+
+| Setting | Explanation |
+|---|---|
+| Battery SoC sensor | How full the home battery is, in %. |
+| Battery capacity (kWh) | Usable capacity. 0 or empty means no home battery, and no battery entities. |
+
+**Heat from appliances**
+
+| Setting | Explanation |
+|---|---|
+| Appliances that warm the house (W, several are added up) | Power of appliances whose heat stays in the house. Leave out the heat source, the car, meters of the whole house and gas: those are not appliance heat, and HeatMind leaves them out if you pick them. |
+| Internal gains cap (W; higher readings are clipped, default 2000) | Peaks above this value are cut off, so an oven or kettle does not disturb the plan. |
+
+**Compare with HAEO / HAFO (read-only)**
+
+| Setting | Explanation |
+|---|---|
+| HAEO planned battery charge (sensor with a forecast) | Drawn next to HeatMind's own battery plan. Nothing is controlled with it. |
+| HAFO load forecasts (one or more; summed) | Drawn next to HeatMind's own forecast of the house. Several forecasts are added up. |
+| HAEO expected cost (sensor) | Shown next to the costs HeatMind expects. |
+
+**Gas or district heat**
+
+| Setting | Explanation |
+|---|---|
+| Gas or heat price (sensor) | The price of this moment per m³, GJ or kWh; HeatMind reads the unit from the sensor. |
+| Gas or heat price (fixed amount) | What you pay all in: € per m³ of gas, or € per GJ of district heat. Used without a sensor. Empty means an ordinary contract (€ 1.35 per m³, € 42 per GJ). |
+| Gas or heat price as part of the electricity price | Only without a sensor and a fixed amount: 0.5 means that a kWh of gas costs half a kWh of electricity. |
+
+## Weather and ventilation
+
+The outdoor temperature is the one sensor HeatMind cannot do without.
+
+| Setting | Explanation |
+|---|---|
+| Outdoor temperature sensor | In °C, preferably out of the sun. Without it HeatMind cannot plan. |
+| Outdoor temperature fallbacks (several: the first that works is used) | Used when the outdoor sensor gives no value. The first one that works is taken. |
+| Weather entity (hourly forecast) | Its hourly forecast lets the plan look ahead 24 hours and the outlook 7 days. |
+| Measured solar gain through the windows (W, optional; heat-flow view) | Heat of the sun through the windows, in W, if you measure or compute it yourself. |
+| Ventilation airflow sensor (m³/h) | How much air the ventilation moves, in m³/h. Used for the heat lost with the air. |
+
+## Presence
+
+Who is home, and how far the rooms may cool down when nobody is.
+
+| Setting | Explanation |
+|---|---|
+| Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*) | Somebody is home when at least one is home, or when the switch 'somebody is home' is on. Empty uses all persons in Home Assistant. |
+| Switch 'somebody is home' (input_boolean/switch; empty = HeatMind's own switch) | Somebody is home when a presence entity says so, or when this switch is on. Useful with visitors, or without phones in Home Assistant. |
+| Holiday calendar (optional: an event = away) | An event that is running now counts as nobody home. |
+| Setpoint drop when away (K; heavy thermal mass scales it down automatically) | How far the rooms may cool down while nobody is home. Less in a house with heavy floors. |
+| Away duration (h) | How long 'I am away' lasts if you give no time. |
+| Follow presence prediction | Uses your usual pattern while the presence entities give no value. |
+
+## Power failure and storm
+
+What to do when the power goes out, and when to keep more in the home battery.
 
 | Setting | Explanation |
 |---|---|
@@ -146,86 +248,6 @@ Extra entities for the higher health levels: heat-pump internals, supply control
 | Storm warning entity (raises the battery's safety target) | While this is on, the home battery keeps more in reserve. |
 | Storm from forecast wind (km/h) | The same, when the forecast expects this much wind within 48 hours. Empty means 75 km/h. |
 | Notify entity for incidents lasting over 1 h (optional; a persistent notification is always made) | Gets a message about an incident that lasts longer than an hour, besides the notice in Home Assistant. |
-
-**Compare with HAEO / HAFO (read-only)**
-
-| Setting | Explanation |
-|---|---|
-| HAEO planned battery charge (sensor with a forecast) | Drawn next to HeatMind's own battery plan. Nothing is controlled with it. |
-| HAFO load forecasts (one or more; summed) | Drawn next to HeatMind's own forecast of the house. Several forecasts are added up. |
-| HAEO expected cost (sensor) | Shown next to the costs HeatMind expects. |
-
-**Water meter & hot-water tank**
-
-| Setting | Explanation |
-|---|---|
-| Whole-house water meter (m³/L total or L/min flow) | Tells when and how long somebody showers, and warns about a leak. |
-| Hot-water tank temperature sensor | Temperature in the hot-water tank, in °C. Needed to learn the showers and to plan the tank. |
-| Hot-water tank volume (L) | Used to compute the energy in the tank. Empty means 200 litres. |
-| Inlet water temperature (°C, default 10) | Temperature of the water that fills the tank. Empty means 10 °C. |
-
-**Presence & master thermostat**
-
-| Setting | Explanation |
-|---|---|
-| Master thermostat | A thermostat that switches the heating as a whole. HeatMind sets it high when the plan needs heat and low when it does not. |
-| Presence entities (person / device_tracker / binary_sensor; several = anyone home counts as home; empty = auto person.*) | Somebody is home when at least one is home, or when the switch 'somebody is home' is on. Empty uses all persons in Home Assistant. |
-| Switch 'somebody is home' (input_boolean/switch; empty = HeatMind's own switch) | Somebody is home when a presence entity says so, or when this switch is on. Useful with visitors, or without phones in Home Assistant. |
-| Setpoint drop when away (K; heavy thermal mass scales it down automatically) | How far the rooms may cool down while nobody is home. Less in a house with heavy floors. |
-| Away duration (h) | How long 'I am away' lasts if you give no time. |
-| Follow presence prediction | Uses your usual pattern while the presence entities give no value. |
-| Holiday calendar (optional: an event = away) | An event that is running now counts as nobody home. |
-
-## Control settings
-
-Empty fields use the default.
-
-| Setting | Explanation |
-|---|---|
-| Master thermostat offset (K) | How far above its own temperature the master thermostat is set to start the heating. Used until HeatMind has learned it. |
-| Master thermostat max writes per day | Protects thermostats whose cloud service allows a limited number of calls per day. |
-| Gate: warm margin (K) | The heat pump stays off while the house is on average this far above your preference. |
-| Gate: hot margin (K) | The heat pump also stays off while one room is this far above its upper limit. |
-| Gate: cold margin (K) | A room this far below its lower limit counts as really cold: it gets heat, also when another room is too warm. |
-| Gate: sun threshold (W) | With this much sun on the windows in the coming hour the heat pump waits, unless a room is cold. |
-| Nominal heating power (W) | The heat HeatMind assumes while a thermostat asks for heat, when the heat pump has no sensors. |
-| Reference H (W/K) | Heat loss of the house according to a report or label. The nightly fit leans towards it. |
-| Usable floor area (m², for per-m² indicators) | Only for the indicators per m², such as the heat demand. |
-| Label: wall Rc (m²K/W) | From the energy label. Shown next to what HeatMind measures. |
-| Label: roof Rc (m²K/W) | From the energy label. Shown next to what HeatMind measures. |
-| Label: floor Rc (m²K/W) | From the energy label. Shown next to what HeatMind measures. |
-| Label: window U (W/m²K) | From the energy label. Shown next to what HeatMind measures. |
-| Export price (€/kWh) | Used when no feed-in price is set under Extra entities. |
-| DHW detection threshold (K/h) | A tank that warms faster than this is being heated. Needs the tank temperature. |
-| DHW supply jump (K) | A jump of the supply temperature this large means that the heat pump switched to tap water. |
-| Split-unit cooling capacity per room (W) | For rooms with an airco that have no value of their own. |
-| Split-unit EER (per room) | For rooms with an airco that have no value of their own. |
-| Lowest supply: margin over the most demanding room (K) | Extra degrees on top of the water temperature that the most demanding room needs. |
-| Lowest supply: never below (°C) | The water never gets colder than this while heating. |
-| Lowest supply: may go above the heating curve by (K, 0 = never) | Lets HeatMind go above your heating curve when a room stays too cold. |
-| Nightly fit time | Every night HeatMind learns from the last 8 days at this time. |
-
-## 7-day outlook
-
-Settings for the 7-day outlook (energy band, EV windows, battery plan, island operation, comfort alerts). The defaults are filled in; change only what differs for your home.
-
-| Setting | Explanation |
-|---|---|
-| Ensemble members | How many variants of the weather are computed. More gives a smoother band and takes longer. |
-| Household base load (W) | What the house always uses. Only used until HeatMind has learned the use from a grid meter. |
-| Max tap-water power (W) | Largest electric power for hot water in the outlook. |
-| EV charger max power (W) | Largest power of the car charger in the outlook. |
-| EV energy per day without a plan (kWh) | What the car uses on an average day, when there is no charge plan. |
-| EV window: penalty per kW heat-pump load (EUR) | A higher value keeps charging the car away from hours in which the heat pump works hard. |
-| Battery AC charge limit (W, inverter side) | Largest charging power of the home battery in the outlook. |
-| Battery reserve (share 0-1) | The share of the battery that the outlook keeps for a power cut. |
-| Essential load during a power cut (W) | What has to stay on during a power cut. Decides how long the battery lasts. |
-| Island: minimum zone temperature (°C) | Below this temperature the house counts as too cold during a power cut. |
-| Comfort alert below setpoint (K) | Warns when a room is expected to get this far below its setpoint. |
-| Cold snap: K colder than now | A drop of the outdoor temperature this large counts as a cold snap. |
-| Cold snap: extra terminal weight | A higher value stores more heat ahead of a cold snap. |
-| Cold snap: plan horizon (h) | How far ahead the plan looks when a cold snap is coming. |
-| Shift tap water to the cheapest hours | The outlook then plans the hot water in the cheapest hours. |
 
 ## Devices → Fan / ventilation
 
@@ -372,3 +394,47 @@ All device settings in one JSON block, for settings that have no form field yet.
 | Setting | Explanation |
 |---|---|
 | Extras JSON (fan / blinds / cooling / boiler / ev) | One JSON object with a block per device, for example `{"fan": {"entity": "fan.ventilation"}}`. Only needed for settings without a field. |
+
+## Control settings
+
+Empty fields use the default.
+
+| Setting | Explanation |
+|---|---|
+| Master thermostat offset (K) | How far above its own temperature the master thermostat is set to start the heating. Used until HeatMind has learned it. |
+| Master thermostat max writes per day | Protects thermostats whose cloud service allows a limited number of calls per day. |
+| Gate: warm margin (K) | The heat pump stays off while the house is on average this far above your preference. |
+| Gate: hot margin (K) | The heat pump also stays off while one room is this far above its upper limit. |
+| Gate: cold margin (K) | A room this far below its lower limit counts as really cold: it gets heat, also when another room is too warm. |
+| Gate: sun threshold (W) | With this much sun on the windows in the coming hour the heat pump waits, unless a room is cold. |
+| Nominal heating power (W) | The heat HeatMind assumes while a thermostat asks for heat, when nothing measures the heat source. |
+| DHW detection threshold (K/h) | A tank that warms faster than this is being heated. Needs the tank temperature. |
+| DHW supply jump (K) | A jump of the supply temperature this large means that the heat pump switched to tap water. |
+| Split-unit cooling capacity per room (W) | For rooms with an airco that have no value of their own. |
+| Split-unit EER (per room) | For rooms with an airco that have no value of their own. |
+| Lowest supply: margin over the most demanding room (K) | Extra degrees on top of the water temperature that the most demanding room needs. |
+| Lowest supply: never below (°C) | The water never gets colder than this while heating. |
+| Lowest supply: may go above the heating curve by (K, 0 = never) | Lets HeatMind go above your heating curve when a room stays too cold. |
+| Nightly fit time | Every night HeatMind learns from the last 8 days at this time. |
+
+## 7-day outlook
+
+Settings for the 7-day outlook (energy band, EV windows, battery plan, island operation, comfort alerts). The defaults are filled in; change only what differs for your home.
+
+| Setting | Explanation |
+|---|---|
+| Ensemble members | How many variants of the weather are computed. More gives a smoother band and takes longer. |
+| Household base load (W) | What the house always uses. Only used until HeatMind has learned the use from a grid meter. |
+| Max tap-water power (W) | Largest electric power for hot water in the outlook. |
+| EV charger max power (W) | Largest power of the car charger in the outlook. |
+| EV energy per day without a plan (kWh) | What the car uses on an average day, when there is no charge plan. |
+| EV window: penalty per kW heat-pump load (EUR) | A higher value keeps charging the car away from hours in which the heat pump works hard. |
+| Battery AC charge limit (W, inverter side) | Largest charging power of the home battery in the outlook. |
+| Battery reserve (share 0-1) | The share of the battery that the outlook keeps for a power cut. |
+| Essential load during a power cut (W) | What has to stay on during a power cut. Decides how long the battery lasts. |
+| Island: minimum zone temperature (°C) | Below this temperature the house counts as too cold during a power cut. |
+| Comfort alert below setpoint (K) | Warns when a room is expected to get this far below its setpoint. |
+| Cold snap: K colder than now | A drop of the outdoor temperature this large counts as a cold snap. |
+| Cold snap: extra terminal weight | A higher value stores more heat ahead of a cold snap. |
+| Cold snap: plan horizon (h) | How far ahead the plan looks when a cold snap is coming. |
+| Shift tap water to the cheapest hours | The outlook then plans the hot water in the cheapest hours. |

@@ -27,17 +27,19 @@ them.
   least one neighbour; the filter estimates it from them and the fit judges its walls, coupling and
   radiator through them. It never triggers the stale-rooms check.
 
-## House step
+## The building
 
-Floor envelope (W/K to the ground/crawl space), calibration factor for the stated U·A, and an
-optional attic temperature sensor. Rooms, floors, neighbours and the attic drive the RC network
-(see [How it works](How-it-works.md)); the dashboard renders the house map from the `layout`
-attribute of `sensor.mpc_heating_status`.
+Dwelling type, year and roof are first guesses and the picture. Folded away: floor area and label values, the floor
+envelope (W/K to the ground or crawl space) and a correction on the first heat loss. Rooms, floors, neighbours and the attic drive
+the RC network (see [How it works](How-it-works.md)); the dashboard draws the house from what HeatMind
+publishes, so every page shows the same house.
 
-## Sensors (advanced step)
+## Sensors
 
-All entity roles are listed in the [Configuration reference](Configuration-reference.md#health-roles-sensor-keys-advanced-step);
-Health reports which are found and which are still missing for the next capability level.
+Every sensor has one place, by subject: *Heating and hot water*, *Energy*, *Weather and ventilation*, *Presence*
+([All settings](Settings.md)). The keys behind them are in the
+[Configuration reference](Configuration-reference.md#health-roles-sensor-keys); Health reports which are found and which are still missing
+for the next level.
 
 The generated cross-section + Sankey house page is part of the companion dashboard repo:
 [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard) (historical

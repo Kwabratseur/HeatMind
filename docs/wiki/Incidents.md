@@ -26,7 +26,7 @@ with a start, an end and a cause, kept for **14 days**. It is published as `inci
 ## Notifications
 
 An incident that stays **open for an hour** creates a **persistent notification**
-(one per incident) and, if you configured `notify_entity` (Extra entities → Power failure,
+(one per incident) and, if you configured `notify_entity` (Configure → Power failure and storm,
 ≥ 1.34), a message to that `notify.*` target — e.g. to get a phone alert on a real power cut. The
 notification is **dismissed automatically** when the incident ends. Failed writes and a battery that
 stopped following are fed into the timeline after every cycle, so they notify through the same path.

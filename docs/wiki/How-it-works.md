@@ -71,6 +71,15 @@ passive:    Q_p = UA_p · max(0, T_water − T_z) while the heating water flows 
 P_el    = (Σ Q + buffer/pipe loss) / COP + P_standby,   COP = η·(T_w + 273.15)/(T_w − T_o + lift)
 ```
 
+### Other heat sources
+
+`moprecont.sources` is the one place that knows the difference between a heat pump, a gas boiler, district heating and an
+electric boiler. The heat into the house comes from the best thing that is measured, in this order: delivered heat, the
+meter × efficiency (or electric power × COP), the burner level × the largest output, burner on/off, and else the
+thermostats that ask for heat. The fit, the live balance, the filter and the pages use the same order, so they always
+speak of the same heat. Everything but a heat pump has COP 1 in the plan; fuel is priced per kWh of heat over its efficiency.
+What electricity it uses goes through the electric plan, so that own solar counts. See [Heat sources](Heat-sources.md).
+
 ### State estimation
 
 A Kalman filter estimates temperatures, mass, and per zone a heat disturbance `d` (W), so

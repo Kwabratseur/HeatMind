@@ -3,6 +3,9 @@ import asyncio
 import datetime as dt
 from unittest.mock import AsyncMock, patch
 
+import json
+import re
+
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context
@@ -287,5 +290,35 @@ async def test_diagnostics(hass, entry):
     assert await hass.config_entries.async_unload(entry.entry_id)
     stopped = MockConfigEntry(domain=DOMAIN, title="Stopped", data={**entry.data})
     report = await async_get_config_entry_diagnostics(hass, stopped)
-    assert report["entry"]["title"] == "Stopped" and report["house"]["rooms"] == []
-    assert "person.someone" not in str(report)
+    assert report["entry"]["version"] == 1 and report["house"]["rooms"] == []
+    assert "someone" not in str(report)
+
+
+async def test_diagnostics_do_not_say_whose_house_it_is(hass, entry):
+    """Safe to attach to an issue: no room name, no entity id of the house, no person or token, anywhere in the file."""
+    rooms = [dict(r) for r in entry.data["rooms"]]
+    stored = {**entry.data, "rooms": rooms, "holiday_calendar": "calendar.jones_family", "notify_entity": "notify.mobile_app_jane",
+              "extras": {**(entry.data.get("extras") or {}), "somewhere": {"token": "s3cret", "url": "https://jones.example"}}}
+    hass.states.async_set(entry.data["t_out"], "4.5", {"unit_of_measurement": "°C", "device_class": "temperature"})
+    for e in (entry, MockConfigEntry(domain=DOMAIN, title="Jones", data=stored)):
+        report = await async_get_config_entry_diagnostics(hass, e)
+        text = json.dumps(report).lower()
+        ids = {v for v in _strings(dict(e.data)) if hass.states.get(v)}
+        assert ids and not [i for i in ids if i.lower() in text and "mpc_heating" not in i]
+        assert not [r["name"] for r in rooms if re.search(rf"\b{re.escape(r['name'].lower())}\b", text)]
+        assert not [w for w in ("jones", "jane", "s3cret") if w in text]
+    # and still enough to answer it: what stands there, how the heat is known, what arrived
+    report = await async_get_config_entry_diagnostics(hass, entry)
+    assert report["installation"]["heat"]["type"] == "heat_pump" and report["heat"]["ways"][-1] == "nominal"
+    outdoor = report["entities"][report["entry"]["data"]["t_out"]]
+    assert outdoor == {"state": 4.5, "unit_of_measurement": "°C", "device_class": "temperature"}
+    entry.runtime_data.engine._week = {"grid": [0, 900, 1800, 2700], "P": [100.0, float("nan"), 300.0, 500.0], f"{rooms[0]['name']}|T": [20.0] * 4}
+    week = (await async_get_config_entry_diagnostics(hass, entry))["week"]
+    assert week == {"P": {"arrived": 0.75, "low": 100.0, "middle": 300.0, "high": 500.0},
+                    "Room 1|T": {"arrived": 1.0, "low": 20.0, "middle": 20.0, "high": 20.0}}
+
+
+def _strings(x):
+    if isinstance(x, dict):
+        x = list(x.values())
+    return [x] if isinstance(x, str) else [s for v in x for s in _strings(v)] if isinstance(x, (list, tuple)) else []

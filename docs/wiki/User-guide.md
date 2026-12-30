@@ -147,7 +147,7 @@ shows the hours left. Cards: `custom:heatmind-battery-card`, `custom:heatmind-el
 
 ## Dynamic tariffs, EV and hot water
 
-- **Variable electricity price:** point the *energy price sensor* (Sensors step) at a sensor that
+- **Variable electricity price:** point the *electricity price* (Configure → Energy) at a sensor that
   gives the **current price per kWh**, ideally with a `forecast` attribute of hourly prices (e.g.
   EnergyZero / Tibber / Nord Pool / HAEO shadow price). The MPC plans against the forecast and
   shifts flexible loads into the cheap hours. A cumulative daily-cost sensor is not suitable.
@@ -158,9 +158,8 @@ shows the hours left. Cards: `custom:heatmind-battery-card`, `custom:heatmind-el
   deadline: the tank is heated to its target **by that time**, preloading in the cheapest hours
   before it — e.g. set it to the end of the overnight cheap window so the tank is warm when the
   cheap hours end, not during the expensive peak.
-- **Mixed heat sources** (e.g. gas for space heating + electric DHW tank, ≥ 1.27): heat source per
-  end-use in the House step (`dhw_source`, boiler efficiency) — DHW no longer has to follow the
-  space-heating plant when a separate boiler/tank is configured.
+- **Gas boiler, district heating, electric boiler:** Configure → Heating and hot water. The tap water may have a
+  source of its own, e.g. an electric tank next to a gas boiler. See [Heat sources](Heat-sources.md).
 - **Incidents:** the timeline (power cut, safety net, rejected fits, failed writes, battery not
   following) is on the Health tab and in the dashboard banner, with notifications after an hour —
   see [Incidents & notifications](Incidents.md).
@@ -232,4 +231,4 @@ ratio on a phone.
 
 ## Comparing with HAEO / HAFO (1.33)
 
-If you run HAEO or HAFO next to HeatMind, set the three entities under *Extra entities → Compare with HAEO / HAFO*. The Electricity page then overlays HAEO's battery-charge plan and HAFO's load forecast on HeatMind's own, and the battery card shows the mean difference in charge (kWh), how often both plan the same direction, and the 24 h load of each. This is read-only: HeatMind controls, HAEO/HAFO are a second opinion. Comparison entities without a `forecast` attribute are flagged on the Health page.
+If you run HAEO or HAFO next to HeatMind, set the three entities under *Energy → Compare with HAEO / HAFO*. The Electricity page then overlays HAEO's battery-charge plan and HAFO's load forecast on HeatMind's own, and the battery card shows the mean difference in charge (kWh), how often both plan the same direction, and the 24 h load of each. This is read-only: HeatMind controls, HAEO/HAFO are a second opinion. Comparison entities without a `forecast` attribute are flagged on the Health page.

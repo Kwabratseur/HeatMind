@@ -10,8 +10,8 @@ path anymore — the legacy apps at the repo root are retired (2026-12-03).
 - One `climate` entity per room you want to control, and an outdoor temperature sensor. Everything
   else is optional — the engine picks a capability level from what exists (levels 0–4, below).
 - Recommended: a price sensor with a forecast attribute (e.g. EnergyZero day-ahead), a Solcast
-  PV-forecast integration, per-room temperature sensors, ventilation, CO2, blinds, heat-pump
-  internals (power, thermal capacity, outlet temperature, compressor frequency, writable supply
+  PV-forecast integration, per-room temperature sensors, ventilation, CO2, blinds, the heat
+  source (power or meter, delivered heat, supply temperature, compressor or burner, writable supply
   setpoint), tapwater signal, home battery SoC + capacity, EV charger power + HAEO plan.
 
 ## 1. Add and install the repository
@@ -29,15 +29,12 @@ Manual install without HACS: copy `custom_components/mpc_heating/` to
 
 Settings → Devices & services → **Add integration** → "Home Heating MPC" (domain `mpc_heating`):
 
-1. **name** — instance name;
-2. **rooms** — per room: name, `climate` entity, temperature sensor (optional), floor;
-3. **house** — floor envelope, calibration, attic sensor, uncontrolled rooms;
-4. **sensors** — outdoor temperature (+ fallback), weather forecast, heat-pump sensors, supply
-   setpoint/baseline, tapwater, price;
-5. **advanced** — every health role (ventilation, solar, internal gains, Solcast days, master,
-   battery, EV, …);
-6. **extras** — one JSON dict for actuator blocks: `fan`, `blinds`, `cooling`, `boiler`, `ev`
-   (see [Configuration reference](Configuration-reference.md#extras-json)).
+1. **Name** and **rooms** — per room: name, `climate` entity, temperature sensor (optional), floor, neighbours;
+2. **The building** — dwelling type, year, roof;
+3. **Heating and hot water** — which source, and then what tells how much heat it gives;
+4. **Energy** — prices, feeding in, solar panels, grid, home battery, appliances;
+5. **Weather and ventilation** — outdoor temperature, forecast, airflow;
+6. **Presence**.
 
 **Configure** on the integration changes all of this later without the wizard; **⋮ → Reconfigure**
 (≥ 1.48) only asks for the outdoor, power and price sensor. An update never needs the wizard again.
@@ -89,9 +86,9 @@ The engine determines from your configured entities what it can do:
 | Level | Needs | Unlocks |
 |---|---|---|
 | 0 | thermostat(s) + outdoor temperature | multi-zone RC model, pre-heat, cool-down time during outages |
-| 1 | + electric power of the heat pump | cost-aware pre-heating on price |
+| 1 | + what the heat source uses or gives: power, gas or heat meter, burner | cost-aware pre-heating on price |
 | 2 | + per-room temperatures with valve/heating state | coupled multi-zone network, per-room prediction errors |
-| 3 | + heat-pump internals and a writable supply setpoint | supply-temperature control, DHW detection, COP from power |
+| 3 | + supply temperature and a writable supply setpoint | supply-temperature control, DHW detection, for a heat pump the COP |
 | 4 | + ventilation, solar, internal gains, price forecast | full model incl. island operation, 7-day outlook |
 
 The Health checks show your level, what is missing for the next one (`next`), and a diagnosis

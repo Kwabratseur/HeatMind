@@ -1,4 +1,28 @@
-# MPC voor de verwarming — installatie
+# HeatMind in het Nederlands
+
+HeatMind regelt de verwarming per kamer vooruit, op weer, prijs en wat het van je huis geleerd heeft. Het is een integratie voor
+Home Assistant, te installeren via HACS. De formulieren, meldingen en pagina's zijn in het Nederlands als Home Assistant dat is.
+
+1. **Installeren.** HACS → ⋮ → *Aangepaste repositories*: `https://github.com/Kwabratseur/HeatMind` (Integratie) en
+   `https://github.com/Kwabratseur/heatmind-dashboard` (Dashboard). Installeer beide en herstart Home Assistant.
+2. **Toevoegen.** Instellingen → Apparaten & diensten → *Integratie toevoegen* → HeatMind. De stappen: kamers, het gebouw,
+   verwarming en tapwater, energie, weer en ventilatie, aanwezigheid. Alleen een thermostaat per kamer en een
+   buitentemperatuur zijn echt nodig; de rest kan later onder *Configureren*.
+3. **Warmtebron kiezen.** Warmtepomp, cv-ketel op gas, stadsverwarming of elektrische ketel. Eén gegeven is genoeg om te
+   beginnen: het vermogen van de warmtepomp, de gasmeter of warmtemeter, of het signaal van de brander.
+4. **Meekijken.** HeatMind begint in schaduwstand: het rekent en laat zien wat het zou doen, maar stuurt niets. Zet
+   `switch.mpc_heating_active` pas aan als de voorspelling klopt.
+
+De uitgebreide uitleg staat in het Engels: [handleiding stap voor stap](docs/wiki/Setup-guide.md),
+[warmtebronnen](docs/wiki/Heat-sources.md), [alle instellingen](docs/wiki/Settings.md) en
+[problemen oplossen](docs/wiki/Troubleshooting.md).
+
+---
+
+> **Alles hieronder gaat over de oude versie voor AppDaemon.** Die is op 3 december 2026 gestopt en de bestanden staan niet meer
+> in deze repository. De tekst blijft staan voor wie nog overstapt en wil weten hoe iets werkte.
+
+# De oude AppDaemon-versie (gestopt)
 
 ## Update met één commando (update_mpc.sh)
 De zip uitpakken (b.v. naar `/homeassistant/mpc_verwarming/`) en daarna één regel draaien:

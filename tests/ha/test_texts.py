@@ -29,22 +29,34 @@ def _load(name):
 TEXTS = {lang: _load(f"translations/{lang}.json") for lang in ("en", "nl")}
 
 
+def every(form):
+    """({top-level fields}, {section: fields}) of a subject form for any heat source."""
+    top, sections = set(), {}
+    for heat in fc.HEAT_SOURCES:
+        for tap in fc.SELECTS["dhw_source"]:
+            t, s = fields(fc.form_schema(form, {"house": {"heat_source": heat, "dhw_source": tap}}, rooms=ROOMS))
+            top |= t
+            for name, keys in s.items():
+                sections[name] = sections.get(name, set()) | keys
+    return top, sections
+
+
 def forms():
     """{(flow, step): schema} of every form; menus and forms with one obvious choice included."""
-    house = of.house_schema({}, ROOMS)
-    out = {("config", "user"): ["name"], ("config", "reconfigure"): of.sensors_schema({}),
+    out = {("config", "user"): ["name"], ("config", "reconfigure"): sorted({k for m in fc.HEAT_SOURCES for k in fc.core_sensors({"house": {"heat_source": m}})}),
            ("options", "edit_room"): ["room"], ("options", "remove_room"): ["room"], ("options", "scan_house"): ["add"],
            ("options", "extras"): ["extras"], ("options", "companions"): list(of.COMPANION_KEYS),
            ("options", "control"): fc.control_schema({}), ("options", "outlook"): of.outlook_schema({})}
     for flow in ("config", "options"):
-        out |= {(flow, "room"): fc.room_schema(ROOMS), (flow, "house"): house,
-                (flow, "sensors"): of.sensors_schema({}), (flow, "advanced"): fc.advanced_schema({})}
+        out |= {(flow, "room"): fc.room_schema(ROOMS)} | {(flow, form): every(form) for form in fc.FORMS if (flow, form) != ("config", "backup")}
     out |= {("options", f"dev_{dev}"): fc.device_schema(dev, None) for dev in fc.DEVICES}
     return out
 
 
 def fields(schema):
     """({top-level fields}, {section: fields})"""
+    if isinstance(schema, tuple):
+        return schema
     if isinstance(schema, list):
         return set(schema), {}
     top, sections = set(), {}

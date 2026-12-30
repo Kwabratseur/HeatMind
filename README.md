@@ -11,6 +11,8 @@ sunny or mild, and not when it is expensive.
 
 - **Learns your house:** every night it fits a thermal model of your rooms (walls, roof, floor,
   radiators, sun, internal heat) from your Home Assistant history. No U-values or floor plans needed.
+- **Any heat source:** heat pump, gas boiler, district heating or electric boiler, and another one for the tap water if you
+  like. One sensor is enough: see [Heat sources](docs/wiki/Heat-sources.md).
 - **Plans ahead:** every 15 minutes it plans the next 36 h per room against the price and weather
   forecast, and a 7-day outlook for cold snaps and expensive days.
 - **Acts only when it trusts itself:** it starts in *shadow mode* (it plans but writes nothing),
@@ -41,7 +43,7 @@ period is still short (about 10 days), so treat these as early figures; your hou
 | ![Per zone: temperature, supply, power and COP history and plan](docs/images/screen-per-zone.png) | ![7 days: expected heat pump electricity per day with an uncertainty band](docs/images/screen-7-days.png) |
 | **Per zone:** 48 h back and 36 h ahead for temperature, supply temperature, power, COP and ventilation | **7 days:** expected kWh and € per day from a 40-member weather ensemble, with cold-snap detection |
 | ![Diorama: the house taken apart, with the heat between the rooms](https://raw.githubusercontent.com/Kwabratseur/heatmind-dashboard/main/docs/images/diorama-house.jpg) | ![Diorama: power and heat in one diagram](https://raw.githubusercontent.com/Kwabratseur/heatmind-dashboard/main/docs/images/diorama-energy.jpg) |
-| **[Diorama](docs/wiki/Diorama.md):** your house in 3D, 48 hours on every back wall, with a guided tour | **Energy:** from grid, sun and battery through the heat pump to the heat in each room |
+| **[Diorama](docs/wiki/Diorama.md):** your house in 3D, 48 hours on every back wall, with a guided tour | **Energy:** from grid, sun and battery through the heat pump (or gas through the boiler) to the heat in each room |
 
 > Licensed under **MIT**. AI assistance in development is disclosed in [AI_USAGE.md](AI_USAGE.md).
 > Issues and questions: <https://github.com/Kwabratseur/HeatMind/issues>
@@ -71,7 +73,7 @@ release by `.github/workflows/version-card.yml` from `tools/version_card_spec.js
 |---|---|---|
 | Energy price sensor (with today/tomorrow prices) | Shift heating to cheap hours | **EnergyZero**, **Nord Pool**, Tibber, Frank Energie, ENTSO-e |
 | Weather entity with an hourly forecast | Plan for the coming cold/mild hours | **Open-Meteo**, Met.no, KNMI, Buienradar |
-| Heat-pump electrical power sensor | Learns the COP and the real cost of heat | a smart plug/kWh meter on the heat pump, or the heat pump's own integration |
+| What your heat source uses: electric power of a heat pump, gas or heat meter of a boiler | Learns the house, the COP and the real cost of heat | a kWh meter or the heat pump's own integration; the smart meter, OpenTherm or eBUS for a boiler |
 | Supply (flow) temperature sensor | Separates "the house is cold" from "the water is cold"; needed for radiator capacity and buffer accounting | heat-pump integration (e.g. Tuya Local, ESPHome, Modbus), or a pipe sensor |
 | PV forecast | Solar heat through the windows and cheap own power | **Solcast**, Forecast.Solar |
 
@@ -145,33 +147,29 @@ Add every room that matters for heat, also the ones without a thermostat:
 
 Tip: if a thermostat reports no temperature of its own, add a separate room sensor.
 
-### House
-- **Floor / crawl-space envelope** and **calibration** — starting values; leave the defaults.
-- **Attic sensors** — the temperature above the top floor (roof losses).
-- **Roof** — pitched or flat (for the house picture).
+### The building
+Dwelling type, year and roof: first guesses and the house picture. *Attic sensors* for the roof losses. Floor area and label values
+(Rc, U) are optional: with them the Parameters tab shows the heat loss per m², and per building element the label
+value next to what the fitted model says it really does.
 
-### Sensors
-Outdoor temperature, heat-pump power and the energy price (see the tables above).
+### Heating and hot water
+Pick what heats the rooms and what heats the tap water: **heat pump, gas boiler, district heating or electric boiler**. The next
+form only asks what fits. One field is enough to start: the electric power of a heat pump, the gas or heat
+meter of a boiler, or its burner signal. Then, if you have them: supply temperature, a writable supply setpoint, master thermostat, the
+hot-water tank and heat storage. See [Heat sources](docs/wiki/Heat-sources.md).
 
-### Extra entities (sections)
-- **Heat pump** — capacity, supply temperature, compressor, writable supply setpoint, DHW signal,
-  wake entity.
-- **Weather & sun** — fallback outdoor sensors (several allowed; the first that works is used),
-  weather forecast, PV forecast and Solcast day sensors, measured solar gain, ventilation airflow.
-- **Energy & gains** — fallback price sensors (several allowed), internal-gain sensors, battery.
-- **Presence & master thermostat** — presence entities (several allowed: anyone home = home), a
-  switch that also counts as somebody home, the away drop, and a master thermostat if your heat pump follows one room.
-- **Water meter & hot-water tank** — a whole-house water meter (m³/L total or L/min flow), the tank
-  temperature sensor, tank volume and inlet temperature. See *Water meter* below.
+### Energy
+What energy costs, what you make and where it goes: electricity price, gas or heat price, feeding in, solar panels, grid
+connection, home battery, and appliances that warm the house. All parts of HeatMind count with these same prices.
+
+### Weather and ventilation, presence, power failure
+The outdoor temperature (with fallbacks) and the hourly forecast; who is home and how far the rooms may cool down; what to do when
+the power goes out.
 
 ### Control settings
 Fine-tuning with sensible defaults: master-thermostat offset, the "gate" that keeps the heat pump
-off when the house is warm or the sun is strong, export price, nightly fit time. Only changed
+off when the house is warm or the sun is strong, nightly fit time. Only changed
 values are stored.
-
-**Floor area and label values** (wall Rc, roof Rc, floor Rc, window U) are optional here too. With
-them the Parameters tab shows the standards-based indicators again: heat loss per m² floor, and per
-building element the label value next to what the fitted model says it really does.
 
 ### Devices
 Blinds, ventilation unit, cooling, DHW boiler, EV and the price model each have their own form.
@@ -244,7 +242,7 @@ on default values.
   sensors carry a `forecast` attribute. Added as internal-gain sensors, HeatMind plans with their
   forecast instead of a constant.
 - *Setup help:* when HAEO, HAFO, Nord Pool/EnergyZero, Solcast or `person.*` entities exist, the
-  Sensors and Extra-entities steps are pre-filled with suggestions (you can keep, change or clear
+  forms are pre-filled with suggestions (you can keep, change or clear
   them).
 
 Both optimisers react to each other every cycle (HeatMind every 15 min, HAEO when its inputs
@@ -286,7 +284,7 @@ The options are filled in and a cycle runs immediately.
 - [Actions (services)](docs/wiki/Actions.md), [Automation examples](docs/wiki/Examples.md),
   [Use cases](docs/wiki/Use-cases.md), [Supported devices](docs/wiki/Supported-devices.md),
   [Known limitations](docs/wiki/Known-limitations.md), [Removing HeatMind](docs/wiki/Removal.md)
-
+- [Heat sources: heat pump, gas, district heating, electric](docs/wiki/Heat-sources.md)
 - [Installation](docs/wiki/Installation.md), [User guide](docs/wiki/User-guide.md),
   [How it works](docs/wiki/How-it-works.md), [Troubleshooting](docs/wiki/Troubleshooting.md)
 - [Module reference](docs/wiki/Module-reference.md), [Roadmap](docs/ROADMAP.md),

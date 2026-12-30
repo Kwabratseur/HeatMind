@@ -33,7 +33,7 @@ checks in HA, the `mpc_heating` log, and the dashboard pages.
 1. HACS → ⋮ → **Custom repositories** → `https://github.com/Kwabratseur/HeatMind`, category **Integration** → Add (or the README badge).
 2. Install **HeatMind (MoPreCont)** and restart Home Assistant.
 3. Settings → Devices & services → **Add integration** → "Home Heating MPC" → config-flow wizard:
-   name → rooms → house → sensors → advanced → extras.
+   name → rooms → the building → heating and hot water → energy → weather → presence.
 4. Install the companion UI repo [Kwabratseur/heatmind-dashboard](https://github.com/Kwabratseur/heatmind-dashboard)
    (HACS, category Frontend) and add a `custom:heatmind-page` card (`page: mpc`, `page: house` or `page: diorama`).
 
@@ -53,6 +53,7 @@ for everything the integration exposes.
 | Price | day-ahead prices with forecast attribute + learned price predictor beyond them |
 | Dashboards | companion dashboard repo: house overview (cross-section + Sankey), controls page with 7-day outlook, per-zone detail and health, and [Diorama](Diorama.md) in 3D |
 | Try it first | [HeatMind Lab](HeatMind-Lab.md), an app for Linux, Windows and macOS with the same engine and a simulated house |
+| Heat source | heat pump, gas boiler, district heating or electric boiler, and another one for the tap water if you like |
 | Runs with | any standard HA `climate` entity per room; capability level adapts to the sensors you have (levels 0–4) |
 
 ## Architecture
@@ -68,6 +69,7 @@ stays seconds. The flowcharts in `docs/flowcharts/` depict this same core.
 ## Pages
 
 - **[Installation](Installation.md)** — install via HACS, step by step, capability levels.
+- **[Heat sources](Heat-sources.md)** — heat pump, gas boiler, district heating, electric boiler: what to fill in for each.
 - **[Diorama and the guided tour](Diorama.md)** — your house in 3D, and a tour and questions on every page.
 - **[HeatMind Lab](HeatMind-Lab.md)** — the app: worked examples, how to read the results, and letting an AI assistant work with it.
 - **[User guide](User-guide.md)** — daily use: control bar, tabs, preferences, health.
