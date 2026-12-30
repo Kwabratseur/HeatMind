@@ -46,7 +46,8 @@ period is still short (about 10 days), so treat these as early figures; your hou
 | **[Diorama](docs/wiki/Diorama.md):** your house in 3D, 48 hours on every back wall, with a guided tour | **Energy:** from grid, sun and battery through the heat pump (or gas through the boiler) to the heat in each room |
 
 > Licensed under **MIT**. AI assistance in development is disclosed in [AI_USAGE.md](AI_USAGE.md).
-> Issues and questions: <https://github.com/Kwabratseur/HeatMind/issues>
+> Issues and questions: <https://github.com/Kwabratseur/HeatMind/issues>. For a problem, add the
+> [debug report](docs/wiki/Troubleshooting.md#reporting-a-problem): Control → Health → *Copy debug report*.
 
 ---
 

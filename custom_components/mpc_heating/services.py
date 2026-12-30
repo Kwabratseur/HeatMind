@@ -18,12 +18,14 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
+from moprecont import debuglog
 from moprecont.core import mpc_core as mc
 from moprecont.house import ad_to_options, effective_config
 
 from . import discovery as disc
 from .const import CONF_ROOMS, DOMAIN, ENT_AWAY_HOURS, ENT_AWAY_K
 from .coordinator import MPCCoordinator
+from .diagnostics import async_facts
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,6 +43,7 @@ SCHEMA = vol.Schema(_ENTRY)
 SCHEMA_LEARN_ON = vol.Schema({**_ENTRY, vol.Optional("days", default=3.0): _number(0.5, 14)})
 SCHEMA_IMPORT_STATE = vol.Schema({**_ENTRY, vol.Required("path"): _PATH})
 SCHEMA_IMPORT_CONFIG = vol.Schema({**_ENTRY, vol.Optional("path", default=DEFAULT_APPS_YAML): _PATH})
+SCHEMA_DEBUG_REPORT = vol.Schema({**_ENTRY, vol.Optional("anonymise", default=True): cv.boolean})
 SCHEMA_PRESENCE = vol.Schema({
     **_ENTRY,
     vol.Optional("away"): cv.boolean,
@@ -227,6 +230,12 @@ async def _import_appdaemon_config(call: ServiceCall) -> ServiceResponse:
     return {"entries": out}
 
 
+async def _debug_report(call: ServiceCall) -> ServiceResponse:
+    """The facts and the debug log of the last 24 hours as one text to paste. Changes nothing."""
+    return {coordinator.entry.entry_id: {"text": debuglog.report(await async_facts(call.hass, coordinator.entry, call.data["anonymise"]))}
+            for coordinator in _targets(call)}
+
+
 def _away_hours(hass: HomeAssistant, coordinator: MPCCoordinator, hours: float | None) -> float:
     """How long 'I am away' lasts: the action's own value, else the number entity, else the option."""
     if hours is not None:
@@ -277,6 +286,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             ("learn_off", _learn_off, SCHEMA, none),
             ("outlook_now", _outlook_now, SCHEMA, none),
             ("discover_house", _discover_house, SCHEMA, optional),
+            ("debug_report", _debug_report, SCHEMA_DEBUG_REPORT, SupportsResponse.ONLY),
             ("import_state", _import_state, SCHEMA_IMPORT_STATE, none),
             ("import_appdaemon_config", _import_appdaemon_config, SCHEMA_IMPORT_CONFIG, optional),
             ("presence_control", _presence_control, SCHEMA_PRESENCE, optional)):

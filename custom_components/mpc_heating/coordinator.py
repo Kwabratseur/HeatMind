@@ -9,6 +9,7 @@ import logging
 import time
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -19,10 +20,13 @@ from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
 from .devices import configured_entities
 from .engine import ShadowEngine
 from .repairs import RepairTracker
+import moprecont
+from moprecont import debuglog
 from moprecont.house import build_house, effective_config, entities_ready, set_snapshot
 
 _LOGGER = logging.getLogger(__name__)
 
+LOGGERS = (__package__, "moprecont")      # their warnings go into the debug log too
 SENSOR_KEYS = (CONF_T_OUT, CONF_HP_POWER, CONF_PRICE)
 STARTUP_GRACE_S = 600    # zo lang na het laden wachten op ontbrekende entiteiten; daarna toch plannen
 RETRY_S = 60
@@ -53,6 +57,14 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
         self._retry_cancel = None
         self._followups = 0
         self._repairs = RepairTracker(hass, entry.entry_id)
+        self._catch = debuglog.Catch(lambda: self.engine._act)
+        for name in LOGGERS:
+            logging.getLogger(name).addHandler(self._catch)
+        entry.async_on_unload(self._stop_catching)
+
+    def _stop_catching(self) -> None:
+        for name in LOGGERS:
+            logging.getLogger(name).removeHandler(self._catch)
 
     @property
     def last_cycle(self) -> float | None:
@@ -114,6 +126,7 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
         if not self._loaded:
             await self.engine.async_load()
             self._loaded = True
+            self.engine.debug(f"started: moprecont {moprecont.__version__}, Home Assistant {HA_VERSION}")
         data = {"shadow": True, "zones": {}, "sensors": {}, "plan": None}
         try:
             await self.engine.async_refresh_weather()
@@ -141,6 +154,7 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
                 self.hass.async_add_executor_job(self.engine.run_cycle), timeout=180)
         except Exception as err:
             data["plan"] = {"error": f"run_cycle timeout/fout: {err!r}"}
+            self.engine.debug("the round failed at " + debuglog.trace(err), "error")
         # 1.41.3: keep the last 3 battery schedules (ring) so the dashboard can draw the slot
         # plans over each other on the 24 h power axis (current + 2 previous, lower opacity)
         try:
@@ -160,6 +174,8 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
             self.hass, self.entry, self.engine.house.get("zones", []), data["plan"],
             effective_config(self.entry), act=self.engine._act)
         self.engine._last_wrote = data["wrote"]
+        for line in debuglog.wrote_lines(data["wrote"]):
+            self.engine.debug(line)
         await self._incident_followup(data)
         try:   # repairs: only lasting critical problems (see repairs.py)
             pl = data.get("plan") or {}

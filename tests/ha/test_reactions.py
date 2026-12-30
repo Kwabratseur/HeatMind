@@ -4,6 +4,7 @@ import datetime as dt
 from unittest.mock import AsyncMock, patch
 
 import json
+import logging
 import re
 
 import pytest
@@ -316,6 +317,31 @@ async def test_diagnostics_do_not_say_whose_house_it_is(hass, entry):
     week = (await async_get_config_entry_diagnostics(hass, entry))["week"]
     assert week == {"P": {"arrived": 0.75, "low": 100.0, "middle": 300.0, "high": 500.0},
                     "Room 1|T": {"arrived": 1.0, "low": 20.0, "middle": 20.0, "high": 20.0}}
+
+
+async def test_the_debug_report_tells_the_round_with_or_without_names(hass, entry):
+    async def ask(**data):
+        answer = await hass.services.async_call(DOMAIN, "debug_report", data, blocking=True, return_response=True)
+        return answer[entry.entry_id]["text"]
+
+    logging.getLogger("moprecont.engine").warning("%s did not answer at http://10.0.0.8/", entry.data["t_out"])
+    room, plain, named = entry.data["rooms"][0]["name"], await ask(), await ask(anonymise=False)
+    for text in (plain, named):
+        log = text.split("## Log")[1]
+        assert "started: moprecont" in log and " read: outside" in log and " heat: heat_pump" in log and " wrote: " in log
+        assert "WARNING" in log and "10.0.0.8" not in text and len(text) < 65000
+        assert '"home_assistant"' in text and "not told" not in log
+    assert entry.data["t_out"] in named and room in named
+    assert entry.data["t_out"] not in plain and not re.search(rf"\b{re.escape(room)}\b", plain, re.I)
+    assert (await async_get_config_entry_diagnostics(hass, entry))["log"]
+
+
+async def test_the_log_stops_with_the_entry(hass, entry):
+    act = entry.runtime_data.engine._act
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    before = len(act["debug"])
+    logging.getLogger("moprecont.engine").warning("after it stopped")
+    assert len(act["debug"]) == before
 
 
 def _strings(x):

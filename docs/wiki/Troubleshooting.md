@@ -37,6 +37,39 @@ Logs filtered on `mpc_heating` (errors/warnings; empty = healthy) and the HA **R
   `mpc_heating.learn_on`; run `mpc_heating.fit_now` after a big change (new room, new radiator).
 - A fit is accepted only if it validates clearly better; use *Previous model* to compare directly.
 
+## Reporting a problem
+
+Open **HeatMind → Control → Health** and scroll to the two buttons below the sensors:
+
+| Button | What it copies | For |
+|---|---|---|
+| **Copy diagnostic report** | the checks and sensors of the page | help with setting up |
+| **Copy debug report** (≥ 1.56) | your settings, the state of every sensor, how much arrived last week, and the debug log of the last 24 hours | an [issue on GitHub](https://github.com/Kwabratseur/HeatMind/issues): paste it there |
+
+**Anonymise** is ticked: rooms and entities get a number (`Room 2`, `sensor.e3`), the same number everywhere in one report.
+Take the tick away and they keep their own names, which is easier when you look for something yourself. People, places,
+addresses and keys are left out either way. The tick starts on again each time you open the page.
+
+The debug log is always on; there is nothing to switch on first. Every quarter of an hour it says:
+
+```text
+12-30 04:20 read: outside 4.2 °C, price 0.132; rooms measured/wanted > planned: Room 1 20.6/21.0 > 20.5, ...
+12-30 04:20 heat: gas_boiler, known by meter (can use meter, nominal); gives 5200 W, takes 5650 W, runs: True
+12-30 04:20 plan: made, 36 h; costs 6.97 (normal 7.55), too cold 0.1 Kh (normal 0.1); supply 36.5
+12-30 04:20 devices: battery: power_w 0, reason hold: no price gain after losses
+12-30 04:20 health: level 5; nothing to report
+12-30 04:20 round took 5.8 s
+12-30 04:20 wrote: yes: {"supply": 36.5}
+```
+
+Warnings and errors are in it too, with the place in the code where they came from. A long log is cut to what fits in an
+issue, oldest lines first. The diagnostics file (**Settings → Devices & services → HeatMind → ⋮ → Download diagnostics**) has
+all of it and is always anonymous.
+
+You can also get the report without the page: run the action [`mpc_heating.debug_report`](Actions.md) in the developer tools.
+To follow HeatMind live in the log of Home Assistant itself, use **⋮ → Enable debug logging**: since 1.56 that also shows
+the lines above.
+
 ## Messages in Home Assistant
 
 **Repairs** (Settings → System → Repairs) disappear by themselves when the cause is gone:
@@ -45,7 +78,7 @@ Logs filtered on `mpc_heating` (errors/warnings; empty = healthy) and the HA **R
 |---|---|
 | A critical sensor is unavailable | The outdoor sensor or a room thermostat is gone for an hour. Check the device, or pick another one: **⋮ → Reconfigure** for the outdoor sensor, **Configure → Rooms** for a room. |
 | A configured entity no longer exists | It was renamed or removed. Pick the new one in the form where you chose it. |
-| Planning keeps failing | The error is in the repair. HeatMind keeps the last plan. Open an issue with the diagnostics file (entry → ⋮ → *Download diagnostics*); it holds no names, addresses or keys. |
+| Planning keeps failing | The error is in the repair. HeatMind keeps the last plan. Open an issue with the [debug report](#reporting-a-problem). |
 | Possible water leak | The water meter keeps running. Check taps, the cistern and the pipes. |
 
 **A form refuses a sensor** (≥ 1.48): the form says why, under the field or at the top. An entity that does not

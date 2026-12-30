@@ -273,6 +273,9 @@
     "discover_house": {
       "service": "mdi:home-search"
     },
+    "debug_report": {
+      "service": "mdi:bug-outline"
+    },
     "import_state": {
       "service": "mdi:import"
     },

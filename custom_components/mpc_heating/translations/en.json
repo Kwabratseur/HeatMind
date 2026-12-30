@@ -1628,6 +1628,20 @@
         }
       }
     },
+    "debug_report": {
+      "name": "Debug report",
+      "description": "The settings, the state of every sensor HeatMind uses and its debug log of the last 24 hours, as one text to paste in an issue. Nothing is changed. People, places and keys are never in it.",
+      "fields": {
+        "anonymise": {
+          "name": "Anonymise",
+          "description": "Number the rooms and entities. Off: they keep their own names."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
     "import_state": {
       "name": "Import AppDaemon state",
       "description": "Take over what the AppDaemon app learned (its state.json), so HeatMind continues where the app stopped.",

@@ -143,7 +143,9 @@ shows the hours left. Cards: `custom:heatmind-battery-card`, `custom:heatmind-el
 - **Settings that participate**: which entities were found and are being used.
 - **Learned behaviour**: thermostat switching offsets, solar ratio, fan curve, master release curve,
   price predictor R² and effects.
-- **Checks and report**: the diagnosis list, each with what was found and what to do about it.
+- **Checks**: the diagnosis list, each with what was found and what to do about it.
+- **Reports to copy**: *Copy diagnostic report* for help with setting up, *Copy debug report* (≥ 1.56) for an issue. With
+  *Anonymise* ticked, rooms and entities get a number in both. See [Reporting a problem](Troubleshooting.md#reporting-a-problem).
 
 ## Dynamic tariffs, EV and hot water
 

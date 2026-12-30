@@ -17,6 +17,7 @@ when the rest must go on (≥ 1.48; before that failures only appeared in the lo
 | `mpc_heating.learn_off` | Stops the learning mode; a fit follows. | – |
 | `mpc_heating.outlook_now` | Computes the 7-day outlook now (cold snap, heatwave, expensive stretch, EV windows, battery plan, power-cut hours, comfort risks) instead of on the hour. | – |
 | `mpc_heating.discover_house` | Scans floors, areas and entities and stores a proposal for the house description in `sensor.mpc_heating_status` → `house_scan`. Manual edits are kept; new rooms are marked. Returns the rooms that are not set up yet, the areas that were skipped and remarks. | – |
+| `mpc_heating.debug_report` | The settings, the state of every sensor HeatMind uses and the debug log of the last 24 hours, as one text to paste in an issue. Changes nothing. See [Reporting a problem](Troubleshooting.md#reporting-a-problem). | `anonymise` (bool, default on: rooms and entities get a number) |
 | `mpc_heating.presence_control` | Presence from the dashboard: start/stop "I'm away", change the setback when nobody is home, switch the learned presence prediction on/off. `away_k` and `predict` are stored as options. | `away` (bool), `away_hours` (0.5–720), `away_k` (0–10 K), `predict` (bool) |
 | `mpc_heating.import_state` | Migration: reads the AppDaemon app's `state.json` (fit, trust) so HeatMind continues where the AppDaemon version stopped. | `path` (required) |
 | `mpc_heating.import_appdaemon_config` | Migration: reads the `mpc_engine` block of AppDaemon's `apps.yaml` and fills in the options. A reload and a cycle follow. | `path` (default `appdaemon/apps/apps.yaml`) |
@@ -50,6 +51,6 @@ response_variable: scan
 ```
 
 `discover_house`, `import_appdaemon_config` and `presence_control` can return an answer
-(`response_variable`); the others do not.
+(`response_variable`); `debug_report` always does; the others do not.
 
 More complete automations are on [Examples](Examples.md).

@@ -67,7 +67,7 @@ What every integration module does. All configuration keys are in the
 - **`services.py` / `services.yaml`** — the [actions](Actions.md) and their error messages.
 - **`actuators.py`** — everything HeatMind writes to the house, and why it did not write something.
 - **`flow_common.py`** — what the wizard and the options share: the forms and the checks on sensors.
-- **`repairs.py` / `incident_notify.py` / `diagnostics.py`** — repair issues, notices, the diagnostics file.
+- **`repairs.py` / `incident_notify.py` / `diagnostics.py`** — repair issues, notices, the diagnostics file and the debug report (made by `moprecont.debuglog`).
 - **`strings.json` / `translations/`** — every text in English and Dutch; `icons.json` the icons.
 
 ## Tests

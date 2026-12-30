@@ -4,6 +4,19 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.56
+Engine: moprecont 1.35.0. Goes with heatmind-dashboard 1.29.0.
+
+New
+- **A debug log.** Every round HeatMind writes down what it read, how it knew the heat, what it planned, what it sent to your devices, what it left alone and how long it took. Warnings and errors come along, with the place where they came from. The last 24 hours are kept, also over a restart; there is nothing to switch on.
+- **Copy debug report**, on the Health tab below *Copy diagnostic report*: your settings, the state of every sensor and the debug log as one text to paste in an issue. With **Anonymise** ticked, both reports number your rooms and entities; without the tick they keep their names. People, places, addresses and keys are never in them. Also as the action `mpc_heating.debug_report`. See [Reporting a problem](docs/wiki/Troubleshooting.md#reporting-a-problem).
+- The diagnostics file holds the debug log too, and the versions of HeatMind, moprecont and Home Assistant.
+
+Fixed
+- *Enable debug logging* in Home Assistant showed almost nothing, and nothing of the engine. Now it shows every round.
+- The titles of the health checks were blanked in the diagnostics file.
+- With a water meter: the energy for hot water stayed empty, because every measurement was taken for a gap.
+
 ## v1.55
 Engine: moprecont 1.34.0. Goes with heatmind-dashboard 1.28.0.
 
