@@ -38,6 +38,14 @@ discover_house:
   fields:
     entry_id: *entry
 
+debug_report:
+  fields:
+    anonymise:
+      default: true
+      selector:
+        boolean:
+    entry_id: *entry
+
 import_state:
   fields:
     path:

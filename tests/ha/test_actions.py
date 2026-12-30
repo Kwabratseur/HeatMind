@@ -57,7 +57,7 @@ class _Raises:
 async def test_an_action_without_a_running_entry(hass, name):
     """The actions exist as soon as the integration is there, and say why they cannot work."""
     assert await async_setup_component(hass, DOMAIN, {})
-    data = NEEDS.get(name, {})
+    data = {**NEEDS.get(name, {}), "response": name == "debug_report"}      # that one always answers
     with _raises("no_entry_loaded"):
         await _call(hass, name, **data)
     MockConfigEntry(domain=DOMAIN, entry_id="stopped", title="Cottage", data={}).add_to_hass(hass)

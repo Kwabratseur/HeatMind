@@ -88,7 +88,7 @@ The Health page says what is missing. The usual causes:
 - the sensor has been in Home Assistant for less than about four days;
 - the meter is a counter of the whole house while something else uses a lot of gas.
 
-Still stuck? Download the diagnostics (**HeatMind → ⋮ → Download diagnostics**) and attach them to an
-[issue](https://github.com/Kwabratseur/HeatMind/issues). That file has no room names, entity names, persons, addresses or
-keys: rooms and entities are numbered. It does say which of the ways above are used, and how much of every sensor arrived
+Still stuck? Copy the debug report (**Control → Health → Copy debug report**) and paste it in an
+[issue](https://github.com/Kwabratseur/HeatMind/issues). With *Anonymise* ticked it has no names of rooms or entities,
+and people, addresses and keys are never in it. It does say which of the ways above are used, and how much of every sensor arrived
 in the last week.

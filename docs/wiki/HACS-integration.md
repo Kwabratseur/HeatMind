@@ -38,11 +38,11 @@ The status sensor shows *Shadow* or *Active* at once when you switch.
 ## What it exposes
 
 - Every switch, choice, number, time and sensor: [Entities](Entities.md).
-- Ten [actions](Actions.md), such as `mpc_heating.refresh` and `mpc_heating.fit_now`.
+- Eleven [actions](Actions.md), such as `mpc_heating.refresh` and `mpc_heating.fit_now`.
 - `/config/www/house/mpc.json`, `live.json` and the [house picture](House-render.md) for the dashboard.
 - Two events the dashboard uses: `mpc_command` (buttons) and `mpc_corr` (accept or reject an appliance).
 - Diagnostics (entry → ⋮ → *Download diagnostics*), safe to attach to an issue: rooms and entities are numbered, persons,
-  places and keys are left out. And repair issues when an important sensor is gone
+  places and keys are left out. The [debug report](Troubleshooting.md#reporting-a-problem) on the Health tab is the same as text. And repair issues when an important sensor is gone
   for an hour, the plan keeps failing or water seems to leak.
 
 ## Lovelace / dashboard

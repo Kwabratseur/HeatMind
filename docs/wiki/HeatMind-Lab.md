@@ -156,6 +156,9 @@ week and tell you how many degrees the copy is off. You make a token in Home Ass
 Address and token stay on your computer, and so does everything that is copied from your house. HeatMind 1.49 or newer is
 needed for an exact copy.
 
+**Something odd?** *Control → Health → Copy debug report* works here too: for the simulated house, and with an access token
+for your real one, also with its controls off. See [Reporting a problem](Troubleshooting.md#reporting-a-problem).
+
 ## Control your real house from the app
 
 At first the app only watches your real house. With an access token there is a button **Controls off** at the top right.

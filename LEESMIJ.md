@@ -13,6 +13,9 @@ Home Assistant, te installeren via HACS. De formulieren, meldingen en pagina's z
 4. **Meekijken.** HeatMind begint in schaduwstand: het rekent en laat zien wat het zou doen, maar stuurt niets. Zet
    `switch.mpc_heating_active` pas aan als de voorspelling klopt.
 
+**Gaat er iets mis?** Bediening → Gezondheid → *Kopieer debugrapport*, en plak dat in een
+[issue](https://github.com/Kwabratseur/HeatMind/issues). Met *Anonimiseren* aan krijgen kamers en entiteiten een nummer.
+
 De uitgebreide uitleg staat in het Engels: [handleiding stap voor stap](docs/wiki/Setup-guide.md),
 [warmtebronnen](docs/wiki/Heat-sources.md), [alle instellingen](docs/wiki/Settings.md) en
 [problemen oplossen](docs/wiki/Troubleshooting.md).

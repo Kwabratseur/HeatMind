@@ -1628,6 +1628,20 @@
         }
       }
     },
+    "debug_report": {
+      "name": "Debugrapport",
+      "description": "De instellingen, de stand van elke sensor die HeatMind gebruikt en het debuglog van de laatste 24 uur, als één tekst om bij een issue te plakken. Er verandert niets. Personen, plaatsen en sleutels staan er nooit in.",
+      "fields": {
+        "anonymise": {
+          "name": "Anonimiseren",
+          "description": "Nummer de kamers en entiteiten. Uit: ze houden hun eigen naam."
+        },
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
     "import_state": {
       "name": "AppDaemon-toestand importeren",
       "description": "Neem over wat de AppDaemon-app geleerd heeft (het bestand state.json), zodat HeatMind verdergaat waar de app stopte.",
