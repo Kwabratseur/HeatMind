@@ -4,6 +4,15 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.57
+Engine: moprecont 1.36.0. Goes with heatmind-dashboard 1.30.0.
+
+New
+- **What the electricity cost**: heat pump, car, household and all of them together, each against the average price, over 24 and 48 hours. On the Electric tab and with the check on the Health tab. See [What each use paid](docs/wiki/Battery-and-EV.md#what-each-use-paid--157).
+
+Fixed
+- The health check *Electricity bought at …× the average price* only looked at the heat pump, at the price of the hour it ran. With a battery or solar panels that was wrong: cheap electricity from the battery counted as expensive. It now judges what the whole house really paid, and its advice is about the use that paid the most above the average. Without a grid meter it still looks at the heat pump alone.
+
 ## v1.56
 Engine: moprecont 1.35.1. Goes with heatmind-dashboard 1.29.0.
 

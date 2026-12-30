@@ -71,6 +71,21 @@ kWh. A net meter only shows the balance, so each source is shown feeding every u
 Below it: the last 48 h per quarter-hour, with the power the battery plan asked for against what
 the battery did, and the charge the hourly plan expected against the measured charge.
 
+### What each use paid (≥ 1.57)
+
+Below the Sankey, and with the check *Electricity bought at …× the average price* on the Health tab, a table compares what
+the heat pump, the car, the household and all of them together paid with the average price of the last 24 or 48 hours:
+
+| Column | What it says |
+|---|---|
+| **against average** | what one bought kWh cost, divided by the average price. Below 1× is cheaper than average |
+| **without battery and sun** | the same if everything had come straight from the grid: only *when* it was used counts |
+| **paid per kWh** | the price of a bought kWh |
+
+Electricity from the battery costs what you paid when it was charged, with the losses added. What was in the battery before the
+last 48 hours counts at the average price. Own solar power is not bought, so it stays out of the price. You need a grid meter
+(`grid_power`); without one the check only looks at the heat pump, at the price of the hour it ran.
+
 ## How the battery takes commands — the three drivers (≥ 1.37/1.38)
 
 HeatMind plans the battery as a **power per step**. The option *How the battery takes commands*

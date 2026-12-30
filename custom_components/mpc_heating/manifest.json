@@ -17,7 +17,7 @@
     "moprecont"
   ],
   "requirements": [
-    "moprecont==1.35.1"
+    "moprecont==1.36.0"
   ],
-  "version": "1.56.1"
+  "version": "1.57.0"
 }
