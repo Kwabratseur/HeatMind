@@ -4,7 +4,7 @@
 You pay a different price every hour. HeatMind pre-heats the house in the cheap hours (night, sunny
 afternoons) and coasts through the expensive evening peak, using the house's own thermal mass as a
 battery. Comfort stays inside the band you choose; the Goals page shows what each profile would cost.
-In one house this cut the electricity per degree day by about 15 % compared with plain thermostats
+In one house this cut the electricity by about 13 % on equally cold days, compared with plain thermostats
 (see [Results](Results.md)).
 
 ## 2. Heat pump with solar panels

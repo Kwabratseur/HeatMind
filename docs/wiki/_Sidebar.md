@@ -6,7 +6,7 @@
 - [Diorama, tour and explanations](Diorama.md)
 - [HeatMind Lab: try it first](HeatMind-Lab.md)
 - [Screenshots](Screenshots.md)
-- [Results from a real house](Results.md)
+- [Results](Results.md)
 
 **Getting started**
 - 📖 [**Setup guide (step by step)**](Setup-guide.md)
