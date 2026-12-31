@@ -1318,6 +1318,9 @@
       "lowest_supply": {
         "name": "Lowest supply temperature"
       },
+      "usual_control": {
+        "name": "Usual control (to compare)"
+      },
       "export_cap": {
         "name": "Export cap at negative prices"
       },
@@ -1591,6 +1594,20 @@
         "days": {
           "name": "Days",
           "description": "How long the learning mode lasts."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Only this HeatMind entry. Empty means all entries."
+        }
+      }
+    },
+    "usual_days": {
+      "name": "Days of usual control",
+      "description": "Set the days on which the house is heated as without the optimiser, to measure what HeatMind saves. The list replaces the previous one.",
+      "fields": {
+        "days": {
+          "name": "Days",
+          "description": "Dates, for example 2027-01-14. An empty list clears all days."
         },
         "entry_id": {
           "name": "Config entry",

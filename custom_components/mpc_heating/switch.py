@@ -16,7 +16,7 @@ from moprecont.presence import detectors
 
 from .const import (ENT_ANT_COLD, ENT_ANT_HEAT, ENT_BAT_CONTROL, ENT_BOILER, ENT_DHW_PLAN, ENT_EV_CONTROL,
                     ENT_EV_DAYS, ENT_EXPORT_CAP, ENT_LEER_AUTO, ENT_LOWEST_SUPPLY, ENT_NACHT, ENT_PRECOOL,
-                    ENT_PREHEAT, ENT_PRESENCE_OVERRIDE)
+                    ENT_PREHEAT, ENT_PRESENCE_OVERRIDE, ENT_USUAL)
 from .actuators import MARKER
 from .coordinator import HeatMindConfigEntry
 from .devices import ev_configured, export_cap_configured
@@ -45,6 +45,8 @@ async def async_setup_entry(
         MPCControlSwitch(entry, ENT_PRECOOL, "precool", default=True, category=conf),
         MPCControlSwitch(entry, ENT_ANT_COLD, "anticipate_cold_snap", default=True, category=conf),
         MPCControlSwitch(entry, ENT_ANT_HEAT, "anticipate_heatwave", default=True, category=conf),
+        # on = heat as without the optimiser, to measure what it saves; drawn days turn it on and off by themselves
+        MPCControlSwitch(entry, ENT_USUAL, "usual_control", category=conf),
         # off = the battery plan is shown but never written (shadow)
         MPCControlSwitch(entry, ENT_BAT_CONTROL, "battery_control"),
     ]

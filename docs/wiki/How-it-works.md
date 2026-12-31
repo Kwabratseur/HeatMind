@@ -261,6 +261,27 @@ Next to "too cold" MPC also guards "unexpectedly warm":
   hour has more than 1500 W of expected sun on the windows while the house is not cold. A room more
   than 0.5 K below its lower bound lifts the veto. The reason is shown on the master card and in the log.
 
+## Measuring what it saves
+
+A calculated saving compares with a simulation. To measure it, let the house run a few days as it would without
+HeatMind, on days that chance has picked, and compare those with the other days.
+
+While `switch.mpc_heating_usual_control` is on:
+
+- every room gets its normal setpoint, with the night, away and presence settings you use;
+- the water follows the weather curve, not the lowest supply temperature;
+- there is no pre-heating, no shifting to cheap hours and no learning variation;
+- hot water, battery, car, ventilation boost and cooling work as always.
+
+Draw the days beforehand and set them with the action `mpc_heating.usual_days`. The switch then turns on at the start
+of such a day and off after the last one. You can turn it off at any moment; that block then stays off.
+
+Two limits always hold, also when you turn the switch on yourself: at most 6 days per calendar month, and HeatMind takes
+over again when a room is more than 1 K below its normal setpoint for 3 hours. You get a notification when that happens.
+
+Compare the electricity of the heat pump per day after correcting for the outdoor temperature, and look at the room
+temperatures as well: a colder house is no saving.
+
 ## Ventilation, blinds, sun (actuator layer in the engine)
 
 **Sun on the windows**: predicted solar gain comes from the Solcast PV forecast times an

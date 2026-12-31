@@ -73,6 +73,7 @@ from moprecont.const import (  # noqa: F401
     ENT_EXPORT_CAP,
     ENT_FELT_WEIGHT,
     ENT_LOWEST_SUPPLY,
+    ENT_USUAL,
     ENT_EV_DAYS,
     ENT_EV_MIN,
     ENT_EV_MODE,

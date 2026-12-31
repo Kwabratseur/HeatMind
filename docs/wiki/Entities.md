@@ -22,6 +22,7 @@ A sensor without a value is *unavailable*, not an old number.
 | Anticipate a cold snap | `switch.mpc_heating_anticipate_cold_snap` | Looks further ahead when a cold snap is coming. |
 | Anticipate a heatwave | `switch.mpc_heating_anticipate_heatwave` | Looks further ahead when a heatwave is coming. |
 | Lowest supply temperature | `switch.mpc_heating_lowest_supply` | The coolest water that still heats the most demanding room. |
+| Usual control (to compare) | `switch.mpc_heating_usual_control` | On: the house is heated as without the optimiser. For measuring what it saves; at most 6 days a month. |
 | Battery control | `switch.mpc_heating_battery_control` | On: the battery follows the plan. Off (default): the plan is only shown. |
 | Export cap at negative prices | `switch.mpc_heating_export_cap` | On: stops delivering to the grid while that costs money, and puts the normal limit back afterwards. Needs an export-limit entity. |
 | EV charging control | `switch.mpc_heating_ev_control` | On: HeatMind sets the current of the car charger. Off (default): the plan is only shown. |

@@ -1318,6 +1318,9 @@
       "lowest_supply": {
         "name": "Laagste aanvoertemperatuur"
       },
+      "usual_control": {
+        "name": "Gewone regeling (om te vergelijken)"
+      },
       "export_cap": {
         "name": "Terugleverstop bij negatieve prijzen"
       },
@@ -1591,6 +1594,20 @@
         "days": {
           "name": "Dagen",
           "description": "Hoe lang de leermodus duurt."
+        },
+        "entry_id": {
+          "name": "Configuratie",
+          "description": "Alleen deze HeatMind-configuratie. Leeg betekent alle configuraties."
+        }
+      }
+    },
+    "usual_days": {
+      "name": "Dagen met gewone regeling",
+      "description": "Leg de dagen vast waarop het huis verwarmd wordt zoals zonder slimme regeling, om te meten wat HeatMind bespaart. De lijst vervangt de vorige.",
+      "fields": {
+        "days": {
+          "name": "Dagen",
+          "description": "Datums, bijvoorbeeld 2027-01-14. Een lege lijst wist alle dagen."
         },
         "entry_id": {
           "name": "Configuratie",

@@ -26,6 +26,15 @@ learn_on:
           unit_of_measurement: d
     entry_id: *entry
 
+usual_days:
+  fields:
+    days:
+      required: true
+      example: '["2027-01-14", "2027-01-15"]'
+      selector:
+        object:
+    entry_id: *entry
+
 learn_off:
   fields:
     entry_id: *entry
