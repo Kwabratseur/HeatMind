@@ -161,6 +161,26 @@ x90, per-zone thermostat offsets, solar ratio, fan curve) are shown on the Healt
 `mpc.json` (`learning`).
 ![Learning mode](../flowcharts/07_leermodus.svg)
 
+### Which way a room looks (≥ 1.57)
+
+**A trial: it watches and steers nothing.** Now every room gets the sun in the shape of the solar panels, times one learned factor
+`g`. But a room with its window on the east warms up in the morning, when panels on the south do little yet. So HeatMind tries for
+every room 49 planes (facing and tilt), and learns which one explains the measured temperatures best. The sun on each plane
+comes from [surface-solar-load-statistics](https://github.com/Kwabratseur/Surface_Solar_Load_Statistics).
+
+Once a day it takes the days that are complete. It first predicts such a day and only then learns from it, so the score is always about days it
+had not seen. The debug report (Health tab → *Copy debug report*) has a line per room under *Sun per room*:
+
+| In the line | Meaning |
+|---|---|
+| **looks SW (225°), tilt 90°** | the plane that fits best; 90° is upright. Curtains, shade and open doors are in it, so it can differ from the drawing |
+| **sure** | how much the good planes agree; in winter this stays low |
+| **error** | how far a day ahead was off: with what HeatMind uses *now*, *without sun*, *like the panels*, and *like this* plane |
+| **learning / better / same / worse** | the verdict, from 30 judged days with at least 12 sunny ones |
+
+It needs the power of your solar panels or of Solcast (*PV forecast sensor* in the energy settings). The facing and size of the panels come from the
+Solcast sensors; without them HeatMind takes one roof towards the equator. Days with the blind of a room down do not count for that room.
+
 ## Water meter (optional, `water.py`)
 
 A whole-house meter on the cold inlet, cumulative (m³, L) or flow (L/min, m³/h), detected from the
