@@ -41,6 +41,7 @@ def _number(low: float, high: float) -> vol.All:
 
 SCHEMA = vol.Schema(_ENTRY)
 SCHEMA_LEARN_ON = vol.Schema({**_ENTRY, vol.Optional("days", default=3.0): _number(0.5, 14)})
+SCHEMA_USUAL_DAYS = vol.Schema({**_ENTRY, vol.Required("days"): vol.All(cv.ensure_list, [cv.date])})
 SCHEMA_IMPORT_STATE = vol.Schema({**_ENTRY, vol.Required("path"): _PATH})
 SCHEMA_IMPORT_CONFIG = vol.Schema({**_ENTRY, vol.Optional("path", default=DEFAULT_APPS_YAML): _PATH})
 SCHEMA_DEBUG_REPORT = vol.Schema({**_ENTRY, vol.Optional("anonymise", default=True): cv.boolean})
@@ -143,6 +144,14 @@ async def _learn_off(call: ServiceCall) -> None:
     """Stop a running learning session (a refit follows); without one there is nothing to do."""
     for coordinator in _targets(call):
         await coordinator.engine.learn_command("learn_off")
+        await coordinator.async_request_refresh()
+
+
+async def _usual_days(call: ServiceCall) -> None:
+    """The days on which the house is heated as without the optimiser (moprecont usual.py)."""
+    for coordinator in _targets(call):
+        coordinator.engine.set_usual_days(call.data["days"])
+        await coordinator.engine.async_save_if_dirty()
         await coordinator.async_request_refresh()
 
 
@@ -284,6 +293,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             ("restore_model", _restore_model, SCHEMA, none),
             ("learn_on", _learn_on, SCHEMA_LEARN_ON, none),
             ("learn_off", _learn_off, SCHEMA, none),
+            ("usual_days", _usual_days, SCHEMA_USUAL_DAYS, none),
             ("outlook_now", _outlook_now, SCHEMA, none),
             ("discover_house", _discover_house, SCHEMA, optional),
             ("debug_report", _debug_report, SCHEMA_DEBUG_REPORT, SupportsResponse.ONLY),

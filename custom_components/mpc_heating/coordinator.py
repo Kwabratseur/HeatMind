@@ -16,7 +16,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from . import publish as pub
 from .actuators import MARKER, async_apply_plan, note_battery, resend_lost
-from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, SCAN_INTERVAL
+from .const import CONF_HP_POWER, CONF_PRICE, CONF_T_OUT, DOMAIN, ENT_USUAL, SCAN_INTERVAL
 from .devices import configured_entities
 from .engine import ShadowEngine
 from .repairs import RepairTracker
@@ -177,6 +177,11 @@ class MPCCoordinator(DataUpdateCoordinator[dict]):
         for line in debuglog.wrote_lines(data["wrote"]):
             self.engine.debug(line)
         await self._incident_followup(data)
+        # usual control: a drawn day begins or ends, or a limit was reached: the switch shows what the house does
+        turn = ((data.get("plan") or {}).get("usual") or {}).get("turn")
+        if turn is not None:
+            await self.hass.services.async_call("switch", "turn_on" if turn else "turn_off",
+                                                {"entity_id": ENT_USUAL}, blocking=False)
         try:   # repairs: only lasting critical problems (see repairs.py)
             pl = data.get("plan") or {}
             missing = [e for e in configured_entities(effective_config(self.entry))

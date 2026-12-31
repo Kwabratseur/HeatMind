@@ -43,6 +43,9 @@
       "lowest_supply": {
         "default": "mdi:thermometer-low"
       },
+      "usual_control": {
+        "default": "mdi:scale-balance"
+      },
       "export_cap": {
         "default": "mdi:transmission-tower-off"
       },
@@ -263,6 +266,9 @@
     },
     "learn_on": {
       "service": "mdi:school"
+    },
+    "usual_days": {
+      "service": "mdi:calendar-check"
     },
     "learn_off": {
       "service": "mdi:school-outline"

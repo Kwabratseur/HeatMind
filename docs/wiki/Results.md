@@ -24,8 +24,8 @@ The two periods followed each other, so more than the control changed. The weeks
 corrected for, but sun, visitors and hot water are not. There is also too little indoor data from the weeks with
 thermostats to rule out that the house was a little warmer then. A comparison like this cannot give a better answer.
 
-The better way is to switch between both controls on days that chance has picked, in the same winter. HeatMind gets
-a switch for that in version 1.58. A trial like that is planned for this winter and its result will be added here,
+The better way is to switch between both controls on days that chance has picked, in the same winter. HeatMind can do
+that from version 1.58: see [Measuring what it saves](How-it-works.md#measuring-what-it-saves). A trial like that is planned for this winter and its result will be added here,
 whatever it is.
 
 ### How it is computed

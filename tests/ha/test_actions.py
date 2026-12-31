@@ -1,17 +1,19 @@
 """The actions (services) in a real Home Assistant: what they do and what they answer when it goes wrong."""
 import json
+from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
 import voluptuous as vol
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from harness import houses
 from test_ha_setup import DOMAIN, SERVICES, _setup
 
-NEEDS = {"import_state": {"path": "x.json"}}
+NEEDS = {"import_state": {"path": "x.json"}, "usual_days": {"days": []}}
 
 
 @pytest.fixture
@@ -138,6 +140,22 @@ async def test_learning_mode(hass, entry):
     assert track["learn"]["days"] == 2
     await _call(hass, "learn_off")
     assert not track.get("learn")
+
+
+async def test_usual_days_turn_the_switch_on_and_off(hass, entry):
+    """A drawn day starts by itself, an emptied list ends it, and something that is no date is refused."""
+    switch, act = "switch.mpc_heating_usual_control", entry.runtime_data.engine._act
+    assert hass.states.get(switch).state == "off"
+    today = dt_util.now().date()
+    await _call(hass, "usual_days", days=[today.isoformat(), (today + timedelta(1)).isoformat()])
+    await hass.async_block_till_done()
+    assert act["usual"]["days"][0] == today.isoformat() and hass.states.get(switch).state == "on"
+    await _call(hass, "usual_days", days=[])
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert act["usual"]["days"] == [] and hass.states.get(switch).state == "off"
+    with pytest.raises(vol.Invalid):
+        await _call(hass, "usual_days", days=["tomorrow"])
 
 
 async def test_outlook_now(hass, entry):

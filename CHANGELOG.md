@@ -4,6 +4,15 @@ Per minor version; patch releases (v1.x.y) are fixes within that line. Numbers a
 The data format the dashboard reads has its own version (`API_VERSION` in `const.py`, published as
 `api` on `sensor.mpc_heating_status` and in mpc.json); heatmind-dashboard warns when it does not match.
 
+## v1.58
+Engine: moprecont 1.38.0. Goes with heatmind-dashboard 1.31.0.
+
+New
+- **Measure what HeatMind really saves**: the switch *Usual control (to compare)* heats the house as it would be without the optimiser, and the action `mpc_heating.usual_days` does that on days you draw beforehand. At most 6 days a month, and it ends by itself when a room stays too cold. See [Measuring what it saves](docs/wiki/How-it-works.md#measuring-what-it-saves).
+
+Changed
+- The page [Results](docs/wiki/Results.md) has the figures of a whole month: about 13 % less electricity on equally cold days, with a range from nothing to 26 %. It also shows the result of all 18 standard tests, losses included. The charts per hour and per room are gone, for privacy.
+
 ## v1.57
 Engine: moprecont 1.37.0. Goes with heatmind-dashboard 1.30.0.
 

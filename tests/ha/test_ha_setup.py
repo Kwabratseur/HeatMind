@@ -9,7 +9,7 @@ from harness import houses
 
 DOMAIN = "mpc_heating"
 SERVICES = ("refresh", "fit_now", "restore_model", "learn_on", "learn_off", "outlook_now",
-            "discover_house", "import_state", "import_appdaemon_config", "presence_control", "debug_report")
+            "discover_house", "import_state", "import_appdaemon_config", "presence_control", "debug_report", "usual_days")
 # ids the dashboard and the docs use literally
 FIXED = ["switch.mpc_heating_active", "sensor.mpc_heating_status", "sensor.mpc_heating_plan",
          "select.mpc_heating_profiel", "select.mpc_heating_cv_modus", "select.mpc_heating_lucht",
